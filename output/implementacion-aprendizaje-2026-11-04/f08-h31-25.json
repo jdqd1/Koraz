@@ -1,0 +1,77 @@
+{
+  "date": "2026-11-25",
+  "timeZone": "America/Caracas",
+  "candidate": {
+    "base": "85ba32d06659cf28243ffb4fee0c44570f202bed",
+    "workingTreeChanges": true,
+    "webBuildId": "SqMTB9mg24xuPMlwfkGP8",
+    "node": "24.22.3",
+    "next": "16.4.6"
+  },
+  "environment": "Production web build, isolated local Fastify/Better Auth API and PostgreSQL, synthetic learners",
+  "scenario": "An HTTP readiness gate held API requests without sending a response until the web client timed out. Removing the gate let the real API handle requests again. No browser clock or identity responses were mocked.",
+  "testConfig": "work/test/t042/playwright.auth.config.mts",
+  "tests": {
+    "passed": 3,
+    "failed": 0,
+    "rows": [
+      {
+        "profile": "mobile",
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "signedSession": true,
+        "url": "http://127.0.0.1:31043/aprendizaje/rutas/t035-small?leccion=unit&objetivo=objective-1&actividad=study-1&pestana=resources#actividad-study-1",
+        "selectedTab": "Recursos",
+        "identityAbortsMs": [
+          2502,
+          2506
+        ],
+        "recoveredAfterMs": 3603,
+        "stateBeforeAndAfter": {
+          "pathVersionId": "d60c3c3a-401a-41c3-8ab0-fd3ba81103cf",
+          "rowVersion": 1,
+          "completedActivities": 1,
+          "totalXp": 0
+        },
+        "learningTablesUnchanged": true
+      },
+      {
+        "profile": "desktop",
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "signedSession": true,
+        "url": "http://127.0.0.1:31043/aprendizaje/rutas/t035-small?leccion=unit&objetivo=objective-1&actividad=study-1&pestana=resources#actividad-study-1",
+        "selectedTab": "Recursos",
+        "identityAbortsMs": [
+          2491,
+          2510
+        ],
+        "recoveredAfterMs": 4077,
+        "stateBeforeAndAfter": {
+          "pathVersionId": "d60c3c3a-401a-41c3-8ab0-fd3ba81103cf",
+          "rowVersion": 1,
+          "completedActivities": 1,
+          "totalXp": 0
+        },
+        "learningTablesUnchanged": true
+      }
+    ],
+    "signedSessionExpiry": {
+      "issuedBy": "createBetterAuthService",
+      "accepted": 200,
+      "replay": 200,
+      "expiredAt": "2026-11-26T02:49:14.524Z",
+      "bffAfterExpiry": 401,
+      "apiAfterExpiry": 401,
+      "learningTablesUnchanged": true
+    }
+  },
+  "teardown": {
+    "apiStopped": true,
+    "disposableFixtureDatabaseRemoved": true
+  }
+}

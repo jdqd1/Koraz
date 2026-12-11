@@ -1,5 +1,34 @@
 # F07 · Disponibilidad, rapidez y acceso operativo
 
+## Reproducción de acceso en producción · 21 de noviembre
+
+En `koraz.app`, Vercel registró dos tiempos de espera de 2,5 s para `/v1/auth/me` al cargar Vascularización. La referencia de la pantalla coincidió con ambos registros. El primer tiempo de espera quedó registrado a las 23:13:19 de Caracas. Render registró el arranque de la instancia hibernada a las 23:13:46. La siguiente lectura de identidad que llegó a la API respondió HTTP 200 en 226 ms. Esto confirma el arranque en frío en esta reproducción de H31. Las capturas históricas E34/E74 siguen sin una referencia correlacionable. [Comportamiento del plan gratuito de Render](https://render.com/docs/free#spinning-down-on-idle).
+
+Tras recuperar el acceso manualmente en el despliegue de `88d8e588`, las vistas previas de las matrículas históricas coincidieron con lo esperado. En Vascularización v2 → v3, los cuatro objetivos conservaban evidencia equivalente y ninguno requería evidencia nueva. En Peritoneo v3 → v5, el avance previsto era de 4/6 a 2/6 actividades esenciales, con dos completadas conservadas. La comprobación se limitó a la vista previa.
+
+## Recuperación automática · 22 de noviembre
+
+El candidato local reintenta la verificación ante fallos de transporte o respuestas 502, 503 y 504. Programa hasta cuatro recargas de datos de la ruta actual con pausas de 4, 8, 16 y 32 s. Cada recarga conserva la URL y sus parámetros. La pantalla mantiene el botón de reintento manual y la referencia de diagnóstico. Una sesión vencida lleva a acceso. Los datos de sesión inválidos y los permisos denegados muestran el mensaje correspondiente.
+
+La traza de escritorio registró doce precargas de Inicio y Asignaturas durante la caída simulada, incluida la carga inicial. El menú del candidato detiene las precargas mientras la sesión está sin verificar y las vuelve a habilitar al recuperar la sesión. La regresión comprueba la recuperación tras dos tiempos de espera de 2,5 s y el límite de cuatro recargas durante una segunda caída sostenida. Queda pendiente observar la recuperación automática con la API hibernada en el despliegue. [Prueba de recuperación](../../../apps/web/tests/e2e/guided-learning-availability.spec.ts).
+
+## Rendimiento local del candidato · 23 de noviembre
+
+Se midió la compilación web `zv8IEnoE13Vve3s1HWzU1` con Chromium 153.0.8010.12 a 1440 × 900 y 390 × 664. Se usaron la red y CPU del equipo local y se desactivaron las trazas de Playwright. La API y PostgreSQL corrieron en localhost. El catálogo usó tres matrículas sintéticas, una de ellas en una ruta de 200 objetivos. Las cargas directas parten de la solicitud de documento con recursos reutilizables. Las navegaciones internas y aperturas del panel se miden desde el clic hasta la siguiente oportunidad de pintado con el control utilizable. [Muestras, medianas y percentiles](../../../output/implementacion-aprendizaje-2026-11-04/f08-rendimiento-23.json) · [Medición desde el navegador](../../../apps/web/tests/e2e/learning-browser-timing.ts).
+
+| Recorrido | Muestras por perfil | Escritorio p75 / p95 | Móvil emulado p75 / p95 | Objetivo aplicable |
+|---|---:|---:|---:|---|
+| Rutas, carga directa | 12 | 1.205 / 3.969 ms | 698 / 1.074 ms | Referencia |
+| Rutas, clic desde Hoy | 30 | 655 / 1.029 ms | 524 / 575 ms | Referencia |
+| Panel del mapa, primera apertura | 10 | 396 / 511 ms | 306 / 359 ms | Referencia de primera apertura |
+| Panel del mapa, reapertura con datos en caché | 30 | 85 / 105 ms | 85 / 96 ms | p75 ≤300 ms |
+| Detalle, carga directa | 12 | 685 / 856 ms | 695 / 785 ms | Referencia |
+| Detalle, clic desde el catálogo | 30 | 402 / 517 ms | 573 / 606 ms | p75 ≤800 ms y p95 ≤1.500 ms |
+
+Las 84 aperturas del catálogo hicieron una lectura de rutas V1 y otra de V2 por visita, con cero consultas individuales de estado por matrícula. La navegación interna más lenta de escritorio tardó 2.162 ms. La solicitud de navegación registró 1.724 ms hasta los encabezados y las dos lecturas de rutas duraron 8 y 330 ms. El panel con caché y la navegación interna al detalle cumplieron sus objetivos en ambos perfiles. T38 sigue pendiente de LCP, INP y CLS en campo. [Prueba de panel y catálogo](../../../apps/web/tests/e2e/guided-learning-availability.spec.ts) · [Prueba de detalle](../../../apps/web/tests/e2e/guided-learning-detail-performance.spec.ts).
+
+En la compilación `QYDEZFD0fPu9Rnn1fxQlR` con la corrección de visibilidad del mapa, el panel con caché volvió a cumplir p75 ≤300 ms. Dio 58 / 86 ms de p75 / p95 en escritorio y 73 / 131 ms en móvil emulado, con 30 aperturas por perfil. Las primeras diez aperturas registraron 470 / 594 ms y 333 / 404 ms, respectivamente. [Muestras de la repetición](../../../output/implementacion-aprendizaje-2026-11-04/f08-rendimiento-23.json).
+
 ## Alcance de dispositivos · 19 de noviembre
 
 T56 queda aprobado por supuesto por decisión del usuario. La aprobación abarca Safari en iPhone y Chrome en Android físicos, y el Narrador de Windows. [Registro de T56](f07-dispositivos.md).
@@ -129,6 +158,7 @@ pnpm --filter @cediah/contracts build
 pnpm --filter @cediah/web build
 pnpm --filter @cediah/web exec playwright test --config playwright.learning-availability.config.ts --grep 'payload budgets|answer, feedback'
 pnpm --filter @cediah/web exec playwright test --config playwright.learning-availability.config.ts --grep 'measures map panel|measures V1 activity'
+pnpm --filter @cediah/web exec playwright test --config playwright.learning-availability.config.ts --grep 'F07 measures (cold and warm catalog|map panel|the usable route detail)' --trace off
 $env:F07_REGRESSION='true'
 pnpm --filter @cediah/web exec playwright test --config playwright.learning-availability.config.ts --grep 'preserves resource|correlates the retry|final V1 review|H19 records|V02/V05|V02 tab order|native browser zoom'
 Remove-Item Env:F07_REGRESSION
@@ -137,7 +167,7 @@ pnpm --filter @cediah/web exec playwright test --config playwright.learning-avai
 Remove-Item Env:F07_WEBKIT
 ```
 
-Repetir la medición del panel móvil emulado desde el evento del navegador y localizar la demora del catálogo interno de escritorio. Completar los presupuestos de rendimiento pendientes sobre el candidato antes de la aceptación de F08. H31 conserva su estado NO VERIFICADO y H19 queda por reproducir. Si el fallo de identidad vuelve a ocurrir en un candidato con estas trazas, registrar hora, superficie y referencia para correlacionar web y API.
+Para comprobar H31 en el despliegue, abrir un enlace profundo con una sesión de prueba después de la hibernación de la API. Registrar la referencia, el primer tiempo de espera si se produce y la primera lectura satisfactoria. Comprobar que se recuperan la ruta, la pestaña y el estado de la matrícula. Quedan pendientes las métricas de campo de T38. El fallo de visibilidad de H19 se reprodujo y corrigió en el candidato local. E13 conserva su estado histórico sin correlación. [Reproducción y verificación del mapa](f08-aceptacion-local.md#reproducción-del-mapa--23-de-noviembre-de-2026).
 
 F07 no requiere migración. Las comprobaciones de compatibilidad y reversión de F04–F06 siguen en F10. F08 exige la matriz transversal del candidato con alumno y editor. F01 mantiene su revisión editorial y F10 la verificación de entrega.
 

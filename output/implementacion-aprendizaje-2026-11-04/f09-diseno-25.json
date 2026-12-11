@@ -1,0 +1,328 @@
+{
+  "date": "2026-11-25",
+  "timeZone": "America/Caracas",
+  "scope": "Local, Chromium, PostgreSQL and synthetic learner and editor accounts",
+  "comparison": {
+    "priorWebBuild": "SqMTB9mg24xuPMlwfkGP8",
+    "webBuild": "gYVd-3az3bMkScyHvp2mG",
+    "baseCommit": "85ba32d06659cf28243ffb4fee0c44570f202bed",
+    "measuredInCssPixelsFromTop": true,
+    "before": [
+      {
+        "profile": "desktop",
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "measurements": [
+          {
+            "engine": "guided-v1",
+            "unitHeadingBottom": 808,
+            "usableBottom": 900,
+            "horizontalOverflow": 0
+          },
+          {
+            "engine": "guided-v2",
+            "unitHeadingBottom": 1239,
+            "usableBottom": 900,
+            "horizontalOverflow": 0
+          }
+        ]
+      },
+      {
+        "profile": "mobile",
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "measurements": [
+          {
+            "engine": "guided-v1",
+            "unitHeadingBottom": 951,
+            "usableBottom": 758,
+            "horizontalOverflow": 0
+          },
+          {
+            "engine": "guided-v2",
+            "unitHeadingBottom": 1546,
+            "usableBottom": 758,
+            "horizontalOverflow": 0
+          }
+        ]
+      }
+    ],
+    "after": [
+      {
+        "profile": "desktop",
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "measurements": [
+          {
+            "engine": "guided-v1",
+            "unitHeadingBottom": 626,
+            "usableBottom": 900,
+            "horizontalOverflow": 0,
+            "wrapsLongHeadingAt320": true
+          },
+          {
+            "engine": "guided-v2",
+            "unitHeadingBottom": 676,
+            "usableBottom": 900,
+            "horizontalOverflow": 0,
+            "wrapsLongHeadingAt320": true
+          }
+        ]
+      },
+      {
+        "profile": "mobile",
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "measurements": [
+          {
+            "engine": "guided-v1",
+            "unitHeadingBottom": 642,
+            "usableBottom": 758,
+            "horizontalOverflow": 0,
+            "twoLineTitleUnitBottom": 642,
+            "wrapsLongHeadingAt320": true
+          },
+          {
+            "engine": "guided-v2",
+            "unitHeadingBottom": 723,
+            "usableBottom": 758,
+            "horizontalOverflow": 0,
+            "twoLineTitleUnitBottom": 753,
+            "wrapsLongHeadingAt320": true
+          }
+        ]
+      }
+    ]
+  },
+  "browser": {
+    "candidate": [
+      {
+        "title": "F09 V1 and V2 show the active unit on the initial route screen",
+        "profile": "desktop",
+        "status": "expected",
+        "durationMs": 5698
+      },
+      {
+        "title": "F06 V1 retains unit, activity, guide section and resource tab without duplicating work",
+        "profile": "desktop",
+        "status": "expected",
+        "durationMs": 20115
+      },
+      {
+        "title": "F06 map summary opens V2 detail and retains context through study and authorized resources",
+        "profile": "desktop",
+        "status": "expected",
+        "durationMs": 8514
+      },
+      {
+        "title": "F09 V1 and V2 show the active unit on the initial route screen",
+        "profile": "mobile",
+        "status": "expected",
+        "durationMs": 3462
+      },
+      {
+        "title": "F06 V1 retains unit, activity, guide section and resource tab without duplicating work",
+        "profile": "mobile",
+        "status": "expected",
+        "durationMs": 18765
+      },
+      {
+        "title": "F06 map summary opens V2 detail and retains context through study and authorized resources",
+        "profile": "mobile",
+        "status": "expected",
+        "durationMs": 10194
+      },
+      {
+        "title": "E02 editorial preview has no learner effects, then publishes with current approval",
+        "profile": "desktop",
+        "status": "expected",
+        "durationMs": 39602
+      },
+      {
+        "title": "E07 corrected and published route completes diagnosis, final and delayed review with reload",
+        "profile": "desktop",
+        "status": "expected",
+        "durationMs": 33829
+      },
+      {
+        "title": "E02 editorial preview has no learner effects, then publishes with current approval",
+        "profile": "mobile",
+        "status": "expected",
+        "durationMs": 43934
+      },
+      {
+        "title": "E07 corrected and published route completes diagnosis, final and delayed review with reload",
+        "profile": "mobile",
+        "status": "expected",
+        "durationMs": 31353
+      },
+      {
+        "title": "F05 mixed routes reconcile Inicio, Hoy and Progreso; account changes do not reuse summaries",
+        "profile": "desktop",
+        "status": "expected",
+        "durationMs": 9129
+      },
+      {
+        "title": "F05 only-V2 enrollment appears on Inicio with a real route destination",
+        "profile": "desktop",
+        "status": "expected",
+        "durationMs": 2262
+      },
+      {
+        "title": "F05 mixed routes reconcile Inicio, Hoy and Progreso; account changes do not reuse summaries",
+        "profile": "mobile",
+        "status": "expected",
+        "durationMs": 9323
+      },
+      {
+        "title": "F05 only-V2 enrollment appears on Inicio with a real route destination",
+        "profile": "mobile",
+        "status": "expected",
+        "durationMs": 1929
+      }
+    ],
+    "initialCandidateFailures": [
+      {
+        "title": "E02 editorial preview has no learner effects, then publishes with current approval",
+        "profile": "desktop"
+      },
+      {
+        "title": "E07 corrected and published route completes diagnosis, final and delayed review with reload",
+        "profile": "desktop"
+      }
+    ],
+    "regressionOnPreviousBuild": {
+      "webBuild": "i0o49d0NR3gzCAMUINer8",
+      "passed": [
+        {
+          "title": "F07 keeps the answer, feedback and exit operable across priority sizes",
+          "profile": "desktop"
+        },
+        {
+          "title": "F07 preserves resource section, attempt and catalog context across temporary failures",
+          "profile": "desktop"
+        },
+        {
+          "title": "F07 keeps the answer, feedback and exit operable across priority sizes",
+          "profile": "mobile"
+        },
+        {
+          "title": "F07 preserves resource section, attempt and catalog context across temporary failures",
+          "profile": "mobile"
+        },
+        {
+          "title": "T55 plays authorized V1 video and persists observed completion",
+          "profile": "desktop"
+        },
+        {
+          "title": "F06 map summary opens V2 detail and retains context through study and authorized resources",
+          "profile": "desktop"
+        },
+        {
+          "title": "T55 plays authorized V1 video and persists observed completion",
+          "profile": "mobile"
+        },
+        {
+          "title": "F06 map summary opens V2 detail and retains context through study and authorized resources",
+          "profile": "mobile"
+        },
+        {
+          "title": "XP enable a diagnostic; passing opens the chosen objective",
+          "profile": "desktop"
+        },
+        {
+          "title": "XP enable a diagnostic; failing preserves prerequisites",
+          "profile": "desktop"
+        },
+        {
+          "title": "version adoption recovers a committed receipt after reload and preserves the enrollment history",
+          "profile": "desktop"
+        },
+        {
+          "title": "XP enable a diagnostic; passing opens the chosen objective",
+          "profile": "mobile"
+        },
+        {
+          "title": "XP enable a diagnostic; failing preserves prerequisites",
+          "profile": "mobile"
+        },
+        {
+          "title": "version adoption recovers a committed receipt after reload and preserves the enrollment history",
+          "profile": "mobile"
+        },
+        {
+          "title": "E04 all eight kinds persist through the learner UI on desktop and mobile",
+          "profile": "desktop"
+        },
+        {
+          "title": "E02 editorial preview has no learner effects, then publishes with current approval",
+          "profile": "mobile"
+        },
+        {
+          "title": "E04 all eight kinds persist through the learner UI on desktop and mobile",
+          "profile": "mobile"
+        },
+        {
+          "title": "E07 corrected and published route completes diagnosis, final and delayed review with reload",
+          "profile": "mobile"
+        },
+        {
+          "title": "F05 mixed routes reconcile Inicio, Hoy and Progreso; account changes do not reuse summaries",
+          "profile": "desktop"
+        },
+        {
+          "title": "F05 only-V2 enrollment appears on Inicio with a real route destination",
+          "profile": "desktop"
+        },
+        {
+          "title": "F05 only-V2 enrollment appears on Inicio with a real route destination",
+          "profile": "mobile"
+        }
+      ],
+      "casesRepeatedWithIndependentData": [
+        {
+          "title": "F06 V1 retains unit, activity, guide section and resource tab without duplicating work",
+          "profile": "desktop"
+        },
+        {
+          "title": "F06 V1 retains unit, activity, guide section and resource tab without duplicating work",
+          "profile": "mobile"
+        },
+        {
+          "title": "E02 editorial preview has no learner effects, then publishes with current approval",
+          "profile": "desktop"
+        },
+        {
+          "title": "E07 corrected and published route completes diagnosis, final and delayed review with reload",
+          "profile": "desktop"
+        },
+        {
+          "title": "F05 mixed routes reconcile Inicio, Hoy and Progreso; account changes do not reuse summaries",
+          "profile": "mobile"
+        }
+      ]
+    },
+    "candidateSignedSession": {
+      "passed": 3,
+      "failed": 0
+    }
+  },
+  "unit": {
+    "fullBeforeSessionHeaderAdjustment": 622,
+    "focusedAfterSessionHeaderAdjustment": 76
+  },
+  "visualEvidence": [
+    "f09-escritorio-v1-25.png",
+    "f09-escritorio-v2-25.png",
+    "f09-movil-v1-25.png",
+    "f09-movil-v2-25.png"
+  ]
+}

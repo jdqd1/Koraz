@@ -1,0 +1,53 @@
+{
+  "date": "2026-11-26",
+  "timeZone": "America/Caracas",
+  "environment": "Local, disposable PostgreSQL 17.11, two Better Auth learner accounts with prior synthetic enrollments",
+  "candidateCommit": "45323ed08195ea18b6bd6d798c43f33e3d308947",
+  "previousCommit": "88d8e5884abc67106621c38f2dda7e91baf05571",
+  "testScriptBlob": "5b587ee54fae59a1a083eddb773a2988123014b0",
+  "rollback": {
+    "status": "PASS",
+    "previousBuild": "4efkIMp0_ZixGYS4xHZHp",
+    "candidateBuild": "Yfz-k5OVkj6uQsAroA766",
+    "restoredBuild": "4efkIMp0_ZixGYS4xHZHp",
+    "chromium": "153.0.8010.12",
+    "observations": [
+      {
+        "profile": "desktop",
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "preservedExistingEnrollment": true,
+        "serverGradedResponses": 1,
+        "completedActivities": 3,
+        "xp": 5,
+        "rewards": 1
+      },
+      {
+        "profile": "mobile",
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "preservedExistingEnrollment": true,
+        "serverGradedResponses": 1,
+        "completedActivities": 3,
+        "xp": 5,
+        "rewards": 1
+      }
+    ],
+    "verifiedLearningTables": [
+      "learning_enrollments",
+      "learning_v2_attempts",
+      "learning_v2_responses",
+      "learning_v2_objective_state",
+      "learning_v2_activity_state",
+      "learning_v2_review_state",
+      "learning_events",
+      "learning_rewards",
+      "learning_mutation_receipts"
+    ],
+    "identicalFingerprint": "12e2e8fd108e5bfc222d66a530507597923cc9b9549f7bacf1294921be71d582"
+  }
+}

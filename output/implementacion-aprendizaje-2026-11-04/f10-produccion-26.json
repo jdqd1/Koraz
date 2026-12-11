@@ -1,0 +1,245 @@
+{
+  "date": "2026-11-26",
+  "timeZone": "America/Caracas",
+  "release": {
+    "sha": "45323ed08195ea18b6bd6d798c43f33e3d308947",
+    "previousSha": "88d8e5884abc67106621c38f2dda7e91baf05571",
+    "integration": "direct push to main",
+    "web": {
+      "state": "READY",
+      "deploymentId": "dpl_69pfYJSGQRkyZyqjnrh9d9VzGtUD",
+      "productionOrigin": "https://koraz.app",
+      "readyAt": "2026-11-27T00:37:45.068Z",
+      "rollbackDeploymentId": "dpl_6DwuKgFQ4m3Nui5c4aqkFZR4yNVx"
+    },
+    "api": {
+      "state": "live",
+      "deploymentId": "dep-dc4d32e0tbcc73d010ng",
+      "previousDeploymentId": "dep-dc15a0nb9u1s73fu9eu0",
+      "finishedAt": "2026-11-27T00:42:55.583209Z",
+      "healthHttp": 200,
+      "healthStatus": "ok"
+    },
+    "ci": {
+      "state": "success",
+      "runId": 45917454774,
+      "url": "https://github.com/jdqd1/Koraz/actions/runs/45917454774",
+      "finishedAt": "2026-11-27T00:40:36Z"
+    }
+  },
+  "studentJourney": {
+    "testedAt": "2026-11-27T00:45:50.373Z",
+    "status": "PASS",
+    "browser": "153.0.8010.12",
+    "testAccounts": 1,
+    "registrationHttp": 200,
+    "mobileSignInHttp": 200,
+    "desktop": {
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "route": "Peritoneo V1",
+      "pathVersion": 5,
+      "guideReopened": true,
+      "quiz": {
+        "completed": true,
+        "status": "completed",
+        "correctResponses": 3,
+        "receiptReopened": true,
+        "progress": {
+          "complete": 2,
+          "total": 6
+        },
+        "xpBefore": 10,
+        "xpAfter": 25,
+        "awards": [
+          {
+            "xp": 15
+          }
+        ]
+      }
+    },
+    "mobile": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "route": "Abdomen (Vascularización V2)",
+      "completedBefore": 0,
+      "completedAfter": 1,
+      "totalActivities": 34,
+      "xpBefore": 10,
+      "xpAfter": 10,
+      "receiptReopened": true,
+      "confirmedResponses": 1,
+      "grade": null
+    },
+    "checksAfterRenderWasLive": {
+      "health": "ok",
+      "confirmedQuizResponses": 3,
+      "v2Progress": 1,
+      "totalXp": 25
+    }
+  },
+  "h31": {
+    "status": "desktop automatic recovery passed; mobile manual recovery passed",
+    "idleObservationFrom": "2026-11-27T00:45:10.989Z",
+    "probeAt": "2026-11-27T01:01:02.252Z",
+    "startedAt": "2026-11-27T01:01:02.800Z",
+    "warmRobots": {
+      "status": 404,
+      "disallowsAll": false
+    },
+    "idleRobots": {
+      "status": 200,
+      "disallowsAll": true
+    },
+    "selectedRoute": "/aprendizaje/rutas/vascularizacion-abdomen",
+    "returnSelectedTab": "Recursos",
+    "returnActivity": "arterias-estudio",
+    "profiles": [
+      {
+        "profile": "desktop",
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "sawUnavailable": true,
+        "firstViewMs": 7851,
+        "retryNotice": true,
+        "reference": "43f60ec5-a4f7-4fb7-8fd6-d121929e1403",
+        "readyMs": 47986,
+        "sameUrl": true,
+        "selectedTab": "Recursos",
+        "requiredSignIn": false
+      },
+      {
+        "profile": "emulated mobile",
+        "error": "TimeoutError: locator.waitFor: Timeout 90000ms exceeded."
+      }
+    ],
+    "sameConfirmedProgressAndXp": true,
+    "confirmed": {
+      "completedActivities": 1,
+      "plannedActivities": 34,
+      "totalXp": 25
+    },
+    "renderColdListenerAt": "2026-11-27T01:01:30.798985557Z",
+    "mobileManual": {
+      "recovered": true,
+      "sameRouteAndQuery": true,
+      "fragmentPreserved": false,
+      "selectedTab": "Recursos",
+      "signedSessionPreserved": true
+    }
+  },
+  "followUp": {
+    "localTestCommit": "2b56f5ccd2b8dcee40b2fa69e74351327a05948d",
+    "githubCommit": "b1c81d00a8e0d40526e559f21709ce6469f1e8ed",
+    "identicalSourceTree": "686ca05fac1d050d55f3671fcfc7572c80e3bd71",
+    "localBuildId": "r8k7QHK5xa7Jw_rZAvmlT",
+    "regression": {
+      "result": "4 passed",
+      "profiles": [
+        "desktop",
+        "emulated mobile"
+      ],
+      "case": "route read unavailable after successful identity",
+      "confirmed": "same URL including fragment and Recursos tab after automatic retry"
+    },
+    "ci": {
+      "runId": 45922201008,
+      "url": "https://github.com/jdqd1/Koraz/actions/runs/45922201008",
+      "status": "success"
+    },
+    "web": {
+      "deploymentId": "dpl_7xqGVV4YWvWbLs7S84okMhLZUfrY",
+      "status": "ready",
+      "readyAt": "2026-11-27T01:24:33.605Z",
+      "rollbackDeploymentId": "dpl_69pfYJSGQRkyZyqjnrh9d9VzGtUD"
+    },
+    "h31": {
+      "status": "PASS with API already awake",
+      "probeAt": "2026-11-27T01:25:55.063Z",
+      "startedAt": "2026-11-27T01:25:55.648Z",
+      "renderIdleProbe": {
+        "status": 404,
+        "disallowsAll": false
+      },
+      "profiles": [
+        {
+          "profile": "desktop",
+          "viewport": {
+            "width": 1440,
+            "height": 900
+          },
+          "firstView": "ready",
+          "firstViewMs": 6466,
+          "automaticRetryNotice": false,
+          "sawRouteError": false,
+          "readyMs": 6492,
+          "exactUrl": true,
+          "selectedTab": "Recursos",
+          "requiredSignIn": false
+        },
+        {
+          "profile": "emulated mobile",
+          "viewport": {
+            "width": 390,
+            "height": 844
+          },
+          "firstView": "ready",
+          "firstViewMs": 5991,
+          "automaticRetryNotice": false,
+          "sawRouteError": false,
+          "readyMs": 6035,
+          "exactUrl": true,
+          "selectedTab": "Recursos",
+          "requiredSignIn": false
+        }
+      ],
+      "sameLearningStateAndXp": true,
+      "confirmed": {
+        "completedActivities": 1,
+        "plannedActivities": 34,
+        "totalXp": 25
+      }
+    },
+    "api": {
+      "deploymentId": "dep-dc4dorm0tbcc73d0ldtg",
+      "previousDeploymentId": "dep-dc4d32e0tbcc73d010ng",
+      "status": "live",
+      "finishedAt": "2026-11-27T01:30:09.160102Z",
+      "healthHttp": 200,
+      "healthStatus": "ok"
+    },
+    "afterBothServicesLive": {
+      "testedAt": "2026-11-27T01:31:18.672Z",
+      "profiles": [
+        {
+          "profile": "desktop",
+          "signedSession": true,
+          "exactUrl": true,
+          "resourcesSelected": true,
+          "confirmedProgress": 1,
+          "totalXp": 25
+        },
+        {
+          "profile": "emulated mobile",
+          "signedSession": true,
+          "exactUrl": true,
+          "resourcesSelected": true,
+          "confirmedProgress": 1,
+          "totalXp": 25
+        }
+      ],
+      "confirmedResponsesV1": 3,
+      "confirmedResponsesV2": 1,
+      "testSessionSignOutHttp": [
+        200,
+        200
+      ]
+    }
+  }
+}

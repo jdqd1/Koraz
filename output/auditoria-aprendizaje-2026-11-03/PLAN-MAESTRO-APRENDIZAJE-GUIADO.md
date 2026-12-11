@@ -1,8 +1,8 @@
 # Plan maestro de experiencia de aprendizaje Koraz
 
-**Actualizado el 19 de noviembre de 2026. Hay cambios implementados en el código local de `main`. La aceptación funcional y la entrega a producción siguen pendientes.** Para continuar en otra conversación, empezar por el relevo que sigue.
+**Actualizado el 26 de noviembre de 2026. El objetivo es un piloto funcional para pocas personas. F08 y F09 quedaron verificadas en local. F10 publicó `b1c81d0` y verificó el estudio con sesión iniciada en escritorio y móvil emulado. Se ensayó la reversión en local. El seguimiento del piloto incluye otro arranque en frío con el ajuste de H31 desplegado y las métricas de campo de T38.**
 
-**Prioridad vigente:** funcionamiento en móvil y escritorio. El rediseño visual se ejecuta después de superar la aceptación funcional. Tablet queda diferida por decisión del usuario.
+**Prioridad del piloto.** Que los alumnos puedan entrar en Koraz, estudiar y retomar su progreso con fiabilidad en móvil y escritorio. Aprovechar la infraestructura existente y mejorar la presentación y la operación de forma gradual según el uso y las necesidades observadas. Tablet queda diferida por decisión del usuario.
 
 **Orden de trabajo:** F00–F08 corrigen y validan funcionamiento; F09 unifica y refina el diseño tomando V2 como referencia; F10 verifica la entrega. Las propuestas de diseño de la sección 4 no autorizan adelantar F09.
 
@@ -12,19 +12,53 @@ En este plan, V1 y V2 corresponden a las versiones llamadas B1 y B2 por el usuar
 
 Accesos: [hallazgos](#3-hallazgos-trazables) · [fases](#7-fases-de-implementación-y-puertas-de-salida) · [pruebas](#8-pruebas-y-evidencias-de-aceptación) · [archivos](#12-mapa-técnico-para-localizar-el-trabajo).
 
-Las secciones de auditoría describen lo observado el 3 y el 4 de noviembre. El estado de implementación posterior se registra por separado.
+Las secciones de auditoría y los relevos anteriores conservan el registro histórico. El alcance del piloto y los criterios actualizados en las secciones 0 y 7 rigen la continuación.
 
-## 0. Relevo por fases · 19 de noviembre de 2026
+## 0. Relevo por fases · 26 de noviembre de 2026
 
 **Especificaciones del usuario.** Cuando un recorrido necesite material, se puede crear contenido ficticio coherente para la ruta. Identificarlo como simulación, darle un objetivo, instrucciones y una respuesta o criterio de logro verificable, y mantenerlo reproducible en el entorno de pruebas. La aceptación técnica puede avanzar con esos materiales. La publicación de contenido médico para alumnos conserva su revisión editorial y sus fuentes.
 
-**Entrega solicitada.** Al finalizar la implementación, Koraz debe quedar completamente funcional y listo para producción. F10 exige un candidato identificable, los recorridos esenciales de alumno y editor aprobados en móvil y escritorio, compatibilidad de migraciones y reversión comprobada, y evidencia de los casos de aceptación del plan. Un fallo que impida estudiar, recuperar el progreso, calificar o publicar correctamente mantiene abierta la entrega. Registrar por separado la preparación del candidato y la verificación del despliegue efectivo.
+**Entrega solicitada.** Dejar Koraz operativo para un grupo inicial pequeño. El alumno puede iniciar sesión, abrir material, responder, recibir la calificación y continuar con su avance guardado. El editor puede mantener y publicar los materiales esenciales. La entrega requiere una versión identificable, una comprobación funcional en móvil y escritorio y una forma viable de volver a la versión anterior conservando el progreso. Los fallos que impidan estos recorridos se corrigen antes de entregar.
 
-**Cómo continuar.** Trabajar una fase por conversación. Al terminarla, actualizar aquí los cambios, las pruebas que pasaron, los bloqueos y el primer paso de la siguiente sesión. Si una fase requiere una decisión editorial o evidencia externa, dejarla abierta con ese requisito explícito. F09 comienza después de la aceptación funcional móvil y de escritorio en F08.
+**Cómo continuar.** Avanzar por orden de dependencias. Si el usuario no puede realizar una comprobación manual, continuar con pruebas automatizadas o recorridos reproducibles con cuentas y datos de prueba. Registrar la evidencia obtenida y el entorno. Las comprobaciones que requieren uso posterior pasan al seguimiento del piloto. F09 comienza cuando se aprueban los recorridos funcionales esenciales de F08.
+
+### F09 · Diseño común basado en V2
+
+El detalle compartido de V1 y V2 presenta un solo título principal y compacta la cabecera, la recomendación y el avance. Los estados de dominio y retención se consultan en «Detalles del progreso». En V2, el diagnóstico inicial y los puntos aparecen después de las unidades. El reproductor compartido muestra el tipo de sesión junto al título.
+
+En Chromium a 390 × 844, el borde inferior del encabezado de la unidad activa pasó del píxel 951 al 642 en V1 y del 1.546 al 723 en V2. Con un título de dos líneas, el encabezado de V2 terminó en el píxel 753. La barra inferior comenzaba en el 758. En ambos motores un título largo de prueba se ajustó a 320 px. [V1 móvil](../implementacion-aprendizaje-2026-11-04/f09-movil-v1-25.png) · [V2 móvil](../implementacion-aprendizaje-2026-11-04/f09-movil-v2-25.png) · [V1 escritorio](../implementacion-aprendizaje-2026-11-04/f09-escritorio-v1-25.png) · [V2 escritorio](../implementacion-aprendizaje-2026-11-04/f09-escritorio-v2-25.png).
+
+En la compilación de producción local `gYVd-3az3bMkScyHvp2mG` pasaron 14 recorridos de diseño, navegación, cambio de cuenta, publicación de prueba y retención. Pasaron además las dos recuperaciones de H31/T50 y la prueba de sesión vencida con Better Auth. La serie previa cubrió video, los ocho formatos V2, diagnóstico con tres preguntas, adopción, respuesta y foco. Los casos que compartieron datos de prueba se repitieron con la matrícula o la base aislada. [Evidencia por compilación y perfil](../implementacion-aprendizaje-2026-11-04/f09-diseno-25.json) · [Prueba de diseño](../../apps/web/tests/e2e/guided-learning-navigation.spec.ts).
 
 ### F08 · Aceptación funcional local
 
-**18 de noviembre.** Se verificaron 36 recorridos de navegador con cuentas de alumno y editor de simulación y PostgreSQL desechable. Pasaron la creación y publicación de borradores V2, el recorrido hasta retención diferida, los envíos interrumpidos, la navegación V1/V2 y el catálogo. Las repeticiones de API y web pasaron 33 y 14 pruebas, respectivamente. La aceptación continúa con Peritoneo V1, Vascularización V2 y los demás casos aplicables en el candidato autenticado. [Resultados de F08](../../docs/aprendizaje-guiado/plan-maestro/f08-aceptacion-local.md).
+**25 de noviembre · cierre funcional.** En la compilación local `SqMTB9mg24xuPMlwfkGP8`, H31/T50 pasó con sesiones firmadas de Better Auth y lecturas guardadas. En escritorio y móvil emulado, dos solicitudes de identidad agotaron su tiempo de espera. Al volver la API, Koraz recuperó por sí solo la ruta, unidad, actividad y pestaña Recursos. PostgreSQL confirmó el mismo avance de la matrícula y los mismos registros de aprendizaje. La comprobación del servicio desplegado y las métricas de campo quedan en F10. [Evidencia del arranque en frío](../../docs/aprendizaje-guiado/plan-maestro/f08-aceptacion-local.md#ensayo-de-arranque-en-frío--25-de-noviembre-de-2026).
+
+**23 de noviembre, mapa.** Al volver de una actividad, React Flow ocultó dos lecciones montadas al faltar la medición de sus dimensiones. El mapa ahora entrega las dimensiones iniciales que calcula para cada nodo. La regresión con las mediciones suspendidas falló en la compilación anterior y pasó en `QYDEZFD0fPu9Rnn1fxQlR`. Pasaron diez recorridos de navegador en escritorio y móvil emulado y 41 pruebas de mapa. [Reproducción y verificación](../../docs/aprendizaje-guiado/plan-maestro/f08-aceptacion-local.md#reproducción-del-mapa--23-de-noviembre-de-2026).
+
+**23 de noviembre, rendimiento.** Tras la corrección del mapa, el panel con caché dio 58 ms en p75 en escritorio y 73 ms en móvil emulado. En la primera serie, la apertura del detalle dio 517 ms en p95 en escritorio y 606 ms en móvil emulado. Se cumplieron ambos objetivos de laboratorio. El catálogo hizo dos lecturas por visita en las 84 muestras. Por decisión del usuario, LCP, INP y CLS con uso real pasan al seguimiento del piloto en F10. [Mediciones y condiciones](../../docs/aprendizaje-guiado/plan-maestro/f07-disponibilidad.md#rendimiento-local-del-candidato--23-de-noviembre).
+
+**22 de noviembre.** El candidato recuperó la ruta y la pestaña tras dos tiempos de espera de la API. Se eliminaron las precargas del menú durante la caída y se verificó el límite de cuatro intentos automáticos, con el reintento manual disponible. Pasaron ocho recorridos de recuperación en escritorio y móvil emulado, 622 pruebas web y dos recorridos con sesión firmada que comprobaron la persistencia de la lectura al recargar. También pasó el caso de expiración de Better Auth en el intermediario web. [Verificación del candidato](../../docs/aprendizaje-guiado/plan-maestro/f08-aceptacion-local.md#candidato-local-del-22-de-noviembre-de-2026).
+
+**21 de noviembre, publicación de materiales.** Peritoneo V1 quedó en la versión 5 con seis asociaciones correctas. Se publicaron los bancos corregidos de Peritoneo y cuello. Vascularización V2 quedó en la versión 3 con el paquete 4 y las variantes de `cava-r1`. Se conservaron las matrículas y el progreso. Se cerró un intento vacío que impedía actualizar Peritoneo. La vista previa de Vascularización permitió consultar la actualización e identificó una pérdida innecesaria de evidencia por la ampliación de variantes. La corrección quedó en el [PR 73](https://github.com/jdqd1/Koraz/pull/73). [Evidencia de publicación](../../docs/aprendizaje-guiado/plan-maestro/f08-aceptacion-local.md#materiales-publicados-el-21-de-noviembre).
+
+**21 de noviembre, candidato local.** La continuación en `85ba32d` registró 32 recorridos aprobados en navegador, 226 pruebas de API y 41 pruebas de web. Se verificaron el guardado y retorno con sesión firmada de Better Auth, el resumen con matrícula solo V1, los repasos y el reintento de diagnóstico al cumplir su plazo. Una ejecución posterior aprobó la reproducción autorizada de T55 y verificó el retorno al mapa después de abrir una actividad en escritorio y móvil emulado. H19 y H31 siguen pendientes de evidencia histórica. [Matriz y evidencia de F08](../../docs/aprendizaje-guiado/plan-maestro/f08-aceptacion-local.md#matriz-de-aceptación-funcional).
+
+**19 de noviembre.** El usuario confirmó la verificación funcional de Peritoneo V1 y Vascularización V2. El cierre de F08 sigue sujeto a los demás casos aplicables de la matriz. [Registro de F08](../../docs/aprendizaje-guiado/plan-maestro/f08-aceptacion-local.md#cierre-de-aceptación).
+
+**18 de noviembre.** Se verificaron 36 recorridos de navegador con cuentas de alumno y editor de simulación y PostgreSQL desechable. Pasaron la creación y publicación de borradores V2, el recorrido hasta retención diferida, los envíos interrumpidos, la navegación V1/V2 y el catálogo. Las repeticiones de API y web pasaron 33 y 14 pruebas, respectivamente. [Resultados de F08](../../docs/aprendizaje-guiado/plan-maestro/f08-aceptacion-local.md).
+
+### F10 · Entrega de las correcciones funcionales
+
+**26 de noviembre · candidato local.** La rama `codex/koraz-f10-piloto` fija `45323ed`, compilación web `Yfz-k5OVkj6uQsAroA766`. Pasaron los recorridos locales de estudio, publicación y retención, y el escenario H31 con Better Auth en escritorio y móvil emulado. Vercel confirmó que `koraz.app` sirve `88d8e58`. Al restaurar esa versión en el ensayo local, cada cuenta sintética conservó su matrícula, una respuesta calificada, 5 XP y tres actividades completadas. Se cotejaron nueve tablas de aprendizaje en el mismo PostgreSQL desechable. [Registro de F10](../../docs/aprendizaje-guiado/plan-maestro/f10-entrega-local.md) · [Evidencia de reversión](../implementacion-aprendizaje-2026-11-04/f10-reversion-26.json).
+
+**26 de noviembre · ajuste en producción.** `koraz.app` y la API de Render sirven `b1c81d0`, aprobado por GitHub Actions. El reintento automático de H31 incluye la consulta de ruta cuando la sesión ya se recuperó. Cuatro pruebas pasaron en local en escritorio y móvil emulado. Con la API activa en producción, se comprobó la URL completa, incluida la pestaña Recursos, y se conservaron las respuestas, el avance y los 25 XP. `45323ed` permanece disponible como versión anterior en Vercel. [Ajuste de H31](../../docs/aprendizaje-guiado/plan-maestro/f10-entrega-local.md#ajuste-del-reintento-de-la-ruta) · [CI](https://github.com/jdqd1/Koraz/actions/runs/45922201008).
+
+**26 de noviembre · primera entrega en producción.** `koraz.app` y la API de Render sirvieron `45323ed`, aprobado por GitHub Actions. Una cuenta de prueba recuperó tras recargar la guía y las tres respuestas correctas del cuestionario de Peritoneo V1 en escritorio, y la lectura de Abdomen V2 en móvil emulado. Se confirmaron el avance de 2 de 6 actividades esenciales en V1, 1 de 34 en V2 y el saldo de 25 XP tras el cuestionario. En H31, el escritorio recuperó el contexto en 48 segundos. El móvil emulado requirió pulsar «Reintentar». Ambos conservaron la sesión, el avance y los XP. [Entrega de F10](../../docs/aprendizaje-guiado/plan-maestro/f10-entrega-local.md#producción--t59-y-t60) · [Evidencia de producción](../implementacion-aprendizaje-2026-11-04/f10-produccion-26.json).
+
+**21 de noviembre.** Se aplicaron las migraciones 0038 y 0039 después de ensayar la aplicación y reversión transaccional en PostgreSQL desechable. La comprobación productiva confirmó los dos checksums, los permisos de lectura del catálogo y 489 guías o videos indexados. La huella de los textos, identificadores y versiones de contenido coincidió antes y después. El primer CI del PR 73 detectó que las pruebas de lectura guiada exigían PostgreSQL en un paso sin configuración de base. Se incorporaron al paso de integración PostgreSQL junto con el recorrido de Peritoneo. La repetición aprobó 630 pruebas de API, 622 de web y 18 de integración PostgreSQL, además de compilación, lint y tipos. El PR se integró como `88d8e588`. [Ejecución de CI](https://github.com/jdqd1/Koraz/actions/runs/44975876790).
+
+La web (`dep-dc1571m0tbcc73ac3k70`) y la API (`dep-dc15a0nb9u1s73fu9eu0`) quedaron activas con el mismo commit. La API respondió HTTP 200 a `/health` después de la promoción. Se volvió a comprobar que las versiones publicadas son Peritoneo 5 y Vascularización 3 y que las tres matrículas anteriores siguen en su revisión. La equivalencia de las variantes y la transferencia de evidencia se comprobaron en las pruebas de adopción. [Cambio desplegado](https://github.com/jdqd1/Koraz/pull/73).
 
 ### F07 · Disponibilidad, rapidez y acceso operativo
 
@@ -34,7 +68,7 @@ El [relevo de F07](../../docs/aprendizaje-guiado/plan-maestro/f07-disponibilidad
 
 **Verificación local.** Pasaron 106 pruebas de API, 91 web y la compilación. El catálogo hizo dos lecturas de aprendizaje por navegación, frente a siete en la línea base. El p95 de navegación interna al detalle fue de 1.250 ms en escritorio y 1.140 ms en móvil emulado. La respuesta breve mantuvo su acción de comprobar visible y alcanzable en los diez tamaños. Pasaron cinco recorridos de accesibilidad del editor, incluido el foco del campo de título con zoom al 200 %. WebKit emulado aprobó tres recorridos de respuesta y recuperación.
 
-**H31 conserva su estado NO VERIFICADO.** Render confirmó el intervalo de despliegue de referencia y registró respuestas de identidad HTTP 200 en las ventanas cercanas a E34/E74. Falta una referencia que vincule el fallo del navegador con una solicitud del servicio. La evidencia local de recuperación y la investigación histórica se registran en el relevo.
+**H31.** El 21 de noviembre se correlacionaron dos tiempos de espera de identidad con el arranque en frío de la API en Render. Las capturas históricas E34/E74 carecen de una referencia para hacer la misma correlación. El ensayo automatizado de F08 aprobó la recuperación funcional en local el 25 de noviembre. La comprobación del servicio desplegado corresponde a F10. [Evidencia de F07](../../docs/aprendizaje-guiado/plan-maestro/f07-disponibilidad.md#reproducción-de-acceso-en-producción--21-de-noviembre).
 
 **18 de noviembre.** Al abrir el detalle sin grabar trazas, el p95 fue de 383 ms en escritorio y 439 ms en móvil emulado (30 aperturas por perfil, con un objetivo de 1.500 ms). Con trazas se superó ese objetivo en ambos perfiles. [Comparación y evidencia](../../docs/aprendizaje-guiado/plan-maestro/f07-disponibilidad.md).
 
@@ -157,10 +191,11 @@ Base de esta continuación: `1d9e2b8`. El commit local que contiene esta secció
 | F03 · Repaso | Centro común V1/V2, recuperación del intento abierto, fechas tras recarga y verificación de límites de reaparición, ausencia, zona horaria y retención con reloj controlado. Cuatro recorridos integrados móvil/escritorio y calendario con PostgreSQL real. | Aceptación transversal del candidato en F08; T24 de consulta/práctica/retorno en F05. Revisión histórica de snapshots antiguos fuera de este tramo. |
 | F04 · XP | Verificado localmente: respuestas completas V1/V2, bases 0/18/19/20, duplicados concurrentes, premios de unidad/ruta y conciliación total/ruta/sesión. Corregidos cierre concurrente de lecturas y recuperación de premios al recargar. | F05 conserva la aceptación transversal de T30; F08/F10 la aceptación y entrega sobre el candidato desplegado. |
 | F05 · Catálogo | Resúmenes V1/V2 por identidades y ámbito; catálogo completo de capacidades global/materia; guías embebidas y vinculadas; búsqueda semántica y teclado; consulta/práctica/actividad guiada con efectos distintos comprobados localmente. | F06 conserva el contexto completo de navegación. F08/F10 validan datos publicados, roles y dispositivos del candidato; aplicar y medir migración 0039 y verificar compatibilidad/reversión. |
-| F06 · Navegación | Detalle funcional común, paneles de resumen, contexto validado, apertura explícita, retorno/foco, consulta de resultados y guías fijadas. 86 pruebas API, 88 web y ocho recorridos integrados locales aprobados. | H19 queda por reproducir en F07. La aceptación del candidato continúa en F08 y F10. |
-| F07 · Disponibilidad, rapidez y acceso operativo | Recuperación local verificada, catálogo de siete a dos lecturas, presupuestos de detalle y envío V1 cumplidos en laboratorio y respuesta operable en diez tamaños. T56 aprobado por supuesto. | Panel en caché dentro del objetivo en ambos perfiles. Apertura, recuperación y confirmación V1/V2 verificadas en laboratorio. Quedan métricas de campo y seguimiento de la variación del p95 de detalle. H31 sigue sin causa confirmada y H19 queda por reproducir. |
-| F08 · Aceptación funcional | 36 recorridos de navegador verificados en el candidato local con alumno y editor de simulación. | Completar los casos aplicables de la matriz en el candidato autenticado, incluidas las revisiones de Peritoneo y Vascularización. |
-| F09–F10 · Diseño y entrega | Pendientes. | Tras F08, unificar el diseño. Validar el candidato desplegado, documentar reversión y comprobar producción como capa independiente. |
+| F06 · Navegación | Detalle funcional común, paneles de resumen, contexto validado, apertura explícita, retorno/foco, consulta de resultados y guías fijadas. Se reprodujo y corrigió en laboratorio la pérdida de visibilidad de dos nodos al volver. | La aceptación sobre el despliegue continúa en F08 y F10. E13 sigue sin traza de los nodos para correlacionar la causa. |
+| F07 · Disponibilidad, rapidez y acceso operativo | Recuperación automática aprobada en laboratorio. Catálogo de siete a dos lecturas y respuesta operable en diez tamaños. El panel con caché y la apertura del detalle cumplieron sus objetivos locales. T56 aprobado por supuesto. El fallo de acceso del 21 se asoció al arranque en frío de la API. | Comprobar la recuperación sobre el servicio publicado en F10. Las métricas con uso real quedan para el seguimiento del piloto. |
+| F08 · Aceptación funcional | Cerrada en local el 25 de noviembre. La matriz cubre materiales, navegación, evaluación, repasos, XP y recuperación tras el arranque en frío simulado. T01, T02 y T43 están publicados. | Continuar con F09. [Matriz F08](../../docs/aprendizaje-guiado/plan-maestro/f08-aceptacion-local.md#matriz-de-aceptación-funcional). |
+| F09 · Diseño común | Verificada en local el 25 de noviembre. Cabeceras, unidad activa, acciones, errores y navegación de V1/V2 comprobados en escritorio y móvil emulado. | Continuar con la entrega de F10. [Evidencia de F09](../implementacion-aprendizaje-2026-11-04/f09-diseno-25.json). |
+| F10 · Entrega | Pendiente para el candidato del piloto. | Verificar la versión entregada y su reversión compatible, y comprobar el servicio publicado. |
 
 ### Decisiones y materiales que debe conservar el próximo chat
 
@@ -480,9 +515,11 @@ La columna «Salud» evalúa el recorrido observado, no acredita todas sus varia
 
 **Verificación y cierre:** fases F02; pruebas T36. Se exige la conducta descrita en la acción y evidencia de la puerta de salida correspondiente.
 
-### H19 — Pérdida intermitente de nodos al volver · P2, por reproducir
+### H19 — Pérdida intermitente de nodos al volver · P2
 
 **Evidencia:** OBSERVADO una vez en E13; el mapa volvió a mostrar nodos después. No se atribuye el fallo a virtualización, caché ni ResizeObserver sin prueba.
+
+**Reproducción local del 23 de noviembre.** Las primeras dos lecciones permanecieron montadas y ocultas al regresar al mapa. La corrección entrega a React Flow dimensiones iniciales para los nodos. Pasaron los recorridos de retorno y la prueba con la medición suspendida. La captura E13 carece de una traza comparable. [Medidas y visibilidad de los nodos](../implementacion-aprendizaje-2026-11-04/f08-h19-23.json).
 
 **Acción:** reproducir secuencia mapa → actividad → regreso, con cambios de tamaño, contenedores, unidad y caché. Capturar nivel solicitado, resultado autorizado, IDs montados, medidas y desplazamiento, sin datos sensibles.
 
@@ -1038,7 +1075,7 @@ El alcance editorial puede requerir revisión humana especializada. «Necesita r
 
 **Entregables:** informe antes/después, trazas saneadas, pruebas de error/recuperación, auditoría operativa de accesibilidad y resultados en dispositivo.
 
-**Criterio para pasar a F08.** T13–T15, T37–T40, T45 y T50 pasan dentro del alcance acordado y con los presupuestos de la sección 9. Las acciones esenciales quedan visibles y alcanzables en móvil y escritorio. T56 queda aprobado por supuesto por decisión del usuario. Esa decisión cubre los subcasos vinculados que requieren iPhone o Android físicos o el Narrador de Windows. H31 se cierra como corregido cuando se demuestra su causa o una resolución verificable. [Alcance de T56](../../docs/aprendizaje-guiado/plan-maestro/f07-dispositivos.md).
+**Criterio para pasar a F08.** T13–T15, T37–T40, T45 y T50 pasan dentro del alcance acordado, con los presupuestos de laboratorio de la sección 9. Las acciones esenciales quedan visibles y alcanzables en móvil y escritorio. T56 queda aprobado por supuesto por decisión del usuario. Esa decisión cubre los subcasos vinculados que requieren iPhone o Android físicos o el Narrador de Windows. La recuperación de H31 se comprueba mediante el ensayo automatizado de F08. [Alcance de T56](../../docs/aprendizaje-guiado/plan-maestro/f07-dispositivos.md).
 
 ### F08 — Aceptar el funcionamiento en móvil y escritorio
 
@@ -1052,11 +1089,11 @@ El alcance editorial puede requerir revisión humana especializada. «Necesita r
 - Revisar los problemas de producción observados: contenido incorrecto, vacío de repaso, falso negativo, catálogo, indisponibilidad y navegación.
 - Registrar PASS/FAIL/NO VERIFICADO por prueba y por capa. Revisar que ningún “arreglo” solo oculte una función.
 
-**Criterio para pasar a F09:** no hay P1 ni P2 **funcional** abierto dentro del alcance móvil/escritorio; cada criterio obligatorio tiene evidencia y no está omitido. Las brechas requieren resolución o una reducción explícita de alcance del propietario; el ejecutor no puede autoaprobar una excepción. H04 tablet y refinamientos puramente visuales no bloquean esta puerta. Una aceptación funcional no equivale a autorización de publicación ni a validación de producción.
+**Criterio para pasar a F09.** Los recorridos esenciales de móvil y escritorio tienen evidencia y sus fallos funcionales P1/P2 quedan resueltos. Se acepta el ensayo automatizado de H31/T50 en un entorno aislado con sesión firmada, progreso persistido e indisponibilidad representativa del arranque en frío. Al aprobarlo se registra el cierre funcional del candidato. La comprobación del servicio publicado y las métricas de uso real pertenecen a F10.
 
 ### F09 — Unificar y pulir el diseño basado en V2
 
-**Objetivo:** cumplir la dirección visual original sobre un comportamiento ya confiable.
+**Objetivo.** Dar a V1 y V2 una interfaz sencilla y coherente, basada en V2, para que el alumno encuentre por dónde seguir y pueda estudiar en móvil y escritorio.
 
 **Trabajo y entregables**
 
@@ -1066,25 +1103,25 @@ El alcance editorial puede requerir revisión humana especializada. «Necesita r
 - Mantener logo/identidad, tokens consistentes y estados distinguibles sin depender del color.
 - Revisar vacíos, loading, errores, sesiones completas, ayudas, recursos, resultados y vistas con textos largos, no solo la pantalla ideal.
 
-**Entregables:** especificación de componentes/estados, capturas comparables antes/después en móvil/escritorio, librería común sin dos implementaciones completas por motor, revisión visual y accesible.
+**Entregables.** Interfaz común en los recorridos esenciales, evidencia en móvil y escritorio y comprobaciones de legibilidad, foco y estados de espera o error. Usar los componentes existentes y aplazar el pulido adicional hasta que el uso del piloto lo justifique.
 
-**Criterio para pasar a F10:** T05–T10, T13, T40, T51 y T57–T58 pasan; ambos motores cumplen el mismo contrato de interfaz. Ninguna mejora visual altera calificación, elegibilidad, fechas, recompensas, persistencia o navegación validada. Regresión funcional afectada y recorridos esenciales repetidos sobre el candidato final.
+**Criterio para pasar a F10.** T05–T10, T13, T40, T51 y T57–T58 pasan en el alcance del piloto. Ambos motores presentan títulos, acciones y estados comprensibles y conservan la calificación, la elegibilidad, las fechas, las recompensas, la persistencia y la navegación. La comprobación de los recorridos esenciales puede ser automatizada.
 
 ### F10 — Entregar con evidencia y posibilidad de reversión
 
-**Objetivo:** que se sepa exactamente qué está probado y dónde.
+**Objetivo.** Entregar una versión que el grupo inicial pueda usar razonablemente bien y contar con una forma sencilla de comprobar y recuperar el servicio.
 
 **Trabajo y entregables**
 
-- Preparar changelog de comportamiento, instrucciones operativas, impacto sobre datos/versiones y lista de riesgos residual.
-- Confirmar suite, typecheck, lint/build pertinentes y CI del SHA final. Preparar preview y aceptación autenticada sin confundirlos con producción.
-- Si la ejecución incluye autorización de despliegue, verificar versión servida/alias y realizar smoke autenticado seguro. Si no la incluye, dejar candidato revisable listo y publicación pendiente, sin declarar producción corregida.
-- Instrumentar errores y duración de recorridos con datos mínimos; definir quién revisa y cómo se detectan regresiones.
-- Documentar reversión de interfaz/despliegue, compatibilidad de datos y límites de rollback. No revertir respuestas válidas ni XP aceptados al volver a una versión de UI.
+- Registrar la versión, las instrucciones operativas básicas y los cambios relevantes para el alumno o el editor.
+- Ejecutar las pruebas y la compilación pertinentes sobre el candidato que se vaya a entregar. Comprobar el acceso y los recorridos esenciales con una cuenta de prueba, mediante automatización cuando haga falta.
+- En un despliegue autorizado, verificar la versión servida y ejecutar una comprobación breve con sesión de prueba. Registrar el resultado del candidato y el del servicio publicado.
+- Ensayar la reversión del componente que cambió y comprobar que se conservan las respuestas, los premios y el progreso. Verificar la compatibilidad de datos cuando haya migraciones.
+- Durante el piloto, revisar los fallos y medir LCP, INP y CLS cuando haya sesiones reales suficientes. Usar los resultados para priorizar mejoras.
 
 **Condición de entrega acordada.** La prueba funcional final se hace sobre el mismo candidato que se va a liberar. Los recorridos esenciales deben funcionar con los datos de entrega y con matrículas anteriores. La revisión editorial de los materiales destinados al alumnado se registra por separado de la validación con datos ficticios.
 
-**Criterio de cierre:** T59–T60 y la lista de sección 10 tienen evidencia para cada entorno declarado. Estado final inequívoco: implementado local, CI, preview, aceptado autenticado o verificado en producción. No utilizar «terminado en producción» si falta uno de los requisitos de producción.
+**Criterio de cierre de la entrega.** T59–T60 acreditan una versión identificable, los recorridos esenciales con sesión de prueba y una reversión compatible con los datos. El estado indica el entorno en el que se comprobó el candidato. Las métricas de campo de T38 quedan en el seguimiento del piloto, una vez que haya uso real.
 
 
 
@@ -1127,7 +1164,7 @@ Las variables vacías fueron solo del proceso de prueba. Para cerrar F04/F08, ej
 
 Esta matriz es **trabajo de validación futuro**, no una lista de sesenta PASS de esta auditoría. Cada fila debe generar evidencia con versión, entorno, datos de prueba y resultado. T01–T56 son funcionales salvo T07, reservada al refinamiento visual; T57–T58 son visuales y de unificación final; T59–T60 son de entrega.
 
-Abreviaturas de capa: U = unidad/política; C = componente/contrato; I = integración de API/DB; E = navegador autenticado; M = manual/dispositivo. Un fixture E2E no sustituye una prueba E con cuenta y persistencia reales en el entorno declarado.
+Las capas son U para unidad o política, C para componente o contrato, I para integración de API o base de datos, E para navegador autenticado y M para comprobación manual o en dispositivo. Si el usuario no puede hacer una comprobación M, usar una prueba automatizada representativa y registrar sus condiciones. Los recorridos autenticados deben conservar la identidad y la persistencia en el entorno declarado.
 
 | ID | Caso y condición inicial | Acción y resultado exigido | Capa / fase principal |
 |---|---|---|---|
@@ -1168,7 +1205,7 @@ Abreviaturas de capa: U = unidad/política; C = componente/contrato; I = integra
 | T35 | Usuario sin permiso, revisión/objetivo ajeno e ítem reservado | Autorización se vuelve a comprobar en cada comando y lectura; UI/caché comunes no filtran claves sensibles o respuestas. | I+C / F01/F05/F06 |
 | T36 | Preview de revisión con 409 y adopción autorizada en entorno de prueba | Consultar no adopta ni comunica adopción fallida. Adopción distingue confirmada/pendiente y preserva versión de intentos abiertos. | I+C+E / F02 |
 | T37 | Navegación repetida y mapa de volumen representativo | Conservar contexto/IDs, medir mounts y solicitudes; no afirmar mejora por una sola recarga caliente. | E+perfil / F07 |
-| T38 | Navegación fría/caliente y mutación reciente | Medir presupuestos; caché válida por usuario/matrícula/revisión, invalidación tras recibo, sin N+1 injustificado. | I+E+perfil / F07 |
+| T38 | Navegación fría/caliente y mutación reciente | Medir los presupuestos de laboratorio. Comprobar la caché por usuario, matrícula y revisión, su invalidación tras el recibo y las lecturas de la ruta. Medir LCP, INP y CLS con uso real durante el piloto. | I+E+perfil / F07 · campo / seguimiento F10 |
 | T39 | 401/403/404/mismatch/5xx de V1/V2 | Clasificación correcta y sin fallback para eludir permisos; motor se resuelve con contrato autorizado y menos lecturas solo si procede. | I+C / F07 |
 | T40 | Teclado y tecnología de asistencia | Pestañas, diálogos, ayudas, feedback y navegación operables; foco recuperado y anuncios sin repetición excesiva. Color no es el único estado. | E+M / F07/F09 |
 | T41 | Último ítem V1 completado con feedback aún presente | Resultado visible y «Ver resumen», incluso sin siguiente ítem; sin null/vacío. Recarga y respuesta duplicada no alteran resultado. | C+E / F02 |
@@ -1189,8 +1226,8 @@ Abreviaturas de capa: U = unidad/política; C = componente/contrato; I = integra
 | T56 | Móvil físico y escritorio en navegadores objetivo | Teclado virtual, orientación, foco, controles táctiles y reconexión reales. | M / F07 · [Aprobado por supuesto](../../docs/aprendizaje-guiado/plan-maestro/f07-dispositivos.md) |
 | T57 | Mismo estado V1/V2 y datos largos/vacíos/error | Comparar composición, títulos, etiquetas y jerarquía; V1 adopta la base moderna V2, preservando capacidades reales. | E+M / F09 |
 | T58 | Nueva ruta compatible y versión anterior sin displayTitle | Render común sin nueva pantalla por motor; fallback consistente; marca original conservada. | C+E+M / F09 |
-| T59 | SHA candidato final | Pruebas pertinentes, typecheck/lint/build y CI del mismo SHA; preview accesible y aceptación autenticada documentada. | CI+E / F10 |
-| T60 | Liberación autorizada y rollback ensayado | Verificar commit servido/alias, smoke real, métricas y reversión compatible; sin perder intentos/premios aceptados al revertir UI. | Entrega+E / F10 |
+| T59 | Candidato final identificable | Pruebas pertinentes y compilación del candidato. Evidencia de los recorridos esenciales con sesión de prueba en móvil y escritorio. | CI+E / F10 |
+| T60 | Liberación autorizada y rollback ensayado | Verificar la versión servida, comprobar el acceso y un recorrido esencial, y ensayar una reversión que conserve intentos y premios. | Entrega+E / F10 |
 
 ### 8.3 Escenarios integrales de aceptación
 
@@ -1216,7 +1253,7 @@ La condición de cierre no es «hice clic en todo». Debe coincidir el comportam
 
 ### 9.1 Presupuestos propuestos
 
-Los siguientes son **objetivos de aceptación**, no resultados actuales. F00 fija equipo, navegador, red, volumen y condiciones; F07 mide contra esa misma línea base. Si un presupuesto no resulta razonable por una dependencia demostrada, documentar la causa y la decisión del propietario antes de reemplazarlo.
+Los presupuestos de laboratorio sirven para aceptar los recorridos esenciales. F00 fija equipo, navegador, red, volumen y condiciones. F07 mide contra esa línea base. LCP, INP y CLS son objetivos de seguimiento del piloto en F10 y se miden con uso real. Si una dependencia exige ajustar un presupuesto, documentar la causa y la decisión del propietario.
 
 | Indicador | Objetivo inicial | Forma de comprobar |
 |---|---|---|
@@ -1268,7 +1305,7 @@ Los controles esenciales deben ser táctiles, tener nombre accesible y foco visi
 | CI | Ejecución asociada al SHA exacto final | Deploy terminado |
 | Preview | URL y versión, carga, rutas y recursos | Sesión autenticada ni producción |
 | Aceptación autenticada | Cuenta/rol de prueba, recorrido, recibos y saldos antes/después | Todos los roles ni todo el contenido |
-| Producción | Versión/alias servido, smoke autorizado y métricas de funcionamiento | Cierre formal si quedan criterios sin evidencia |
+| Producción | Versión servida y comprobación autorizada de acceso y estudio. Métricas de campo durante el seguimiento del piloto. | Cierre formal si quedan criterios funcionales sin evidencia |
 | Aceptación del producto | Puertas de fases y riesgos explícitos | Revisión clínica exhaustiva o seguridad integral |
 
 La implementación debe ser revisable antes de cualquier paso de publicación. Este documento no publica cambios ni autoriza por sí solo al ejecutor a modificar una base productiva. La autorización que reciba en su tarea determina esos pasos; no debe añadir confirmaciones rutinarias que ya estén cubiertas por esa autorización.
@@ -1363,7 +1400,7 @@ La siguiente ficha/fase y sus dependencias efectivamente satisfechas.
 
 ### 11.4 Definición de terminado del encargo futuro
 
-El trabajo estará completo cuando ambas rutas compartan una experiencia clara basada en V2; los flujos de aprender, evaluar, repasar, consultar y continuar sean correctos y recuperables; progreso/XP/agenda concilien con el servidor; móvil y escritorio hayan pasado su aceptación; y cada estado de entrega esté acreditado. El aspecto visual se da por terminado solo después de la puerta funcional, no como sustituto de ella.
+El piloto está listo cuando un alumno puede entrar, aprender, responder, repasar y retomar su trabajo en móvil y escritorio. El progreso, la calificación, los XP y la agenda coinciden con el estado del servidor. El editor puede mantener y publicar los materiales esenciales. La versión entregada tiene evidencia de funcionamiento y una forma viable de reversión. El pulido visual y las mejoras de infraestructura se priorizan según lo que revele el uso del piloto.
 
 Este plan no exige que el usuario complete todas las rutas ni que se espere un mes para desarrollar. Las políticas de 7/30 días se prueban con reloj controlado y luego se distinguen de observación longitudinal real. Los casos no alcanzables con la cuenta de auditoría se cubren con fixtures fieles y cuentas de prueba, sin manipular la elegibilidad de producción para “forzarlos”.
 

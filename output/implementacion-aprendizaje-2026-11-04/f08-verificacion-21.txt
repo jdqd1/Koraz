@@ -1,0 +1,67 @@
+F08 · Verificación local del 19 al 21 de noviembre de 2026
+Base 85ba32d06659cf28243ffb4fee0c44570f202bed
+Compilación web 5kjeq7DJaMHp-Ri_4WWZk
+Node 24.22.2. PostgreSQL desechable y servidores web/API en localhost.
+
+Compilación de contratos y web correctas. Comprobación TypeScript incluida en next build.
+
+API y componentes · resultados por ejecución
+Peritoneo, catálogo, XP concurrente y sesión real · Tests  27 passed (27)
+Contratos, contenido, selección de evaluaciones y calendario · Tests  131 passed | 17 skipped (148)
+Identidad del contenido y variantes de calificación · Tests  21 passed (21)
+Transacciones PostgreSQL del calendario · Tests  8 passed | 30 skipped (38)
+Rutas y selección V2, incluido el reintento de diagnóstico · Tests  73 passed (73)
+Componentes y contratos web · Tests  41 passed (41)
+
+La primera preparación de identidad agotó su límite. Sus siete casos pasaron en la repetición.
+La selección de calendario PostgreSQL cubrió los ocho casos de ese entorno. Las variantes PGlite se ejercitaron en la ejecución de contratos cuando eran aplicables.
+El total de 226 resultados API descuenta 34 casos de rutas repetidos después de incorporar la comprobación del plazo de diagnóstico.
+
+Navegador · 32 recorridos aprobados, una línea por caso y perfil
+desktop · XP enable a diagnostic; passing opens the chosen objective · resumen-diagnostico
+desktop · XP enable a diagnostic; failing preserves prerequisites · resumen-diagnostico
+desktop · version adoption recovers a committed receipt after reload and preserves the enrollment history · resumen-diagnostico
+desktop · final V1 review recovers before commit in a second tab · resumen-diagnostico
+desktop · final V1 review recovers after commit in a second tab · resumen-diagnostico
+mobile · XP enable a diagnostic; passing opens the chosen objective · resumen-diagnostico
+mobile · XP enable a diagnostic; failing preserves prerequisites · resumen-diagnostico
+mobile · version adoption recovers a committed receipt after reload and preserves the enrollment history · resumen-diagnostico
+mobile · final V1 review recovers before commit in a second tab · resumen-diagnostico
+mobile · final V1 review recovers after commit in a second tab · resumen-diagnostico
+desktop · F05 mixed routes reconcile Inicio, Hoy and Progreso; account changes do not reuse summaries · resumen-diagnostico
+desktop · F05 only-V2 enrollment appears on Inicio with a real route destination · resumen-diagnostico
+mobile · F05 mixed routes reconcile Inicio, Hoy and Progreso; account changes do not reuse summaries · resumen-diagnostico
+mobile · F05 only-V2 enrollment appears on Inicio with a real route destination · resumen-diagnostico
+desktop · F03: two cards, failed singleton, reload and due-time boundaries · repaso
+mobile · F03: two cards, failed singleton, reload and due-time boundaries · repaso
+desktop · F03: multiple objective routes preserve the open-session priority · repaso-21
+mobile · F03: multiple objective routes preserve the open-session priority · repaso-21
+desktop · F06 map summary opens V2 detail and retains context through study and authorized resources · navegacion
+desktop · F06 H19 records map nodes through list, reload and resizing without disabling virtualization · navegacion
+mobile · F06 V1 retains unit, activity, guide section and resource tab without duplicating work · navegacion-v1-verificada-21
+mobile · F06 map summary opens V2 detail and retains context through study and authorized resources · navegacion
+mobile · F06 H19 records map nodes through list, reload and resizing without disabling virtualization · navegacion
+desktop · F06 V1 retains unit, activity, guide section and resource tab without duplicating work · navegacion-v1-verificada-21
+desktop · F07 keeps the answer, feedback and exit operable across priority sizes · recuperacion
+desktop · F07 preserves resource section, attempt and catalog context across temporary failures · recuperacion
+desktop · F07 correlates the retry and preserves the deep link on expired identity · recuperacion
+mobile · F07 keeps the answer, feedback and exit operable across priority sizes · recuperacion
+mobile · F07 preserves resource section, attempt and catalog context across temporary failures · recuperacion
+mobile · F07 correlates the retry and preserves the deep link on expired identity · recuperacion
+Chromium · F08 signed learner session preserves a saved activity at 390px · auth-21
+Chromium · F08 signed learner session preserves a saved activity at 1440px · auth-21
+
+Comprobación HTTP de Playwright sobre el intermediario web
+S07 actual signed Better Auth cookie expires and BFF rejects exact replay without writes
+ESLint correcto en las pruebas modificadas de apps/web y apps/api.
+Inventario inicial de PostgreSQL 55435 recuperado. Controles de prueba 55435 y 55418 detenidos.
+
+Continuación local del 21 de noviembre, Node 24.22.3 y PostgreSQL 17.11
+Candidato web 5kjeq7DJaMHp-Ri_4WWZk. Chromium de escritorio y móvil emulado.
+Suite completa guided-learning-navigation.spec.ts: 8 aprobados. Pasaron video V1, navegación y recursos V1, detalle y recursos V2 y retorno H19 en ambos perfiles.
+Repetición con el origen HTTPS y la simulación de video habilitados en la configuración de navegación: T55, 2 aprobados.
+desktop · clip de 8 s · 7,736 s de cobertura persistida · titular HTTP 200 · otra cuenta HTTP 404 · XP de actividad 10 · avance 1/1 · método observed.
+mobile · clip de 8 s · 7,733 s de cobertura persistida · titular HTTP 200 · otra cuenta HTTP 404 · XP de actividad 10 · avance 1/1 · método observed.
+H19 · escritorio: 7 nodos montados antes y después del regreso. Móvil emulado: 6 antes y después.
+En cuatro anchos (390, 1440, 320 y 430 px), ambos extremos conservaron entre 6 y 7 nodos montados en cada perfil. Las 22 lecturas del mapa por perfil respondieron HTTP 200.
+Los controles desechables se cerraron con el mismo inventario de bases que al inicio.

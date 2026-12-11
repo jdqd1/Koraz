@@ -51,6 +51,30 @@ describe("F05 confirmed route summaries", () => {
     const today = renderToStaticMarkup(<LearningHomeScreen available homeAvailable home={home} paths={[card]} progress={[]} tab="hoy" v2Home={v2Home} v2States={[state]} />);
     expect(today).not.toContain("Empieza con una ruta");
   });
+  it("keeps the next unit, required progress and due reviews visible without exposing internal recommendations", () => {
+    const { card, state } = studentFixture("review");
+    const route = { card, state: { ...state, completedActivities: 3, dispensedActivities: 2, dueReviews: 1 } };
+    const html = renderToStaticMarkup(<LearningDashboardRoutes routes={[route]} unavailable={false} />);
+    expect(html).toContain(">Mis rutas</h2>");
+    expect(html).toContain("3 de 6 actividades obligatorias completadas");
+    expect(html).toContain("1 repaso pendiente");
+    expect(html).not.toContain(state.nextAction.reason);
+    expect(html).toContain(`/aprendizaje/rutas/${card.slug}?leccion=unit-a#leccion-unit-a`);
+    const details = html.slice(html.indexOf("<details"), html.indexOf("</details>"));
+    expect(details).toContain("Aprendizaje comprobado");
+    expect(details).toContain("Repaso a largo plazo pendiente");
+    expect(details).toContain("2 actividades cubiertas por aprendizaje previo");
+  });
+  it("keeps the route available without inventing progress if the summary cannot load", () => {
+    const { card } = studentFixture();
+    const html = renderToStaticMarkup(<LearningDashboardRoutes routes={[{ card, state: null }]} unavailable />);
+    expect(html).toContain("Reintentar");
+    expect(html).toContain("No pudimos cargar tu progreso");
+    expect(html).toContain(`href="/aprendizaje/rutas/${card.slug}"`);
+    expect(html).not.toContain("<progress");
+    expect(html).not.toContain("<details");
+    expect(renderToStaticMarkup(<LearningDashboardRoutes routes={[]} unavailable={false} />)).toBe("");
+  });
   it("does not announce an unrelated unit's diagnostic XP goal", () => {
     const { path, state } = studentFixture();
     state.maintenance = maintenanceFixture().state.maintenance;
