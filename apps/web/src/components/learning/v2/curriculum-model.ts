@@ -9,14 +9,14 @@ function defaultActivityTitle(activity: CurriculumActivity) {
   return { single_choice: "Elegir la respuesta correcta", short_answer: "Recordar sin mirar", constructed_response: "Explicar con tus palabras", match: "Relacionar conceptos", image_target: "Identificar en la imagen", sequence: "Ordenar la secuencia", case: "Resolver un caso" }[activity.kind];
 }
 
-export function activityTitle(activity: CurriculumActivity, unit: V2Unit) {
+export function activityTitle(activity: CurriculumActivity, unit: V2Unit, includeObjective = true) {
   if (activity.displayTitle) return activity.displayTitle;
   const label = defaultActivityTitle(activity);
   const peers = unit.activities?.filter(other => other.objectiveKey === activity.objectiveKey
     && !other.displayTitle && defaultActivityTitle(other) === label) ?? [];
   const topic = unit.objectives.find(objective => objective.key === activity.objectiveKey)?.title ?? unit.title;
   const ordinal = peers.length > 1 ? ` (${peers.findIndex(other => other.key === activity.key) + 1}/${peers.length})` : "";
-  return `${label} · ${topic}${ordinal}`;
+  return `${label}${includeObjective ? ` · ${topic}` : ""}${ordinal}`;
 }
 
 /** Presentation joins only; eligibility and achievements come from the server. */

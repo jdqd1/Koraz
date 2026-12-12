@@ -27,6 +27,8 @@ describe("T028 shared learner state", () => {
   });
   it("due reviews offer Repasar without inventing a due date or rewarding a view", () => {
     const f = studentFixture("review"), html = renderToString(<V2PathScreen path={f.path} state={f.state} />);
+    expect(html).not.toContain(f.state.nextAction.reason);
+    expect(html).toContain("Puedes hacer hasta 10 repasos");
     expect(html.replace(/<!--.*?-->/g, "")).toContain("2 repasos pendientes"); expect(html).toContain("Repasar"); expect(html).not.toContain("autocalific");
   });
   it("rejects state belonging to a different enrollment or adopted version", () => {

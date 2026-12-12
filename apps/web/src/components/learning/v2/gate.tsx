@@ -19,7 +19,6 @@ export function GatePanel({ path, state }: { path: V2Path; state: V2State }) {
       <ul>{errors.map(item => <li key={item.objectiveKey}>{objectives.find(objective => objective.key === item.objectiveKey)?.title ?? "Objetivo por reforzar"}: requiere refuerzo y una nueva comprobación.</li>)}</ul></>
       : <p>No hay errores esenciales abiertos en el estado confirmado. Las comprobaciones disponibles se indican en la acción recomendada.</p>}
     {maintenance?.blockers.length ? <ul>{maintenance.blockers.map(blocker => <li key={blocker.objectiveKey}>{title(blocker.objectiveKey)} depende de: {blocker.blockedBy.map(title).join("; ")}. Demuestra estos objetivos y sus comprobaciones para continuar en esta rama.</li>)}</ul> : null}
-    <p>{state.nextAction.reason}</p>
     </div>
   </details>;
 }

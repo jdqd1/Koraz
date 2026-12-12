@@ -49,6 +49,10 @@ describe("unit and objective curriculum", () => {
     const topic = unit.objectives[0]!.title;
     const html = renderToStaticMarkup(<RouteCurriculum path={path} state={state} unitOnly focusUnit={unit.key} />);
     for (const ordinal of [1, 2]) expect(html).toContain(`Elegir la respuesta correcta · ${topic} (${ordinal}/2)`);
+    const detail = renderToStaticMarkup(<RouteCurriculum path={path} state={state} />);
+    expect(detail).not.toContain(`Elegir la respuesta correcta · ${topic}`);
+    for (const ordinal of [1, 2]) expect(detail).toContain(`Elegir la respuesta correcta (${ordinal}/2)`);
+    expect(detail).toContain("Territorios vasculares");
     expect(html).toContain("Territorios vasculares");
     expect(html).toContain('id="actividad-private-looking-key"');
     expect(html).not.toContain(">private-looking-key<");

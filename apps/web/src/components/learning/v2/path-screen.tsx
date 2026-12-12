@@ -17,16 +17,37 @@ export function RouteNextStep({ path, state, returnTo }: { path: V2Path; state: 
   const kind = state?.nextAction.kind;
   const recommendation = state ? recommendationTitle(path, state) : null;
   const paused = path.availability === "maintenance" || state?.availability === "maintenance";
-  const title = paused ? "Ruta en mantenimiento" : path.access === "revoked" ? "Acceso no disponible" : path.enrollmentId && !state ? "Estado por confirmar" : kind === "review" || kind === "retention" ? "Es momento de repasar"
-    : kind === "remediate" ? "Refuerza lo aprendido" : kind === "resume" ? "Retoma tu sesión"
-      : kind === "gate" ? state?.nextAction.objectiveKey ? "Comprueba tus conocimientos previos" : "Comprueba lo aprendido" : kind === "none" ? "Tu siguiente paso"
-        : path.access === "available" ? "Comienza tu ruta" : recommendation?.title ?? "Continúa aprendiendo";
-  const Icon = kind === "review" || kind === "retention" ? ArrowsClockwise : kind === "resume" || paused ? Clock : Play;
+  const review = kind === "review" || kind === "retention";
+  const title = paused ? "Ruta en mantenimiento"
+    : path.access === "revoked" ? "Acceso no disponible"
+    : path.enrollmentId && !state ? "Estado por confirmar"
+    : path.access === "available" ? "Comienza tu ruta"
+    : review ? recommendation?.unit?.title ?? "Repaso pendiente"
+    : kind === "none" ? "Tu siguiente paso"
+    : recommendation?.title ?? "Continúa aprendiendo";
+  const Icon = review ? ArrowsClockwise : kind === "resume" || paused ? Clock : Play;
+  const explain = state && !paused && path.access === "enrolled" && kind !== "none";
+  const heading = (
+    <h2 className={styles.nextStepHeading}>
+      <span className={styles.actionIcon}><Icon size={22} aria-hidden /></span>
+      {title}
+      {explain ? <CaretDown size={16} aria-hidden /> : null}
+    </h2>
+  );
+
   return <section className={styles.nextStep} aria-label="Acción recomendada">
-    <div className={styles.nextStepHeading}><span className={styles.actionIcon}><Icon size={22} aria-hidden /></span><h2>{title}</h2></div>
-    {recommendation?.unit ? <p className={styles.actionUnit}>{recommendation.unit.title}</p> : null}
+    {explain ? (
+      <details className={styles.reason}>
+        <summary>{heading}</summary>
+        {!review && recommendation?.unit ? <p><strong>{recommendation.unit.title}</strong></p> : null}
+        <p>{state.nextAction.reason === "Ofrecer hasta diez repasos; puedes continuar en otra rama"
+          ? "Puedes hacer hasta 10 repasos o continuar con otra unidad disponible."
+          : <RouteReason reason={state.nextAction.reason} timeZone={state.maintenance?.timeZone} />}</p>
+      </details>
+    ) : heading}
     <RouteAction path={path} state={state} returnTo={returnTo} showReason={false} />
-    {paused ? <p>La práctica está pausada. Tu historial se conserva.</p> : state?.nextAction.kind === "none" ? <p><RouteReason reason={state.nextAction.reason} timeZone={state.maintenance?.timeZone} /></p> : state ? <details className={styles.reason}><summary>Ver recomendación <CaretDown size={14} aria-hidden /></summary><p><RouteReason reason={state.nextAction.reason} timeZone={state.maintenance?.timeZone} /></p></details> : null}
+    {paused ? <p>La práctica está pausada. Tu historial se conserva.</p>
+      : state?.nextAction.kind === "none" ? <p><RouteReason reason={state.nextAction.reason} timeZone={state.maintenance?.timeZone} /></p> : null}
   </section>;
 }
 
@@ -34,11 +55,11 @@ export function V2PathScreen({ path, state, focusUnit, returnTo, context, notice
   const confirmed = stateMatches(path, state) ? state : null;
   const safe = safeLearningOrigin(returnTo);
   return <RouteDetailLayout title={path.title} summary={path.summary} topic={path.topicLabel} coverKey={path.coverKey} unitCount={path.units.length} origin={safe} engine="guided-v2" overview={<>
+      {confirmed ? <section className={styles.progress} aria-label="Tu progreso"><RouteSignals state={confirmed} appearance="route" /></section> : null}
       <RouteNextStep path={path} state={confirmed} returnTo={safe} />
-      {confirmed ? <section className={styles.progress} aria-label="Tu progreso"><h2>Tu progreso</h2><RouteSignals state={confirmed} appearance="overview" /></section> : null}
     </>}>
     {notice ? <p role="status">{notice}</p> : null}
-    <section className={styles.units} aria-labelledby="v2-units-title"><h2 className={styles.sectionHeading} id="v2-units-title">Unidades de la ruta</h2>
+    <section className={styles.units} aria-labelledby="v2-units-title"><h2 className={styles.sectionHeading} id="v2-units-title">Unidades de la ruta <span>{path.units.length}</span></h2>
       <RouteContent path={path} state={confirmed} focusUnit={focusUnit} returnTo={safe} context={context} />
     </section>
     {confirmed ? <>

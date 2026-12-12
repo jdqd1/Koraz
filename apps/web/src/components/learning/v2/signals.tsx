@@ -3,12 +3,13 @@ import styles from "./styles.module.css";
 import { requiredActivityLabel, v2RouteSummary } from "../route-summary";
 import { CheckCircle, Circle, ArrowsClockwise, BookOpen, ShieldCheck, Clock, CaretDown } from "@phosphor-icons/react/dist/ssr";
 
-export function RouteSignals({ state, appearance }: { state: V2State; appearance?: "overview" }) {
+export function RouteSignals({ state, appearance }: { state: V2State; appearance?: "overview" | "route" }) {
   const signals = routeSignals(state);
   const activityLabel = requiredActivityLabel(v2RouteSummary(state));
-  if (appearance === "overview") return <div className={styles.progressOverview} aria-label="Estado confirmado de la ruta">
-    <div className={styles.activityProgress}><span>{activityLabel}</span>
-      {state.plannedRequiredActivities > 0 ? <progress aria-label="Actividades completadas" value={state.completedActivities} max={state.plannedRequiredActivities} /> : null}
+  if (appearance) return <div className={styles.progressOverview} data-appearance={appearance} aria-label="Estado confirmado de la ruta">
+    <div className={styles.activityProgress}>
+      {appearance === "route" ? <span>Actividades completadas <strong>{state.completedActivities} de {state.plannedRequiredActivities}</strong></span> : <span>{activityLabel}</span>}
+      {state.plannedRequiredActivities > 0 ? <progress aria-label="Actividades completadas" aria-valuetext={activityLabel} value={state.completedActivities} max={state.plannedRequiredActivities} /> : null}
     </div>
     {signals.review > 0 || signals.reinforcement > 0 || state.dispensedActivities > 0 ? <div className={styles.progressNotes}>
       {signals.review > 0 ? <span className={styles.reviewBadge}><ArrowsClockwise size={14} aria-hidden />{signals.review} {signals.review === 1 ? "repaso pendiente" : "repasos pendientes"}</span> : null}
