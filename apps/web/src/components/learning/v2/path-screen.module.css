@@ -81,7 +81,12 @@
 .history ul { padding-left: 18px; margin: 10px 0 0; }
 @media (max-width: 700px) {
   .screen { gap: 12px; padding-top: 4px; }
-  .screen:global(.learning-path-detail) { padding-inline: 0; }
+  .screen:global(.learning-path-detail) {
+    /* Count any space already provided by the app shell toward the mobile gutters. */
+    --route-gutter: clamp(20px, 6vw, 24px);
+    max-width: calc(100vw - 2 * var(--route-gutter));
+    padding-inline: 0;
+  }
   .header { padding: 14px 14px 0; }
   .overview .progress, .overview .nextStep { padding: 12px 14px 6px; }
   .overview .nextStep { padding-block: 8px 14px; gap: 6px; }
@@ -92,14 +97,14 @@
 
 /* Guided V2: the route summary stays above the selected unit. */
 .nav, .identity, .tools { display: flex; align-items: center; }
-.nav { justify-content: space-between; margin-bottom: -10px; gap: 8px; }
+.nav { margin-bottom: -10px; }
 .nav .back { margin: 0; }
-.nav > button, .identity > button, .tools > button, .dialog > header button, .completion > button, .xp > button {
+.tools > button, .dialog > header button, .completion > button, .xp > button {
   display: inline-flex; justify-content: center; align-items: center; gap: 6px;
   cursor: pointer; min-height: 44px; min-width: 44px; border-radius: 10px;
   background: transparent; color: var(--route-muted); font-size: .84rem; font-weight: 600;
 }
-.nav > button:hover, .identity > button:hover, .tools > button:hover, .dialog > header button:hover { color: #064fb9; background: #e6efff; }
+.tools > button:hover, .dialog > header button:hover { color: #064fb9; background: #e6efff; }
 .srOnly { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
 .summary { display: grid; grid-template-columns: minmax(0, 1fr); background: #fff; border: 1px solid var(--route-line); border-radius: 18px; overflow-wrap: anywhere; }
 .overall, .continue { min-width: 0; align-content: center; padding: 12px 14px 16px; }

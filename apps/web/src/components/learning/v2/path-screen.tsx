@@ -1,5 +1,5 @@
 import Image from "next/image";
-import { ArrowsClockwise, CaretDown, CaretRight, ClockCounterClockwise, Compass, Info, Sparkle } from "@phosphor-icons/react/dist/ssr";
+import { ArrowsClockwise, CaretDown, CaretRight, Compass, Sparkle } from "@phosphor-icons/react/dist/ssr";
 import { covers, routeSignals, stateMatches, type V2Path, type V2State } from "./model";
 import { safeLearningOrigin, type LearningRouteContext } from "@/lib/learning-navigation";
 import { RouteBack } from "../route-detail-layout";
@@ -40,7 +40,7 @@ function RouteNextStep({ path, state, returnTo }: { path: V2Path; state: V2State
   </section>;
 }
 
-function Progress({ state }: { state: V2State }) {
+function Progress({ state, paused }: { state: V2State; paused: boolean }) {
   const { completedActivities: done, plannedRequiredActivities: total, dispensedActivities: covered } = state;
   return <section className={styles.completion} aria-label="Tu progreso">
     <RouteDialog title="Detalles del progreso" trigger={<>
@@ -55,6 +55,22 @@ function Progress({ state }: { state: V2State }) {
           ? "Puedes hacer hasta 10 repasos o continuar con otra unidad disponible."
           : <RouteReason reason={state.nextAction.reason} timeZone={state.maintenance?.timeZone} relativeTo={state.maintenance?.generatedAt} />}</p></details>
       ) : null}
+      <details className={styles.reason}>
+        <summary>Actualizaciones de la ruta <CaretDown size={16} aria-hidden /></summary>
+        <div className={styles.versionBody}>
+          <V2Upgrade key={state.enrollmentId} enrollmentId={state.enrollmentId} expectedVersion={state.rowVersion} disabled={paused} />
+          {state.versionHistory?.length ? <section className={styles.history} aria-label="Historial de versiones">
+            <h3>Tu historial</h3>
+            <ul>{state.versionHistory.map(item => <li key={item.versionNumber}>
+              Versión {item.versionNumber}{item.completedAt ? " · Finalización conservada" : ""}
+              {item.consumedActivities.length ? <>
+                <h4>Lecturas previas</h4>
+                <ul>{item.consumedActivities.map((title, index) => <li key={index}>{title}</li>)}</ul>
+              </> : null}
+            </li>)}</ul>
+          </section> : null}
+        </div>
+      </details>
     </RouteDialog>
     {total > 0 ? <progress aria-label="Actividades completadas" value={done} max={total} /> : null}
     {covered > 0 ? <span>{covered} ya cubiertas por diagnóstico</span> : null}
@@ -88,31 +104,12 @@ export function V2PathScreen({ path, state, focusUnit, returnTo, context, notice
   return <article className={`learning-main learning-path-detail ${styles.screen}`} data-engine-version="guided-v2">
     <div className={styles.nav}>
       <RouteBack origin={safe} />
-      {confirmed ? <RouteDialog title="Versiones e historial" trigger={<><ClockCounterClockwise size={18} aria-hidden />Historial</>}>
-        <div className={styles.versionBody}>
-          <V2Upgrade key={confirmed.enrollmentId} enrollmentId={confirmed.enrollmentId} expectedVersion={confirmed.rowVersion} disabled={paused} />
-          {confirmed.versionHistory?.length ? <section className={styles.history} aria-label="Historial de versiones">
-            <h3>Tu historial</h3>
-            <ul>{confirmed.versionHistory.map(item => <li key={item.versionNumber}>
-              Versión {item.versionNumber}{item.completedAt ? " · Finalización conservada" : ""}
-              {item.consumedActivities.length ? <>
-                <h4>Lecturas previas</h4>
-                <ul>{item.consumedActivities.map((title, index) => <li key={index}>{title}</li>)}</ul>
-              </> : null}
-            </li>)}</ul>
-          </section> : null}
-        </div>
-      </RouteDialog> : null}
     </div>
     <header className={styles.summary}>
       <div className={styles.overall}>
         <div className={styles.identity}>
           <Image className={styles.cover} alt="" width={56} height={56} src={covers[path.coverKey]} />
           <h1>{path.title}</h1>
-          <RouteDialog title="Acerca de esta ruta" trigger={<><Info size={20} aria-hidden /><span className={styles.srOnly}>Acerca de esta ruta</span></>}>
-            <strong>{path.topicLabel} · {path.units.length} {path.units.length === 1 ? "unidad" : "unidades"}</strong>
-            <p>{path.summary}</p>
-          </RouteDialog>
           {confirmed && points ? <section className={styles.xp} aria-label="Puntos de aprendizaje">
             <RouteDialog title="Puntos de aprendizaje" trigger={<>
               <Sparkle size={19} weight="fill" aria-hidden /><strong>{points.totalXp} XP</strong>
@@ -121,7 +118,7 @@ export function V2PathScreen({ path, state, focusUnit, returnTo, context, notice
             </RouteDialog>
           </section> : null}
         </div>
-        {confirmed ? <Progress state={confirmed} /> : null}
+        {confirmed ? <Progress state={confirmed} paused={paused} /> : null}
       </div>
       <div className={styles.continue}>
         <RouteNextStep path={path} state={confirmed} returnTo={safe} />

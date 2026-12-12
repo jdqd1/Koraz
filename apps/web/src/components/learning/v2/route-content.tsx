@@ -1,6 +1,6 @@
 "use client";
 
-import { CaretDown, CaretLeft, CaretRight, Check } from "@phosphor-icons/react/dist/ssr";
+import { CaretLeft, CaretRight, Check } from "@phosphor-icons/react/dist/ssr";
 import { useSearchParams } from "next/navigation";
 import { RouteDetailContent } from "../route-detail-content";
 import { contextFromQuery, learningRouteHref, type LearningRouteContext } from "@/lib/learning-navigation";
@@ -48,12 +48,9 @@ export function RouteContent({ path, state: snapshot, focusUnit, returnTo, conte
   const heading = <div className={styles.activeUnit} data-unit-nav>
     {units.length > 1 ? <button type="button" onClick={() => choose(units[index - 1])} disabled={!index} aria-label="Unidad anterior"><CaretLeft size={19} aria-hidden /></button> : null}
     <div className={styles.selection}>
-      <span>Unidad {index + 1} de {units.length}{units.length > 1 ? <CaretDown size={15} aria-hidden /> : null}</span>
+      <span className={styles.unitPosition}>Unidad {index + 1} de {units.length}</span>
       <h2 aria-live="polite" id={`leccion-${selected.key}`} tabIndex={-1} data-unit-key={selected.key}>{selected.title}</h2>
       <UnitMeta unit={selected} state={state} />
-      {units.length > 1 ? <select aria-label="Cambiar de unidad" value={selected.key} onChange={event => choose(units[event.currentTarget.selectedIndex])}>
-        {units.map((unit, i) => <option value={unit.key} key={unit.key}>{i + 1}. {unit.title}</option>)}
-      </select> : null}
     </div>
     {units.length > 1 ? <button type="button" onClick={() => choose(units[index + 1])} disabled={index === units.length - 1} aria-label="Unidad siguiente"><CaretRight size={19} aria-hidden /></button> : null}
   </div>;
