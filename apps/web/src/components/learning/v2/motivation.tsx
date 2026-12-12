@@ -1,4 +1,4 @@
-import { Sparkle } from "@phosphor-icons/react/dist/ssr";
+import { CaretDown, Sparkle } from "@phosphor-icons/react/dist/ssr";
 import type { V2Path, V2State } from "./model";
 import { RouteAction } from "./route-action";
 import { MaintenanceDate } from "./maintenance";
@@ -15,23 +15,16 @@ export function LearningPoints({ path, state, unitKey, returnTo }: { path: V2Pat
   const repeats = motivation.practiceOffers.filter(item => !unit || unit.objectives.some(objective => objective.key === item.objectiveKey));
   const rules = motivation.rules;
   return <section className={styles.points} aria-label="Puntos de aprendizaje">
-    <div className={styles.balance}><Sparkle size={22} weight="fill" aria-hidden /><strong>{motivation.totalXp} XP</strong><span>{motivation.routeXp} en esta ruta</span></div>
+    <div className={styles.balance}><Sparkle size={22} weight="fill" aria-hidden /><strong>{motivation.totalXp} XP</strong><span>en total</span>
+      <span><b>{motivation.routeXp}</b> en esta ruta</span></div>
     {target && destination?.requiredXp !== undefined ? <div className={styles.goal}>
       <strong>{target.title}</strong><progress aria-label="XP para habilitar el diagnóstico" value={Math.min(motivation.totalXp, destination.requiredXp)} max={destination.requiredXp} />
-      <p>{destination.remainingXp ? `Te faltan ${destination.remainingXp} XP para habilitar su diagnóstico.` : "Ya tienes los XP necesarios para hacer el diagnóstico."} Aprobarlo permite entrar a este objetivo.</p>
+      <p>{destination.remainingXp ? `Te faltan ${destination.remainingXp} XP para habilitar el diagnóstico.` : "Ya puedes hacer el diagnóstico."} Si apruebas, podrás avanzar.</p>
       {destination.status === "available" && destination.assessmentKey ? <RouteAction path={path} state={state} returnTo={returnTo}
         target={{ kind: "assessment", key: destination.assessmentKey, objectiveKey: destination.objectiveKey }}
         label="Hacer diagnóstico para avanzar" showReason={false} appearance="secondary" /> : null}
     </div> : null}
-    <h3>Cómo ganar más XP</h3>
-    <ul className={styles.rules}>
-      <li><strong>+{rules.firstRecall} XP</strong> al recordar un objetivo por primera vez.</li>
-      <li><strong>+{rules.mastery} XP</strong> al demostrar que lo dominas.</li>
-      <li><strong>+{rules.consolidation} XP</strong> al recordarlo en repasos posteriores.</li>
-    </ul>
-    <p>Cada tema previo pendiente requiere 20 XP para intentar el diagnóstico. Los puntos no se gastan. Tus respuestas demuestran el dominio.</p>
-    <h3>{motivation.extraToday} de {rules.dailyLimit} XP extra hoy</h3>
-    <p>Corregir un error da hasta {rules.recovery} XP y repetir un acierto hasta {rules.practice} XP. Responde sin ayuda tras al menos 10 minutos. Cada pregunta y sus variantes dan puntos extra una vez al día.</p>
+    <div className={styles.daily}>XP extra hoy <strong>{motivation.extraToday} de {rules.dailyLimit}</strong></div>
     {repeats.length ? <ul className={styles.repeats}>{repeats.slice(0, 3).map(item => <li key={item.key}>
         <strong>{item.reason === "correct_error" ? "Corregir un error" : "Mantener lo aprendido"}</strong>
         <span>{path.units.flatMap(unit => unit.objectives).find(objective => objective.key === item.objectiveKey)?.title}</span>
@@ -39,6 +32,18 @@ export function LearningPoints({ path, state, unitKey, returnTo }: { path: V2Pat
           label={item.xp ? `Practicar por hasta ${item.xp} XP` : "Practicar sin XP nuevos"} showReason={false} appearance="secondary" />
           : item.availableAfter ? <p>Disponible <MaintenanceDate value={item.availableAfter} timeZone={state.maintenance?.timeZone} relativeTo={state.maintenance?.generatedAt} friendly />.</p>
             : <p>Completa primero el refuerzo de los conocimientos previos.</p>}
-      </li>)}</ul> : <p>Al completar una pregunta podrás volver a practicarla. Prioriza las actividades recomendadas y los repasos.</p>}
+      </li>)}</ul> : <p>Podrás practicar de nuevo cuando completes una pregunta.</p>}
+    <details className={styles.rules}>
+      <summary>Cómo ganar más XP <CaretDown size={16} aria-hidden /></summary>
+      <ul>
+        <li>Primer recuerdo de un objetivo <strong>+{rules.firstRecall} XP</strong></li>
+        <li>Demostrar dominio <strong>+{rules.mastery} XP</strong></li>
+        <li>Consolidar con repasos <strong>+{rules.consolidation} XP</strong></li>
+        <li>Corregir un error <strong>Hasta {rules.recovery} XP</strong></li>
+        <li>Repetir un acierto <strong>Hasta {rules.practice} XP</strong></li>
+      </ul>
+      <p>Para ganar XP extra, espera al menos 10 minutos y responde sin ayuda. Cada pregunta y sus variantes cuentan una vez al día.</p>
+      <p>El diagnóstico requiere 20 XP por tema previo pendiente. Los puntos no se gastan ni acreditan dominio.</p>
+    </details>
   </section>;
 }

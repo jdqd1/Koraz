@@ -165,7 +165,13 @@ test("continuing opens the authorized activity of the selected unit with its pin
   await expect(page).toHaveURL(new RegExp(`/aprendizaje/sesiones/${id(4)}`));
   expect(body).toMatchObject({ enrollmentId: id(3), expectedEnrollmentVersion: 4, target: { kind: "activity", key: "practice-portal" } });
   const returnTo = new URL(page.url()).searchParams.get("returnTo");
-  expect(returnTo).toContain("unit=portal");
+  const detail = new URL(returnTo!, page.url());
+  expect(detail.pathname).toBe("/aprendizaje/rutas/abdomen");
+  expect(detail.searchParams.get("leccion")).toBe("portal");
+  expect(detail.searchParams.get("actividad")).toBe("practice-portal");
+  const origin = new URL(detail.searchParams.get("returnTo")!, page.url());
+  expect(origin.pathname).toBe("/aprendizaje/mapa");
+  expect(origin.searchParams.get("unit")).toBe("portal");
 });
 
 test("missing state never becomes zero progress or an enabled continuation", async ({ page }) => {

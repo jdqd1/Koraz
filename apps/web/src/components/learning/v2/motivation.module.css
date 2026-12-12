@@ -1,16 +1,19 @@
-.points { background: #fff; color: #1d1d1f; font-size: .82rem; min-width: 0; }
-.balance { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.balance svg { color: #ab6c05; flex-shrink: 0; }
-.balance strong { font-size: 1.08rem; }
-.balance span { color: #626267; margin-left: auto; font-size: .75rem; }
-.goal { display: grid; gap: 7px; margin-top: 14px; }
-.goal strong { font-size: .8rem; }
-.goal progress { width: 100%; height: 10px; accent-color: #aa6700; }
-.points p { color: #626267; line-height: 1.6; margin: 8px 0; overflow-wrap: anywhere; }
-.points h3 { margin: 18px 0 8px; font-size: .94rem; }
-.repeats { display: grid; gap: 12px; margin: 12px 0 0; padding: 0; list-style: none; }
-.repeats li { display: grid; gap: 4px; padding-top: 12px; border-top: 1px solid #e5e5ea; }
-.repeats span { color: #626267; overflow-wrap: anywhere; }
-.rules { list-style: none; padding: 0; display: grid; gap: 6px; }
-.rules strong { color: #805000; }
-.goal > div, .repeats li > div { margin: 0; }
+.points { color: var(--route-ink); font-size: .9rem; min-width: 0; }
+.balance, .daily, .rules summary, .rules li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.balance { color: var(--route-muted); gap: 4px; }
+.balance svg, .rules strong { color: #895600; }
+.balance strong { font-size: 1.25rem; color: var(--route-ink); }
+.balance span:last-child { margin-left: auto; }
+.goal { display: grid; gap: 8px; margin-top: 16px; }
+.goal progress { width: 100%; height: 12px; accent-color: #985f00; }
+.points p, .repeats span { color: var(--route-muted); }
+.daily, .rules { border-top: 1px solid var(--route-line); margin-top: 18px; }
+.daily { padding-top: 14px; }
+.daily, .rules summary, .rules li { justify-content: space-between; }
+.repeats, .rules ul { display: grid; gap: 12px; margin: 12px 0 0; padding: 0; list-style: none; }
+.repeats li { display: grid; gap: 4px; }
+.goal > div, .repeats li > div { margin: 4px 0 0; }
+.rules summary { color: var(--route-blue); font-weight: 600; cursor: pointer; min-height: 48px; }
+.rules[open] svg { transform: rotate(180deg); }
+.rules strong { white-space: nowrap; }
+.rules p { margin-top: 12px; }

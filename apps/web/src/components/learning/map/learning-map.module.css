@@ -306,6 +306,8 @@ button.originLabel { cursor: pointer; }
   .list .card { max-width: 440px; justify-self: center; }
   .panel { width: 100%; }
   .modalPanel { top: auto; bottom: 0; width: 100%; height: min(86dvh, 780px); max-height: 86dvh; border-radius: 26px 26px 0 0; overflow: hidden; box-shadow: 0 -8px 30px rgb(15 20 30 / 12%); }
+  .modalPanel:has(.panel[data-engine-version="guided-v2"]) { height: auto; }
+  .modalPanel .panel[data-engine-version="guided-v2"] { height: auto; max-height: 86dvh; overflow-y: auto; }
   .modalPanel::before { position: absolute; top: 10px; left: calc(50% - 20px); z-index: 2; width: 40px; height: 4px; border-radius: 99px; background: #ced1d8; content: ""; }
   .modalPanel .panelHeader { padding: 30px 18px 18px; }
   .panelHeader h2 { font-size: 21px; }

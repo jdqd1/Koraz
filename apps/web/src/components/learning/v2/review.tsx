@@ -1,6 +1,7 @@
 import { MaintenanceSection } from "./maintenance-section";
 import Link from "next/link";
 import { routeHref, stateMatches, type V2Path, type V2State } from "./model";
+import { RouteReason } from "./route-reason";
 import { RouteAction } from "./route-action";
 import { RouteSignals } from "./signals";
 import { DiagnosticPanel } from "./diagnostic";
@@ -18,17 +19,21 @@ export function V2ReviewScreen({ path, state }: { path: V2Path; state: V2State |
     <header className={styles.reviewHeader}><h1>Repaso y práctica</h1><span>{path.title}</span></header>
     {confirmed ? <>
       <section className={routeStyles.nextStep} aria-label="Práctica recomendada">
-        <div className={routeStyles.nextStepHeading}><span className={routeStyles.actionIcon}><ArrowsClockwise size={22} aria-hidden /></span><h2>Tu siguiente paso</h2></div>
-        <p>{confirmed.dueReviews ? `${confirmed.dueReviews} ${confirmed.dueReviews === 1 ? "objetivo pendiente" : "objetivos pendientes"} de repaso.` : "No hay repasos vencidos en el estado confirmado de esta ruta."}</p>
+        <h2>{confirmed.dueReviews ? `${confirmed.dueReviews} ${confirmed.dueReviews === 1 ? "objetivo pendiente" : "objetivos pendientes"} de repaso` : "Sin repasos pendientes"}</h2>
         <RouteAction path={path} state={confirmed} showReason={false} />
-        <details className={styles.help}><summary>Ver recomendación</summary><p>{confirmed.nextAction.reason}</p><p>Puedes continuar aprendiendo sin vaciar todos los repasos. La próxima actividad se confirma al abrirla.</p></details>
+        {confirmed.nextAction.kind === "none" ? <p><RouteReason reason={confirmed.nextAction.reason} timeZone={confirmed.maintenance?.timeZone} relativeTo={confirmed.maintenance?.generatedAt} /></p> :
+          <details className={styles.help}>
+            <summary>Ver recomendación</summary>
+            <p><RouteReason reason={confirmed.nextAction.reason} timeZone={confirmed.maintenance?.timeZone} relativeTo={confirmed.maintenance?.generatedAt} /></p>
+            {confirmed.dueReviews ? <p>Puedes continuar aprendiendo sin vaciar todos los repasos.</p> : null}
+          </details>}
         <div className={styles.actions}><Link href={routeHref(path.slug)}>Consultar esta ruta</Link><Link href="/aprendizaje">Consultar otras rutas</Link></div>
       </section>
-      <section className={routeStyles.progress} aria-label="Tu progreso"><h2>Tu progreso</h2><RouteSignals state={confirmed} appearance="overview" /></section>
+      <section className={routeStyles.progress} aria-label="Tu progreso"><h2>Tu progreso</h2><RouteSignals state={confirmed} appearance="review" /></section>
+      <ReviewQueuePanel path={path} state={confirmed} />
       <DiagnosticPanel path={path} state={confirmed} />
       <GatePanel path={path} state={confirmed} />
       <RemediationPanel path={path} state={confirmed} />
-      <ReviewQueuePanel path={path} state={confirmed} />
       <AvailableBranches path={path} state={confirmed} />
       <MaintenancePanel path={path} state={confirmed} />
     </> : <section className={styles.panel} role="alert"><h2>Estado por confirmar</h2><p>{path.access === "revoked" ? "El acceso a esta ruta no está disponible. Tu historial se conserva." : "No pudimos cargar el estado confirmado de esta ruta. Vuelve a abrirla para revisar las opciones disponibles."}</p><Link href={routeHref(path.slug)}>Volver a la ruta</Link></section>}
@@ -39,14 +44,17 @@ export function ReviewQueuePanel({ path, state, inline }: { path: V2Path; state:
   const maintenance = state.maintenance;
   if (!maintenance) return null;
   const objectives = path.units.flatMap(unit => unit.objectives);
-  return <MaintenanceSection inline={inline} label="Grupo de repaso" open={maintenance.reviewBatch.length > 0} heading={<><ArrowsClockwise size={20} aria-hidden /><h2>{maintenance.reviewBatch.length ? "Repasos pendientes" : "Repasos"}</h2>{maintenance.reviewBatch.length ? <span className={styles.badge} data-tone="review">{maintenance.reviewBatch.length}</span> : null}</>}>
-    {inline && !maintenance.reviewBatch.length ? <p>No hay repasos disponibles en este grupo.</p> : null}
+  return <MaintenanceSection inline={inline} label="Grupo de repaso" open={maintenance.reviewBatch.length > 0} heading={<><ArrowsClockwise size={20} aria-hidden /><h2>{maintenance.reviewBatch.length ? "Repasos disponibles" : "Repasos"}</h2>{maintenance.reviewBatch.length ? <span className={styles.badge} data-tone="review">{maintenance.reviewBatch.length}</span> : null}</>}>
+    {inline && !maintenance.reviewBatch.length ? <p>No hay repasos disponibles ahora.</p> : null}
     {maintenance.reviewBatch.length ? <ol className={styles.reviewList}>{maintenance.reviewBatch.map((item) => {
       const title = objectives.find(objective => objective.key === item.objectiveKey)?.title ?? "Objetivo para repasar";
       return <li key={item.objectiveKey}><div><strong>{title}</strong><p>Pendiente desde <MaintenanceDate value={item.dueAt} timeZone={maintenance.timeZone} compact />.</p></div><RouteAction path={path} state={state} target={{ kind: "review", key: item.key }} label="Repasar" showReason={false} appearance="secondary" /></li>;
     })}</ol> : null}
     {state.nextAction.kind === "resume" ? <p>Termina o reanuda la sesión abierta antes de abrir otra práctica.</p> : null}
-    <details className={styles.help}><summary>Cómo funcionan los repasos</summary><p>{maintenance.reviewBatch.length ? `${maintenance.reviewBatch.length} ${maintenance.reviewBatch.length === 1 ? "objetivo disponible" : "objetivos disponibles"} en este grupo, hasta diez a la vez.` : "No hay práctica de repaso disponible en este grupo. Consulta la próxima acción y las fechas confirmadas."}</p><p>Cada objetivo abre su propia práctica. Puedes parar después de cualquiera o continuar en otra rama disponible; no necesitas vaciar la cola.</p></details>
+    {maintenance.reviewBatch.length ? <details className={styles.help}>
+      <summary>Cómo funcionan los repasos</summary>
+      <p>Cada objetivo abre su propia práctica. Verás hasta diez a la vez y puedes parar cuando quieras.</p>
+    </details> : null}
   </MaintenanceSection>;
 }
 
@@ -64,8 +72,8 @@ export function RouteMaintenance({ path, state }: { path: V2Path; state: V2State
   return <div className={styles.screen}>
     <ReviewQueuePanel path={path} state={state} inline />
     <RemediationPanel path={path} state={state} inline />
-    <AvailableBranches path={path} state={state} inline />
     <GatePanel path={path} state={state} inline />
-    <MaintenancePanel path={path} state={state} inline />
+    <MaintenancePanel path={path} state={state} />
+    <AvailableBranches path={path} state={state} />
   </div>;
 }

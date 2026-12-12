@@ -9,22 +9,23 @@ export function ProgressDetails({ state }: { state: V2State }) {
       <ul className={styles.milestones}>{[
         { title: "Actividades", label: state.completedAt ? "Completadas" : "En curso", reached: !!state.completedAt, Icon: BookOpen, description: signals.completion },
         { title: "Lo aprendido", label: state.masteredAt ? "Comprobado" : "Por comprobar", reached: !!state.masteredAt, Icon: ShieldCheck, description: signals.mastery },
-        { title: "Repaso con el tiempo", label: state.consolidatedAt ? "Comprobado" : "Pendiente", reached: !!state.consolidatedAt, Icon: Clock, description: signals.consolidation },
+        { title: "Repaso a largo plazo", label: state.consolidatedAt ? "Comprobado" : "Pendiente", reached: !!state.consolidatedAt, Icon: Clock, description: signals.consolidation },
       ].map(item => <li key={item.title} data-reached={item.reached} aria-label={item.description}><span className={styles.milestoneIcon}><item.Icon size={18} aria-hidden /></span><strong>{item.title}</strong><span className={styles.milestoneState}>{item.reached ? <CheckCircle size={14} weight="fill" aria-hidden /> : <Circle size={14} aria-hidden />}{item.label}</span></li>)}</ul>
-      <p>El avance cuenta las actividades obligatorias realizadas. Los repasos, refuerzos y actividades opcionales van aparte. Las que cubriste por diagnóstico se incluyen en el total, pero no se suman como realizadas.</p>
+      <p>Solo cuentan las actividades obligatorias realizadas.{state.dispensedActivities > 0 ? " Las cubiertas por diagnóstico se incluyen en el total, pero no suman como realizadas." : null}</p>
   </div>;
 }
 
-export function RouteSignals({ state, appearance }: { state: V2State; appearance?: "overview" }) {
+export function RouteSignals({ state, appearance }: { state: V2State; appearance?: "overview" | "review" }) {
   const signals = routeSignals(state);
   const activityLabel = requiredActivityLabel(v2RouteSummary(state));
+  const showReviews = appearance !== "review" && signals.review > 0;
   if (appearance) return <div className={styles.progressOverview} data-appearance={appearance} aria-label="Estado confirmado de la ruta">
     <div className={styles.activityProgress}>
       <span>{activityLabel}</span>
       {state.plannedRequiredActivities > 0 ? <progress aria-label="Actividades completadas" aria-valuetext={activityLabel} value={state.completedActivities} max={state.plannedRequiredActivities} /> : null}
     </div>
-    {signals.review > 0 || signals.reinforcement > 0 || state.dispensedActivities > 0 ? <div className={styles.progressNotes}>
-      {signals.review > 0 ? <span className={styles.reviewBadge}><ArrowsClockwise size={14} aria-hidden />{signals.review} {signals.review === 1 ? "repaso pendiente" : "repasos pendientes"}</span> : null}
+    {showReviews || signals.reinforcement > 0 || state.dispensedActivities > 0 ? <div className={styles.progressNotes}>
+      {showReviews ? <span className={styles.reviewBadge}><ArrowsClockwise size={14} aria-hidden />{signals.review} {signals.review === 1 ? "repaso pendiente" : "repasos pendientes"}</span> : null}
       {signals.reinforcement > 0 ? <span className={styles.reinforceBadge}>{signals.reinforcement} {signals.reinforcement === 1 ? "objetivo" : "objetivos"} por reforzar</span> : null}
       {state.dispensedActivities > 0 ? <span>{state.dispensedActivities} actividades ya cubiertas por tu aprendizaje previo</span> : null}
     </div> : null}

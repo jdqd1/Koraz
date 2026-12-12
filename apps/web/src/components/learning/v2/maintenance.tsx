@@ -63,7 +63,7 @@ export function MaintenancePanel({ path, state, inline }: { path: V2Path; state:
     })}</ul>
     {!state.maintenance ? <p>Actualiza la ruta para consultar las próximas fechas de repaso y evaluación.</p> : null}
     <p className={styles.note}>Las fechas se muestran en tu horario local.</p>
-    <details className={styles.help}><summary>Cómo se comprueba lo aprendido</summary><p>El repaso y las evaluaciones diferidas permiten volver a comprobar lo aprendido. Las mediciones de 7 y 30 días cuentan días reales desde el dominio; no prometen memoria permanente.</p><p>Un repaso pendiente no significa que hayas fallado.</p></details>
+    <details className={styles.help}><summary>Cómo se comprueba lo aprendido</summary><p>Las comprobaciones a los 7 y 30 días reales desde el dominio evalúan qué recuerdas.</p><p>Un repaso pendiente no significa que hayas fallado.</p></details>
   </MaintenanceSection>;
 }
 
