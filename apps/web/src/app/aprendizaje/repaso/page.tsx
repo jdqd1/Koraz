@@ -14,7 +14,7 @@ export default async function LearningReviewPage({ searchParams }: {
   const minutes = requested === 5 || requested === 20 ? requested : 10;
   if (query.motor === "guided-v2") {
     const result = query.ruta ? await getLearningV2Path(query.ruta) : null;
-    if (!result || result.status !== "ready") return <main className="learning-main learning-empty" data-engine-version="guided-v2"><h1>Repaso por objetivos</h1><p role="alert">No pudimos cargar esta ruta para tu cuenta. Tu historial se conserva.</p><Link href="/aprendizaje?tab=rutas">Volver a las rutas</Link></main>;
+    if (!result || result.status !== "ready") return <main className="learning-main learning-empty" data-engine-version="guided-v2"><h1>Repaso por objetivos</h1><p role="alert">No pudimos cargar esta ruta para tu cuenta. Tu historial se conserva.</p><Link href="/aprendizaje">Volver a las rutas</Link></main>;
     const path = result.value.path;
     const current = path.enrollmentId ? await getLearningV2State(path.enrollmentId) : null;
     return <V2ReviewScreen path={path} state={current?.status === "ready" ? current.value.state : null} />;

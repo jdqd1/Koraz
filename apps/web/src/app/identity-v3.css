@@ -238,28 +238,6 @@ textarea {
   --learning-warning-soft: #fff8e8;
 }
 
-.learning-heading {
-  border-color: #dce1ff;
-  background:
-    radial-gradient(circle at 86% 14%, rgb(152 165 255 / 30%), transparent 31%),
-    linear-gradient(135deg, #ffffff 0%, #f1f3ff 62%, #e9edff 100%);
-}
-
-.learning-heading::after {
-  align-self: stretch;
-  background: linear-gradient(150deg, transparent 15%, rgb(83 100 217 / 10%) 15% 38%, transparent 38% 54%, rgb(152 165 255 / 17%) 54% 72%, transparent 72%);
-  content: "";
-  pointer-events: none;
-}
-
-.learning-heading::after {
-  width: min(28vw, 19rem);
-  height: 140%;
-  margin-left: auto;
-  transform: rotate(8deg);
-}
-
-.learning-tabs a.is-active,
 .learning-editor-tabs button.is-active {
   background: #e7eaff;
   color: var(--koras-primary);

@@ -1,4 +1,5 @@
 "use client";
+import { ReviewLink } from "../learning-today-panel";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ReactFlowProvider } from "@xyflow/react";
@@ -344,6 +345,7 @@ function Workspace() {
             <span className={styles.status} role="status">
               {loading ? "Abriendo…" : queue.state === "saving" ? "Guardando…" : queue.state === "saved" ? "" : "Posiciones pendientes"}
             </span>
+            {!level?.route.nodeId ? <ReviewLink className={styles.button} /> : null}
             <button className={`${styles.button} ${styles.viewToggle}`} aria-label={list ? "Vista de mapa" : "Vista de lista"} title={list ? "Mapa" : "Lista"} onClick={() => setList(!list)}>
               {list ? <MapTrifold size={19} /> : <ListBullets size={19} />}
             </button>

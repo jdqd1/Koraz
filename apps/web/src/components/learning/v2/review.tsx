@@ -22,7 +22,7 @@ export function V2ReviewScreen({ path, state }: { path: V2Path; state: V2State |
         <p>{confirmed.dueReviews ? `${confirmed.dueReviews} ${confirmed.dueReviews === 1 ? "objetivo pendiente" : "objetivos pendientes"} de repaso.` : "No hay repasos vencidos en el estado confirmado de esta ruta."}</p>
         <RouteAction path={path} state={confirmed} showReason={false} />
         <details className={styles.help}><summary>Ver recomendación</summary><p>{confirmed.nextAction.reason}</p><p>Puedes continuar aprendiendo sin vaciar todos los repasos. La próxima actividad se confirma al abrirla.</p></details>
-        <div className={styles.actions}><Link href={routeHref(path.slug)}>Consultar esta ruta</Link><Link href="/aprendizaje?tab=rutas">Consultar otras rutas</Link></div>
+        <div className={styles.actions}><Link href={routeHref(path.slug)}>Consultar esta ruta</Link><Link href="/aprendizaje">Consultar otras rutas</Link></div>
       </section>
       <section className={routeStyles.progress} aria-label="Tu progreso"><h2>Tu progreso</h2><RouteSignals state={confirmed} appearance="overview" /></section>
       <DiagnosticPanel path={path} state={confirmed} />

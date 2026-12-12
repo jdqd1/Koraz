@@ -6,7 +6,7 @@ test.beforeAll(async({request})=>{
   test.setTimeout(420000);
   const ready=await (await request.get(api+"/__test/ready")).json();
   // Confirm the built application routes against the guarded local API.
-  const warm=["/panel/rutas/nueva?mode=v2",`/panel/rutas/${ready.fixtures.editorial.pathId}`,"/api/v2/editor/learning-paths/source-catalog?limit=24&q=","/aprendizaje/rutas/t035-small","/api/v2/guided-learning/paths/t035-small","/aprendizaje/sesiones/77000000-0000-4000-8000-000000009999","/aprendizaje?tab=hoy","/aprendizaje/mapa","/aprendizaje/repaso?motor=guided-v2&ruta=t035-small"];
+  const warm=["/panel/rutas/nueva?mode=v2",`/panel/rutas/${ready.fixtures.editorial.pathId}`,"/api/v2/editor/learning-paths/source-catalog?limit=24&q=","/aprendizaje/rutas/t035-small","/api/v2/guided-learning/paths/t035-small","/aprendizaje/sesiones/77000000-0000-4000-8000-000000009999","/aprendizaje","/aprendizaje/mapa","/aprendizaje/repaso?motor=guided-v2&ruta=t035-small"];
   for(const path of warm){console.log(`Preparing local route ${path}`);await request.get(path,{headers:{cookie:"t035=editor"},timeout:120000});}
 });
 async function actor(page:Page,name:string){
@@ -187,8 +187,8 @@ test("E05 disconnect before/after commit, reload and two tabs preserve one answe
 test("E06 home, real map, route, session and review keep the pinned server state",async({page},info)=>{
   await actor(page,student(7,info.project.name==="mobile"));await enroll(page);
   const ready=await page.request.post(api+`/__test/map/${student(7,info.project.name==="mobile")}`,{data:{}});expect(ready.ok()).toBeTruthy();
-  await page.goto("/aprendizaje?tab=hoy");await expect(page.getByText("Ruta T035 pequeña",{exact:true}).first()).toBeVisible();
-  await page.goto("/aprendizaje/mapa");await page.getByRole("button",{name:"Abrir Tema T035",exact:true}).click();await expect(page.getByText("Ruta T035 pequeña",{exact:true}).first()).toBeVisible();
+  await page.goto("/aprendizaje");await expect(page).toHaveURL(/\/aprendizaje\/mapa$/);
+  await page.getByRole("button",{name:"Abrir Tema T035",exact:true}).click();await expect(page.getByText("Ruta T035 pequeña",{exact:true}).first()).toBeVisible();
   for(const [key,kind] of [["study","study"],["constructed","constructed_response"],["choice","single_choice"],["short","short_answer"],["apply","single_choice"]]){await launch(page,`${key}-1`);await answer(page,kind!);await finish(page);}
   const confirmed=await state(page);expect(confirmed.objectives[0].firstMasteredAt).not.toBeNull();
   await page.request.post(api+"/__test/clock",{data:{days:1}});

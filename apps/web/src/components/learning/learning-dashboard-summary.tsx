@@ -68,7 +68,7 @@ export function LearningDashboardSummary({
         <div className="dashboard-learning-state-card">
           <span className="dashboard-learning-mark"><Compass aria-hidden="true" size={25} /></span>
           <div><strong>Aprende con una ruta</strong><p>Elige un tema y recibe una secuencia flexible de comprensión, práctica y repaso.</p></div>
-          <Link className="learning-primary-button" href="/aprendizaje?tab=rutas">Elegir tema <ArrowRight aria-hidden="true" size={18} /></Link>
+          <Link className="learning-primary-button" href="/aprendizaje">Elegir tema <ArrowRight aria-hidden="true" size={18} /></Link>
         </div>
       </section>
     );
@@ -91,7 +91,7 @@ export function LearningDashboardSummary({
       <section aria-labelledby="dashboard-learning-title" className="dashboard-learning-block dashboard-learning-path-block">
         <div className="dashboard-learning-section-heading section-heading-row">
           <h2 id="dashboard-learning-title">Ruta de aprendizaje</h2>
-          <Link href="/aprendizaje?tab=rutas">Ver todas <ArrowRight aria-hidden="true" size={17} /></Link>
+          <Link href="/aprendizaje">Ver todas <ArrowRight aria-hidden="true" size={17} /></Link>
         </div>
 
         <article className="dashboard-learning-route">

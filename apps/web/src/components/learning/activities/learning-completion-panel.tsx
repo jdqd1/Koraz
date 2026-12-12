@@ -35,8 +35,8 @@ export function LearningCompletionPanel({ attempt, awards, progress, returnHref 
       </div></details> : null}
       <div className="learning-completion-actions">
         {attempt.manifest.projection === "review" ? <Link className="learning-primary-button" href="/aprendizaje/repaso">Ver repasos pendientes</Link> : null}
-        <Link className="learning-primary-button" href={returnHref ?? "/aprendizaje?tab=hoy"}>{returnHref ? learningReturnLabel(returnHref) : "Continuar"} <ArrowRight aria-hidden="true" size={19} /></Link>
-        <Link className="learning-secondary-button" href={attempt.pathSlug ? `/aprendizaje/rutas/${attempt.pathSlug}` : "/aprendizaje?tab=rutas"}><MapTrifold aria-hidden="true" size={19} />{attempt.pathSlug ? "Volver a mi ruta" : "Elegir otra actividad"}</Link>
+        <Link className="learning-primary-button" href={returnHref ?? "/aprendizaje"}>{returnHref ? learningReturnLabel(returnHref) : "Continuar"} <ArrowRight aria-hidden="true" size={19} /></Link>
+        <Link className="learning-secondary-button" href={attempt.pathSlug ? `/aprendizaje/rutas/${attempt.pathSlug}` : "/aprendizaje"}><MapTrifold aria-hidden="true" size={19} />{attempt.pathSlug ? "Volver a mi ruta" : "Elegir otra actividad"}</Link>
       </div>
     </section>
   );

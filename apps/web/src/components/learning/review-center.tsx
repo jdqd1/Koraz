@@ -28,7 +28,7 @@ export function ReviewCenter({ home, routes, unavailable, minutes }: {
 }) {
   const openReview = home?.tasks.find(task => task.kind === "resume" && task.key.startsWith("review-session:"));
   return <main className={`learning-main ${styles.screen}`}>
-    <Link href="/aprendizaje?tab=hoy">Volver a mi aprendizaje</Link>
+    <Link href="/aprendizaje">Volver a mi aprendizaje</Link>
     <header><h1>Repasos pendientes</h1><p>Elige un bloque y vuelve aquí al terminar. Las preguntas y tarjetas se cuentan por ítem; las rutas por objetivos, por objetivo.</p></header>
     <section className={styles.block} aria-label="Preguntas y tarjetas">
       <h2>Preguntas y tarjetas</h2>
@@ -42,7 +42,7 @@ export function ReviewCenter({ home, routes, unavailable, minutes }: {
     {unavailable ? <p role="alert">No pudimos consultar todas las rutas por objetivos. Sus repasos pueden seguir pendientes.</p> : null}
     {routes.map(({ card, path, state }) => <ReviewRouteBlock key={card.id} card={card} path={path} state={state} />)}
     {!unavailable && !routes.length ? <p>No tienes rutas por objetivos inscritas.</p> : null}
-    <nav className={styles.actions} aria-label="Opciones del centro de repaso"><form action="/aprendizaje/repaso" method="get"><input type="hidden" name="minutos" value={minutes} /><button type="submit" className="learning-secondary-button">Actualizar repasos</button></form><Link href="/aprendizaje?tab=rutas">Continuar aprendiendo</Link></nav>
+    <nav className={styles.actions} aria-label="Opciones del centro de repaso"><form action="/aprendizaje/repaso" method="get"><input type="hidden" name="minutos" value={minutes} /><button type="submit" className="learning-secondary-button">Actualizar repasos</button></form><Link href="/aprendizaje">Continuar aprendiendo</Link></nav>
   </main>;
 }
 

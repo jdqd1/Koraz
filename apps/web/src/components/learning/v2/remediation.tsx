@@ -25,7 +25,7 @@ export function RemediationPanel({ path, state, inline }: { path: V2Path; state:
     </article>)}
     {maintenance?.exhaustedBanks.filter(bank => !maintenance.remediation.some(item => item.objectiveKey === bank.objectiveKey)).map(bank => <p key={bank.objectiveKey}>La práctica sigue disponible. La próxima comprobación de {path.units.flatMap(unit => unit.objectives).find(item => item.key === bank.objectiveKey)?.title ?? "este objetivo"} será después de <MaintenanceDate value={bank.availableAfter} timeZone={maintenance.timeZone} compact />. Puedes pausar o elegir otra rama disponible.</p>)}
     {state.nextAction.kind === "none" ? <p>{state.nextAction.reason}</p> : null}
-    <Link href="/aprendizaje?tab=rutas">Consultar otras rutas</Link>
+    <Link href="/aprendizaje">Consultar otras rutas</Link>
     <details className={styles.help}><summary>Cómo reforzar un objetivo</summary><p>Revisa la explicación y el ejemplo antes de una nueva variante. Un error no borra el dominio que alcanzaste antes.</p><p>Puedes pausar o consultar tus otras rutas. No necesitas repetir toda la ruta para reforzar este punto.</p></details>
   </MaintenanceSection>;
 }

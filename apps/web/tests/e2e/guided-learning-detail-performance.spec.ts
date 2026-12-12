@@ -3,6 +3,7 @@ import { writeFile } from "node:fs/promises";
 import { installBrowserTiming, measureClick, type BrowserTiming } from "./learning-browser-timing";
 
 test("F07 measures the usable route detail from the browser click", async ({page}, info) => {
+  await page.context().addCookies([{ name: "f07_map", value: "off", domain: "127.0.0.1", path: "/" }]);
   await installBrowserTiming(page);
   await page.context().addCookies([{ name: "t035", value: info.project.name === "mobile" ? "student-38" : "student-37", domain: "127.0.0.1", path: "/" }]);
   await page.clock.setFixedTime(new Date("2026-10-04T12:00:00Z"));
@@ -14,7 +15,7 @@ test("F07 measures the usable route detail from the browser click", async ({page
   }
   const samples: (BrowserTiming & { requests: { kind: string; prefetch: boolean; headersMs?: number; finishedMs?: number }[] })[] = [];
   for (let index = 0; index < 30; index++) {
-    await page.goto("/aprendizaje?tab=rutas");
+    await page.goto("/aprendizaje");
     const link = page.getByRole("link", { name: "Abrir ruta Ruta T035 pequeña", exact: true });
     await expect.poll(() => link.evaluate(el => Object.entries(el).some(([key, props]) =>
       key.startsWith("__reactProps") && typeof (props as { onClick?: unknown }).onClick === "function"))).toBe(true);

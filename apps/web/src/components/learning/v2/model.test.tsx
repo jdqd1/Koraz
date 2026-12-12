@@ -5,7 +5,6 @@ import { V2PublicPathSchema, V2RouteStateSchema } from "@cediah/contracts";
 import { actionLabel, actionTarget, mergeCards, routeHref, stateMatches } from "./model";
 import { V2PathScreen } from "./path-screen";
 import { LearningPathCard } from "../learning-path-card";
-import { LearningHomeScreen } from "../learning-home-screen";
 import { V2SessionEntry } from "./session-entry";
 import { learningVisualPaths } from "../learning-visual-fixtures";
 vi.mock("next/navigation", () => ({
@@ -17,7 +16,7 @@ vi.mock("next/navigation", () => ({
 describe("T028 shared learner state", () => {
   it("keeps consumption, mastery, consolidation and due review independent on every surface", () => {
     const f = studentFixture("completed");
-    const surfaces = [renderToString(<V2PathScreen path={f.path} state={f.state} />), renderToString(<LearningHomeScreen available home={null} homeAvailable paths={[f.card]} progress={[]} tab="progreso" v2States={[f.state]} />), renderToString(<LearningHomeScreen available home={null} homeAvailable paths={[f.card]} progress={[]} tab="hoy" v2Home={f.home} v2States={[f.state]} />), renderToString(<V2SessionEntry attempt={f.attempt} state={f.state} />), renderToString(<LearningPathCard path={f.card} />)];
+    const surfaces = [renderToString(<V2PathScreen path={f.path} state={f.state} />), renderToString(<V2SessionEntry attempt={f.attempt} state={f.state} />), renderToString(<LearningPathCard path={f.card} />)];
     for (const html of surfaces) { expect(html).toContain("Actividades completadas"); expect(html).toContain("Aprendizaje por comprobar"); expect(html).toContain("Repaso a largo plazo pendiente"); expect(html).not.toContain("Aprendizaje comprobado"); }
   });
   it("retains previous achievement while displaying current critical reinforcement and blocker", () => {

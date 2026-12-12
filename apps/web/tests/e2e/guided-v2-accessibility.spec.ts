@@ -146,7 +146,7 @@ test("T037 V01/V03/V04 admin and learner viewport gallery, 200 percent zoom", as
   await capture(page, info, "learner-path");
   const enrollmentId = (await post(page, "enrollments", { pathId: ready.fixtures.small.pathId })).state.enrollmentId;
   await page.request.post(api + `/__test/map/${name}`, { data: {} });
-  for (const [label, url] of [["today", "/aprendizaje?tab=hoy"], ["map", "/aprendizaje/mapa"],
+  for (const [label, url] of [["map", "/aprendizaje/mapa"],
     ["review-empty", "/aprendizaje/repaso?motor=guided-v2&ruta=t035-small"]] as const) {
     await page.goto(url); await expect(page.locator("main").first()).toBeVisible();
     if (label === "map") await expect(page.getByRole("button", { name: "Vista de lista", exact: true })).toBeVisible();

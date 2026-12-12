@@ -5,7 +5,6 @@ import { learningVisualHome } from "./learning-visual-fixtures";
 import { studentFixture, fixtureId } from "./v2/fixtures";
 import { LearningDashboardSummary } from "./learning-dashboard-summary";
 import { LearningDashboardRoutes } from "./learning-dashboard-routes";
-import { LearningHomeScreen } from "./learning-home-screen";
 import { LearningPoints } from "./v2/motivation";
 import { maintenanceFixture } from "./v2/maintenance-fixtures";
 import { requiredActivityLabel, v1RouteSummary, v2RouteSummary } from "./route-summary";
@@ -38,18 +37,14 @@ describe("F05 confirmed route summaries", () => {
     expect(requiredActivityLabel(summary)).toBe("2 de 6 actividades obligatorias completadas");
     expect(summary).toMatchObject({ covered: 3, mastery: false, consolidation: false });
   });
-  it("shows only-V2 routes and total points without a false onboarding empty state", () => {
-    const { state, card, home: v2Home } = studentFixture();
+  it("shows only-V2 routes without a false onboarding empty state", () => {
+    const { state, card } = studentFixture();
     const home = { ...learningVisualHome, activePath: null, tasks: [] };
     expect(renderToStaticMarkup(<LearningDashboardSummary available enabled home={home} hasOtherRoutes />)).toBe("");
     const dashboard = renderToStaticMarkup(<LearningDashboardRoutes routes={[{ card, state }]} unavailable={false} />);
     expect(dashboard).toContain(card.title);
     expect(dashboard).toContain(`/aprendizaje/rutas/${card.slug}`);
-    const progress = renderToStaticMarkup(<LearningHomeScreen available homeAvailable home={home} paths={[card]} progress={[]} tab="progreso" v2Home={v2Home} v2States={[state]} />);
-    expect(progress).toContain("Puntos de aprendizaje");
-    expect(progress).not.toContain("Todavía no hay avance");
-    const today = renderToStaticMarkup(<LearningHomeScreen available homeAvailable home={home} paths={[card]} progress={[]} tab="hoy" v2Home={v2Home} v2States={[state]} />);
-    expect(today).not.toContain("Empieza con una ruta");
+    expect(dashboard).not.toContain("Empieza con una ruta");
   });
   it("keeps the next unit, required progress and due reviews visible without exposing internal recommendations", () => {
     const { card, state } = studentFixture("review");

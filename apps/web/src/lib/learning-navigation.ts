@@ -15,7 +15,8 @@ export function learningAnchor(context: LearningRouteContext) {
 }
 export function safeLearningOrigin(value: string | null | undefined): string | null {
   if (typeof value !== "string") return null;
-  return safeMapReturnHref(value) ?? (value && ["/aprendizaje", "/aprendizaje?tab=rutas", "/aprendizaje?tab=hoy", "/aprendizaje/repaso", "/dashboard"].includes(value) ? value : null);
+  if (["/aprendizaje?tab=rutas", "/aprendizaje?tab=hoy", "/aprendizaje?tab=progreso"].includes(value)) return "/aprendizaje";
+  return safeMapReturnHref(value) ?? (value && ["/aprendizaje", "/aprendizaje/repaso", "/dashboard"].includes(value) ? value : null);
 }
 export function learningRouteHref(slug: string, context: LearningRouteContext = {}) {
   const query = new URLSearchParams();

@@ -111,15 +111,16 @@ test("F07 preserves resource section, attempt and catalog context across tempora
   const route = "/aprendizaje/rutas/simulacion-f06";
   const counts = async () => (await (await page.request.get(api + "/__test/counts")).json());
   const before = await counts();
+  await page.context().addCookies([{ name: "f07_map", value: "off", domain: "127.0.0.1", path: "/" }]);
   await fault(page, "catalog");
-  await page.goto("/aprendizaje?tab=rutas");
-  const failure = page.getByRole("alert").filter({ hasText: "No pudimos cargar tus rutas de práctica por objetivos" });
+  await page.goto("/aprendizaje");
+  const failure = page.getByRole("alert").filter({ hasText: "No pudimos cargar todas las rutas" });
   await expect(failure).toBeVisible();
   await expect(page.getByRole("link", { name: "Abrir ruta Simulación de navegación F06" })).toBeVisible();
   await restore(page);
   await failure.getByRole("link", { name: "Reintentar" }).click();
   await expect(failure).toHaveCount(0);
-  await expect(page).toHaveURL(/tab=rutas/);
+  await expect(page).toHaveURL(/\/aprendizaje$/);
   await page.goto(`${route}?leccion=lectura&pestana=resources`);
   await page.getByRole("link", { name: "Consultar Lectura con seguimiento" }).click();
   await page.getByRole("button", { name: "Siguiente", exact: true }).click();
@@ -272,6 +273,7 @@ test("F07 recovers identity on the same page and stops automatic retries after f
 
 test("F07 measures cold and warm catalog navigation with request and payload budgets", async ({ page }, info) => {
   await installBrowserTiming(page);
+  await page.context().addCookies([{ name: "f07_map", value: "off", domain: "127.0.0.1", path: "/" }]);
   const name = info.project.name === "mobile" ? "student-38" : "student-37";
   await actor(page, name);
   const ready = await (await page.request.get(`${api}/__test/ready`)).json();
@@ -285,8 +287,8 @@ test("F07 measures cold and warm catalog navigation with request and payload bud
   for (const mode of ["cold", "warm"] as const) {
     for (let n = 0; n < (mode === "warm" && process.env.F07_BASELINE !== "true" ? 30 : 12); n++) {
       if (mode === "warm") {
-        await page.goto("/aprendizaje?tab=hoy");
-        await waitForClickHandler(page.getByRole("navigation", { name: "Secciones de Aprendizaje guiado" }).getByRole("link", { name: "Rutas", exact: true }));
+        await page.goto("/aprendizaje/repaso");
+        await waitForClickHandler(page.getByRole("link", { name: "Volver a mi aprendizaje", exact: true }));
       }
       await page.request.post(`${api}/__test/trace/${name}`, { data: {} });
       const started = performance.now();
@@ -302,9 +304,9 @@ test("F07 measures cold and warm catalog navigation with request and payload bud
       const failed = (request: import("@playwright/test").Request) => { const entry = requests.get(request); if (entry) { entry.endMs = performance.now() - started; entry.failure = request.failure()?.errorText; } };
       page.on("request", requested); page.on("requestfinished", finished); page.on("response", responded); page.on("requestfailed", failed);
       let timing: BrowserTiming | undefined;
-      if (mode === "cold") await page.goto("/aprendizaje?tab=rutas");
-      else timing = await measureClick(page, page.getByRole("navigation", { name: "Secciones de Aprendizaje guiado" }).getByRole("link", { name: "Rutas", exact: true }), 'section[aria-labelledby="learning-routes-title"] a[href="/aprendizaje/rutas/t035-small"]');
-      await expect(page.getByRole("heading", { name: "Rutas disponibles", exact: true })).toBeVisible();
+      if (mode === "cold") await page.goto("/aprendizaje");
+      else timing = await measureClick(page, page.getByRole("link", { name: "Volver a mi aprendizaje", exact: true }), 'main#learning-main a[href="/aprendizaje/rutas/t035-small"]');
+      await expect(page.getByRole("heading", { name: "Rutas de aprendizaje", exact: true })).toBeVisible();
       await expect(page.locator('a[href="/aprendizaje/rutas/t035-small"]').first()).toBeVisible();
       const usableMs = performance.now() - started;
       await page.waitForLoadState("networkidle");
@@ -329,7 +331,7 @@ test("F07 measures cold and warm catalog navigation with request and payload bud
     for (const mode of ["cold", "warm"] as const) {
       for (let n = 0; n < (mode === "cold" ? 12 : 30); n++) {
         if (mode === "warm") {
-          await page.goto("/aprendizaje?tab=rutas");
+          await page.goto("/aprendizaje");
           await waitForClickHandler(page.getByRole("link", { name: "Abrir ruta Ruta T035 pequeña", exact: true }));
         }
         const started = performance.now();

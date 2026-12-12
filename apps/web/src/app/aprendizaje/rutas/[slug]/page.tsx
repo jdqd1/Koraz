@@ -22,7 +22,7 @@ export default async function LearningPathPage({ params, searchParams }: { param
         <p>{result.status === "forbidden" ? "Tu cuenta no tiene acceso a esta ruta." : result.status === "unauthorized" ? "Vuelve a iniciar sesión con la misma cuenta." : "Tu progreso se conserva. Puedes reintentar en el mismo lugar."}</p>
         {result.status === "unavailable" ? <AutomaticPageRetry /> : null}
       </div>
-      {result.status === "forbidden" ? <Link className="learning-secondary-button" href="/aprendizaje?tab=rutas">Volver a las rutas</Link> : <a className="learning-secondary-button" href="">Reintentar</a>}
+      {result.status === "forbidden" ? <Link className="learning-secondary-button" href="/aprendizaje">Volver a las rutas</Link> : <a className="learning-secondary-button" href="">Reintentar</a>}
     </section></main>;
   }
   if (result.engineVersion === "guided-v2") {

@@ -8,7 +8,7 @@ import styles from "./v2/path-screen.module.css";
 
 export function RouteBack({ origin }: { origin?: string | null }) {
   const back = safeLearningOrigin(origin);
-  return <Link className={styles.back} href={back ?? "/aprendizaje?tab=rutas"}><ArrowLeft aria-hidden size={18} />{back?.startsWith("/aprendizaje/mapa") ? "Volver al mapa" : back ? "Volver al aprendizaje" : "Todas las rutas"}</Link>;
+  return <Link className={styles.back} href={back ?? "/aprendizaje"}><ArrowLeft aria-hidden size={18} />{back?.startsWith("/aprendizaje/mapa") ? "Volver al mapa" : back ? "Volver al aprendizaje" : "Todas las rutas"}</Link>;
 }
 
 export function RouteDetailLayout({ title, summary, topic, coverKey, unitCount, origin, overview, children, engine }: {

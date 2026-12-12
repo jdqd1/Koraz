@@ -15,7 +15,7 @@ export default async function LearningSessionPage({ params, searchParams }: { pa
   const [attemptResult, current] = await Promise.all([getAttemptForEngine(attemptId), getCurrentUser()]);
   if (attemptResult.status === "not_found") notFound();
   if (attemptResult.status !== "ready" || current.status !== "authenticated") {
-    return <main className="learning-main"><section className="learning-empty" role="alert"><div><h1>No pudimos recuperar la sesión</h1><p>{attemptResult.status === "forbidden" ? "Tu cuenta no tiene acceso a esta sesión." : "Reintenta para cargar el último estado confirmado."}</p></div>{attemptResult.status === "forbidden" ? <Link className="learning-secondary-button" href={returnHref ?? "/aprendizaje?tab=rutas"}>Volver</Link> : <a className="learning-secondary-button" href="">Reintentar</a>}</section></main>;
+    return <main className="learning-main"><section className="learning-empty" role="alert"><div><h1>No pudimos recuperar la sesión</h1><p>{attemptResult.status === "forbidden" ? "Tu cuenta no tiene acceso a esta sesión." : "Reintenta para cargar el último estado confirmado."}</p></div>{attemptResult.status === "forbidden" ? <Link className="learning-secondary-button" href={returnHref ?? "/aprendizaje"}>Volver</Link> : <a className="learning-secondary-button" href="">Reintentar</a>}</section></main>;
   }
   if (attemptResult.engineVersion === "guided-v2") {
     const state = await getLearningV2State(attemptResult.attempt.enrollmentId);

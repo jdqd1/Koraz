@@ -5,7 +5,7 @@ import { AppShell } from "@/components/app-shell";
 import { DashboardScreen } from "@/components/dashboard-screen";
 import { ContentDetailScreen } from "@/components/content-detail-screen";
 import { LearningCompletionPanel } from "@/components/learning/activities/learning-completion-panel";
-import { LearningHomeScreen } from "@/components/learning/learning-home-screen";
+import { LearningFallback } from "@/components/learning/learning-home-screen";
 import { LearningPathScreen } from "@/components/learning/learning-path-screen";
 import {
   learningVisualAttempt,
@@ -218,7 +218,7 @@ export default async function LearningVisualFixturePage({ searchParams }: {
       : mode === "long"
         ? learningVisualLongTitleHome
         : learningVisualHome;
-  const tab = mode === "routes" ? "rutas" : mode === "progress" ? "progreso" : "hoy";
+
   const paths = mode === "new"
     ? learningVisualPaths.map((path) => ({ ...path, enrollment: null }))
     : mode === "long"
@@ -227,14 +227,7 @@ export default async function LearningVisualFixturePage({ searchParams }: {
 
   return (
     <LearningFixtureShell>
-      <LearningHomeScreen
-        available={!error}
-        home={error ? null : home}
-        homeAvailable={!error}
-        paths={error ? [] : paths}
-        progress={error ? [] : [learningVisualProgress]}
-        tab={tab}
-      />
+      <LearningFallback paths={error ? [] : paths} unavailable={error} />
     </LearningFixtureShell>
   );
 }

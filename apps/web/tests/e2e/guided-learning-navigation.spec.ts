@@ -178,9 +178,7 @@ test("F06 V1 retains unit, activity, guide section and resource tab without dupl
   expect(v2Home.activePath).toBeNull();
   await page.goto("/dashboard");
   await expect(page.getByText(activePath.title, { exact: true }).first()).toBeVisible();
-  await page.goto("/aprendizaje?tab=hoy");
-  await expect(page.getByRole("link", { name: "Continuar mi ruta" })).toHaveAttribute("href", activePath.continueHref);
-  await page.goto("/aprendizaje?tab=progreso");
+  await expect(page.getByRole("link", { name: "Ver ruta", exact: true }).first()).toHaveAttribute("href", route);
   const progress = page.getByRole("progressbar", { name: `Progreso de ${activePath.title}` });
   await expect(progress).toHaveAttribute("value", String(activePath.completedSteps));
   await expect(progress).toHaveAttribute("max", String(activePath.totalSteps));

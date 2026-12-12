@@ -225,6 +225,11 @@ export async function createGuidedV2Server() {
   app.post("/__test/trace/:actor", async request => { traces.delete((request.params as { actor: string }).actor); return { cleared: true }; });
   app.addHook("onSend", async (request, reply, payload) => {
     if (request.url !== "/v1/auth/me") return payload;
+    if (typeof payload === "string" && /(?:^|;\s*)f07_map=off(?:;|$)/.test(request.headers.cookie ?? "")) {
+      const session = JSON.parse(payload);
+      if (session.features) session.features.guidedLearningMap = false;
+      return JSON.stringify(session);
+    }
     const fault = /(?:^|;\s*)f02_access=(service|invalid|timeout)(?:;|$)/.exec(request.headers.cookie ?? "")?.[1];
     if (fault === "service") {
       reply.code(503);
