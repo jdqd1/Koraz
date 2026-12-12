@@ -20,7 +20,13 @@ export function activityTitle(activity: CurriculumActivity, unit: V2Unit, includ
 }
 
 /** Presentation joins only; eligibility and achievements come from the server. */
-export function actionLocation(path: V2Path, state: V2State, key = state.nextAction.key) {
+export function actionLocation(path: V2Path, state: V2State, key = state.nextAction.key, assessmentObjective?: string) {
+  // A placement assessment can be shared by several units. Its key alone cannot identify the return location.
+  const destination = assessmentObjective ?? (state.nextAction.kind === "gate" && key === state.nextAction.key ? state.nextAction.objectiveKey : undefined);
+  if (destination) {
+    const unit = path.units.find(item => item.objectives.some(objective => objective.key === destination));
+    if (unit) return { unit, objective: unit.objectives.find(item => item.key === destination), activity: undefined };
+  }
   const context = key === state.nextAction.key ? state.nextActionContext : null;
   const activityUnit = path.units.find(unit => unit.activities?.some(activity => activity.key === key));
   const activity = activityUnit?.activities?.find(activity => activity.key === key);

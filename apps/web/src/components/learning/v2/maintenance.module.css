@@ -67,3 +67,11 @@
   .reviewList button { width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) { .caret { transition: none; } }
+.panel.inline { border: none; padding: 0; gap: 8px; font-size: .875rem; }
+.inline + .inline { padding-top: 16px; border-top: 1px solid #dfe6f1; border-radius: 0; }
+.inlineHeading { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.inlineHeading svg { color: #0754c3; }
+.inlineHeading h2 { font-size: 1rem; }
+.inline .actions > div, .inline .reviewList li > div { margin: 0; }
+.panel.placement { padding: 12px; gap: 6px; font-size: .825rem; background: #f5f8fe; border: 0; }
+.placement > div { margin-block: 4px; }

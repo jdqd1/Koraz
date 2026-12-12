@@ -36,8 +36,8 @@ test("F09 V1 and V2 show the active unit on the initial route screen", async ({ 
     await expect(progress).toBeVisible();
     await expect(detail.getByRole("tab", { name: "Actividades" })).toHaveAttribute("aria-selected", "true");
     const unit = detail.locator(`#leccion-${route.unit}`);
-    await expect(unit).toHaveAttribute("open", "");
-    const summary = unit.locator(":scope > summary");
+    if (route.engine === "guided-v1") await expect(unit).toHaveAttribute("open", "");
+    const summary = route.engine === "guided-v1" ? unit.locator(":scope > summary") : unit;
     await expect(summary).toBeFocused();
     await detail.locator("header img").evaluate(image => (image as HTMLImageElement).decode());
     await page.evaluate(async () => {
@@ -70,10 +70,11 @@ test("F09 V1 and V2 show the active unit on the initial route screen", async ({ 
     }) : undefined;
 
     if (route.engine === "guided-v2") {
-      const details = progress.getByText("Detalles del progreso", { exact: true });
+      const details = progress.getByRole("button", { name: /Detalles del progreso/ });
       await details.press("Enter");
       await expect(progress.getByText("Lo aprendido", { exact: true })).toBeVisible();
-      await details.press("Enter");
+      await page.keyboard.press("Escape");
+      await expect(details).toBeFocused();
       await expect(progress.getByText("Lo aprendido", { exact: true })).toBeHidden();
     }
 
@@ -277,7 +278,7 @@ test("F06 map summary opens V2 detail and retains context through study and auth
   await expect(panel.getByRole("tab")).toHaveCount(0);
   await panel.getByRole("link", { name: "Abrir ruta", exact: true }).click();
   await expect(page).toHaveURL(/leccion=unit/);
-  await expect(page.locator("#leccion-unit")).toHaveAttribute("open", "");
+  await expect(page.locator("#leccion-unit")).toBeVisible();
   await page.getByRole("button", { name: "Comenzar", exact: true }).click();
   const row = page.locator("#actividad-study-1");
   await expect(row.getByRole("button", { name: "Abrir actividad", exact: true })).toBeVisible();

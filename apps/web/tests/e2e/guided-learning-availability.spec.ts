@@ -336,7 +336,7 @@ test("F07 measures cold and warm catalog navigation with request and payload bud
         if (mode === "cold") await page.goto("/aprendizaje/rutas/t035-small");
         else await page.getByRole("link", { name: "Abrir ruta Ruta T035 pequeña", exact: true }).click();
         await expect(page.getByRole("heading", { name: "Ruta T035 pequeña", exact: true })).toBeVisible();
-        await expect(page.locator("#leccion-unit:visible")).toHaveAttribute("open", "");
+        await expect(page.locator("#leccion-unit:visible")).toBeVisible();
         await expect(page.getByRole("region", { name: "Acción recomendada" }).getByRole("button", { name: "Continuar", exact: true })).toBeEnabled();
         detailSamples.push({ mode, usableMs: performance.now() - started });
       }

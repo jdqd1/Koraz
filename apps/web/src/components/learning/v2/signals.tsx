@@ -3,12 +3,24 @@ import styles from "./styles.module.css";
 import { requiredActivityLabel, v2RouteSummary } from "../route-summary";
 import { CheckCircle, Circle, ArrowsClockwise, BookOpen, ShieldCheck, Clock, CaretDown } from "@phosphor-icons/react/dist/ssr";
 
-export function RouteSignals({ state, appearance }: { state: V2State; appearance?: "overview" | "route" }) {
+export function ProgressDetails({ state }: { state: V2State }) {
+  const signals = routeSignals(state);
+  return <div className={styles.progressHelp}>
+      <ul className={styles.milestones}>{[
+        { title: "Actividades", label: state.completedAt ? "Completadas" : "En curso", reached: !!state.completedAt, Icon: BookOpen, description: signals.completion },
+        { title: "Lo aprendido", label: state.masteredAt ? "Comprobado" : "Por comprobar", reached: !!state.masteredAt, Icon: ShieldCheck, description: signals.mastery },
+        { title: "Repaso con el tiempo", label: state.consolidatedAt ? "Comprobado" : "Pendiente", reached: !!state.consolidatedAt, Icon: Clock, description: signals.consolidation },
+      ].map(item => <li key={item.title} data-reached={item.reached} aria-label={item.description}><span className={styles.milestoneIcon}><item.Icon size={18} aria-hidden /></span><strong>{item.title}</strong><span className={styles.milestoneState}>{item.reached ? <CheckCircle size={14} weight="fill" aria-hidden /> : <Circle size={14} aria-hidden />}{item.label}</span></li>)}</ul>
+      <p>El avance cuenta las actividades obligatorias realizadas. Los repasos, refuerzos y actividades opcionales van aparte. Las que cubriste por diagnóstico se incluyen en el total, pero no se suman como realizadas.</p>
+  </div>;
+}
+
+export function RouteSignals({ state, appearance }: { state: V2State; appearance?: "overview" }) {
   const signals = routeSignals(state);
   const activityLabel = requiredActivityLabel(v2RouteSummary(state));
   if (appearance) return <div className={styles.progressOverview} data-appearance={appearance} aria-label="Estado confirmado de la ruta">
     <div className={styles.activityProgress}>
-      {appearance === "route" ? <span>Actividades completadas <strong>{state.completedActivities} de {state.plannedRequiredActivities}</strong></span> : <span>{activityLabel}</span>}
+      <span>{activityLabel}</span>
       {state.plannedRequiredActivities > 0 ? <progress aria-label="Actividades completadas" aria-valuetext={activityLabel} value={state.completedActivities} max={state.plannedRequiredActivities} /> : null}
     </div>
     {signals.review > 0 || signals.reinforcement > 0 || state.dispensedActivities > 0 ? <div className={styles.progressNotes}>
@@ -17,12 +29,7 @@ export function RouteSignals({ state, appearance }: { state: V2State; appearance
       {state.dispensedActivities > 0 ? <span>{state.dispensedActivities} actividades ya cubiertas por tu aprendizaje previo</span> : null}
     </div> : null}
     <details className={styles.progressHelp}><summary>Detalles del progreso <CaretDown size={14} aria-hidden /></summary>
-      <ul className={styles.milestones}>{[
-        { title: "Actividades", label: state.completedAt ? "Completadas" : "En curso", reached: !!state.completedAt, Icon: BookOpen, description: signals.completion },
-        { title: "Lo aprendido", label: state.masteredAt ? "Comprobado" : "Por comprobar", reached: !!state.masteredAt, Icon: ShieldCheck, description: signals.mastery },
-        { title: "Repaso con el tiempo", label: state.consolidatedAt ? "Comprobado" : "Pendiente", reached: !!state.consolidatedAt, Icon: Clock, description: signals.consolidation },
-      ].map(item => <li key={item.title} data-reached={item.reached} aria-label={item.description}><span className={styles.milestoneIcon}><item.Icon size={18} aria-hidden /></span><strong>{item.title}</strong><span className={styles.milestoneState}>{item.reached ? <CheckCircle size={14} weight="fill" aria-hidden /> : <Circle size={14} aria-hidden />}{item.label}</span></li>)}</ul>
-      <p>El total cuenta las actividades obligatorias iniciales. Las opcionales, los refuerzos y los repasos se muestran aparte. Las actividades cubiertas por un diagnóstico pertenecen al total, pero no cuentan como realizadas. Comprobar lo aprendido requiere responder las evaluaciones; los repasos posteriores comprueban qué recuerdas con el tiempo.</p>
+      <ProgressDetails state={state} />
     </details>
   </div>;
   return <div className={styles.signals} aria-label="Estado confirmado de la ruta">

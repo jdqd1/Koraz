@@ -144,8 +144,8 @@ test("E03 beginner help and CORE error are confirmed by the server",async({page}
   await page.getByRole("button",{name:"Necesito ayuda",exact:true}).click();await expect(page.getByRole("heading",{name:"Pista",exact:true})).toBeVisible();await answer(page,"single_choice",true);await finish(page);
   expect((await server(page,`/__test/responses/${attemptId}`)).rows).toEqual([{activity_key:"choice-1",assisted:true}]);
   const confirmed=await state(page);expect(confirmed.objectives[0].criticalErrorOpen).toBe(true);expect(confirmed.nextAction.kind).toBe("remediate");await page.goto(route);
-  await page.getByRole("heading", { name: "Repaso y comprobaciones", exact: true }).click();
-  const reinforcement = page.getByRole("group", { name: "Refuerzo dirigido", exact: true });
+  await page.getByRole("button", { name: /por reforzar/ }).click();
+  const reinforcement = page.getByRole("region", { name: "Refuerzo dirigido", exact: true });
   await expect(reinforcement.getByText("Confusión CORE sintética", { exact: true })).toBeVisible();
 });
 
@@ -213,8 +213,8 @@ test("E07 corrected and published route completes diagnosis, final and delayed r
   };
   await page.goto(href);await interactive(page);await page.getByRole("button",{name:"Comenzar",exact:true}).click();
   await expect(page.getByRole("button",{name:"Continuar",exact:true}).first()).toBeVisible();
-  const diagnostic=page.locator('details[aria-label="Diagnóstico inicial"]:visible');
-  if(!await diagnostic.evaluate(element=>element.hasAttribute("open")))await diagnostic.locator(':scope > summary').click();
+  await page.getByRole("button", { name: "Diagnóstico", exact: true }).click();
+  const diagnostic = page.getByRole("dialog", { name: "Diagnóstico inicial" });
   await diagnostic.getByRole("button",{name:"Comenzar diagnóstico",exact:true}).click();
   const sessions:{attemptId:string;purpose:string;status:string;acceptedKeys:string[]}[]=[];
   async function consume(){

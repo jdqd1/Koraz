@@ -3,13 +3,14 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { V2EnrollmentIdSchema, V2PathVersionIdSchema } from "@cediah/contracts";
 import { studentFixture, fixtureId } from "./fixtures";
 import { maintenanceFixture } from "./maintenance-fixtures";
-import { RouteCurriculum, CurriculumResources } from "./curriculum";
+import { RouteContent } from "./route-content";
+import { UnitActivities, CurriculumResources } from "./curriculum";
 import { actionLocation, resumedActivityLocation, recommendationTitle, unitActivityProgress, unitRecommendation } from "./curriculum-model";
 import { V2MapPanel } from "./map-panel";
 import { RouteReason } from "./route-reason";
 import { ROOT_MAP_ROUTE } from "../map/map-route";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/aprendizaje/rutas/prueba", useSearchParams: () => new URLSearchParams(), useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 
 describe("unit and objective curriculum", () => {
   it("restores the confirmed activity when resuming, including an answer awaiting closure", () => {
@@ -34,7 +35,7 @@ describe("unit and objective curriculum", () => {
   });
   it("keeps every activity in its original order, with visible completed rows and a named objective", () => {
     const fixture = studentFixture();
-    const html = renderToStaticMarkup(<RouteCurriculum path={fixture.path} state={fixture.state} focusUnit="unit-a" unitOnly />);
+    const html = renderToStaticMarkup(<UnitActivities path={fixture.path} state={fixture.state} unit={fixture.path.units[0]!} />);
     expect(html).not.toContain("<details");
     expect(html).toContain("Objetivo:");
     expect(html.indexOf("Leer y comprender")).toBeLessThan(html.indexOf("Relacionar conceptos"));
@@ -47,12 +48,9 @@ describe("unit and objective curriculum", () => {
     const choice = unit.activities!.find(activity => activity.kind === "single_choice")!;
     unit.activities!.push({ ...choice, key: "private-looking-key" }, { ...choice, key: "third", displayTitle: "Territorios vasculares" });
     const topic = unit.objectives[0]!.title;
-    const html = renderToStaticMarkup(<RouteCurriculum path={path} state={state} unitOnly focusUnit={unit.key} />);
-    for (const ordinal of [1, 2]) expect(html).toContain(`Elegir la respuesta correcta · ${topic} (${ordinal}/2)`);
-    const detail = renderToStaticMarkup(<RouteCurriculum path={path} state={state} />);
-    expect(detail).not.toContain(`Elegir la respuesta correcta · ${topic}`);
-    for (const ordinal of [1, 2]) expect(detail).toContain(`Elegir la respuesta correcta (${ordinal}/2)`);
-    expect(detail).toContain("Territorios vasculares");
+    const html = renderToStaticMarkup(<UnitActivities path={path} state={state} unit={unit} />);
+    expect(html).not.toContain(`Elegir la respuesta correcta · ${topic}`);
+    for (const ordinal of [1, 2]) expect(html).toContain(`Elegir la respuesta correcta (${ordinal}/2)`);
     expect(html).toContain("Territorios vasculares");
     expect(html).toContain('id="actividad-private-looking-key"');
     expect(html).not.toContain(">private-looking-key<");
@@ -62,7 +60,7 @@ describe("unit and objective curriculum", () => {
   it("shows only the selected unit and its objective's activities without changing progress", () => {
     const fixture = studentFixture();
     const before = JSON.stringify(fixture.state);
-    const html = renderToStaticMarkup(<RouteCurriculum path={fixture.path} state={fixture.state} focusUnit="unit-a" unitOnly />);
+    const html = renderToStaticMarkup(<UnitActivities path={fixture.path} state={fixture.state} unit={fixture.path.units[0]!} />);
     expect(html).toContain('aria-label="Actividades de Explicar la relación entre los conceptos A y B"');
     expect(html).toContain("Leer y comprender");
     expect(html).toContain("Relacionar conceptos");
@@ -78,7 +76,7 @@ describe("unit and objective curriculum", () => {
     expect(unitActivityProgress(fixture.path.units[1]!, fixture.state)).toEqual({ total: 3, completed: 0, covered: 0 });
     expect(unitActivityProgress(fixture.path.units[0]!, { ...fixture.state, activityProgress: undefined })).toBeNull();
     expect(unitActivityProgress(fixture.path.units[0]!, null)).toBeNull();
-    const html = renderToStaticMarkup(<RouteCurriculum path={fixture.path} state={{ ...fixture.state, activityProgress: undefined }} />);
+    const html = renderToStaticMarkup(<RouteContent path={fixture.path} state={{ ...fixture.state, activityProgress: undefined }} />);
     expect(html).toContain("Estado por cargar");
     expect(html).not.toContain("Completada</span>");
   });
@@ -86,7 +84,7 @@ describe("unit and objective curriculum", () => {
     const fixture = studentFixture();
     const first = fixture.path.units[0]!, second = fixture.path.units[1]!;
     const path = { ...fixture.path, units: [{ ...first, objectives: [...first.objectives, ...second.objectives], activities: [...first.activities!, ...second.activities!] }] };
-    const html = renderToStaticMarkup(<RouteCurriculum path={path} state={fixture.state} />);
+    const html = renderToStaticMarkup(<RouteContent path={path} state={fixture.state} />);
     const groups = html.match(/<section[^>]*aria-label="Objetivo:[\s\S]*?<\/section>/g)!;
     expect(groups).toHaveLength(2);
     expect(groups[0]).toContain("Relacionar conceptos");
@@ -98,9 +96,9 @@ describe("unit and objective curriculum", () => {
     const fixture = studentFixture();
     const state = { ...fixture.state, nextAction: { ...fixture.state.nextAction, key: "practice-b" }, nextActionContext: { unitKey: "unit-b", objectiveKey: "objective-b" } };
     expect(actionLocation(fixture.path, state).unit?.key).toBe("unit-b");
-    const html = renderToStaticMarkup(<RouteCurriculum path={fixture.path} state={state} />);
-    expect(html).toMatch(/id="leccion-unit-b"[^>]*open=""/);
-    expect(html).not.toMatch(/id="leccion-unit-a"[^>]*open=""/);
+    const html = renderToStaticMarkup(<RouteContent path={fixture.path} state={state} />);
+    expect(html).toContain('id="leccion-unit-b"');
+    expect(html).not.toContain('id="leccion-unit-a"');
   });
   it("offers an authorized activity of the selected unit and never bypasses an open session", () => {
     const fixture = maintenanceFixture();
@@ -128,6 +126,9 @@ describe("unit and objective curriculum", () => {
     const state = { ...fixture.state, maintenance: { ...fixture.state.maintenance, activities: [],
       placements: [{ objectiveKey: "objective-b", assessmentKey: "diagnosis", status: "available" as const,
         prerequisiteKeys: ["objective-a"], missingObjectiveKeys: [], availableAfter: null, requiredXp: 20, remainingXp: 0 }] } };
+    expect(actionLocation(fixture.path, state, "diagnosis", "objective-b")).toMatchObject({
+      unit: { key: unit.key }, objective: { key: "objective-b" }, activity: undefined,
+    });
     expect(recommendationTitle(fixture.path, state, unit)).toMatchObject({ kind: "gate", diagnostic: true, title: "Diagnóstico para avanzar",
       target: { kind: "assessment", key: "diagnosis", objectiveKey: "objective-b" }, unit: { key: unit.key } });
     const html = renderToStaticMarkup(<V2MapPanel meta={{ ...fixture, state, unitKey: unit.key }} route={ROOT_MAP_ROUTE} onClose={() => {}} onSelectUnit={() => {}} />);
@@ -141,17 +142,17 @@ describe("unit and objective curriculum", () => {
   it("keeps revoked, maintenance, missing and mismatched state unlaunchable", () => {
     const fixture = maintenanceFixture();
     for (const [path, state] of [[{ ...fixture.path, access: "revoked" as const }, fixture.state], [fixture.path, { ...fixture.state, availability: "maintenance" as const }], [fixture.path, null], [fixture.path, { ...fixture.state, pathVersionId: fixtureId(66) as typeof fixture.state.pathVersionId }]] as const) {
-      const html = renderToStaticMarkup(<RouteCurriculum path={path} state={state} />);
+      const html = renderToStaticMarkup(<RouteContent path={path} state={state} />);
       expect(html).not.toContain("Abrir actividad</button>");
       expect(html).not.toContain('aria-current="step"');
     }
   });
   it("keeps resource references in their own unit and does not invent missing links", () => {
     const fixture = studentFixture();
-    const first = renderToStaticMarkup(<CurriculumResources path={fixture.path} focusUnit="unit-a" unitOnly />);
+    const first = renderToStaticMarkup(<CurriculumResources path={fixture.path} unit={fixture.path.units[0]!} />);
     expect(first).toContain('href="https://example.test/source-a"');
     expect(first).toContain("Página 2");
-    const second = renderToStaticMarkup(<CurriculumResources path={fixture.path} focusUnit="unit-b" unitOnly />);
+    const second = renderToStaticMarkup(<CurriculumResources path={fixture.path} unit={fixture.path.units[1]!} />);
     expect(second).not.toContain("source-a");
     expect(second).toContain("no tiene recursos de referencia asociados");
   });

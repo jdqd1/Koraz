@@ -35,11 +35,11 @@ test("F07 measures the usable route detail from the browser click", async ({page
     };
     page.on("request", start); page.on("response", headers); page.on("requestfinished", finish);
     const timing = await measureClick(page, link,
-      'article.learning-path-detail:has(header h1):has(details#leccion-unit[open]) [aria-label="Acción recomendada"] button', "Continuar");
+      'article.learning-path-detail:has(header h1):has(h2#leccion-unit) [aria-label="Acción recomendada"] button', "Continuar");
     page.off("request", start); page.off("response", headers); page.off("requestfinished", finish);
     samples.push({ ...timing, requests: [...requests.values()] });
     await expect(page.getByRole("heading", { name: "Ruta T035 pequeña", exact: true })).toBeVisible();
-    await expect(page.locator("#leccion-unit:visible")).toHaveAttribute("open", "");
+    await expect(page.locator("#leccion-unit:visible")).toBeVisible();
   }
   await writeFile(info.outputPath("detail-event.json"), JSON.stringify(samples, null, 2));
 });

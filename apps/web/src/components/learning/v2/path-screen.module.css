@@ -39,12 +39,12 @@
 .cover { width: 60px; height: 60px; grid-row: span 2; align-self: start; border-radius: 14px; object-fit: contain; }
 .header h1 { font-size: clamp(1.45rem, 3vw, 1.8rem); font-weight: 700; letter-spacing: -.035em; line-height: 1.2; overflow-wrap: anywhere; }
 .about { font-size: .8125rem; color: var(--route-muted); overflow-wrap: anywhere; }
-.about summary, .reason summary { display: flex; align-items: center; gap: 6px; width: fit-content; min-height: 44px; cursor: pointer; list-style: none; color: var(--route-muted); font-weight: 500; }
+.about summary { display: flex; align-items: center; gap: 6px; width: fit-content; min-height: 44px; cursor: pointer; list-style: none; color: var(--route-muted); font-weight: 500; }
 .about summary { margin-block: -4px; }
-.about summary:hover, .reason summary:hover { color: var(--route-blue); }
-.about summary::-webkit-details-marker, .reason summary::-webkit-details-marker { display: none; }
+.about summary:hover { color: var(--route-blue); }
+.about summary::-webkit-details-marker { display: none; }
 .about p { padding-top: 6px; line-height: 1.6; }
-.about[open] summary svg, .reason[open] h2 > svg { transform: rotate(180deg); }
+.about[open] summary svg { transform: rotate(180deg); }
 @container (min-width: 51rem) {
   .columns { grid-template-columns: minmax(310px, 32%) minmax(0, 1fr); align-items: start; gap: 28px; }
   .overview { position: sticky; top: calc(var(--topbar-height) + 16px); max-height: calc(100svh - var(--topbar-height) - 42px); overflow: auto; }
@@ -59,8 +59,6 @@
 .nextStep :global(.learning-save-message) { min-height: 0; }
 .nextStep :global(.learning-save-message.is-visible) { margin-top: 6px; }
 .nextStep > p, .nextStep [role="alert"] { color: var(--route-muted); font-size: .9rem; }
-.reason { font-size: .8rem; }
-.reason p { margin-top: 6px; color: var(--route-muted); line-height: 1.55; }
 .progress { display: grid; gap: 6px; align-content: start; }
 .progress > p { color: var(--route-muted); font-size: .84rem; }
 .progress > progress { width: 100%; height: 8px; accent-color: #07975a; }
@@ -68,20 +66,9 @@
 .overview .nextStep { border-radius: 0 0 17px 17px; background: #f0f6ff; border-top: 1px solid #dae7fb; gap: 10px; padding-block: 12px 18px; }
 .overview .nextStep h2 { font-size: 1rem; line-height: 1.4; }
 .overview .nextStep .actionIcon { color: #0754c3; background: #dceaff; }
-.overview .reason summary { width: 100%; color: var(--route-ink); }
-.reason .nextStepHeading { width: 100%; }
-.reason .nextStepHeading > svg { margin-left: auto; flex: none; color: var(--route-muted); }
-.overview .reason p { padding-bottom: 8px; }
 .units { min-width: 0; }
 .units .sectionHeading { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
 .sectionHeading span { background: #e8effa; color: #375279; border-radius: 8px; padding: 3px 9px; font-size: .82rem; }
-.versions { border: 1px solid var(--route-line); border-radius: 16px; background: #fff; overflow: hidden; }
-.versions > summary { display: flex; min-height: 64px; align-items: center; justify-content: space-between; gap: 14px; padding: 16px 20px; cursor: pointer; list-style: none; }
-.versions > summary::-webkit-details-marker { display: none; }
-.versions > summary h2 { font-size: .98rem; }
-.versions > summary > svg { color: #86868b; }
-.versions[open] > summary > svg { transform: rotate(180deg); }
-.versionBody { padding: 0 20px 20px; }
 .versionBody :global(.learning-upgrade-card) { display: block; padding: 0; margin: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
 .versionBody :global(.learning-upgrade-card) h2 { font-size: .94rem; }
 .versionBody :global(.learning-upgrade-card) > div > p { margin-block: 8px 12px; }
@@ -92,7 +79,6 @@
 .history { border-top: 1px solid var(--route-line); margin-top: 20px; padding-top: 16px; font-size: .85rem; color: var(--route-muted); }
 .history h3 { color: var(--route-ink); font-size: .94rem; }
 .history ul { padding-left: 18px; margin: 10px 0 0; }
-.history summary { min-height: 36px; cursor: pointer; color: var(--route-blue); }
 @media (max-width: 700px) {
   .screen { gap: 12px; padding-top: 4px; }
   .screen:global(.learning-path-detail) { padding-inline: 0; }
@@ -102,6 +88,72 @@
   .nextStep, .progress { padding: 10px 14px; }
   .nextStep { gap: 6px; }
   .screen h2 { font-size: 1.12rem; }
-  .versions > summary { padding-inline: 16px; }
-  .versionBody { padding-inline: 16px; }
+}
+
+/* Guided V2: the route summary stays above the selected unit. */
+.nav, .identity, .tools { display: flex; align-items: center; }
+.nav { justify-content: space-between; margin-bottom: -10px; gap: 8px; }
+.nav .back { margin: 0; }
+.nav > button, .identity > button, .tools > button, .dialog > header button, .completion > button, .xp > button {
+  display: inline-flex; justify-content: center; align-items: center; gap: 6px;
+  cursor: pointer; min-height: 44px; min-width: 44px; border-radius: 10px;
+  background: transparent; color: var(--route-muted); font-size: .84rem; font-weight: 600;
+}
+.nav > button:hover, .identity > button:hover, .tools > button:hover, .dialog > header button:hover { color: #064fb9; background: #e6efff; }
+.srOnly { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+.summary { display: grid; grid-template-columns: minmax(0, 1fr); background: #fff; border: 1px solid var(--route-line); border-radius: 18px; overflow-wrap: anywhere; }
+.overall, .continue { min-width: 0; align-content: center; padding: 12px 14px 16px; }
+.identity .cover { width: 42px; height: 42px; margin-right: 10px; background: #f3f6fc; border-radius: 10px; align-self: center; }
+.identity h1 { font-size: clamp(1.25rem, 2.2vw, 1.7rem); font-weight: 700; letter-spacing: -.035em; line-height: 1.18; min-width: 0; }
+.xp { margin-left: auto; padding-left: 4px; }
+.xp > button { display: grid; gap: 0 4px; grid-template-columns: 19px auto; background: #fff4d7; color: #805000; padding: 5px 10px; white-space: nowrap; }
+.xp > button:hover { background: #ffeab4; }
+.xp > button span { grid-column: 1/-1; font-size: .71rem; font-weight: 500; }
+.completion { display: grid; color: var(--route-muted); font-size: .8rem; }
+.completion > button { justify-content: start; color: var(--route-ink); text-align: left; }
+.completion > button strong { color: #087344; margin-left: auto; }
+.completion > button:hover { color: #0754c3; }
+.completion progress { appearance: none; width: 100%; height: 7px; border-radius: 10px; overflow: hidden; border: none; background: #e6edf6; }
+.completion progress::-webkit-progress-bar { background: transparent; }
+.completion progress::-webkit-progress-value { background: #07975a; border-radius: 10px; }
+.completion progress::-moz-progress-bar { background: #07975a; border-radius: 10px; }
+.completion > span { margin-top: 6px; }
+.continue { background: #f1f6ff; border-radius: 0 0 17px 17px; padding-bottom: 6px; }
+.continue .nextStep { grid-template-columns: minmax(0, 1fr) fit-content(48%); align-items: center; background: transparent; border: none; padding: 0; gap: 8px; }
+.continue .nextStep h2 { font-size: .99rem; }
+.continue .nextStep p { color: var(--route-muted); font-size: .8rem; }
+.continue .nextStep > p, .continue .nextStep > div:has([role="alert"]) { grid-column: 1/-1; }
+.continue .nextStep :global(.learning-primary-button) { white-space: normal; padding-inline: 15px; font-size: .9rem; }
+.continue .nextStep > div:empty { display: none; }
+.continue:not(:has(.tools)) { padding-bottom: 14px; }
+.tools { gap: 0 12px; flex-wrap: wrap; margin-top: 4px; }
+.tools > button { color: #174f9b; font-size: .8rem; flex-wrap: wrap; }
+.tools > button span { color: #875000; background: #fff1d8; padding: 2px 6px; border-radius: 6px; }
+.dialog { width: min(36rem, 100%); max-width: 100%; max-height: 85dvh; background: white; color: var(--route-ink); padding: 0; border: 0; margin: auto auto 0; border-radius: 20px 20px 0 0; overscroll-behavior: contain; overflow-wrap: anywhere; }
+.dialog::backdrop { background: rgb(7 25 60 / 38%); }
+.dialog > header { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 10px 12px 10px 20px; position: sticky; top: 0; background: white; z-index: 1; border-bottom: 1px solid var(--route-line); }
+.dialogBody { padding: 20px 20px calc(20px + env(safe-area-inset-bottom)); font-size: .9rem; }
+.dialogBody > div > p { margin-block: 14px 0; font-size: .84rem; }
+.dialogBody > p { margin-top: 6px; color: var(--route-muted); }
+.dialogBody > h3 { margin-top: 16px; font-size: .96rem; }
+.dialogBody :is(button, a, summary) { scroll-margin-top: 80px; }
+:global(body):has(.dialog[open]) { overflow: hidden; }
+@media (min-width: 600px) {
+  .dialog { margin: auto; border-radius: 20px; }
+}
+@container (max-width: 20rem) {
+  .identity .cover, .continue .actionIcon { display: none; }
+  .xp > button { padding-inline: 6px; }
+  .continue .nextStep { grid-template-columns: minmax(0,1fr); }
+  .tools { gap: 0 8px; }
+}
+@container (min-width: 49rem) {
+  .summary { grid-template-columns: 44% minmax(0, 1fr); margin-bottom: 6px; }
+  .overall { padding: 18px 24px; }
+  .identity .cover { width: 52px; height: 52px; margin-right: 14px; }
+  .continue { padding: 18px 24px 10px; border-radius: 0 17px 17px 0; }
+  .continue .nextStep h2 { font-size: 1.1rem; }
+  .continue .nextStep :global(.learning-primary-button) { min-width: 136px; font-size: .96rem; }
+  .tools { gap: 0 20px; }
+  .tools > button { font-size: .86rem; }
 }

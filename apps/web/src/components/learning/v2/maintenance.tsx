@@ -1,4 +1,5 @@
 "use client";
+import { MaintenanceSection } from "./maintenance-section";
 
 import { localDateInTimeZone } from "@cediah/contracts";
 import { useUserTimeZone } from "../../user-time-zone";
@@ -43,11 +44,9 @@ export function MaintenanceDate({ value, timeZone, compact = false, friendly = f
   return <time dateTime={value} title={full} data-time-zone={zone}>{text}</time>;
 }
 
-export function MaintenancePanel({ path, state }: { path: V2Path; state: V2State }) {
+export function MaintenancePanel({ path, state, inline }: { path: V2Path; state: V2State; inline?: boolean }) {
   const timeZone = state.maintenance?.timeZone;
-  return <details className={`${styles.panel} ${styles.disclosure}`} aria-label="Mantenimiento de objetivos">
-    <summary><CalendarBlank size={20} aria-hidden /><h2>Agenda de repaso</h2><CaretDown className={styles.caret} size={18} aria-hidden /></summary>
-    <div className={styles.panelBody}>
+  return <MaintenanceSection inline={inline} label="Mantenimiento de objetivos" heading={<><CalendarBlank size={20} aria-hidden /><h2>Agenda de repaso</h2></>}>
     {state.consolidatedAt ? <p className={styles.note}>Recordado en los repasos: <MaintenanceDate value={state.consolidatedAt} timeZone={timeZone} compact /></p> : <p className={styles.note}>Los próximos repasos comprobarán qué recuerdas con el tiempo.</p>}
     <ul className={styles.objectives}>{path.units.flatMap(unit => unit.objectives).map(objective => {
       const item = state.objectives.find(entry => entry.objectiveKey === objective.key);
@@ -65,8 +64,7 @@ export function MaintenancePanel({ path, state }: { path: V2Path; state: V2State
     {!state.maintenance ? <p>Actualiza la ruta para consultar las próximas fechas de repaso y evaluación.</p> : null}
     <p className={styles.note}>Las fechas se muestran en tu horario local.</p>
     <details className={styles.help}><summary>Cómo se comprueba lo aprendido</summary><p>El repaso y las evaluaciones diferidas permiten volver a comprobar lo aprendido. Las mediciones de 7 y 30 días cuentan días reales desde el dominio; no prometen memoria permanente.</p><p>Un repaso pendiente no significa que hayas fallado.</p></details>
-    </div>
-  </details>;
+  </MaintenanceSection>;
 }
 
 export function MaintenanceSchedule({ state, objectiveKey }: { state: V2State; objectiveKey: string }) {

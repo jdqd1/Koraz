@@ -1,8 +1,7 @@
-import { ArrowRight, ArrowsClockwise, BookOpen, CaretDown, CaretRight, ChatText, Check, CheckCircle, Circle, ClipboardText, FileText, ImageSquare, LinkSimple, ListChecks, LockSimple, PencilSimple, SortAscending, Target } from "@phosphor-icons/react/dist/ssr";
-import { objectiveLabels, stateMatches, type V2Path, type V2State } from "./model";
-import { activityFormats, activityTitle, actionLocation, unitActivityProgress, unitRecommendation, type CurriculumActivity, type V2Unit } from "./curriculum-model";
+import { ArrowRight, ArrowSquareOut, ArrowsClockwise, BookOpen, CaretRight, ChatText, Check, CheckCircle, Circle, ClipboardText, FileText, ImageSquare, LinkSimple, ListChecks, LockSimple, PencilSimple, SortAscending, Target } from "@phosphor-icons/react/dist/ssr";
+import { objectiveLabels, type V2Path, type V2State } from "./model";
+import { activityFormats, activityTitle, type CurriculumActivity, type V2Unit } from "./curriculum-model";
 import { authorizedMaintenanceTarget, RouteAction } from "./route-action";
-import { UnitObjectiveStatus } from "./signals";
 import { MaintenanceDate } from "./maintenance";
 import { ObjectivePlacement } from "./diagnostic";
 import styles from "./curriculum.module.css";
@@ -11,39 +10,8 @@ import { learningRouteHref } from "@/lib/learning-navigation";
 
 const activityIcons = { study: BookOpen, single_choice: ListChecks, short_answer: ChatText, constructed_response: PencilSimple, match: LinkSimple, image_target: ImageSquare, sequence: SortAscending, case: ClipboardText };
 
-export function RouteCurriculum({ path, state, focusUnit, unitOnly = false, returnTo }: { path: V2Path; state: V2State | null; focusUnit?: string; unitOnly?: boolean; returnTo?: string | null }) {
-  const confirmed = stateMatches(path, state) ? state : null;
-  const recommendedUnit = confirmed ? actionLocation(path, confirmed).unit?.key : null;
-  const units = unitOnly ? path.units.filter(unit => unit.key === focusUnit) : path.units;
-  if (!units.length) return <p className={styles.empty} role="status">Esta ruta no tiene unidades disponibles.</p>;
-  return <div className={styles.curriculum}>
-    {units.map((unit, index) => {
-      const progress = unitActivityProgress(unit, confirmed);
-      const recommendedKey = unitOnly ? unitRecommendation(path, confirmed, unit)?.key : confirmed?.nextAction.key;
-      const content = <UnitActivities path={path} unit={unit} unitOnly={unitOnly} state={confirmed} returnTo={returnTo} recommendedKey={recommendedKey} />;
-      if (unitOnly) return <div key={unit.key}>{content}</div>;
-      return <details key={unit.key} data-unit-key={unit.key} id={`leccion-${unit.key}`} className={styles.unit} open={unit.key === (focusUnit ?? recommendedUnit ?? units[0]?.key)}>
-        <summary><span className={styles.unitNumber} data-done={!!progress?.total && progress.completed + progress.covered === progress.total}>{progress?.total && progress.completed + progress.covered === progress.total ? <Check size={18} aria-hidden /> : index + 1}</span>
-          <span className={styles.unitCopy}>
-            <strong>{unit.title}</strong>
-            <span className={styles.unitMeta}>
-              <UnitObjectiveStatus objectives={unit.objectives} state={confirmed} />
-              {progress?.total ? <span>{progress.completed} de {progress.total} actividades{progress.covered ? ` · ${progress.covered} ya cubiertas` : ""}</span>
-                : <span>{unit.activities ? `${unit.activities.length} actividades` : `${unit.objectives.length} objetivos`}</span>}
-            </span>
-          </span>
-          <CaretDown className={styles.caret} size={18} aria-hidden />
-        </summary>
-        <div className={styles.unitBody}>
-          {progress?.total ? <progress className={styles.unitProgress} aria-label={`Actividades completadas de ${unit.title}`} value={progress.completed} max={progress.total} /> : null}
-          {content}
-        </div>
-      </details>;
-    })}
-  </div>;
-}
-
-function UnitActivities({ path, unit, unitOnly, state, returnTo, recommendedKey }: { path: V2Path; unit: V2Unit; unitOnly: boolean; state: V2State | null; returnTo?: string | null; recommendedKey?: string | null }) {
+export function UnitActivities({ path, unit, state, returnTo }: { path: V2Path; unit: V2Unit; state: V2State | null; returnTo?: string | null }) {
+  const recommendedKey = state?.nextAction.key;
   const progress = new Map(state?.activityProgress?.map(item => [item.key, item.status]));
   const paused = path.availability === "maintenance" || state?.availability === "maintenance";
   const gate = state?.maintenance?.gates.find(item => item.unitKey === unit.key);
@@ -54,34 +22,35 @@ function UnitActivities({ path, unit, unitOnly, state, returnTo, recommendedKey 
     const review = state?.maintenance?.reviewBatch.find(item => item.objectiveKey === objective.key);
     const exhausted = state?.maintenance?.exhaustedBanks.find(item => item.objectiveKey === objective.key);
     const upcoming = state?.maintenance?.agenda.find(item => item.objectiveKey === objective.key);
-    const admission = state?.maintenance?.placements?.find(item => item.objectiveKey === objective.key);
     const entries = activities?.map((activity, index) => ({ activity, index }));
     const completedCount = entries?.filter(entry => progress.get(entry.activity.key) === "completed").length ?? 0;
     const coveredCount = entries?.filter(entry => progress.get(entry.activity.key) === "dispensed").length ?? 0;
     function activityRow({ activity, index }: { activity: CurriculumActivity; index: number }) {
       const target = { kind: "activity" as const, key: activity.key };
       const available = !!state && !paused && path.access === "enrolled" && authorizedMaintenanceTarget(state, target);
-      const next = available && recommendedKey === activity.key;
+      const next = available && recommendedKey === activity.key && (state.nextAction.kind === "activity" || state.nextAction.kind === "remediate");
       const consumed = progress.get(activity.key);
       const done = consumed === "completed" || consumed === "dispensed";
-      const blocked = !done && !!blocker?.blockedBy.length;
-      const label = next ? null : consumed === "completed" ? "Completada" : consumed === "dispensed" ? "Ya cubierta" : paused ? "Pausada" : available ? "Disponible" : blocked ? admission ? admission.status === "xp_required" ? `${admission.remainingXp} XP + diagnóstico` : "Diagnóstico o conocimientos previos" : "Más adelante" : (!state && path.enrollmentId) || (state && !state.activityProgress) ? "Estado por cargar" : null;
+      const blocked = !done && !available && !!blocker?.blockedBy.length;
+      const label = next ? "Siguiente" : consumed === "completed" ? "Completada" : consumed === "dispensed" ? "Ya cubierta"
+        : paused ? "Pausada" : available ? "Disponible" : blocked ? "Bloqueada"
+        : (!state && path.enrollmentId) || (state && !consumed) ? "Estado por cargar" : "Pendiente";
       const Icon = activityIcons[activity.kind];
-      return <li className={styles.activity} id={`actividad-${activity.key}`} tabIndex={-1} key={activity.key} data-current={next} data-done={done} data-blocked={blocked} aria-current={next ? "step" : undefined}>
+      return <li className={styles.activity} id={`actividad-${activity.key}`} tabIndex={-1} key={activity.key} data-current={next} data-done={done} data-blocked={blocked} data-available={available} aria-current={next ? "step" : undefined}>
         <span className={styles.stepMarker} aria-hidden>{next ? <ArrowRight size={16} /> : done ? <Check size={15} /> : blocked ? <LockSimple size={14} /> : index + 1}</span>
-        <div className={styles.activityBody}><div className={styles.activityHeading}><span className={styles.activityTypeIcon} role="img" aria-label={activityFormats[activity.kind]} title={activityFormats[activity.kind]}><Icon size={19} aria-hidden /></span><strong>{activityTitle(activity, unit, unitOnly)}</strong>{!activity.required ? <span className={styles.optionalBadge}>Opcional</span> : null}{label ? <span className={styles.activityState} data-completed={consumed === "completed"}>{label}</span> : null}</div>
+        <div className={styles.activityBody}><div className={styles.activityHeading}><span className={styles.activityTypeIcon} role="img" aria-label={activityFormats[activity.kind]} title={activityFormats[activity.kind]}><Icon size={19} aria-hidden /></span><strong>{activityTitle(activity, unit, false)}</strong>{!activity.required ? <span className={styles.optionalBadge}>Opcional</span> : null}{label ? <span className={styles.activityState} data-completed={!next && consumed === "completed"}>{label}</span> : null}</div>
           {available ? <RouteAction path={path} state={state} target={target} returnTo={returnTo} label={done ? "Practicar de nuevo" : "Abrir actividad"} showReason={false} appearance="secondary" /> : null}
         </div>
       </li>;
     }
     return <section className={styles.objective} id={`objetivo-${objective.key}`} tabIndex={-1} key={objective.key} aria-label={`Objetivo: ${objective.title}`}>
-      <div className={styles.objectiveHeading} data-objective-heading><h3><Target size={18} aria-hidden /> {objective.title}</h3>{unitOnly || unit.objectives.length > 1 ? <span className={styles.objectiveBadge} data-label={status?.label}>{status ? objectiveLabels[status.label] : state ? "Por comprobar" : path.enrollmentId ? "Estado por cargar" : "Por aprender"}</span> : null}</div>
+      <div className={styles.objectiveHeading} data-objective-heading><h3><Target size={18} aria-hidden /> {objective.title}</h3>{unit.objectives.length > 1 ? <span className={styles.objectiveBadge} data-label={status?.label}>{status ? objectiveLabels[status.label] : state ? "Por comprobar" : path.enrollmentId ? "Estado por cargar" : "Por aprender"}</span> : null}</div>
       {status?.criticalErrorOpen ? <p className={styles.notice}>Hay un concepto esencial por reforzar antes de continuar con las actividades que dependen de él.</p> : null}
       {status?.firstMasteredAt && status.label !== "mastered" ? <p className={styles.note}>Tu aprendizaje anterior se conserva. Ahora toca reforzarlo.</p> : null}
-      {blocker?.blockedBy.length ? <details className={styles.help}><summary><LockSimple size={14} aria-hidden />Qué necesitas antes</summary><ul>{blocker.blockedBy.map(key => <li key={key}>{path.units.flatMap(item => item.objectives).find(item => item.key === key)?.title ?? "Completar el objetivo previo"}</li>)}</ul></details> : null}
+      {blocker?.blockedBy.length ? <div className={styles.help}><strong><LockSimple size={14} aria-hidden />Qué necesitas antes</strong><ul>{blocker.blockedBy.map(key => <li key={key}>{path.units.flatMap(item => item.objectives).find(item => item.key === key)?.title ?? "Completar el objetivo previo"}</li>)}</ul></div> : null}
       {state ? <ObjectivePlacement path={path} state={state} objectiveKey={objective.key} returnTo={returnTo} /> : null}
       {activities?.length ? <>
-        {(unitOnly || unit.objectives.length > 1) && (completedCount || coveredCount) ? <p className={styles.completed}><CheckCircle size={16} aria-hidden /><span>{completedCount ? `${completedCount} ${completedCount === 1 ? "actividad completada" : "actividades completadas"}` : ""}{completedCount && coveredCount ? " · " : ""}{coveredCount ? `${coveredCount} ${coveredCount === 1 ? "ya cubierta" : "ya cubiertas"}` : ""}</span></p> : null}
+        {(unit.objectives.length > 1) && (completedCount || coveredCount) ? <p className={styles.completed}><CheckCircle size={16} aria-hidden /><span>{completedCount ? `${completedCount} ${completedCount === 1 ? "actividad completada" : "actividades completadas"}` : ""}{completedCount && coveredCount ? " · " : ""}{coveredCount ? `${coveredCount} ${coveredCount === 1 ? "ya cubierta" : "ya cubiertas"}` : ""}</span></p> : null}
         {state?.nextAction.kind === "resume" ? <p className={styles.note}>Finaliza la sesión abierta para cambiar de actividad.</p> : null}
         <ol className={styles.activityList} aria-label={`Actividades de ${objective.title}`}>{entries?.map(activityRow)}</ol>
       </> : <p className={styles.empty}>{activities ? "No hay actividades de práctica en este objetivo." : "Actualiza la ruta para consultar las actividades de este objetivo."}</p>}
@@ -94,14 +63,26 @@ function UnitActivities({ path, unit, unitOnly, state, returnTo, recommendedKey 
   </div>;
 }
 
-export function CurriculumResources({ path, focusUnit, unitOnly = false, returnTo }: { path: V2Path; focusUnit?: string; unitOnly?: boolean; returnTo?: string | null }) {
-  const units = unitOnly ? path.units.filter(unit => unit.key === focusUnit) : path.units;
-  return <div className={styles.resources}>{units.map(unit => <section key={unit.key} aria-label={`Recursos de ${unit.title}`}>
-    {!unitOnly ? <h3>{unit.title}</h3> : null}
-    {unit.resources?.length ? <ul>{unit.resources.map(resource => <li key={resource.key}><span className={styles.resourceIcon}>{resource.url ? <LinkSimple size={20} aria-hidden /> : <BookOpen size={20} aria-hidden />}</span><div>
-      {resource.kind === "guide" && path.enrollmentId ? <Link href={`/aprendizaje/rutas/${encodeURIComponent(path.slug)}/recursos/${encodeURIComponent(resource.key)}?${new URLSearchParams({ returnTo: learningRouteHref(path.slug, { unit: unit.key, tab: "resources", origin: returnTo }) })}`}>{resource.title}<ArrowRight size={14} aria-hidden /></Link> : resource.url ? <a href={resource.url} target="_blank" rel="noreferrer">{resource.title}<ArrowRight size={14} aria-hidden /><span className={styles.srOnly}> (se abre en otra pestaña)</span></a> : <><strong>{resource.title}</strong><p className={styles.note}>Referencia bibliográfica. No hay una lectura disponible aquí.</p></>}
-      {resource.locator.heading || resource.locator.sectionPath.length || resource.locator.page ? <div className={styles.locator}><FileText size={15} aria-hidden /><div><ol className={styles.locatorPath} aria-label="Secciones de lectura">{[...new Set([...resource.locator.sectionPath, ...resource.locator.heading.split("/").map(part => part.trim())].filter(Boolean))].map((heading, index) => <li key={heading}>{index ? <CaretRight size={11} aria-hidden /> : null}<span>{heading}</span></li>)}</ol>{resource.locator.page ? <span className={styles.pageLabel}>Página {resource.locator.page}</span> : null}</div></div> : null}
-      {resource.citation ? <details className={styles.sourceNote}><summary>Sobre esta fuente<CaretDown size={13} aria-hidden /></summary><p>{resource.citation}</p></details> : null}
-    </div></li>)}</ul> : <p className={styles.empty}>{unit.resources ? "Esta unidad no tiene recursos de referencia asociados." : "Actualiza la ruta para consultar sus recursos."}</p>}
-  </section>)}</div>;
+export function CurriculumResources({ path, unit, returnTo }: { path: V2Path; unit: V2Unit; returnTo?: string | null }) {
+  return <div className={styles.resources}><section aria-label={`Recursos de ${unit.title}`}>
+    {unit.resources?.length ? <ul>{unit.resources.map(resource => {
+      const guide = resource.kind === "guide" && path.enrollmentId;
+      const location = resource.locator;
+      const sections = [...new Set([...location.sectionPath, ...location.heading.split("/").map(part => part.trim())].filter(Boolean))];
+      const back = learningRouteHref(path.slug, { unit: unit.key, tab: "resources", origin: returnTo });
+      return <li key={resource.key}><span className={styles.resourceIcon}>{resource.url ? <LinkSimple size={20} aria-hidden /> : <BookOpen size={20} aria-hidden />}</span><div>
+      <span className={styles.resourceType}>{guide ? "Guía de estudio" : resource.url ? "Enlace externo" : resource.kind === "guide" ? "Comienza la ruta para leer" : "Referencia bibliográfica"}</span>
+      {guide ? <Link href={`/aprendizaje/rutas/${encodeURIComponent(path.slug)}/recursos/${encodeURIComponent(resource.key)}?${new URLSearchParams({ returnTo: back })}`}>{resource.title}<ArrowRight size={14} aria-hidden /></Link> : resource.url ? <a href={resource.url} target="_blank" rel="noreferrer">{resource.title}<ArrowSquareOut size={17} aria-hidden /><span className={styles.srOnly}> (se abre en otra pestaña)</span></a> : <strong>{resource.title}</strong>}
+      {sections.length || location.page ? <div className={styles.locator}>
+        <FileText size={15} aria-hidden />
+        <div>
+          <ol className={styles.locatorPath} aria-label="Secciones de lectura">{sections.map((heading, index) =>
+            <li key={heading}>{index ? <CaretRight size={11} aria-hidden /> : null}<span>{heading}</span></li>)}</ol>
+          {location.page ? <span className={styles.pageLabel}>Página {location.page}</span> : null}
+        </div>
+      </div> : null}
+      {resource.citation ? <p>{resource.citation}</p> : null}
+    </div></li>;
+    })}</ul> : <p className={styles.empty}>{unit.resources ? "Esta unidad no tiene recursos de referencia asociados." : "Actualiza la ruta para consultar sus recursos."}</p>}
+  </section></div>;
 }

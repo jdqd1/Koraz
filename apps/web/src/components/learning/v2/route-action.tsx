@@ -48,7 +48,7 @@ export function RouteAction({ path, state, returnTo, target: offeredTarget, labe
       if (result.attempt.enrollmentId !== confirmed.enrollmentId || result.attempt.pathVersionId !== confirmed.pathVersionId) throw new Error("La sesión corresponde a otra versión. Actualiza la ruta.");
       const location = !offeredTarget && confirmed.nextAction.kind === "resume"
         ? resumedActivityLocation(path, confirmed, result.attempt)
-        : actionLocation(path, confirmed, target?.key ?? confirmed.nextAction.key);
+        : actionLocation(path, confirmed, target?.key ?? confirmed.nextAction.key, target?.kind === "assessment" ? target.objectiveKey : undefined);
       const current = window.location.pathname === `/aprendizaje/rutas/${path.slug}` ? contextFromQuery(Object.fromEntries(new URLSearchParams(window.location.search))) : {};
       const back = learningRouteHref(path.slug, { ...current, unit: location.unit?.key, objective: location.objective?.key,
         activity: location.activity?.key, origin: current.origin ?? safeLearningOrigin(returnTo) });

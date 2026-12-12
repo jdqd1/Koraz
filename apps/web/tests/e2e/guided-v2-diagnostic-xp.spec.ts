@@ -15,7 +15,7 @@ for (const passed of [true, false]) test(`XP enable a diagnostic; ${passed ? "pa
   await begin.click();
   expect((await enrollment).status()).toBe(200);
   const points = page.getByRole("region", { name: "Puntos de aprendizaje" });
-  await expect(points.getByText("50 XP", { exact: true })).toBeVisible();
+  await expect(points.getByRole("button", { name: /^50 XP/ })).toBeVisible();
   const objective = page.getByRole("region", { name: "Objetivo: Aplicar el ejemplo 2", exact: true });
   const diagnostic = objective.getByRole("button", { name: "Hacer diagnóstico para avanzar", exact: true });
   {
@@ -128,7 +128,7 @@ test("version adoption recovers a committed receipt after reload and preserves t
   const url = `/api/v2/guided-learning/enrollments/${path.enrollmentId}`;
   const state = async () => (await (await page.request.get(`${url}/state`)).json()).state;
   const before = await state();
-  const versions = page.getByText("Versiones e historial", { exact: true });
+  const versions = page.getByRole("button", { name: "Historial", exact: true });
   await versions.click();
   await page.getByRole("button", { name: "Revisar actualización" }).click();
   const adopt = page.getByRole("button", { name: "Adoptar versión" });

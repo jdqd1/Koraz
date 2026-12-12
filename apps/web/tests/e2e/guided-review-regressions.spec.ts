@@ -15,7 +15,7 @@ test("H18 consulting a version cannot retry an unconfirmed adoption", async ({ p
     await route.fulfill({ status: 409, json: { error: "version_conflict" } });
   });
   await page.goto("/visual-fixtures/aprendizaje-v2?surface=route&estado=ready");
-  await page.getByText("Versiones e historial", { exact: true }).click();
+  await page.getByRole("button", { name: "Historial", exact: true }).click();
   await page.getByRole("button", { name: "Revisar actualización" }).click();
   await expect(page.getByText(/No pudimos consultar las versiones/)).toBeVisible();
   expect(methods).toEqual(["GET"]);

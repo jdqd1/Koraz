@@ -19,14 +19,20 @@ export function LearningPoints({ path, state, unitKey, returnTo }: { path: V2Pat
     {target && destination?.requiredXp !== undefined ? <div className={styles.goal}>
       <strong>{target.title}</strong><progress aria-label="XP para habilitar el diagnóstico" value={Math.min(motivation.totalXp, destination.requiredXp)} max={destination.requiredXp} />
       <p>{destination.remainingXp ? `Te faltan ${destination.remainingXp} XP para habilitar su diagnóstico.` : "Ya tienes los XP necesarios para hacer el diagnóstico."} Aprobarlo permite entrar a este objetivo.</p>
+      {destination.status === "available" && destination.assessmentKey ? <RouteAction path={path} state={state} returnTo={returnTo}
+        target={{ kind: "assessment", key: destination.assessmentKey, objectiveKey: destination.objectiveKey }}
+        label="Hacer diagnóstico para avanzar" showReason={false} appearance="secondary" /> : null}
     </div> : null}
-    <details><summary>Cómo ganar más XP</summary>
-      <p>Ganas {rules.firstRecall} XP al recordar correctamente por primera vez un objetivo, {rules.mastery} al demostrar su dominio y {rules.consolidation} al recordarlo en los repasos posteriores.</p>
-      <p>Al volver a practicar, corregir un error da hasta {rules.recovery} XP y mantener un acierto da hasta {rules.practice} XP. Cada pregunta y sus variantes dan XP extra una vez al día, tras al menos 10 minutos. Los XP extra requieren responder correctamente sin ayuda.</p>
-      <p>{motivation.extraToday} de {rules.dailyLimit} XP extra ganados hoy. Los puntos se acumulan y no se gastan al hacer un diagnóstico.</p>
-      <p>Cada objetivo previo pendiente requiere 20 XP para habilitar su diagnóstico de acceso.</p>
-      <p>Los XP te permiten intentar el diagnóstico. El aprendizaje y el dominio se comprueban con tus respuestas.</p>
-      {repeats.length ? <ul className={styles.repeats}>{repeats.slice(0, 3).map(item => <li key={item.key}>
+    <h3>Cómo ganar más XP</h3>
+    <ul className={styles.rules}>
+      <li><strong>+{rules.firstRecall} XP</strong> al recordar un objetivo por primera vez.</li>
+      <li><strong>+{rules.mastery} XP</strong> al demostrar que lo dominas.</li>
+      <li><strong>+{rules.consolidation} XP</strong> al recordarlo en repasos posteriores.</li>
+    </ul>
+    <p>Cada tema previo pendiente requiere 20 XP para intentar el diagnóstico. Los puntos no se gastan. Tus respuestas demuestran el dominio.</p>
+    <h3>{motivation.extraToday} de {rules.dailyLimit} XP extra hoy</h3>
+    <p>Corregir un error da hasta {rules.recovery} XP y repetir un acierto hasta {rules.practice} XP. Responde sin ayuda tras al menos 10 minutos. Cada pregunta y sus variantes dan puntos extra una vez al día.</p>
+    {repeats.length ? <ul className={styles.repeats}>{repeats.slice(0, 3).map(item => <li key={item.key}>
         <strong>{item.reason === "correct_error" ? "Corregir un error" : "Mantener lo aprendido"}</strong>
         <span>{path.units.flatMap(unit => unit.objectives).find(objective => objective.key === item.objectiveKey)?.title}</span>
         {item.available ? <RouteAction path={path} state={state} target={{ kind: "activity", key: item.key }} returnTo={returnTo}
@@ -34,6 +40,5 @@ export function LearningPoints({ path, state, unitKey, returnTo }: { path: V2Pat
           : item.availableAfter ? <p>Disponible <MaintenanceDate value={item.availableAfter} timeZone={state.maintenance?.timeZone} relativeTo={state.maintenance?.generatedAt} friendly />.</p>
             : <p>Completa primero el refuerzo de los conocimientos previos.</p>}
       </li>)}</ul> : <p>Al completar una pregunta podrás volver a practicarla. Prioriza las actividades recomendadas y los repasos.</p>}
-    </details>
   </section>;
 }

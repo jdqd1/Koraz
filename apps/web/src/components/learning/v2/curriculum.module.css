@@ -17,7 +17,7 @@
 .unit[open] { border-color: #b9cff3; }
 .unit[open] > summary { background: #f5f9ff; }
 .unit > summary { display: grid; grid-template-columns: 34px minmax(0, 1fr) 18px; align-items: center; gap: 12px; padding: 14px 18px; list-style: none; cursor: pointer; min-height: 76px; }
-.unit > summary::-webkit-details-marker, .help > summary::-webkit-details-marker { display: none; }
+.unit > summary::-webkit-details-marker { display: none; }
 .unit > summary:focus-visible { outline-offset: -4px; }
 .unit > summary:hover { background: #f0f6ff; }
 @media (max-width: 700px) {
@@ -81,7 +81,7 @@
 .reviewNote svg { flex: 0 0 auto; }
 .notice { padding: 12px; border-radius: 10px; background: #fcf3de; color: #775200; margin: 0 0 16px; font-size: .8rem; line-height: 1.6; }
 .help { margin-bottom: 14px; color: #626267; font-size: .78rem; }
-.help summary { display: flex; gap: 6px; align-items: center; min-height: 44px; cursor: pointer; color: #0066cc; }
+.help strong { display: flex; gap: 6px; align-items: center; color: #805000; }
 .help ul { margin: 0; padding-left: 20px; }
 .unitCheck { display: flex; gap: 12px; align-items: flex-start; margin-top: 20px; border-top: 1px solid #e5e5ea; padding-top: 18px; color: #626267; }
 .unitCheck > svg { flex: 0 0 auto; margin-top: 2px; }
@@ -110,10 +110,6 @@
 .locatorPath li:last-child { color: #1d1d1f; }
 .locatorPath span { overflow-wrap: anywhere; }
 .pageLabel { display: inline-block; margin-top: 8px; color: #0066cc; font-weight: 500; }
-.sourceNote { margin-top: 8px; color: #626267; font-size: .74rem; }
-.sourceNote summary { display: flex; gap: 6px; align-items: center; width: fit-content; min-height: 44px; list-style: none; cursor: pointer; }
-.sourceNote summary::-webkit-details-marker { display: none; }
-.sourceNote[open] summary svg { transform: rotate(180deg); }
 .srOnly { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 @media (max-width: 600px) {
   .unit > summary { padding: 12px; gap: 9px; grid-template-columns: 30px minmax(0, 1fr) 16px; }
@@ -128,3 +124,52 @@
   .review { gap: 8px; padding: 10px; }
 }
 @media (prefers-reduced-motion: reduce) { .caret { transition: none; } .tabBody:not([hidden]) { animation: none; } }
+
+.workspace { display: grid; gap: 24px; align-items: start; grid-template-columns: minmax(0,1fr); }
+.index { display: none; }
+.workspace .content { background: white; border: 1px solid var(--route-line); border-radius: 16px; padding: 0 14px 16px; }
+.activeUnit { display: flex; justify-content: center; align-items: center; gap: 4px; margin: 0 -8px; padding: 10px 0; }
+.activeUnit > button { display: grid; place-items: center; flex: 0 0 44px; height: 44px; border-radius: 12px; color: #0754c3; background: #eef5ff; cursor: pointer; }
+.activeUnit > button:disabled { background: transparent; color: #a6b4ca; cursor: default; }
+.selection { display: grid; flex: 1; position: relative; min-width: 0; text-align: center; gap: 3px; }
+.selection > span:first-child { display: flex; justify-content: center; gap: 4px; align-items: center; font-size: .77rem; color: #0754c3; font-weight: 600; }
+.selection h2 { font-size: 1.02rem; overflow-wrap: anywhere; scroll-margin-top: calc(var(--topbar-height, 72px) + 46px); }
+.selection select { position: absolute; inset: 0; width: 100%; height: 100%; font-size: 1rem; opacity: 0; cursor: pointer; }
+.selection:has(select:focus-visible) { outline: 3px solid #075fea; border-radius: 8px; }
+.selection .unitMeta { justify-content: center; font-size: .74rem; gap: 4px 8px; }
+.workspace .tabs { background: white; margin: 0; border-radius: 0; padding: 0; border-bottom: 1px solid var(--route-line); top: var(--topbar-height, 72px); }
+.workspace .tabs button { border-radius: 0; border-bottom: 3px solid transparent; box-shadow: none; }
+.workspace .tabs [aria-selected="true"] { border-color: #075fea; }
+.workspace :is(button, a) { scroll-margin-block: calc(var(--topbar-height, 72px) + 60px) 100px; }
+.workspace .resources > section { border: none; padding: 14px 0 0; border-radius: 0; }
+.resourceType { display: block; color: #52627c; font-size: .76rem; font-weight: 500; }
+.workspace .locator { margin-top: 6px; padding: 0; background: transparent; color: #52627c; font-size: .8rem; }
+.workspace .resources a svg { flex: none; }
+.workspace .resources a { color: #0754c3; font-weight: 650; font-size: .94rem; }
+.workspace .resources a:hover { text-decoration: underline; }
+.activity[data-current="true"] { background: #edf5ff; border-radius: 10px; padding-inline: 10px; border-color: transparent; }
+.activity[data-current="true"] + .activity { border-color: transparent; }
+.activity[data-available="true"][data-done="false"] .activityState { color: #0754c3; font-weight: 600; }
+.activity[data-blocked="true"] .stepMarker { color: #885300; background: #fff2d8; }
+.activity[data-blocked="true"] .activityState { color: #805000; }
+.activityBody .activityTypeIcon { color: #52627c; }
+@container (min-width: 49rem) {
+  .workspace:has(.index) { grid-template-columns: minmax(280px, 32%) minmax(0,1fr); }
+  .index { display: grid; gap: 4px; position: sticky; top: calc(var(--topbar-height, 72px) + 14px); max-height: calc(100dvh - var(--topbar-height, 72px) - 40px); overflow-y: auto; padding: 4px; }
+  .index h2 { display: flex; gap: 8px; align-items: center; margin: 4px 10px 10px; font-size: 1.12rem; }
+  .index h2 span { padding: 3px 8px; background: #edf2fa; color: #52627c; border-radius: 7px; font-size: .8rem; }
+  .index button { display: grid; grid-template-columns: 32px minmax(0,1fr); align-items: center; gap: 12px; padding: 16px 12px; text-align: left; background: transparent; cursor: pointer; border-radius: 12px; color: var(--route-ink); }
+  .index .unitNumber { width: 32px; height: 32px; }
+  .index button:hover { background: #f4f7fc; }
+  .index button[aria-current] { background: #eaf2ff; color: #064fb9; box-shadow: inset 3px 0 #075fea; }
+  .index [aria-current] .unitNumber:not([data-done="true"]) { background: #075fea; color: white; }
+  .index .unitCopy > strong { font-size: .94rem; }
+  .workspace .content { padding: 0 22px 18px; }
+  .activeUnit { margin: 0; padding: 18px 0 8px; }
+  .activeUnit > button, .selection select, .selection > span:first-child, .selection .unitMeta { display: none; }
+  .workspace:not(:has(.index)) .selection .unitMeta { display: flex; justify-content: start; }
+  .selection h2 { font-size: 1.19rem; text-align: left; }
+  .workspace .tabs button { flex: none; padding-inline: 18px; }
+  .activityHeading > strong { font-size: .9rem; }
+}
+.selection h2:focus-visible { outline: 2px solid #075fea; outline-offset: 2px; border-radius: 5px; }
