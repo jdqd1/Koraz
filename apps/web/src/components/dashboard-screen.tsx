@@ -5,7 +5,6 @@ import { publishedContentHref } from "@/lib/content-navigation";
 import { newestContentFirst } from "@/lib/content-order";
 import { AppShell } from "./app-shell";
 import { LearningDashboardReview } from "./learning/learning-dashboard-review";
-import { LearningDashboardSummary } from "./learning/learning-dashboard-summary";
 import { LearningDashboardRoutes } from "./learning/learning-dashboard-routes";
 import type { LearningOverview } from "@/lib/server/learning-overview";
 
@@ -91,8 +90,7 @@ export function DashboardScreen({
           )}
         </section>
         {guidedLearningEnabled ? <div className="dashboard-route-summaries">
-          <LearningDashboardSummary available={learningHomeAvailable} enabled home={learningHome} hasOtherRoutes={!!learningOverview?.v2Routes.length || !!learningOverview?.v2Unavailable} />
-          {learningOverview ? <LearningDashboardRoutes routes={learningOverview.v2Routes} unavailable={learningOverview.v2Unavailable} /> : null}
+          <LearningDashboardRoutes home={learningHomeAvailable ? learningHome : null} overview={learningOverview} />
         </div> : null}
         <LearningDashboardReview available={learningHomeAvailable} enabled={guidedLearningEnabled} home={learningHome} />
         <section className="dashboard-section dashboard-recent" aria-labelledby="recent-title">

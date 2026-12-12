@@ -14,7 +14,7 @@ test("F05 mixed routes open the map from legacy links; account changes do not re
   const routes = page.getByRole("region", { name: "Mis rutas", exact: true });
   await expect(routes.getByText(v2.activePath.title, { exact: true })).toBeVisible();
   await expect(routes.getByRole("progressbar", { name: label })).toBeVisible();
-  const details = routes.locator("details");
+  const details = routes.getByRole("article").filter({ hasText: v2.activePath.title }).locator("details");
   await expect(details).toHaveJSProperty("open", false);
   await details.locator("summary").click();
   await expect(details.getByRole("listitem")).toHaveCount(3);

@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { heldLearningOptionIds } from "@cediah/contracts";
 import type { ContentItem, RichTextDocument, Subject } from "@cediah/contracts";
 import { AppShell } from "@/components/app-shell";
+import { routeDesignFixture } from "@/components/learning/v2/route-design-fixture";
 import { DashboardScreen } from "@/components/dashboard-screen";
 import { ContentDetailScreen } from "@/components/content-detail-screen";
 import { LearningCompletionPanel } from "@/components/learning/activities/learning-completion-panel";
@@ -100,6 +101,7 @@ const supportedModes = new Set([
   "complete",
   "completion",
   "dashboard",
+  "dashboard-mixed",
   "dashboard-empty",
   "dashboard-error",
   "dashboard-no-guide",
@@ -136,6 +138,7 @@ export default async function LearningVisualFixturePage({ searchParams }: {
   const requested = (await searchParams).estado ?? "today";
   const mode = supportedModes.has(requested) ? requested : "today";
   if (mode.startsWith("dashboard")) {
+    const mixed = mode === "dashboard-mixed" ? routeDesignFixture() : null;
     return (
       <DashboardScreen
         available
@@ -144,6 +147,10 @@ export default async function LearningVisualFixturePage({ searchParams }: {
         recentItems={dashboardGuides}
         subjects={visualSubjects}
         learningHome={mode === "dashboard-empty" ? learningVisualNewHome : mode === "dashboard-error" ? null : learningVisualHome}
+        learningOverview={{
+          paths: learningVisualPaths, v1Unavailable: false, v2Unavailable: false,
+          v2Routes: mixed ? [{ card: mixed.card, state: mixed.state }] : [],
+        }}
         learningHomeAvailable={mode !== "dashboard-error"}
         viewer={{ email: "estudiante.visual@example.test" }}
       />

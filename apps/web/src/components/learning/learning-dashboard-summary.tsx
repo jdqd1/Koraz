@@ -1,205 +1,61 @@
-import type { CSSProperties } from "react";
+import type { ReactNode } from "react";
+import Image from "next/image";
 import Link from "next/link";
-import {
-  ArrowRight,
-  CalendarCheck,
-  Check,
-  ClockCounterClockwise,
-  Compass,
-  Path,
-} from "@phosphor-icons/react/dist/ssr";
-import type { LearningHome, LearningHomeTask } from "@cediah/contracts";
+import { ArrowRight, CaretDown, CaretRight, Path } from "@phosphor-icons/react/dist/ssr";
+import type { LearningHomeTask } from "@cediah/contracts";
 import { LearningDashboardActivityDetails } from "./learning-dashboard-activity-details";
-import { requiredActivityLabel, v1RouteSummary } from "./route-summary";
+import { requiredActivityLabel, type RouteSummary } from "./route-summary";
+import { covers } from "./v2/model";
+import styles from "./learning-dashboard-routes.module.css";
 
-function TaskIcon({ task }: { task: LearningHomeTask }) {
-  return task.kind === "review"
-    ? <ClockCounterClockwise aria-hidden="true" size={21} />
-    : <Path aria-hidden="true" size={20} />;
+function RecommendedTask({ task }: { task: LearningHomeTask }) {
+  const label = task.kind === "resume" ? "Continuar actividad"
+    : task.kind === "reinforcement" ? "Refuerzo sugerido"
+    : task.kind === "explore" ? "Para explorar" : "Siguiente actividad";
+  return <div className={styles.task}>
+    <Link href={task.href}>
+      <span>{task.title}{task.estimatedMinutes ? <small> · {task.estimatedMinutes} min</small> : null}</span>
+      <strong>Ir a la actividad <ArrowRight size={16} aria-hidden /></strong>
+    </Link>
+    <LearningDashboardActivityDetails details={{ title: task.title, label, reason: task.reason, estimatedMinutes: task.estimatedMinutes, href: task.href }} />
+  </div>;
 }
 
-function taskMeta(task: LearningHomeTask) {
-  return task.estimatedMinutes ? `${task.estimatedMinutes} min` : "A tu ritmo";
-}
-
-function taskLabel(task: LearningHomeTask) {
-  if (task.kind === "review") return "Repasar flashcards";
-  if (task.kind === "resume") return "Continuar actividad";
-  if (task.kind === "reinforcement") return "Refuerzo sugerido";
-  if (task.kind === "explore") return "Para explorar";
-  return "Siguiente paso";
-}
-
-function activePathHref(continueHref: string) {
-  return continueHref.match(/^\/aprendizaje\/rutas\/[^/?#]+/)?.[0] ?? "/aprendizaje";
-}
-
-export function LearningDashboardSummary({
-  available,
-  enabled,
-  home,
-  hasOtherRoutes = false,
-}: {
-  available: boolean;
-  enabled: boolean;
-  home: LearningHome | null;
-  hasOtherRoutes?: boolean;
+export function LearningDashboardSummary({ title, href, cover, progress, percent, task, signals, children }: {
+  title: string;
+  href: string;
+  cover?: keyof typeof covers;
+  progress: RouteSummary | null;
+  percent?: number;
+  task?: LearningHomeTask;
+  signals?: ReactNode;
+  children?: ReactNode;
 }) {
-  if (!enabled) return null;
-
-  if (!available || !home) {
-    return (
-      <section aria-labelledby="dashboard-learning-title" className="dashboard-learning-state">
-        <div className="section-heading-row"><h2 id="dashboard-learning-title">Rutas de aprendizaje</h2></div>
-        <div className="dashboard-learning-state-card">
-          <span className="dashboard-learning-mark"><Path aria-hidden="true" size={24} /></span>
-          <div><strong>No pudimos cargar tu progreso</strong><p>Tu avance guardado no cambió. Puedes reintentar sin perder ninguna actividad.</p></div>
-          <Link className="learning-secondary-button" href="/dashboard">Reintentar</Link>
+  return <article className={styles.card}>
+    <h3>
+      <Link className={styles.header} href={href} aria-label={`Abrir ruta ${title}`}>
+        {cover ? <Image className={styles.cover} src={covers[cover]} alt="" width={52} height={52} />
+          : <span className={styles.cover}><Path size={24} aria-hidden /></span>}
+        <span>{title}</span>
+        <CaretRight size={19} aria-hidden />
+      </Link>
+    </h3>
+    {progress ? <>
+      {progress.required > 0 ? <div className={styles.progress}>
+        <div aria-hidden="true">
+          <span>{progress.completed} de {progress.required} actividades</span>
+          <strong>{percent ?? Math.round(progress.completed * 100 / progress.required)}%</strong>
         </div>
-      </section>
-    );
-  }
-
-  if (!home.activePath) {
-    if (hasOtherRoutes) return null;
-    return (
-      <section aria-labelledby="dashboard-learning-title" className="dashboard-learning-state">
-        <div className="section-heading-row"><h2 id="dashboard-learning-title">Rutas de aprendizaje</h2></div>
-        <div className="dashboard-learning-state-card">
-          <span className="dashboard-learning-mark"><Compass aria-hidden="true" size={25} /></span>
-          <div><strong>Aprende con una ruta</strong><p>Elige un tema y recibe una secuencia flexible de comprensión, práctica y repaso.</p></div>
-          <Link className="learning-primary-button" href="/aprendizaje">Elegir tema <ArrowRight aria-hidden="true" size={18} /></Link>
-        </div>
-      </section>
-    );
-  }
-
-  const activePath = home.activePath;
-  const summary = v1RouteSummary(activePath);
-  const primaryTask = home.tasks.find((task) => task.kind !== "review" && task.enrollmentId === activePath.enrollmentId) ?? null;
-  const stepperStyle = {
-    "--dashboard-route-progress": "0%",
-    "--dashboard-step-edge": `${50 / activePath.totalSteps}%`,
-    "--dashboard-step-count": activePath.totalSteps,
-  } as CSSProperties;
-  const routeProgressRingStyle = {
-    "--dashboard-progress-angle": `${activePath.progressPercent * 3.6}deg`,
-  } as CSSProperties;
-
-  return (
-    <div aria-label="Aprendizaje guiado" className="dashboard-learning">
-      <section aria-labelledby="dashboard-learning-title" className="dashboard-learning-block dashboard-learning-path-block">
-        <div className="dashboard-learning-section-heading section-heading-row">
-          <h2 id="dashboard-learning-title">Ruta de aprendizaje</h2>
-          <Link href="/aprendizaje">Ver todas <ArrowRight aria-hidden="true" size={17} /></Link>
-        </div>
-
-        <article className="dashboard-learning-route">
-          <header className="dashboard-learning-route-heading">
-            <div className="dashboard-learning-route-copy">
-              <div className="dashboard-learning-route-status">
-                <span><Path aria-hidden="true" size={17} /> En curso</span>
-                <Link className="dashboard-learning-route-link" href={activePath.pathHref ?? activePathHref(activePath.continueHref)}>
-                  Ver ruta <ArrowRight aria-hidden="true" size={16} />
-                </Link>
-              </div>
-              <h3>{activePath.title}</h3>
-              <p>{requiredActivityLabel(summary)}</p>
-            </div>
-            <div className="dashboard-learning-progress-visual">
-              <progress
-                aria-label={`Progreso de ${activePath.title}`}
-                className="sr-only"
-                max={activePath.totalSteps}
-                value={activePath.completedSteps}
-              />
-              <div aria-hidden="true" className="dashboard-learning-progress-ring" style={routeProgressRingStyle}>
-                <strong>{activePath.progressPercent}%</strong>
-              </div>
-            </div>
-          </header>
-
-          {summary.steps ? <div className="dashboard-learning-stepper-scroll">
-            <div className="dashboard-learning-stepper" style={stepperStyle}>
-              <span aria-hidden="true" className="dashboard-learning-stepper-track"><span /></span>
-              <ol aria-label="Progreso por actividades">
-                {summary.steps.map((step, index) => {
-                  const state = step.state === "completed"
-                    ? "completed"
-                    : primaryTask?.href.includes(`/actividades/${step.id}`)
-                      ? "current"
-                      : "upcoming";
-                  const stateLabel = state === "completed"
-                    ? "completada"
-                    : state === "current"
-                      ? "actividad actual"
-                      : "pendiente";
-
-                  return (
-                    <li
-                      aria-current={state === "current" ? "step" : undefined}
-                      data-state={state}
-                      key={step.id}
-                    >
-                      <span aria-hidden="true" className="dashboard-learning-step-node">
-                        {state === "completed"
-                            ? <Check size={17} weight="bold" />
-                            : null}
-                      </span>
-                      <small aria-hidden="true">{index + 1}</small>
-                      <em aria-hidden="true">{state === "current" ? "Ahora" : `Act. ${index + 1}`}</em>
-                      <span className="sr-only">{step.title}: {stateLabel}</span>
-                    </li>
-                  );
-                })}
-              </ol>
-            </div>
-          </div> : null}
-
-          <section aria-labelledby="dashboard-learning-today-title" className="dashboard-learning-today">
-            <header className="dashboard-learning-today-heading">
-              <h4 id="dashboard-learning-today-title">Para hoy</h4>
-            </header>
-
-            {primaryTask ? (
-              <div className="dashboard-learning-today-body">
-                <article className="dashboard-learning-featured-task">
-                  <span className="dashboard-learning-task-icon"><TaskIcon task={primaryTask} /></span>
-                  <span className="dashboard-learning-task-copy">
-                    <span className="dashboard-learning-task-label">{taskLabel(primaryTask)}</span>
-                    <strong>{primaryTask.title}</strong>
-                    <em>{taskMeta(primaryTask)}</em>
-                  </span>
-                  <LearningDashboardActivityDetails
-                    details={{
-                      estimatedMinutes: primaryTask.estimatedMinutes,
-                      href: primaryTask.href,
-                      label: taskLabel(primaryTask),
-                      reason: primaryTask.reason,
-                      title: primaryTask.title,
-                    }}
-                  />
-                </article>
-
-                <Link className="dashboard-learning-activity-button" href={primaryTask.href}>
-                  Ir a la actividad <ArrowRight aria-hidden="true" size={19} />
-                </Link>
-              </div>
-            ) : (
-              <div className="dashboard-learning-today-clear">
-                <div>
-                  <CalendarCheck aria-hidden="true" size={23} />
-                  <p><strong>{summary.completed === summary.required ? "Ruta completada." : "No hay una tarea recomendada ahora."}</strong><span>Puedes abrir la ruta para consultar tus actividades.</span></p>
-                </div>
-                <Link className="dashboard-learning-activity-button" href={activePath.pathHref ?? activePathHref(activePath.continueHref)}>
-                  Ver la ruta <ArrowRight aria-hidden="true" size={19} />
-                </Link>
-              </div>
-            )}
-          </section>
-        </article>
-      </section>
-
-    </div>
-  );
+        <progress aria-label={requiredActivityLabel(progress)} value={progress.completed} max={progress.required} />
+      </div> : null}
+      {task ? <RecommendedTask task={task} /> : null}
+      {children ? <details className={styles.details}>
+        <summary>
+          {signals}
+          <span>{signals ? "Detalles" : "Detalles del progreso"} <CaretDown size={16} aria-hidden /></span>
+        </summary>
+        {children}
+      </details> : null}
+    </> : <p className={styles.notice} role="status">No pudimos cargar tu progreso.</p>}
+  </article>;
 }
