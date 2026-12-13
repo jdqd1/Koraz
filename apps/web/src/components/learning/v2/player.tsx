@@ -10,7 +10,7 @@ import { RouteSignals } from "./signals";
 import { ActivityComposition, SequenceRecap } from "./composition";
 import { MaintenanceSessionSummary } from "./maintenance";
 import { ActivityHeader } from "../activities/activity-header";
-import { ContinueSession } from "./continue-session";
+import { ContinueSession, hasNextActivity } from "./continue-session";
 import ui from "../activities/activity-ui.module.css";
 
 type Feedback = { activityKey: string; explanation: string; commonError: string; score01: number | null; sources?: V2FeedbackSource[]; partialScore01?: number };
@@ -95,13 +95,22 @@ function Session({ onNext, initialAttempt, initialState, returnTo, preview = fal
         } else if (result.body.answer.kind === "constructed_response" && result.body.answer.selfRating === null) {
           setMessage("Texto guardado para comparar. Aún falta tu valoración formativa.");
         } else throw new Error("La respuesta sigue sin confirmarse.");
-      } else { setFeedback(null); setHelp(null); setMessage("Sesión completada y guardada."); }
+      } else { setFeedback(null); setHelp(null); setMessage("Progreso guardado."); }
     }
   }
   async function run(action?: PlayerAction) {
     if (lock.current) return;
     lock.current = true; setBusy(true); setMessage(preview ? "Confirmando en la vista previa…" : "Confirmando con el servidor…");
-    try { apply(action ? await client.execute(action) : await client.retry()); }
+    try {
+      const result = action ? await client.execute(action) : await client.retry();
+      apply(result);
+      if (!preview && result.operation === "response" && result.value.accepted && result.body.answer.kind === "study") {
+        const saved = result.value.attempt;
+        if (saved.status === "open" && !saved.activeActivity && saved.rowVersion >= attempt.rowVersion) {
+          apply(await client.execute({ operation: "complete", body: { expectedVersion: saved.rowVersion } }));
+        }
+      }
+    }
     catch (error) {
       const uncertain = Boolean(client.pending());
       setMessage(error instanceof V2RequestError && error.status === 401 ? "Vuelve a iniciar sesión con la misma cuenta para confirmar el envío pendiente."
@@ -121,6 +130,9 @@ function Session({ onNext, initialAttempt, initialState, returnTo, preview = fal
     if (!activity) { void run({ operation: "complete", body: { expectedVersion: attempt.rowVersion } }); return; }
     setFeedback(null); setHelp(null);
   }
+  // Opening completed history must never start another attempt.
+  const advance = !preview && !attempt.placement && initialAttempt.status === "open"
+    && attempt.status === "completed" && hasNextActivity(state);
   const Surface = preview ? "div" : "main";
   const returnHref = safeLearningReturnHref(returnTo) ?? "/aprendizaje/mapa";
   const hasError = !busy && (pending || /No pudimos|rechazó|Recarga|no están disponibles/.test(message));
@@ -170,7 +182,8 @@ function Session({ onNext, initialAttempt, initialState, returnTo, preview = fal
       {feedback.commonError ? <details className={ui.disclosure}><summary>Qué conviene recordar</summary><p>{feedback.commonError}</p></details> : null}
       <FeedbackSources sources={feedback.sources ?? []} />
       <div className={ui.action}><button className="learning-primary-button" type="button" disabled={busy || pending} onClick={next}>{busy ? "Guardando…" : "Continuar"}<ArrowRight aria-hidden size={19} /></button></div>
-    </section> : attempt.status === "completed" ? <section className={ui.completion}>
+    </section> : advance ? <ContinueSession automatic onNext={onNext} state={state} returnTo={returnTo} />
+      : attempt.status === "completed" ? <section className={ui.completion}>
       <CheckCircle aria-hidden size={56} weight="duotone" />
       <h2 ref={heading} tabIndex={-1}>{attempt.placement ? attempt.placement.status === "passed" ? "Puedes avanzar a tu objetivo" : "Refuerza los conocimientos previos" : "Sesión completada"}</h2>
       {attempt.placement ? <p>{attempt.placement.status === "passed" ? "Ya puedes empezar el objetivo elegido." : "Practica los temas pendientes antes de avanzar."}</p> : null}
@@ -188,6 +201,7 @@ function Session({ onNext, initialAttempt, initialState, returnTo, preview = fal
         <h2 ref={heading} tabIndex={-1} className={ui.prompt}>{prompt}</h2>
         {attempt.accessiblePractice ? <p className={ui.notice} role="status">Práctica de texto o tabla. Después volverás a la imagen pendiente.</p> : null}
         <ActivityComposition key={activity.key} activity={activity} attemptId={attempt.attemptId} rowVersion={attempt.rowVersion} disabled={disabled} comparison={comparison} readImage={readImage} tools={tools} onSubmit={respond} onReveal={() => requestHelp("reveal")} onAlternative={() => { if (!disabled) void run({ operation: "alternative", body: { activityKey: activity.key, expectedVersion: attempt.rowVersion } }); }} />
-      </section> : <section className={ui.completion}><CheckCircle aria-hidden size={48} weight="duotone" /><h2 ref={heading} tabIndex={-1}>Respuestas guardadas</h2><p>Todo listo para cerrar esta sesión.</p><button type="button" className="learning-primary-button" disabled={disabled} onClick={() => void run({ operation: "complete", body: { expectedVersion: attempt.rowVersion } })}>{busy ? "Guardando…" : "Finalizar sesión"}</button></section>}
+      </section> : busy ? <p role="status">Guardando…</p>
+        : <section className={ui.completion}><CheckCircle aria-hidden size={48} weight="duotone" /><h2 ref={heading} tabIndex={-1}>Respuestas guardadas</h2><p>Todo listo para cerrar esta sesión.</p><button type="button" className="learning-primary-button" disabled={disabled} onClick={() => void run({ operation: "complete", body: { expectedVersion: attempt.rowVersion } })}>{busy ? "Guardando…" : "Finalizar sesión"}</button></section>}
   </section></Surface>;
 }
