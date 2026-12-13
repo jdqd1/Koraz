@@ -87,7 +87,8 @@ export function ContentDetailScreen({
   useContentView(trackView && item.status === "published" && item.kind !== "video" ? item.id : null, {
     delayMs: item.kind === "guide" ? 0 : 4_000,
   });
-  const isGuideView = item.kind === "guide" || (guideMode && item.kind === "video");
+  const showGuide = guideMode || (item.kind === "video" && process.env.NEXT_PUBLIC_MEDIA_DISABLED === "true");
+  const isGuideView = item.kind === "guide" || (showGuide && item.kind === "video");
   const sectionLabel = isGuideView ? "Guías" : contentKindLabel(item.kind);
   const defaultBackHref = guideMode && item.kind === "video"
     ? `/contenido/${item.slug}`
@@ -131,7 +132,7 @@ export function ContentDetailScreen({
             </nav>
           </aside>
         ) : null}
-        <ContentBody guideMode={guideMode} item={item} linkedGuide={linkedGuide} />
+        <ContentBody guideMode={showGuide} item={item} linkedGuide={linkedGuide} />
       </article>
     </AppShell>
   );

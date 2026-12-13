@@ -1,3 +1,5 @@
+import { getCanonicalSiteUrl } from "@/lib/site-url";
+import { isIP } from "node:net";
 import { getServerEnvironment } from "@/lib/server/env";
 import { isSameOriginRequest } from "@/lib/request-origin";
 
@@ -29,10 +31,13 @@ function createUpstreamHeaders(request: Request) {
 
   const environment = getServerEnvironment();
   if (environment.AUTH_PROXY_SECRET) headers.set("x-auth-proxy-secret", environment.AUTH_PROXY_SECRET);
-  // Vercel overwrites this edge header; never forward a visitor's alternate IP headers.
-  const ip = process.env.VERCEL ? request.headers.get("x-vercel-forwarded-for") : "127.0.0.1";
-  if (ip && !ip.includes(",")) headers.set("x-forwarded-for", ip);
-  const publicUrl = new URL(request.url);
+  // Only enable behind the dedicated ingress that overwrites X-Real-IP.
+  const ingress = process.env.KORAZ_TRUST_PROXY === "traefik";
+  const ip = ingress
+    ? request.headers.get("x-real-ip")
+    : process.env.VERCEL ? request.headers.get("x-vercel-forwarded-for") : "127.0.0.1";
+  if (ip && isIP(ip)) headers.set("x-forwarded-for", ip);
+  const publicUrl = new URL(ingress ? getCanonicalSiteUrl().origin : request.url);
   headers.set("x-forwarded-host", publicUrl.host);
   headers.set("x-forwarded-proto", publicUrl.protocol.slice(0, -1));
   return headers;

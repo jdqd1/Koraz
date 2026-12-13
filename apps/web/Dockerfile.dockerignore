@@ -1,0 +1,16 @@
+**
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.base.json
+!patches/**
+!packages/contracts/**
+!apps/web/**
+**/node_modules
+**/.next
+**/dist
+**/.env*
+**/*.log
+**/test-results
+**/playwright-report
+**/*.tsbuildinfo

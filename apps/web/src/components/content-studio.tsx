@@ -2162,7 +2162,7 @@ export function ContentStudio({ initialWorkspace }: Props) {
                           }}
                         />
                       </label>
-                      {draft.kind === "video" && (
+                      {draft.kind === "video" && process.env.NEXT_PUBLIC_MEDIA_DISABLED !== "true" && (
                         <section className="studio-video-cover-field studio-field-wide" aria-labelledby="studio-video-cover-title">
                           <div className="studio-video-cover-preview">
                             <Image
