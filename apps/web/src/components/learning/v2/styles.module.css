@@ -20,20 +20,6 @@
 .activityProgress progress::-webkit-progress-bar { border-radius: 99px; background: #e9e9ed; }
 .activityProgress progress::-webkit-progress-value { border-radius: 99px; background: #0066cc; }
 .activityProgress progress::-moz-progress-bar { border-radius: 99px; background: #0066cc; }
-.milestones { display: grid; gap: 8px; list-style: none; padding: 0; margin: 0; }
-.milestones li { display: flex; align-items: center; gap: 8px; color: #626267; font-size: .875rem; min-width: 0; }
-.milestones strong { flex: 1; color: #1d1d1f; font-size: .875rem; font-weight: 500; }
-.milestoneIcon { display: grid; place-items: center; flex: 0 0 30px; height: 30px; border-radius: 9px; background: #f0f0f3; }
-.milestoneState { display: inline-flex; align-items: center; gap: 5px; font-size: .8125rem; }
-.milestones svg { flex: 0 0 auto; color: #a3a3ab; }
-.milestoneIcon svg { color: #6e6e73; }
-.milestones [data-reached="true"] svg { color: #24804a; }
-.milestones [data-reached="true"] .milestoneIcon { background: #eaf5ed; }
-.milestones [data-reached="true"] .milestoneState { color: #24643a; }
-.progressHelp { color: #52627c; font-size: .875rem; }
-.progressHelp summary { min-height: 44px; cursor: pointer; display: flex; align-items: center; gap: 6px; width: fit-content; color: #0066cc; }
-.progressHelp[open] summary svg { transform: rotate(180deg); }
-.progressHelp p { margin: 8px 0 4px; line-height: 1.6; }
 .signalBadge { display: inline-flex; align-items: center; gap: 5px; background: #f0f0f3; border-radius: 7px; padding: 4px 8px; font-size: .73rem; color: #626267; }
 .signalBadge[data-reached="true"] { background: #eaf5ed; color: #24643a; }
 .progressNotes { display: flex; flex-wrap: wrap; gap: 6px; color: #626267; font-size: .76rem; }

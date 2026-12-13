@@ -99,7 +99,7 @@
 .nav, .identity, .tools { display: flex; align-items: center; }
 .nav { margin-bottom: -10px; }
 .nav .back { margin: 0; }
-.tools > button, .dialog > header button, .completion > button, .xp > button {
+.tools > button, .dialog > header button, .xp > button {
   display: inline-flex; justify-content: center; align-items: center; gap: 6px;
   cursor: pointer; min-height: 44px; min-width: 44px; border-radius: 10px;
   background: transparent; color: var(--route-muted); font-size: .84rem; font-weight: 600;
@@ -113,14 +113,13 @@
 .xp { margin-left: auto; padding-left: 4px; }
 .xp > button { color: #805000; padding: 0 6px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .xp > button:hover { background: #fff4d7; }
-.reason { margin-top: 12px; }
-.reason summary { display: flex; align-items: center; justify-content: space-between; min-height: 44px; cursor: pointer; color: var(--route-blue); font-weight: 600; }
+.reason { margin-top: 8px; font-size: .86rem; color: var(--route-muted); }
+.reason > summary { display: flex; align-items: center; justify-content: space-between; min-height: 44px; cursor: pointer; color: var(--route-muted); font-weight: 500; }
 .reason[open] svg { transform: rotate(180deg); }
 .reason p { color: var(--route-muted); }
 .completion { display: grid; color: var(--route-muted); font-size: .86rem; }
-.completion > button { justify-content: start; color: var(--route-ink); text-align: left; }
-.completion > button strong { color: #087344; margin-left: auto; }
-.completion > button:hover { color: #0754c3; }
+.completion > div { display: flex; align-items: center; gap: 8px; margin: 12px 0 8px; color: var(--route-ink); font-weight: 550; }
+.completion > div strong { color: #087344; margin-left: auto; }
 .completion progress { appearance: none; width: 100%; height: 7px; border-radius: 10px; overflow: hidden; border: none; background: #e6edf6; }
 .completion progress::-webkit-progress-bar { background: transparent; }
 .completion progress::-webkit-progress-value { background: #07975a; border-radius: 10px; }
@@ -158,6 +157,7 @@
 @container (max-width: 26rem) {
   .continue .nextStep { grid-template-columns: minmax(0,1fr); gap: 12px; }
   .tools { justify-content: space-evenly; gap: 0 12px; }
+  .tools > button:not(:global(.learning-primary-button)) { font-size: .82rem; line-height: 1.3; }
   .identity .cover { flex-shrink: 0; }
   .tools > button:global(.learning-primary-button) { width: 100%; margin-block: 6px; }
 }

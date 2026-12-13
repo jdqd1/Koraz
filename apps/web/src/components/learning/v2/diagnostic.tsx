@@ -2,24 +2,35 @@ import { MaintenanceSection } from "./maintenance-section";
 import styles from "./maintenance.module.css";
 import type { V2Path, V2State } from "./model";
 import { RouteAction } from "./route-action";
-import { Compass } from "@phosphor-icons/react/dist/ssr";
+import { CheckCircle, Exam } from "@phosphor-icons/react/dist/ssr";
 import { MaintenanceDate } from "./maintenance";
 
 export function DiagnosticPanel({ path, state, inline }: { path: V2Path; state: V2State; inline?: boolean }) {
   const diagnostic = state.maintenance?.diagnostic;
   if (diagnostic?.status === "unavailable") return null;
   const activity = state.maintenance?.activities[0];
-  return <MaintenanceSection inline={inline} label="Diagnóstico inicial" open={diagnostic?.status === "pending"} heading={inline ? null : <><Compass size={20} aria-hidden /><h2>Diagnóstico inicial</h2><span className={styles.badge}>Opcional</span></>}>
-    {diagnostic?.status === "completed" ? <p>Diagnóstico realizado. Comprueba lo aprendido con la práctica y las evaluaciones.</p>
-      : diagnostic?.assessmentKey ? <div className={styles.actions}>
-          <p>{diagnostic.status === "omitted" ? "Puedes hacer el diagnóstico aunque ya hayas comenzado. Tu progreso se conserva." : "Te orienta sobre dónde empezar y no reduce tu progreso. Puedes seguir sin hacerlo."}</p>
-          <RouteAction path={path} state={state} target={{ kind: "assessment", key: diagnostic.assessmentKey }} label="Comenzar diagnóstico" showReason={false} />
-          {activity ? <RouteAction path={path} state={state} target={{ kind: "activity", key: activity.key }} label="Aprender sin diagnóstico" appearance="secondary" showReason={false} /> : null}
-          {state.nextAction.kind === "resume" ? <p>Reanuda o termina la sesión abierta antes de comenzar otra.</p> : null}
-        </div> : <>
-          <p>El diagnóstico no reduce tu progreso. Puedes seguir sin hacerlo.</p>
-          <p>Actualiza la ruta para consultar las opciones del diagnóstico.</p>
-        </>}
+  const completed = diagnostic?.status === "completed";
+  return <MaintenanceSection inline={inline} label="Prueba de conocimientos" heading={inline ? null : <>
+    <Exam size={20} aria-hidden /><h2>Prueba de conocimientos</h2>
+    <span className={styles.badge}>{completed ? "Realizada" : "Opcional"}</span>
+  </>}>
+    <div className={styles.test}>
+      {completed ? <>
+        <strong><CheckCircle size={22} weight="fill" aria-hidden />Prueba realizada</strong>
+        <p>Continúa con las actividades de tu ruta para comprobar lo aprendido.</p>
+      </> : <>
+        <p>Descubre qué temas ya conoces y por dónde empezar. La prueba es opcional y no reduce tu progreso.</p>
+        {state.nextAction.kind === "resume" ? <>
+          <p>Termina la sesión abierta antes de hacer la prueba.</p>
+          <RouteAction path={path} state={state} label="Retomar sesión" showReason={false} />
+        </> : diagnostic?.assessmentKey ? <>
+          <RouteAction path={path} state={state} target={{ kind: "assessment", key: diagnostic.assessmentKey }}
+            label="Comenzar prueba" showReason={false} />
+          {activity ? <RouteAction path={path} state={state} target={{ kind: "activity", key: activity.key }}
+            label="Continuar sin la prueba" appearance="secondary" showReason={false} /> : null}
+        </> : <p>Actualiza la ruta para consultar la disponibilidad de la prueba.</p>}
+      </>}
+    </div>
   </MaintenanceSection>;
 }
 

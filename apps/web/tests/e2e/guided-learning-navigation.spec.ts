@@ -70,12 +70,9 @@ test("F09 V1 and V2 show the active unit on the initial route screen", async ({ 
     }) : undefined;
 
     if (route.engine === "guided-v2") {
-      const details = progress.getByRole("button", { name: /Detalles del progreso/ });
-      await details.press("Enter");
-      await expect(progress.getByText("Lo aprendido", { exact: true })).toBeVisible();
-      await page.keyboard.press("Escape");
-      await expect(details).toBeFocused();
-      await expect(progress.getByText("Lo aprendido", { exact: true })).toBeHidden();
+      await expect(progress.getByRole("button")).toHaveCount(0);
+      await expect(page.getByRole("dialog", { name: "Detalles del progreso", includeHidden: true })).toHaveCount(0);
+      await expect(progress.getByRole("progressbar")).toBeVisible();
     }
 
     // Exercise wrapping independently of the short titles in the seeded routes.

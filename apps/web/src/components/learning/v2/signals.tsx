@@ -1,19 +1,7 @@
 import { objectiveLabels, routeSignals, type V2Path, type V2State } from "./model";
 import styles from "./styles.module.css";
 import { requiredActivityLabel, v2RouteSummary } from "../route-summary";
-import { CheckCircle, Circle, ArrowsClockwise, BookOpen, ShieldCheck, Clock, CaretDown } from "@phosphor-icons/react/dist/ssr";
-
-export function ProgressDetails({ state }: { state: V2State }) {
-  const signals = routeSignals(state);
-  return <div className={styles.progressHelp}>
-      <ul className={styles.milestones}>{[
-        { title: "Actividades", label: state.completedAt ? "Completadas" : "En curso", reached: !!state.completedAt, Icon: BookOpen, description: signals.completion },
-        { title: "Lo aprendido", label: state.masteredAt ? "Comprobado" : "Por comprobar", reached: !!state.masteredAt, Icon: ShieldCheck, description: signals.mastery },
-        { title: "Repaso a largo plazo", label: state.consolidatedAt ? "Comprobado" : "Pendiente", reached: !!state.consolidatedAt, Icon: Clock, description: signals.consolidation },
-      ].map(item => <li key={item.title} data-reached={item.reached} aria-label={item.description}><span className={styles.milestoneIcon}><item.Icon size={18} aria-hidden /></span><strong>{item.title}</strong><span className={styles.milestoneState}>{item.reached ? <CheckCircle size={14} weight="fill" aria-hidden /> : <Circle size={14} aria-hidden />}{item.label}</span></li>)}</ul>
-      <p>Solo cuentan las actividades obligatorias realizadas.{state.dispensedActivities > 0 ? " Las cubiertas por diagnóstico se incluyen en el total, pero no suman como realizadas." : null}</p>
-  </div>;
-}
+import { ArrowsClockwise, BookOpen, ShieldCheck, Clock } from "@phosphor-icons/react/dist/ssr";
 
 export function RouteSignals({ state, appearance }: { state: V2State; appearance?: "overview" | "review" }) {
   const signals = routeSignals(state);
@@ -29,9 +17,6 @@ export function RouteSignals({ state, appearance }: { state: V2State; appearance
       {signals.reinforcement > 0 ? <span className={styles.reinforceBadge}>{signals.reinforcement} {signals.reinforcement === 1 ? "objetivo" : "objetivos"} por reforzar</span> : null}
       {state.dispensedActivities > 0 ? <span>{state.dispensedActivities} actividades ya cubiertas por tu aprendizaje previo</span> : null}
     </div> : null}
-    <details className={styles.progressHelp}><summary>Detalles del progreso <CaretDown size={14} aria-hidden /></summary>
-      <ProgressDetails state={state} />
-    </details>
   </div>;
   return <div className={styles.signals} aria-label="Estado confirmado de la ruta">
     <span className={styles.signalBadge} data-reached={!!state.completedAt}><BookOpen size={14} aria-hidden />{signals.completion}</span><span className={styles.signalBadge} data-reached={!!state.masteredAt}><ShieldCheck size={14} aria-hidden />{signals.mastery}</span><span className={styles.signalBadge} data-reached={!!state.consolidatedAt}><Clock size={14} aria-hidden />{signals.consolidation}</span>

@@ -213,9 +213,9 @@ test("E07 corrected and published route completes diagnosis, final and delayed r
   };
   await page.goto(href);await interactive(page);await page.getByRole("button",{name:"Comenzar",exact:true}).click();
   await expect(page.getByRole("button",{name:"Continuar",exact:true}).first()).toBeVisible();
-  await page.getByRole("button", { name: "Diagnóstico", exact: true }).click();
-  const diagnostic = page.getByRole("dialog", { name: "Diagnóstico inicial" });
-  await diagnostic.getByRole("button",{name:"Comenzar diagnóstico",exact:true}).click();
+  await page.getByRole("button", { name: "Prueba de conocimientos", exact: true }).click();
+  const diagnostic = page.getByRole("dialog", { name: "Prueba de conocimientos" });
+  await diagnostic.getByRole("button",{name:"Comenzar prueba",exact:true}).click();
   const sessions:{attemptId:string;purpose:string;status:string;acceptedKeys:string[]}[]=[];
   async function consume(){
     await expect(page).toHaveURL(/\/aprendizaje\/sesiones\//);

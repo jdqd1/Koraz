@@ -1,9 +1,8 @@
 import Image from "next/image";
-import { ArrowsClockwise, CaretDown, CaretRight, Compass, Sparkle } from "@phosphor-icons/react/dist/ssr";
+import { ArrowsClockwise, CaretDown, CheckCircle, Exam, Sparkle } from "@phosphor-icons/react/dist/ssr";
 import { covers, routeSignals, stateMatches, type V2Path, type V2State } from "./model";
 import { safeLearningOrigin, type LearningRouteContext } from "@/lib/learning-navigation";
 import { RouteBack } from "../route-detail-layout";
-import { ProgressDetails } from "./signals";
 import { RouteAction } from "./route-action";
 import { RouteMaintenance } from "./review";
 import { V2Upgrade } from "./upgrade";
@@ -40,41 +39,39 @@ function RouteNextStep({ path, state, returnTo }: { path: V2Path; state: V2State
   </section>;
 }
 
-function Progress({ state, paused }: { state: V2State; paused: boolean }) {
+function Progress({ state }: { state: V2State }) {
   const { completedActivities: done, plannedRequiredActivities: total, dispensedActivities: covered } = state;
+  const signals = routeSignals(state);
   return <section className={styles.completion} aria-label="Tu progreso">
-    <RouteDialog title="Detalles del progreso" trigger={<>
+    <div>
       <span>{done} de {total} actividades</span>
       {total > 0 ? <strong>{Math.round(done * 100 / total)}%</strong> : null}
-      <CaretRight size={16} aria-hidden /><span className={styles.srOnly}>Detalles del progreso</span>
-    </>}>
-      <ProgressDetails state={state} />
-      {state.nextAction.kind !== "none" && state.availability !== "maintenance" ? (
-        <details className={styles.reason}><summary>¿Por qué esta actividad? <CaretDown size={16} aria-hidden /></summary>
-        <p>{state.nextAction.reason === "Ofrecer hasta diez repasos; puedes continuar en otra rama"
-          ? "Puedes hacer hasta 10 repasos o continuar con otra unidad disponible."
-          : <RouteReason reason={state.nextAction.reason} timeZone={state.maintenance?.timeZone} relativeTo={state.maintenance?.generatedAt} />}</p></details>
-      ) : null}
-      <details className={styles.reason}>
-        <summary>Actualizaciones de la ruta <CaretDown size={16} aria-hidden /></summary>
-        <div className={styles.versionBody}>
-          <V2Upgrade key={state.enrollmentId} enrollmentId={state.enrollmentId} expectedVersion={state.rowVersion} disabled={paused} />
-          {state.versionHistory?.length ? <section className={styles.history} aria-label="Historial de versiones">
-            <h3>Tu historial</h3>
-            <ul>{state.versionHistory.map(item => <li key={item.versionNumber}>
-              Versión {item.versionNumber}{item.completedAt ? " · Finalización conservada" : ""}
-              {item.consumedActivities.length ? <>
-                <h4>Lecturas previas</h4>
-                <ul>{item.consumedActivities.map((title, index) => <li key={index}>{title}</li>)}</ul>
-              </> : null}
-            </li>)}</ul>
-          </section> : null}
-        </div>
-      </details>
-    </RouteDialog>
+    </div>
     {total > 0 ? <progress aria-label="Actividades completadas" value={done} max={total} /> : null}
-    {covered > 0 ? <span>{covered} ya cubiertas por diagnóstico</span> : null}
+    {covered > 0 ? <span>{covered} ya cubiertas por conocimientos previos</span> : null}
+    <span className={styles.srOnly}>{signals.completion}. {signals.mastery}. {signals.consolidation}.</span>
   </section>;
+}
+
+function RouteUpdates({ state, paused }: { state: V2State; paused: boolean }) {
+  return (
+    <details className={styles.reason}>
+      <summary>Actualizaciones de la ruta <CaretDown size={16} aria-hidden /></summary>
+      <div className={styles.versionBody}>
+        <V2Upgrade key={state.enrollmentId} enrollmentId={state.enrollmentId} expectedVersion={state.rowVersion} disabled={paused} />
+        {state.versionHistory?.length ? <section className={styles.history} aria-label="Historial de versiones">
+          <h3>Tu historial</h3>
+          <ul>{state.versionHistory.map(item => <li key={item.versionNumber}>
+            Versión {item.versionNumber}{item.completedAt ? " · Finalización conservada" : ""}
+            {item.consumedActivities.length ? <>
+              <h4>Lecturas previas</h4>
+              <ul>{item.consumedActivities.map((title, index) => <li key={index}>{title}</li>)}</ul>
+            </> : null}
+          </li>)}</ul>
+        </section> : null}
+      </div>
+    </details>
+  );
 }
 
 function StudyTools({ path, state }: { path: V2Path; state: V2State }) {
@@ -88,8 +85,10 @@ function StudyTools({ path, state }: { path: V2Path; state: V2State }) {
     </>}>
       <RouteMaintenance path={path} state={state} />
     </RouteDialog>
-    {diagnostic?.status !== "unavailable" ? <RouteDialog title="Diagnóstico inicial" trigger={<>
-      <Compass size={18} aria-hidden />{diagnostic?.status === "completed" ? "Diagnóstico realizado" : "Diagnóstico"}
+    {diagnostic?.status !== "unavailable" ? <RouteDialog title="Prueba de conocimientos" trigger={<>
+      {diagnostic?.status === "completed" ? <CheckCircle size={18} weight="fill" aria-hidden /> : <Exam size={18} aria-hidden />}
+      Prueba de conocimientos
+      {diagnostic?.status === "completed" ? <span className={styles.srOnly}> realizada</span> : null}
     </>}>
       <DiagnosticPanel path={path} state={state} inline />
     </RouteDialog> : null}
@@ -118,7 +117,7 @@ export function V2PathScreen({ path, state, focusUnit, returnTo, context, notice
             </RouteDialog>
           </section> : null}
         </div>
-        {confirmed ? <Progress state={confirmed} paused={paused} /> : null}
+        {confirmed ? <Progress state={confirmed} /> : null}
       </div>
       <div className={styles.continue}>
         <RouteNextStep path={path} state={confirmed} returnTo={safe} />
@@ -127,5 +126,6 @@ export function V2PathScreen({ path, state, focusUnit, returnTo, context, notice
     </header>
     {notice ? <p role="status">{notice}</p> : null}
     <RouteContent path={path} state={confirmed} focusUnit={focusUnit} returnTo={safe} context={context} />
+    {confirmed ? <RouteUpdates state={confirmed} paused={paused} /> : null}
   </article>;
 }

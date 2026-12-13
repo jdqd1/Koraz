@@ -47,23 +47,25 @@ export function MaintenanceDate({ value, timeZone, compact = false, friendly = f
 export function MaintenancePanel({ path, state, inline }: { path: V2Path; state: V2State; inline?: boolean }) {
   const timeZone = state.maintenance?.timeZone;
   return <MaintenanceSection inline={inline} label="Mantenimiento de objetivos" heading={<><CalendarBlank size={20} aria-hidden /><h2>Agenda de repaso</h2></>}>
-    {state.consolidatedAt ? <p className={styles.note}>Recordado en los repasos: <MaintenanceDate value={state.consolidatedAt} timeZone={timeZone} compact /></p> : <p className={styles.note}>Los próximos repasos comprobarán qué recuerdas con el tiempo.</p>}
+    {state.consolidatedAt ? <p className={styles.note}>Recordado en los repasos: <MaintenanceDate value={state.consolidatedAt} timeZone={timeZone} compact /></p> : null}
     <ul className={styles.objectives}>{path.units.flatMap(unit => unit.objectives).map(objective => {
       const item = state.objectives.find(entry => entry.objectiveKey === objective.key);
+      const scheduled = state.maintenance?.agenda.find(entry => entry.objectiveKey === objective.key);
       return <li key={objective.key}><details className={styles.objectiveDetail}>
-        <summary><span><strong>{objective.title}</strong><span className={styles.badges}><span className={styles.badge} data-tone={item?.label}>{item ? objectiveLabels[item.label] : "Por comprobar"}</span>{item?.reviewDue ? <span className={styles.badge} data-tone="review">Repaso pendiente</span> : null}</span></span><CaretDown className={styles.caret} size={16} aria-hidden /></summary>
+        <summary><span><strong>{objective.title}</strong><span className={styles.badges}><span className={styles.badge} data-tone={item?.label}>{item ? objectiveLabels[item.label] : "Por comprobar"}</span>{item?.reviewDue ? <span className={styles.badge} data-tone="review">Repaso pendiente</span>
+          : scheduled ? <MaintenanceDate value={scheduled.dueAt} timeZone={timeZone} compact /> : null}</span></span><CaretDown className={styles.caret} size={16} aria-hidden /></summary>
         <div className={styles.objectiveBody}>
         {item?.firstMasteredAt ? <p className={styles.note}>Aprendizaje comprobado por primera vez: <MaintenanceDate value={item.firstMasteredAt} timeZone={timeZone} compact /></p> : null}
         {item?.firstConsolidatedAt ? <p className={styles.note}>Recordado en los repasos desde: <MaintenanceDate value={item.firstConsolidatedAt} timeZone={timeZone} compact /></p> : null}
         <MaintenanceSchedule state={state} objectiveKey={objective.key} />
-        {!state.maintenance?.agenda.some(entry => entry.objectiveKey === objective.key) ? <p className={styles.note}>Aún no hay fechas de repaso programadas para este objetivo.</p> : null}
+        {!scheduled ? <p className={styles.note}>Aún no hay fechas de repaso programadas para este objetivo.</p> : null}
         </div>
       </details>
       </li>;
     })}</ul>
     {!state.maintenance ? <p>Actualiza la ruta para consultar las próximas fechas de repaso y evaluación.</p> : null}
-    <p className={styles.note}>Las fechas se muestran en tu horario local.</p>
-    <details className={styles.help}><summary>Cómo se comprueba lo aprendido</summary><p>Las comprobaciones a los 7 y 30 días reales desde el dominio evalúan qué recuerdas.</p><p>Un repaso pendiente no significa que hayas fallado.</p></details>
+
+    <details className={styles.help}><summary>Cómo se comprueba lo aprendido</summary><p>Los próximos repasos comprobarán qué recuerdas con el tiempo. Los plazos de 7 y 30 días reales se cuentan desde que demuestras el dominio.</p><p>Un repaso pendiente no significa que hayas fallado.</p></details>
   </MaintenanceSection>;
 }
 
@@ -79,8 +81,8 @@ export function MaintenanceSchedule({ state, objectiveKey }: { state: V2State; o
       if (!measurement.dueAt) return null;
       const waiting = days === 30 && !agenda.retention7.acceptedAt;
       const overdue = !measurement.acceptedAt && !waiting && Date.parse(measurement.dueAt) <= Date.parse(maintenance.generatedAt);
-      return <div className={styles.scheduleItem} key={days}><strong>Evaluación diferida de {days} días</strong>{measurement.acceptedAt ? <><span>Realizada</span><MaintenanceDate value={measurement.acceptedAt} timeZone={maintenance.timeZone} compact />{measurement.elapsedDays !== null ? <span>{`${new Intl.NumberFormat("es-VE", { maximumFractionDigits: 1 }).format(measurement.elapsedDays)} días reales desde el primer dominio`}</span> : null}</>
-        : <><span>{overdue ? "Pendiente desde" : "Prevista para"}</span><MaintenanceDate value={measurement.dueAt} timeZone={maintenance.timeZone} compact />{waiting ? <span>Disponible tras completar la primera medición; el servidor confirma la fecha.</span> : overdue ? <span>La ausencia no registra un fallo.</span> : null}</>}</div>;
+      return <div className={styles.scheduleItem} key={days}><strong>Comprobación a los {days} días</strong>{measurement.acceptedAt ? <><span>Realizada</span><MaintenanceDate value={measurement.acceptedAt} timeZone={maintenance.timeZone} compact />{measurement.elapsedDays !== null ? <span>{`${new Intl.NumberFormat("es-VE", { maximumFractionDigits: 1 }).format(measurement.elapsedDays)} días reales desde el primer dominio`}</span> : null}</>
+        : <><span>{overdue ? "Pendiente desde" : "Prevista para"}</span><MaintenanceDate value={measurement.dueAt} timeZone={maintenance.timeZone} compact />{waiting ? <span>Disponible tras completar la primera medición.</span> : overdue ? <span>No cuenta como error.</span> : null}</>}</div>;
     })}
   </div>;
 }

@@ -9,23 +9,26 @@ import { Lightbulb } from "@phosphor-icons/react/dist/ssr";
 export function RemediationPanel({ path, state, inline }: { path: V2Path; state: V2State; inline?: boolean }) {
   const pending = state.objectives.filter(item => item.label === "reinforce" || item.criticalErrorOpen);
   const maintenance = state.maintenance;
-  if (!pending.length && !maintenance?.remediation.length && !maintenance?.exhaustedBanks.length && state.nextAction.kind !== "remediate" && state.nextAction.kind !== "none") return null;
+  if (!pending.length && !maintenance?.remediation.length && state.nextAction.kind !== "remediate") return null;
+  const withoutPractice = pending.filter(item => !maintenance?.remediation.some(entry => entry.objectiveKey === item.objectiveKey));
+  function objectiveTitle(key: string) {
+    const unit = path.units.find(entry => entry.objectives.some(objective => objective.key === key));
+    const title = unit?.objectives.find(objective => objective.key === key)?.title ?? "Objetivo por reforzar";
+    const mastered = pending.find(item => item.objectiveKey === key)?.firstMasteredAt;
+    return <div>{unit ? <Link href={routeHref(path.slug, unit.key)}>{title}</Link> : title}
+      {mastered ? <p className={styles.note}>Dominio previo conservado</p> : null}
+    </div>;
+  }
   return <MaintenanceSection inline={inline} label="Refuerzo dirigido" open={state.nextAction.kind === "remediate"} heading={<><Lightbulb size={20} aria-hidden /><h2>Refuerzo</h2>{pending.length ? <span className={styles.badge} data-tone="reinforce">{pending.length} {pending.length === 1 ? "objetivo" : "objetivos"}</span> : null}</>}>
-    {pending.length ? <ul>{pending.map(item => {
-      const unit = path.units.find(entry => entry.objectives.some(objective => objective.key === item.objectiveKey));
-      const title = unit?.objectives.find(objective => objective.key === item.objectiveKey)?.title ?? "Objetivo por reforzar";
-      return <li key={item.objectiveKey}>{unit ? <Link href={routeHref(path.slug, unit.key)}>{title}</Link> : title}{item.firstMasteredAt ? <span> · Dominio previo conservado</span> : null}</li>;
-    })}</ul> : null}
+    {withoutPractice.map(item => <div key={item.objectiveKey}>{objectiveTitle(item.objectiveKey)}</div>)}
     {maintenance?.remediation.map(item => <article key={item.objectiveKey}>
-      <h3>{path.units.flatMap(unit => unit.objectives).find(objective => objective.key === item.objectiveKey)?.title ?? "Refuerzo del objetivo"}</h3>
-      <p>{item.confusion}</p><p>{item.bankExhausted ? "La práctica sigue disponible. Ahora no hay una variante elegible para esta comprobación." : item.message}</p>
-      {item.availableAfter ? <p>Próxima comprobación después de <MaintenanceDate value={item.availableAfter} timeZone={maintenance.timeZone} compact />.</p> : item.bankExhausted ? <p>La próxima comprobación requiere una revisión del banco de actividades.</p> : null}
-      {item.pauseOffered ? <p>Después de estos reintentos puedes pausar, elegir otra rama disponible o volver más tarde.</p> : null}
+      {objectiveTitle(item.objectiveKey)}
+      <p>{item.confusion}</p><p>{item.bankExhausted ? "No hay más preguntas disponibles por ahora." : item.message}</p>
+      {item.availableAfter ? <p>Próxima comprobación después de <MaintenanceDate value={item.availableAfter} timeZone={maintenance.timeZone} compact /></p> : item.bankExhausted ? <p>Vuelve más tarde para comprobar lo aprendido.</p> : null}
+      {item.pauseOffered ? <p>Puedes hacer una pausa o elegir otra actividad.</p> : null}
       {item.activityKey && !item.bankExhausted && !item.pauseOffered ? <RouteAction path={path} state={state} target={{ kind: "activity", key: item.activityKey }} label="Reforzar este objetivo" showReason={false} appearance="secondary" /> : null}
     </article>)}
-    {maintenance?.exhaustedBanks.filter(bank => !maintenance.remediation.some(item => item.objectiveKey === bank.objectiveKey)).map(bank => <p key={bank.objectiveKey}>La práctica sigue disponible. La próxima comprobación de {path.units.flatMap(unit => unit.objectives).find(item => item.key === bank.objectiveKey)?.title ?? "este objetivo"} será después de <MaintenanceDate value={bank.availableAfter} timeZone={maintenance.timeZone} compact />. Puedes pausar o elegir otra rama disponible.</p>)}
-    {state.nextAction.kind === "none" ? <p>{state.nextAction.reason}</p> : null}
-    <Link href="/aprendizaje">Consultar otras rutas</Link>
-    <details className={styles.help}><summary>Cómo reforzar un objetivo</summary><p>Revisa la explicación y el ejemplo antes de una nueva variante. Un error no borra el dominio que alcanzaste antes.</p><p>Puedes pausar o consultar tus otras rutas. No necesitas repetir toda la ruta para reforzar este punto.</p></details>
+    {state.nextAction.kind === "remediate" && !maintenance?.remediation.length ? <p>{state.nextAction.reason}</p> : null}
+    <details className={styles.help}><summary>Cómo reforzar un objetivo</summary><p>Revisa el ejemplo y vuelve a intentarlo. Un error no borra lo que ya habías logrado.</p></details>
   </MaintenanceSection>;
 }
