@@ -1,6 +1,9 @@
 const DEFAULT_PRODUCTION_SITE_ORIGIN = "https://koraz.app";
 
 export const LEGACY_SITE_HOSTS = [
+  "www.koraz.app",
+  "preview.koraz.app",
+  "www.preview.koraz.app",
   "cediah.vercel.app",
   "web-cediah.onrender.com",
 ] as const;
