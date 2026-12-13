@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ArrowCounterClockwise, ArrowRight, BookOpen, CaretUp, CheckCircle, Lightbulb, MapTrifold } from "@phosphor-icons/react";
+import { ArrowCounterClockwise, ArrowRight, BookOpen, CaretUp, CheckCircle, Lightbulb } from "@phosphor-icons/react";
 import type { V2AttemptManifest, V2FeedbackSource, V2RouteState } from "@cediah/contracts";
 import { safeLearningReturnHref, learningReturnLabel } from "@/lib/learning-navigation";
 import { createV2PlayerClient, readV2AttemptImage, V2RequestError, type PlayerAction, type PlayerResult } from "./client";
@@ -39,7 +39,14 @@ function AnswerRecap({ attempt, activityKey, activity }: { attempt: V2AttemptMan
 type PlayerProps = { initialAttempt: V2AttemptManifest; initialState: V2RouteState | null; returnTo?: string | null } & (
   { preview?: false; transport?: ReturnType<typeof createV2PlayerClient>; readImage?: typeof readV2AttemptImage; onExit?: () => void }
   | { preview: true; transport: ReturnType<typeof createV2PlayerClient>; readImage: typeof readV2AttemptImage; onExit: () => void });
-export function V2Player({ initialAttempt, initialState, returnTo, preview = false, transport, readImage, onExit }: PlayerProps) {
+export function V2Player(props: PlayerProps) {
+  const [nextSession, setNextSession] = useState<PlayerProps | null>(null);
+  const session = nextSession ?? props;
+  return <Session key={session.initialAttempt.attemptId} {...session}
+    onNext={(initialAttempt, initialState, returnTo) => setNextSession({ initialAttempt, initialState, returnTo })} />;
+}
+
+function Session({ onNext, initialAttempt, initialState, returnTo, preview = false, transport, readImage, onExit }: PlayerProps & { onNext: (attempt: V2AttemptManifest, state: V2RouteState, returnTo: string) => void }) {
   const [attempt, setAttempt] = useState(initialAttempt);
   const [state, setState] = useState(initialState?.enrollmentId === initialAttempt.enrollmentId && initialState.pathVersionId === initialAttempt.pathVersionId ? initialState : null);
   const [client] = useState(() => { if (preview && !transport) throw new Error("La vista previa requiere un simulador aislado."); return transport ?? createV2PlayerClient(initialAttempt.attemptId); });
@@ -132,12 +139,17 @@ export function V2Player({ initialAttempt, initialState, returnTo, preview = fal
       <p>{help.text}</p><small>Práctica con ayuda</small>
     </aside> : null}
   </div> : null;
-  return <Surface className={`${ui.session} ${preview ? "" : ui.immersive}`}><section aria-label="Sesión de aprendizaje" data-engine-version="guided-v2">
-    <ActivityHeader title={attempt.placement ? "Diagnóstico para avanzar" : "Tu sesión de aprendizaje"} sessionLabel={preview ? "Vista previa · sin guardar progreso" : attempt.purpose === "review" ? "Repaso" : attempt.purpose === "assessment" ? "Evaluación" : "Práctica"} returnHref={returnHref} returnLabel={learningReturnLabel(returnHref)} onExit={preview ? onExit : undefined} completed={state?.completedActivities} total={state?.plannedRequiredActivities} details={<>
+  return <Surface className={preview ? ui.session : `${ui.session} ${ui.immersive} ${ui.guided}`}><section aria-label="Sesión de aprendizaje" data-engine-version="guided-v2">
+    <ActivityHeader title={attempt.placement ? "Prueba de conocimientos" : attempt.purpose === "review" ? "Repaso" : attempt.purpose === "assessment" ? "Comprobación" : (visibleActivity ?? submittedActivity)?.kind === "study" ? "Lectura" : "Práctica"} sessionLabel={preview ? "Vista previa · sin guardar progreso" : undefined} returnHref={returnHref} returnLabel={learningReturnLabel(returnHref)} onExit={preview ? onExit : undefined} completed={state?.completedActivities} total={state?.plannedRequiredActivities} details={<>
       <p>{pending ? "Pendiente de confirmar" : busy ? "Guardando…" : preview ? "Estado simulado" : "Progreso guardado"}</p>
-      <p>Salir conserva la sesión abierta y las respuestas guardadas. Comprueba tu respuesta antes de volver.</p>
-      {state ? <><RouteSignals state={state} /><p>{state.nextAction.reason}</p></> : <p>No pudimos cargar el resumen de progreso confirmado.</p>}
-      {state?.motivation ? <p>{state.motivation.totalXp} XP acumulados · +{attempt.earnedXp ?? 0} XP en esta sesión</p> : null}
+      {attempt.status === "open" ? <p>Puedes salir y retomar la sesión con tus respuestas guardadas.</p> : null}
+      {state ? <><RouteSignals state={state} />{attempt.status === "completed" ? <p>{state.nextAction.reason}</p> : null}</> : <p>No pudimos cargar el resumen de progreso confirmado.</p>}
+      {state?.motivation ? <p>{state.motivation.totalXp} XP acumulados</p> : null}
+      {attempt.status === "completed" && attempt.earnedXp === 0 ? <p>{attempt.placement
+        ? "La prueba permite avanzar sin otorgar XP ni dominio."
+        : attempt.acceptedResponses.every(response => response.answer.kind === "study")
+          ? "Ganas XP al recordar y aplicar lo aprendido."
+          : "Cada logro se premia una vez. Los repasos suman hasta 20 XP al día."}</p> : null}
     </>} />
     <p className="sr-only" role="status" aria-live="polite">{message}</p>
     {hasError ? <div className={ui.notice} role="alert"><p>{pending && (message.startsWith("Vuelve a iniciar") || message.startsWith("Espera un momento")) ? message : pending ? "Pendiente de confirmar. Reintenta para recuperar el resultado antes de continuar." : message}</p>
@@ -157,20 +169,18 @@ export function V2Player({ initialAttempt, initialState, returnTo, preview = fal
       </div>
       {feedback.commonError ? <details className={ui.disclosure}><summary>Qué conviene recordar</summary><p>{feedback.commonError}</p></details> : null}
       <FeedbackSources sources={feedback.sources ?? []} />
-      <div className={ui.action}><button className="learning-primary-button" type="button" disabled={busy || pending} onClick={next}>Continuar<ArrowRight aria-hidden size={19} /></button></div>
+      <div className={ui.action}><button className="learning-primary-button" type="button" disabled={busy || pending} onClick={next}>{busy ? "Guardando…" : "Continuar"}<ArrowRight aria-hidden size={19} /></button></div>
     </section> : attempt.status === "completed" ? <section className={ui.completion}>
-      <CheckCircle aria-hidden size={52} weight="duotone" /><h2 ref={heading} tabIndex={-1}>{attempt.placement ? attempt.placement.status === "passed" ? "Puedes avanzar a tu objetivo" : "Refuerza los conocimientos previos" : "Sesión completada"}</h2><p>{attempt.placement ? attempt.placement.status === "passed" ? "Comprobaste los conocimientos previos. Ahora puedes empezar el objetivo elegido. Las actividades, el dominio y los repasos se mantienen por separado." : "El diagnóstico te muestra qué temas conviene practicar antes de avanzar. Tu progreso se conserva." : "Tu progreso está guardado. Continúa a tu ritmo."}</p>
-      {state?.motivation ? <p>Ganaste {attempt.earnedXp ?? 0} XP · Total: {state.motivation.totalXp} XP</p> : null}
-      {attempt.earnedXp === 0 ? <p>{attempt.placement
-        ? "El diagnóstico habilita el acceso; no concede XP ni dominio del objetivo."
-        : attempt.acceptedResponses.length > 0 && attempt.acceptedResponses.every(response => response.answer.kind === "study")
-          ? "La lectura quedó registrada. Los XP de esta ruta se obtienen al recuperar y aplicar lo aprendido."
-          : "Esta sesión no generó un premio nuevo. Los logros ya premiados no se duplican y el repaso comparte un límite diario de 20 XP."}</p> : null}
-      {!preview ? <Link className="learning-secondary-button" href="/aprendizaje/repaso">Ver repasos pendientes</Link> : null}
-      {preview ? <button type="button" className="learning-primary-button" onClick={onExit}>Cerrar vista previa</button> : <ContinueSession state={state} returnTo={returnTo} preferredObjectiveKey={attempt.placement?.status === "passed" ? attempt.placement.objectiveKey : attempt.placement?.failedObjectiveKeys[0]} />}
-      <details className={ui.disclosure}><summary>Respuestas confirmadas</summary><div>{attempt.acceptedResponses.map((response, index) => <article key={response.activityKey}><h3>{attempt.placement ? `Pregunta ${index + 1} · ${response.score01 === null ? "Guardada" : response.score01 === 1 ? "Correcta" : "Por reforzar"}` : response.answer.kind === "study" ? "Lectura registrada" : "Respuesta guardada"}</h3>{attempt.placement && response.answer.kind === "short_answer" ? <p>Tu respuesta: {response.answer.text}</p> : null}<p>{response.feedback.explanation}</p><p>{response.feedback.commonError}</p><PartialFeedback value={response.feedback.partialScore01} /><FeedbackSources sources={response.feedback.sources ?? []} /></article>)}</div></details>
-      {state && !pending ? <details className={ui.disclosure}><summary>Progreso y próximos repasos</summary><div><MaintenanceSessionSummary state={state} objectiveKeys={state.maintenance?.agenda.map(item => item.objectiveKey) ?? []} /></div></details> : null}
-      {!preview && state && state.availability !== "maintenance" && state.nextAction.kind !== "none" && state.nextAction.key ? <Link href={returnHref}><MapTrifold aria-hidden size={18} />{learningReturnLabel(returnHref)}</Link> : null}
+      <CheckCircle aria-hidden size={56} weight="duotone" />
+      <h2 ref={heading} tabIndex={-1}>{attempt.placement ? attempt.placement.status === "passed" ? "Puedes avanzar a tu objetivo" : "Refuerza los conocimientos previos" : "Sesión completada"}</h2>
+      {attempt.placement ? <p>{attempt.placement.status === "passed" ? "Ya puedes empezar el objetivo elegido." : "Practica los temas pendientes antes de avanzar."}</p> : null}
+      {attempt.earnedXp ? <strong className={ui.reward}>+{attempt.earnedXp} XP</strong> : null}
+      {preview ? <button type="button" className="learning-primary-button" onClick={onExit}>Cerrar vista previa</button> : <ContinueSession onNext={onNext} state={state} returnTo={returnTo} preferredObjectiveKey={attempt.placement?.status === "passed" ? attempt.placement.objectiveKey : attempt.placement?.failedObjectiveKeys[0]} />}
+      <div className={ui.results}>
+        <details className={ui.disclosure}><summary>Respuestas confirmadas</summary><div>{attempt.acceptedResponses.map((response, index) => <article key={response.activityKey}><h3>{attempt.placement ? `Pregunta ${index + 1} · ${response.score01 === null ? "Guardada" : response.score01 === 1 ? "Correcta" : "Por reforzar"}` : response.answer.kind === "study" ? "Lectura registrada" : "Respuesta guardada"}</h3>{attempt.placement && response.answer.kind === "short_answer" ? <p>Tu respuesta: {response.answer.text}</p> : null}<p>{response.feedback.explanation}</p><p>{response.feedback.commonError}</p><PartialFeedback value={response.feedback.partialScore01} /><FeedbackSources sources={response.feedback.sources ?? []} /></article>)}</div></details>
+        {state && !pending ? <details className={ui.disclosure}><summary>Progreso y próximos repasos</summary><div><MaintenanceSessionSummary state={state} objectiveKeys={state.maintenance?.agenda.map(item => item.objectiveKey) ?? []} /></div></details> : null}
+      </div>
+      {!preview && returnHref !== "/aprendizaje/repaso" ? <Link href="/aprendizaje/repaso">Ver repasos pendientes</Link> : null}
     </section> : attempt.status !== "open" ? <section className={ui.completion}><h2 ref={heading} tabIndex={-1}>{attempt.status === "paused" ? "Sesión pausada" : "Sesión cerrada"}</h2><p>Tu historial se conserva.</p><Link href={returnHref} className="learning-primary-button">{learningReturnLabel(returnHref)}</Link></section>
       : activity ? <section key={activity.key} className={ui.content} aria-busy={busy}>
         {narrative ? <p className={ui.context}>{narrative}</p> : null}
@@ -178,6 +188,6 @@ export function V2Player({ initialAttempt, initialState, returnTo, preview = fal
         <h2 ref={heading} tabIndex={-1} className={ui.prompt}>{prompt}</h2>
         {attempt.accessiblePractice ? <p className={ui.notice} role="status">Práctica de texto o tabla. Después volverás a la imagen pendiente.</p> : null}
         <ActivityComposition key={activity.key} activity={activity} attemptId={attempt.attemptId} rowVersion={attempt.rowVersion} disabled={disabled} comparison={comparison} readImage={readImage} tools={tools} onSubmit={respond} onReveal={() => requestHelp("reveal")} onAlternative={() => { if (!disabled) void run({ operation: "alternative", body: { activityKey: activity.key, expectedVersion: attempt.rowVersion } }); }} />
-      </section> : <section className={ui.completion}><CheckCircle aria-hidden size={48} weight="duotone" /><h2 ref={heading} tabIndex={-1}>Respuestas guardadas</h2><p>Todo listo para cerrar esta sesión.</p><button type="button" className="learning-primary-button" disabled={disabled} onClick={() => void run({ operation: "complete", body: { expectedVersion: attempt.rowVersion } })}>Finalizar sesión</button></section>}
+      </section> : <section className={ui.completion}><CheckCircle aria-hidden size={48} weight="duotone" /><h2 ref={heading} tabIndex={-1}>Respuestas guardadas</h2><p>Todo listo para cerrar esta sesión.</p><button type="button" className="learning-primary-button" disabled={disabled} onClick={() => void run({ operation: "complete", body: { expectedVersion: attempt.rowVersion } })}>{busy ? "Guardando…" : "Finalizar sesión"}</button></section>}
   </section></Surface>;
 }

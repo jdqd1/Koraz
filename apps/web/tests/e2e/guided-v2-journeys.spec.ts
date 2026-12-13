@@ -32,7 +32,7 @@ async function launch(page:Page,key?:string){
     await row.getByRole("button", { name: "Abrir actividad", exact: true }).click();
   }else await page.getByRole("button",{name:"Continuar",exact:true}).first().click();
   await expect(page).toHaveURL(/\/aprendizaje\/sesiones\//);
-  await expect(page.getByRole("heading",{name:"Tu sesión de aprendizaje",exact:true})).toBeVisible();
+  await expect(page.getByRole("heading",{name:/^(Lectura|Práctica|Comprobación|Repaso)$/,exact:true})).toBeVisible();
   return page.url().split("/sesiones/")[1]!.split("?")[0]!;
 }
 async function feedback(page:Page|Locator){

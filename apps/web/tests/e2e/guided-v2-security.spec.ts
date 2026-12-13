@@ -55,7 +55,7 @@ test("T036 S03 SSR, DOM, RSC and BFF hide solutions for every scored format and 
     // Wait for the current activity in the accessible tree before inspecting DOM.
     await expect(page.getByRole("heading", { name: a.activeActivity.prompt, exact: true })).toBeVisible();
     await expect(page.getByRole("region", { name: "Sesión de aprendizaje", exact: true })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Tu sesión de aprendizaje", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^(Lectura|Práctica|Comprobación|Repaso)$/, exact: true })).toBeVisible();
     const dom = await page.content(); expect(dom).not.toMatch(privateFields);
     const manifestResponse = await page.request.get(learner + `attempts/${a.attemptId}`);
     expect(manifestResponse.status()).toBe(200); expect(manifestResponse.headers()["cache-control"]).toBe("private, no-store");

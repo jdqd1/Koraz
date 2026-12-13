@@ -22,7 +22,7 @@ for (const passed of [true, false]) test(`XP enable a diagnostic; ${passed ? "pa
     const creation = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === "/api/v2/guided-learning/attempts");
     await diagnostic.click();
     let attempt: V2AttemptManifest = (await (await creation).json()).attempt;
-    await expect(page.getByRole("heading", { name: "Diagnóstico para avanzar", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Prueba de conocimientos", exact: true })).toBeVisible();
     let answered = 0;
     while (attempt.activeActivity) {
       const activity = attempt.activeActivity;
@@ -93,8 +93,10 @@ for (const passed of [true, false]) test(`XP enable a diagnostic; ${passed ? "pa
     expect(answered).toBe(3);
     await page.getByRole("button", { name: "Finalizar sesión", exact: true }).click();
     await expect(page.getByRole("heading", { name: passed ? "Puedes avanzar a tu objetivo" : "Refuerza los conocimientos previos", exact: true })).toBeVisible();
-    await expect(page.getByRole("region", { name: "Sesión de aprendizaje" }).getByText("Ganaste 0 XP · Total: 50 XP", { exact: true }).first()).toBeVisible();
-    await expect(page.getByText("El diagnóstico habilita el acceso; no concede XP ni dominio del objetivo.", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Detalles de la sesión" }).click();
+    await expect(page.getByText("50 XP acumulados", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText("La prueba permite avanzar sin otorgar XP ni dominio.", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Detalles de la sesión" }).click();
     await page.getByText("Respuestas confirmadas", { exact: true }).click();
     await expect(page.getByRole("heading", { name: `Pregunta 1 · ${passed ? "Correcta" : "Por reforzar"}` })).toBeVisible();
     if (passed) {
@@ -102,9 +104,10 @@ for (const passed of [true, false]) test(`XP enable a diagnostic; ${passed ? "pa
       await expect(page.getByRole("heading", { name: "study-2: actividad sintética", exact: true })).toBeVisible();
       await page.getByRole("button", { name: "Guardar lectura", exact: true }).click();
       await page.getByRole("button", { name: "Finalizar sesión", exact: true }).click();
-      await expect(page.getByText("La lectura quedó registrada. Los XP de esta ruta se obtienen al recuperar y aplicar lo aprendido.", { exact: true })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Sesión completada" })).toBeVisible();
       await page.reload();
-      await expect(page.getByRole("region", { name: "Sesión de aprendizaje" }).getByText("Ganaste 0 XP · Total: 50 XP", { exact: true }).first()).toBeVisible();
+      await page.getByRole("button", { name: "Detalles de la sesión" }).click();
+      await expect(page.getByText("50 XP acumulados", { exact: true }).first()).toBeVisible();
     }
     await page.goto("/aprendizaje/rutas/xp-admission");
   }

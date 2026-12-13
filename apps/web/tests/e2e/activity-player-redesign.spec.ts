@@ -23,7 +23,7 @@ function activityFor(mode: string): V2PublicActivity {
   return V2PublicActivitySchema.parse(activity);
 }
 
-async function mockPlayer(page: Page, mode: string, failFirst = false) {
+async function mockPlayer(page: Page, mode: string, failFirst = false, nextKind: "activity" | "gate" | "review" = "activity") {
   const fixture = studentFixture();
   let attempt: V2AttemptManifest = { ...fixture.attempt, activeActivity: activityFor(mode) };
   let state = fixture.state;
@@ -66,12 +66,14 @@ async function mockPlayer(page: Page, mode: string, failFirst = false) {
     if (path.endsWith("/complete")) {
       V2HttpContracts.attemptComplete.body.parse(body);
       attempt = { ...attempt, status: "completed", rowVersion: attempt.rowVersion + 1 };
-      state = { ...state, rowVersion: state.rowVersion + 1, nextAction: { kind: "activity", key: "practice-b", reason: "Continúa con el siguiente concepto." } };
+      state = { ...state, rowVersion: state.rowVersion + 1, nextAction: { kind: nextKind, key: "practice-b", reason: "Continúa con el siguiente concepto." } };
       return route.fulfill({ json: V2HttpContracts.attemptComplete.response.parse({ attempt, state }) });
     }
     if (path.endsWith("/attempts")) {
-      V2HttpContracts.attemptCreate.body.parse(body);
-      return route.fulfill({ json: V2HttpContracts.attemptCreate.response.parse({ attempt: { ...attempt, attemptId: fixtureId(5), rowVersion: 1, status: "open", activeActivity: { ...activityFor("short_answer"), key: "practice-b" }, acceptedResponses: [] } }) });
+      const { target } = V2HttpContracts.attemptCreate.body.parse(body);
+      const result = V2HttpContracts.attemptCreate.response.parse({ attempt: { ...attempt, purpose: target.kind, attemptId: fixtureId(5), rowVersion: 1, status: "open", activeActivity: { ...activityFor("short_answer"), key: "practice-b" }, acceptedResponses: [] } });
+      attempt = result.attempt;
+      return route.fulfill({ json: result });
     }
     return route.fulfill({ status: 404, json: { error: "unknown fixture request" } });
   });
@@ -91,10 +93,10 @@ for (const mode of ["study", "worked-example", "partial-example", "single_choice
     const errors: string[] = []; page.on("pageerror", error => errors.push(error.message));
     await mockPlayer(page, mode);
     await page.goto(`/visual-fixtures/aprendizaje-v2?surface=player&estado=${mode}`);
-    await expect(page.getByRole("heading", { name: "Tu sesión de aprendizaje" })).toBeVisible();
-    await expect(page.getByText("Dominio por comprobar", { exact: true })).toBeHidden();
+    await expect(page.getByRole("heading", { name: activityFor(mode).kind === "study" ? "Lectura" : "Práctica", level: 1 })).toBeVisible();
+    await expect(page.getByText("Aprendizaje por comprobar", { exact: true })).toBeHidden();
     await page.getByRole("button", { name: "Detalles de la sesión" }).click();
-    await expect(page.getByText("Dominio por comprobar", { exact: true })).toBeVisible();
+    await expect(page.getByText("Aprendizaje por comprobar", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Detalles de la sesión" }).click();
     if (mode === "image_target" || mode === "labeling") await expect(page.getByRole("img", { name: "Figura sintética de origen y ramas" })).toBeVisible();
     await capture(page, info, mode);
@@ -132,36 +134,66 @@ for (const mode of ["study", "worked-example", "partial-example", "single_choice
       await page.getByRole("button", { name: "Continuar", exact: true }).click();
     }
     const finish = page.getByRole("button", { name: "Finalizar sesión", exact: true });
-    if (await finish.isVisible()) await finish.click();
+    if (activityFor(mode).kind === "study") await finish.click();
     await expect(page.getByRole("heading", { name: "Sesión completada", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Siguiente actividad", exact: true })).toBeVisible();
     expect(errors).toEqual([]);
   });
 }
 
+// Enter the persistent platform shell before testing transitions within it.
+async function openSession(page: Page, mode: string) {
+  await page.goto(`/visual-fixtures/aprendizaje-v2?surface=player&estado=${mode}`);
+  await page.getByRole("region", { name: "Sesión de aprendizaje" }).waitFor();
+  const path = `/aprendizaje/sesiones/${fixtureId(4)}`;
+  await page.evaluate(url => history.replaceState(null, "", url), path);
+  await page.locator(`main[data-pathname="${path}"] [data-engine-version="guided-v2"]`).waitFor();
+}
+
 test("lost writes retry once with the same identity; next activity starts directly and preserves map exit", async ({ page }, info) => {
   const writes = await mockPlayer(page, "short_answer", true);
-  await page.goto("/visual-fixtures/aprendizaje-v2?surface=player&estado=short_answer");
+  await openSession(page, "short_answer");
   await page.getByLabel("Tu respuesta", { exact: true }).fill("A");
   await page.getByRole("button", { name: "Necesito ayuda", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Pista", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Ocultar ayuda", exact: true }).click();
   await page.getByRole("button", { name: "Comprobar respuesta", exact: true }).click();
   await expect(page.getByRole("button", { name: "Reintentar solicitud pendiente" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Comprobar respuesta", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Comprobar respuesta", exact: true })).toBeHidden();
   await capture(page, info, "connection-error");
   await page.getByRole("button", { name: "Reintentar solicitud pendiente" }).click();
   await page.getByRole("button", { name: "Continuar", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Sesión completada", exact: true })).toBeVisible();
   const responses = writes.filter(write => write.url.endsWith("/responses"));
   expect(responses).toHaveLength(2); expect(responses[0]).toEqual(responses[1]);
-  await page.route(`**/aprendizaje/sesiones/${fixtureId(5)}?*`, route => route.fulfill({ contentType: "text/html", body: "<main>Siguiente sesión confirmada</main>" }));
+  await capture(page, info, "completion");
+  const requests: string[] = [];
+  page.on("request", request => { if (request.url().includes("/sesiones/") || request.url().includes("/guided-learning/")) requests.push(request.method()); });
   await page.getByRole("button", { name: "Siguiente actividad", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/aprendizaje/sesiones/${fixtureId(5)}\\?returnTo=`));
+  await expect(page.getByLabel("Tu respuesta", { exact: true })).toHaveValue("");
+  await expect(page.getByRole("heading", { name: "¿Qué concepto precede a B?" })).toBeFocused();
+  expect(requests).toEqual(["POST"]);
   const launch = writes.find(write => write.url.endsWith("/attempts"));
   expect(launch?.body).toMatchObject({ enrollmentId: fixtureId(3), target: { kind: "activity", key: "practice-b" } });
   expect(new URL(page.url()).searchParams.get("returnTo")).toBe("/aprendizaje/mapa");
 });
+
+for (const kind of ["review", "gate"] as const) {
+  test(`continues directly to ${kind} with a fresh attempt`, async ({ page }) => {
+    const writes = await mockPlayer(page, "study", false, kind);
+    await openSession(page, "study");
+    await page.getByRole("button", { name: "Guardar lectura" }).click();
+    await page.getByRole("button", { name: "Finalizar sesión" }).click();
+    await page.getByRole("button", { name: "Siguiente actividad" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: kind === "review" ? "Repaso" : "Comprobación" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Necesito ayuda" })).toHaveCount(kind === "review" ? 1 : 0);
+    await page.getByLabel("Tu respuesta", { exact: true }).fill("B");
+    await page.getByRole("button", { name: "Comprobar respuesta" }).click();
+    await expect(page.getByRole("heading", { name: "Respuesta correcta" })).toBeVisible();
+    expect(writes.at(-1)?.url).toContain(`/attempts/${fixtureId(5)}/responses`);
+  });
+}
 
 for (const mode of ["quiz", "flashcards", "guide", "review", "review-card", "video", "external-video"]) {
   test(`legacy ${mode} uses the same mobile activity surface`, async ({ page }, info) => {
