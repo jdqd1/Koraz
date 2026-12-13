@@ -23,7 +23,20 @@ async function enroll(page:Page){
 async function interactive(page:Page){
   await page.waitForFunction(()=>{const button=document.querySelector('[aria-label="Acción recomendada"] button');return button && Object.keys(button).some(k=>k.startsWith("__reactProps") && typeof (button as unknown as Record<string,{onClick?:unknown}>)[k]?.onClick==="function");});
 }
+async function waitForAdvance(page: Page, attemptId: string) {
+  const end = page.getByRole("heading", { name: "Sesión completada", exact: true });
+  await expect.poll(async () => !page.url().includes(`/sesiones/${attemptId}`) || await end.isVisible()).toBe(true);
+  expect((await server(page, `/v2/guided-learning/attempts/${attemptId}`)).attempt.status).toBe("completed");
+}
 async function launch(page:Page,key?:string){
+  if (page.url().includes("/aprendizaje/sesiones/")) {
+    const id = page.url().split("/sesiones/")[1]!.split("?")[0]!;
+    const { attempt } = await server(page, `/v2/guided-learning/attempts/${id}`);
+    if (attempt.status === "open") {
+      if (key) expect(attempt.activeActivity.key).toBe(key);
+      return id;
+    }
+  }
   await page.goto(route);
   // SSR exposes the button before React attaches its event handler.
   await interactive(page);
@@ -139,11 +152,11 @@ test("E02 editorial preview has no learner effects, then publishes with current 
 
 test("E03 beginner help and CORE error are confirmed by the server",async({page},info)=>{
   await actor(page,student(2,info.project.name==="mobile"));await enroll(page);
-  for(const kind of ["study","constructed_response"]){await launch(page);await answer(page,kind);await finish(page);}
+  for(const kind of ["study","constructed_response"]){const id=await launch(page);await answer(page,kind);await waitForAdvance(page,id);}
   const attemptId=await launch(page);await expect(page.getByText("Explicación sintética confirmada.",{exact:true})).toHaveCount(0);
-  await page.getByRole("button",{name:"Necesito ayuda",exact:true}).click();await expect(page.getByRole("heading",{name:"Pista",exact:true})).toBeVisible();await answer(page,"single_choice",true);await finish(page);
+  await page.getByRole("button",{name:"Necesito ayuda",exact:true}).click();await expect(page.getByRole("heading",{name:"Pista",exact:true})).toBeVisible();await answer(page,"single_choice",true);await waitForAdvance(page,attemptId);
   expect((await server(page,`/__test/responses/${attemptId}`)).rows).toEqual([{activity_key:"choice-1",assisted:true}]);
-  const confirmed=await state(page);expect(confirmed.objectives[0].criticalErrorOpen).toBe(true);expect(confirmed.nextAction.kind).toBe("remediate");await page.goto(route);
+  const confirmed=await state(page);expect(confirmed.objectives[0].criticalErrorOpen).toBe(true);expect(confirmed.nextAction.kind).toBe("resume");expect((await server(page,`/v2/guided-learning/attempts/${confirmed.nextAction.key}`)).attempt.activeActivity.key).toBe("remediate-1");await page.goto(route);
   await page.getByRole("button", { name: /por reforzar/ }).click();
   const reinforcement = page.getByRole("region", { name: "Refuerzo dirigido", exact: true });
   await expect(reinforcement.getByText("Confusión CORE sintética", { exact: true })).toBeVisible();
@@ -154,7 +167,7 @@ test("E04 all eight kinds persist through the learner UI on desktop and mobile",
   for(const [key,kind] of [["study","study"],["constructed","constructed_response"],["choice","single_choice"],["short","short_answer"],["apply","single_choice"],["match","match"],["sequence","sequence"],["image","image_target"],["case","case"]]){
     const attemptId=await launch(page,`${key}-1`);
     if(info.project.name==="mobile" && kind==="match"){await page.getByRole("button",{name:"Comprobar relaciones"}).evaluate(element=>element.scrollIntoView({block:"center"}));await page.screenshot({path:info.outputPath("match-mobile.png")});}
-    await answer(page,kind!);await finish(page);
+    await answer(page,kind!);await waitForAdvance(page,attemptId);
     const rows=(await server(page,`/__test/responses/${attemptId}`)).rows;expect(rows).toHaveLength(kind==="case"?2:1);
     const width=await page.evaluate(()=>({client:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth}));expect(width.scroll).toBeLessThanOrEqual(width.client+1);
   }
@@ -172,7 +185,7 @@ test("E05 disconnect before/after commit, reload and two tabs preserve one answe
     await expect(page.getByRole("button",{name:"Reintentar solicitud pendiente",exact:true})).toBeVisible();expect((await server(page,`/__test/responses/${attemptId}`)).rows).toHaveLength(afterCommit?1:0);
     await page.unroute(pattern);await page.reload();
     const retry=page.getByRole("button",{name:"Reintentar solicitud pendiente",exact:true});await expect(retry).toBeVisible();await hydrated(retry);const confirmed=page.waitForResponse(r=>r.request().method()==="POST" && r.url().includes(`/api/v2/guided-learning/attempts/${attemptId}/responses`));await retry.click();const receipt=await confirmed;expect(receipt.status()).toBe(200);expect({body:receipt.request().postData(),key:receipt.request().headers()["idempotency-key"]}).toEqual(original);
-    await expect(page.getByRole("button",{name:"Finalizar sesión",exact:true})).toBeVisible();await finish(page);expect((await server(page,`/__test/responses/${attemptId}`)).rows).toHaveLength(1);
+    await waitForAdvance(page,attemptId);expect((await server(page,`/__test/responses/${attemptId}`)).rows).toHaveLength(1);
   }
   await actor(page,student(6,info.project.name==="mobile"));await enroll(page);const attemptId=await launch(page);
   const other=await context.newPage();await other.clock.setFixedTime(new Date("2026-10-04T12:00:00Z"));await other.goto(page.url());
@@ -181,7 +194,11 @@ test("E05 disconnect before/after commit, reload and two tabs preserve one answe
   await Promise.all([page,other].map(p=>p.getByRole("button",{name:"Guardar lectura"}).click()));
   for(const response of await Promise.all(confirmations))expect([200,409]).toContain(response.status());
   await expect.poll(async()=>(await server(page,`/__test/responses/${attemptId}`)).rows.length).toBe(1);
-  await Promise.all([page.reload(),other.reload()]);for(const p of [page,other])await expect(p.getByRole("button",{name:"Finalizar sesión",exact:true})).toBeVisible();await other.close();
+  await expect.poll(async () => (await state(page)).nextAction.key).not.toBe(attemptId);
+  await expect.poll(() => [page, other].some(p => !p.url().includes(attemptId))).toBe(true);
+  await Promise.all([page.reload(),other.reload()]);
+  for(const p of [page,other]) await expect(p.getByRole("heading",{name:/^(Sesión completada|constructed-1: actividad sintética)$/})).toBeVisible();
+  await other.close();
 });
 
 test("E06 home, real map, route, session and review keep the pinned server state",async({page},info)=>{
@@ -189,7 +206,7 @@ test("E06 home, real map, route, session and review keep the pinned server state
   const ready=await page.request.post(api+`/__test/map/${student(7,info.project.name==="mobile")}`,{data:{}});expect(ready.ok()).toBeTruthy();
   await page.goto("/aprendizaje");await expect(page).toHaveURL(/\/aprendizaje\/mapa$/);
   await page.getByRole("button",{name:"Abrir Tema T035",exact:true}).click();await expect(page.getByText("Ruta T035 pequeña",{exact:true}).first()).toBeVisible();
-  for(const [key,kind] of [["study","study"],["constructed","constructed_response"],["choice","single_choice"],["short","short_answer"],["apply","single_choice"]]){await launch(page,`${key}-1`);await answer(page,kind!);await finish(page);}
+  for(const [key,kind] of [["study","study"],["constructed","constructed_response"],["choice","single_choice"],["short","short_answer"],["apply","single_choice"]]){const id=await launch(page,`${key}-1`);await answer(page,kind!);await waitForAdvance(page,id);}
   const confirmed=await state(page);expect(confirmed.objectives[0].firstMasteredAt).not.toBeNull();
   await page.request.post(api+"/__test/clock",{data:{days:1}});
   await page.goto("/aprendizaje/repaso?motor=guided-v2&ruta=t035-small");await expect(page.getByRole("heading",{name:"Repaso y práctica",exact:true})).toBeVisible();
@@ -198,7 +215,7 @@ test("E06 home, real map, route, session and review keep the pinned server state
   await page.getByRole("group",{name:"Grupo de repaso",exact:true}).getByRole("button",{name:"Repasar",exact:true}).first().click();await expect(page).toHaveURL(/\/aprendizaje\/sesiones\//);
   const attemptId=page.url().split("/sesiones/")[1]!.split("?")[0]!;
   const manifest=(await server(page,`/v2/guided-learning/attempts/${attemptId}`)).attempt;expect(manifest.purpose).toBe("review");
-  await answer(page,manifest.activeActivity.kind);await finish(page);expect((await server(page,`/__test/responses/${attemptId}`)).rows).toHaveLength(1);
+  await answer(page,manifest.activeActivity.kind);await waitForAdvance(page,attemptId);expect((await server(page,`/__test/responses/${attemptId}`)).rows).toHaveLength(1);
   const reviewed=await state(page);expect(reviewed.pathVersionId).toBe(confirmed.pathVersionId);expect(reviewed.maintenance.agenda[0].dueAt).not.toBe(current.maintenance.agenda[0].dueAt);
 });
 
@@ -231,7 +248,7 @@ test("E07 corrected and published route completes diagnosis, final and delayed r
       }).toBeGreaterThan(acceptedBefore);
       manifest=(await server(page,`/v2/guided-learning/attempts/${attemptId}`)).attempt;
     }
-    await finish(page);
+    await waitForAdvance(page,attemptId);
     manifest=(await server(page,`/v2/guided-learning/attempts/${attemptId}`)).attempt;
     sessions.push({attemptId,purpose:manifest.purpose,status:manifest.status,acceptedKeys:manifest.acceptedResponses.map((r:{activityKey:string})=>r.activityKey)});
     return manifest;
@@ -240,8 +257,8 @@ test("E07 corrected and published route completes diagnosis, final and delayed r
   const actions:string[]=[];
   for(let n=0;!(await confirmed()).completedAt;n++){
     expect(n).toBeLessThan(20);
-    await page.goto(href);await interactive(page);const before=await confirmed();actions.push(before.nextAction.kind);
-    await page.getByRole("region",{name:"Acción recomendada"}).getByRole("button",{name:"Continuar",exact:true}).click();
+    const before=await confirmed();actions.push(before.nextAction.kind);
+    expect(before.nextAction.kind).toBe("resume");
     await consume();
   }
   const completed=await confirmed();expect(completed.pathVersionId).toBe(f.versionId);

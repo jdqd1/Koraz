@@ -169,12 +169,9 @@ test("T037 V01/V03/V04 admin and learner viewport gallery, 200 percent zoom", as
   await capture(page, info, "learner-zoom200");
   await page.evaluate(() => { document.documentElement.style.zoom = ""; });
   await keyboard(page.getByRole("button", { name: "Guardar lectura", exact: true }));
-  await keyboard(page.getByRole("button", { name: "Finalizar sesión", exact: true }));
-  await expect(page.getByRole("heading", { name: "Sesión completada", exact: true })).toBeFocused();
-  await launch(page, enrollmentId, "constructed-1");
+  await expect(page.getByRole("heading", { name: "constructed-1: actividad sintética", exact: true })).toBeFocused();
   await answerPreview(page.getByRole("region", { name: "Sesión de aprendizaje", exact: true }), "constructed");
-  await finishPreview(page.getByRole("region", { name: "Sesión de aprendizaje", exact: true }));
-  await launch(page, enrollmentId, "choice-1");
+  await expect(page.getByRole("heading", { name: "choice-1: actividad sintética", exact: true })).toBeFocused();
   const radio = page.getByRole("radio", { name: "Respuesta B", exact: true }); await radio.focus(); await radio.press("Space");
   const button = page.getByRole("button", { name: "Comprobar respuesta", exact: true });
   const responsePattern = "**/api/v2/guided-learning/attempts/*/responses";
@@ -195,7 +192,7 @@ test("T037 V01/V03/V04 admin and learner viewport gallery, 200 percent zoom", as
   await expect(page.getByRole("heading", { name: "Vamos a reforzar este punto", exact: true })).toBeFocused();
   await capture(page, info, "learner-feedback");
   await keyboard(page.getByRole("button", { name: "Continuar", exact: true }));
-  await expect(page.getByRole("heading", { name: "Sesión completada", exact: true })).toBeFocused();
+  await expect(page.getByRole("heading", { name: "remediate-1: actividad sintética", exact: true })).toBeFocused();
 });
 
 test("T037 V03 native browser zoom at 200 percent", async ({}, info) => {

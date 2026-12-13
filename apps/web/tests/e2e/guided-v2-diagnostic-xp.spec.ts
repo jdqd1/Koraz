@@ -102,9 +102,10 @@ for (const passed of [true, false]) test(`XP enable a diagnostic; ${passed ? "pa
     if (passed) {
       await page.getByRole("button", { name: "Siguiente actividad", exact: true }).click();
       await expect(page.getByRole("heading", { name: "study-2: actividad sintética", exact: true })).toBeVisible();
+      const reading = page.url();
       await page.getByRole("button", { name: "Guardar lectura", exact: true }).click();
-      await page.getByRole("button", { name: "Finalizar sesión", exact: true }).click();
-      await expect(page.getByRole("heading", { name: "Sesión completada" })).toBeVisible();
+      await expect(page).not.toHaveURL(reading);
+      await expect(page.getByRole("heading", { name: "Sesión completada" })).toHaveCount(0);
       await page.reload();
       await page.getByRole("button", { name: "Detalles de la sesión" }).click();
       await expect(page.getByText("50 XP acumulados", { exact: true }).first()).toBeVisible();
