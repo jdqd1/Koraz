@@ -73,6 +73,7 @@ import {
 import {
   markdownHighlightInputMatch,
   markdownInlineContent,
+  normalizeDocsListLine,
   normalizeMarkdownHighlights,
 } from "@/lib/guide-markdown";
 import { useBodyScrollLock } from "@/lib/use-body-scroll-lock";
@@ -440,12 +441,12 @@ function markdownPasteContent(text: string): JSONContent[] {
       continue;
     }
 
-    if (/^\s*[-*+]\s+/.test(line)) {
+    if (/^\s*[-*+]\s+/.test(normalizeDocsListLine(line))) {
       const items: JSONContent[] = [];
-      while (index < lines.length && /^\s*[-*+]\s+/.test(lines[index] ?? "")) {
+      while (index < lines.length && /^\s*[-*+]\s+/.test(normalizeDocsListLine(lines[index] ?? ""))) {
         items.push({
           type: "listItem",
-          content: [{ type: "paragraph", content: markdownInlineContent((lines[index] ?? "").replace(/^\s*[-*+]\s+/, "")) }],
+          content: [{ type: "paragraph", content: markdownInlineContent(normalizeDocsListLine(lines[index] ?? "").replace(/^\s*[-*+]\s+/, "")) }],
         });
         index += 1;
       }

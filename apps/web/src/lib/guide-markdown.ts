@@ -5,6 +5,15 @@ type MarkdownMark = { type: string; attrs?: Record<string, unknown> };
 
 const markdownHighlightPattern = /==([^=\n]+?)==/g;
 
+// Docs exports indented glossary bullets as quoted lists. Keep prose callouts intact.
+export function normalizeDocsListLine(line: string): string {
+  return line.replace(/^\s*>\s+(?=\*\s+\*\*[^*\n]+:\*\*\s)/, "");
+}
+
+function normalizeCitationEscapes(text: string): string {
+  return text.replace(/\\\[(\d+(?:\s*[-–]\s*\d+)?(?:\s*,\s*\d+(?:\s*[-–]\s*\d+)?)*)\\\]/g, "[$1]");
+}
+
 export function markdownInlineContent(value: string): JSONContent[] {
   const content: JSONContent[] = [];
   const pattern = /(\*\*|__)(.+?)\1|~~(.+?)~~|`([^`]+)`|\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)|(?<!\w)(\*|_)([^*_]+)\7|==([^=\n]+?)==/g;
@@ -12,7 +21,8 @@ export function markdownInlineContent(value: string): JSONContent[] {
 
   const pushText = (text: string, marks?: MarkdownMark[]) => {
     if (!text) return;
-    content.push({ type: "text", text, ...(marks?.length ? { marks } : {}) });
+    const literal = marks?.some((mark) => mark.type === "code" || mark.type === "link");
+    content.push({ type: "text", text: literal ? text : normalizeCitationEscapes(text), ...(marks?.length ? { marks } : {}) });
   };
 
   for (const match of value.matchAll(pattern)) {

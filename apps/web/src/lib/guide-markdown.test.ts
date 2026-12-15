@@ -3,6 +3,7 @@ import type { RichTextDocument } from "@cediah/contracts";
 import {
   markdownHighlightInputMatch,
   markdownInlineContent,
+  normalizeDocsListLine,
   normalizeMarkdownHighlights,
 } from "./guide-markdown";
 
@@ -54,5 +55,20 @@ describe("guide Markdown highlights", () => {
     } as RichTextDocument;
 
     expect(normalizeMarkdownHighlights(document)).toEqual(document);
+  });
+});
+
+describe("Google Docs Markdown", () => {
+  it("unescapes numeric citations but preserves code and unrelated escapes", () => {
+    expect(markdownInlineContent("Texto \\[6,7\\] \\[2, 4–5\\] \\[nota\\]")).toEqual([
+      { type: "text", text: "Texto [6,7] [2, 4–5] \\[nota\\]" },
+    ]);
+    expect(markdownInlineContent("`\\[1\\]`")[0]?.text).toBe("\\[1\\]");
+  });
+
+  it("restores glossary bullets without rewriting regular callouts", () => {
+    expect(normalizeDocsListLine("> * **Canino:** término")).toBe("* **Canino:** término");
+    expect(normalizeDocsListLine("> **Punto clave:** texto")).toBe("> **Punto clave:** texto");
+    expect(normalizeDocsListLine("> * cita")).toBe("> * cita");
   });
 });
