@@ -378,6 +378,7 @@ function textTableContent(text: string): JSONContent | null {
 
 function markdownPasteContent(text: string): JSONContent[] {
   const lines = text.replace(/\r/g, "").split("\n");
+  const bullet = /^\s*(?:[-*+]\s+|>\s*\*\s+(?=\*\*[^*]+:\*\*))/;
   const content: JSONContent[] = [];
   let index = 0;
 
@@ -440,12 +441,12 @@ function markdownPasteContent(text: string): JSONContent[] {
       continue;
     }
 
-    if (/^\s*[-*+]\s+/.test(line)) {
+    if (bullet.test(line)) {
       const items: JSONContent[] = [];
-      while (index < lines.length && /^\s*[-*+]\s+/.test(lines[index] ?? "")) {
+      while (index < lines.length && bullet.test(lines[index] ?? "")) {
         items.push({
           type: "listItem",
-          content: [{ type: "paragraph", content: markdownInlineContent((lines[index] ?? "").replace(/^\s*[-*+]\s+/, "")) }],
+          content: [{ type: "paragraph", content: markdownInlineContent((lines[index] ?? "").replace(bullet, "")) }],
         });
         index += 1;
       }
@@ -469,7 +470,7 @@ function markdownPasteContent(text: string): JSONContent[] {
 
     if (/^\s*>\s?/.test(line)) {
       const quoteLines: string[] = [];
-      while (index < lines.length && /^\s*>\s?/.test(lines[index] ?? "")) {
+      while (index < lines.length && /^\s*>\s?/.test(lines[index] ?? "") && !bullet.test(lines[index] ?? "")) {
         quoteLines.push((lines[index] ?? "").replace(/^\s*>\s?/, ""));
         index += 1;
       }
@@ -480,7 +481,9 @@ function markdownPasteContent(text: string): JSONContent[] {
     const paragraphLines: string[] = [line];
     index += 1;
     while (index < lines.length && lines[index]?.trim()) {
-      paragraphLines.push(lines[index] ?? "");
+      const next = lines[index] ?? "";
+      if (next.trimStart().startsWith(">") && bullet.test(next)) break;
+      paragraphLines.push(next);
       index += 1;
     }
     content.push(paragraphFromMarkdown(paragraphLines.join("\n")));
@@ -489,7 +492,7 @@ function markdownPasteContent(text: string): JSONContent[] {
   return content.length > 0 ? content : [{ type: "paragraph" }];
 }
 
-function pastedContent(text: string, html: string): JSONContent[] {
+export function pastedContent(text: string, html: string): JSONContent[] {
   const table = htmlTableContent(html) ?? textTableContent(text);
   return table ? [table] : markdownPasteContent(text);
 }

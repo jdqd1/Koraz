@@ -12,6 +12,9 @@ export function markdownInlineContent(value: string): JSONContent[] {
 
   const pushText = (text: string, marks?: MarkdownMark[]) => {
     if (!text) return;
+    if (marks?.[0]?.type !== "code") {
+      text = text.replace(/\\\[(\d+(?:\s*[,–-]\s*\d+)*)\\\]/g, "[$1]");
+    }
     content.push({ type: "text", text, ...(marks?.length ? { marks } : {}) });
   };
 
