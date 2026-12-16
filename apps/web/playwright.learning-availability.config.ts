@@ -6,7 +6,7 @@ export default defineConfig({
   testMatch: process.env.F07_PERFORMANCE === "true" ? "guided-learning-performance.spec.ts" : process.env.F07_REGRESSION === "true"
     ? ["guided-learning-availability.spec.ts", "guided-v2-accessibility.spec.ts", "guided-v2-diagnostic-xp.spec.ts", "guided-learning-navigation.spec.ts"]
     : ["guided-learning-availability.spec.ts", "guided-learning-detail-performance.spec.ts"],
-  outputDir: "../../work/f07/browser",
+  outputDir: "test-results/learning-availability/artifacts",
   expect: { timeout: 12_000 },
   use: { ...base.use, actionTimeout: 15_000,
     ...(process.env.F07_WEBKIT === "true" ? { baseURL: "https://127.0.0.1:41036" } : {}),

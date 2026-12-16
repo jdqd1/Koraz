@@ -33,7 +33,11 @@ async function launch(page:Page,key?:string){
     const id = page.url().split("/sesiones/")[1]!.split("?")[0]!;
     const { attempt } = await server(page, `/v2/guided-learning/attempts/${id}`);
     if (attempt.status === "open") {
-      if (key) expect(attempt.activeActivity.key).toBe(key);
+      // The manifest exposes only the authorized child of a progressive case.
+      if (key === "case-1") {
+        expect(attempt.activeActivity.key).toBe("case-choice-1");
+        expect(attempt.activeActivity.prompt).toContain("Etapa 1: ejemplo sintético");
+      } else if (key) expect(attempt.activeActivity.key).toBe(key);
       return id;
     }
   }
@@ -190,9 +194,27 @@ test("E05 disconnect before/after commit, reload and two tabs preserve one answe
   await actor(page,student(6,info.project.name==="mobile"));await enroll(page);const attemptId=await launch(page);
   const other=await context.newPage();await other.clock.setFixedTime(new Date("2026-10-04T12:00:00Z"));await other.goto(page.url());
   await hydrated(page.getByRole("button",{name:"Guardar lectura"}));await hydrated(other.getByRole("button",{name:"Guardar lectura"}));
-  const confirmations=[page,other].map(p=>p.waitForResponse(r=>r.request().method()==="POST" && r.url().includes(`/api/v2/guided-learning/attempts/${attemptId}/responses`)));
-  await Promise.all([page,other].map(p=>p.getByRole("button",{name:"Guardar lectura"}).click()));
-  for(const response of await Promise.all(confirmations))expect([200,409]).toContain(response.status());
+  // The second tab replaces Save with Retry as soon as the first reserves a ticket.
+  // Keep the original in flight until both tabs have submitted that ticket.
+  const endpoint = `**/api/v2/guided-learning/attempts/${attemptId}/responses`;
+  const retryRequest = other.waitForRequest(endpoint);
+  await page.route(endpoint, async route => {
+    await retryRequest;
+    await route.continue();
+  }, { times: 1 });
+  const [first, second] = await Promise.all([
+    page.waitForResponse(endpoint),
+    other.waitForResponse(endpoint),
+    page.getByRole("button", { name: "Guardar lectura" }).click().then(() =>
+      other.getByRole("button", { name: "Reintentar solicitud pendiente", exact: true }).click()),
+  ]);
+  for (const response of [first, second]) {
+    expect(response.request().method()).toBe("POST");
+    expect([200, 409]).toContain(response.status());
+  }
+  const ticket = first.request().headers()["idempotency-key"];
+  expect(ticket).toBeTruthy();
+  expect(second.request().headers()["idempotency-key"]).toBe(ticket);
   await expect.poll(async()=>(await server(page,`/__test/responses/${attemptId}`)).rows.length).toBe(1);
   await expect.poll(async () => (await state(page)).nextAction.key).not.toBe(attemptId);
   await expect.poll(() => [page, other].some(p => !p.url().includes(attemptId))).toBe(true);
@@ -201,6 +223,25 @@ test("E05 disconnect before/after commit, reload and two tabs preserve one answe
   await other.close();
 });
 
+async function completeAttempt(page: Page) {
+  await expect(page).toHaveURL(/\/aprendizaje\/sesiones\//);
+  const attemptId=page.url().split("/sesiones/")[1]!.split("?")[0]!;
+  let manifest=(await server(page,`/v2/guided-learning/attempts/${attemptId}`)).attempt;
+  for(let n=0;manifest.activeActivity;n++){
+    expect(n).toBeLessThan(20);
+    const acceptedBefore=manifest.acceptedResponses.length;
+    await answer(page,manifest.activeActivity.kind);
+    await expect.poll(async()=>{
+      manifest=(await server(page,`/v2/guided-learning/attempts/${attemptId}`)).attempt;
+      return manifest.acceptedResponses.length;
+    }).toBeGreaterThan(acceptedBefore);
+    manifest=(await server(page,`/v2/guided-learning/attempts/${attemptId}`)).attempt;
+  }
+  await waitForAdvance(page,attemptId);
+  manifest=(await server(page,`/v2/guided-learning/attempts/${attemptId}`)).attempt;
+  return manifest;
+}
+
 test("E06 home, real map, route, session and review keep the pinned server state",async({page},info)=>{
   await actor(page,student(7,info.project.name==="mobile"));await enroll(page);
   const ready=await page.request.post(api+`/__test/map/${student(7,info.project.name==="mobile")}`,{data:{}});expect(ready.ok()).toBeTruthy();
@@ -208,6 +249,11 @@ test("E06 home, real map, route, session and review keep the pinned server state
   await page.getByRole("button",{name:"Abrir Tema T035",exact:true}).click();await expect(page.getByText("Ruta T035 pequeña",{exact:true}).first()).toBeVisible();
   for(const [key,kind] of [["study","study"],["constructed","constructed_response"],["choice","single_choice"],["short","short_answer"],["apply","single_choice"]]){const id=await launch(page,`${key}-1`);await answer(page,kind!);await waitForAdvance(page,id);}
   const confirmed=await state(page);expect(confirmed.objectives[0].firstMasteredAt).not.toBeNull();
+  // Review is unavailable while automatic advancement has an open attempt.
+  for (let n = 0; (await state(page)).nextAction.kind === "resume"; n++) {
+    expect(n).toBeLessThan(20);
+    await completeAttempt(page);
+  }
   await page.request.post(api+"/__test/clock",{data:{days:1}});
   await page.goto("/aprendizaje/repaso?motor=guided-v2&ruta=t035-small");await expect(page.getByRole("heading",{name:"Repaso y práctica",exact:true})).toBeVisible();
   const current=await state(page);expect(current.pathVersionId).toBe(confirmed.pathVersionId);expect(current.objectives[0].reviewDue).toBe(true);
@@ -235,21 +281,8 @@ test("E07 corrected and published route completes diagnosis, final and delayed r
   await diagnostic.getByRole("button",{name:"Comenzar prueba",exact:true}).click();
   const sessions:{attemptId:string;purpose:string;status:string;acceptedKeys:string[]}[]=[];
   async function consume(){
-    await expect(page).toHaveURL(/\/aprendizaje\/sesiones\//);
-    const attemptId=page.url().split("/sesiones/")[1]!.split("?")[0]!;
-    let manifest=(await server(page,`/v2/guided-learning/attempts/${attemptId}`)).attempt;
-    for(let n=0;manifest.activeActivity;n++){
-      expect(n).toBeLessThan(20);
-      const acceptedBefore=manifest.acceptedResponses.length;
-      await answer(page,manifest.activeActivity.kind);
-      await expect.poll(async()=>{
-        manifest=(await server(page,`/v2/guided-learning/attempts/${attemptId}`)).attempt;
-        return manifest.acceptedResponses.length;
-      }).toBeGreaterThan(acceptedBefore);
-      manifest=(await server(page,`/v2/guided-learning/attempts/${attemptId}`)).attempt;
-    }
-    await waitForAdvance(page,attemptId);
-    manifest=(await server(page,`/v2/guided-learning/attempts/${attemptId}`)).attempt;
+    const manifest = await completeAttempt(page);
+    const attemptId = manifest.attemptId;
     sessions.push({attemptId,purpose:manifest.purpose,status:manifest.status,acceptedKeys:manifest.acceptedResponses.map((r:{activityKey:string})=>r.activityKey)});
     return manifest;
   }

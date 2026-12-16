@@ -95,7 +95,7 @@ Los requisitos previos muestran un objetivo seleccionable y la acción Vincular 
 
 Validación local: 11 archivos, 127 pruebas PASS; TypeScript, ESLint de los archivos ajustados y `git diff --check` PASS. La regresión nueva comprueba que los campos de todas las unidades sigan montados para su navegación y enfoque. La prueba E2E se actualizó, pero no se ejecutó en navegador.
 
-Product Design se aplicó usando el contexto de este chat y el código del producto; su preflight no encontró contexto guardado. La [QA visual de Objetivos](../../design-qa.md) está bloqueada por falta de capturas comparables y por el bloqueo del navegador registrado anteriormente. No se declara un cierre visual ni se desplegó esta iteración. Los informes anteriores de otros flujos permanecen como evidencia histórica independiente.
+Product Design se aplicó usando el contexto de este chat y el código del producto; su preflight no encontró contexto guardado. La [QA visual de Objetivos](../diseno/design-qa.md) está bloqueada por falta de capturas comparables y por el bloqueo del navegador registrado anteriormente. No se declara un cierre visual ni se desplegó esta iteración. Los informes anteriores de otros flujos permanecen como evidencia histórica independiente.
 
 ## Capturas
 

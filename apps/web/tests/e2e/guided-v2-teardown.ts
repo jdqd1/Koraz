@@ -11,5 +11,5 @@ export default async function teardown(){
   const response=await fetch(root+"/__test/stop",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}",signal:AbortSignal.timeout(3000)});
   if(!response.ok) throw new Error("Fixture server did not accept cleanup");
   await new Promise(resolve=>setTimeout(resolve,1000));
-  await writeFile(resolve("../../docs/aprendizaje-guiado/v2/evidencias/T035/cleanup.json"),JSON.stringify({database:ready.database,cooperativeShutdownRequested:true,scope:"disposable local PostgreSQL only"},null,2));
+  await writeFile(resolve("test-results/guided-v2/cleanup.json"),JSON.stringify({database:ready.database,cooperativeShutdownRequested:true,scope:"disposable local PostgreSQL only"},null,2));
 }

@@ -2,7 +2,9 @@
 
 Estado: operativo para la arquitectura portable. Los valores concretos de capacidad, red y SLA deben completarse cuando se seleccione el proveedor destino.
 
-## Estado de producción desde el 29 de agosto de 2026
+## Corte histórico del 29 de agosto de 2026
+
+Esta sección describe el corte original. Consulta el [README](../README.md) y confirma proveedores, secretos y recursos de reversión vigentes antes de intervenir.
 
 - La web continúa en Vercel y la API en Render.
 - El único proyecto gratuito de Supabase, `Koraz database`, aloja el esquema PostgreSQL portable y los buckets privados mediante interfaces separadas. No se usa Supabase Auth ni la Data API.

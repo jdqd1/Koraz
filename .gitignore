@@ -32,3 +32,8 @@ Thumbs.db
 
 # Generated document locks
 ~$*.docx
+
+# Historical Playwright configurations outside apps/web
+/apps/web/.map-connection-test-results/
+/docs/aprendizaje-guiado/v2/evidencias/T0*/**/*-artifacts/
+**/.playwright-artifacts-*/

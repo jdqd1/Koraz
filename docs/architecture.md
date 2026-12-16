@@ -144,7 +144,7 @@ Este flujo es deliberadamente independiente del catálogo académico. Los upload
 | --- | --- | --- | --- | --- |
 | Local | localhost:3000 | localhost:4000 | Base local o administrada de desarrollo | Desactivados por defecto |
 | Preview | Preview aislado | API de prueba | Base de prueba | Bucket de prueba separado |
-| Producción | Vercel | Render | Supabase Postgres, `Koraz database` | Supabase Storage, `Koraz database` |
+| Producción | Coolify (Next.js) | Coolify (Fastify) | Supabase Postgres, `Koraz database` | Supabase Storage, `Koraz database` |
 
 En producción, PostgreSQL y Storage comparten el proyecto de infraestructura, pero no sus contratos ni sus credenciales de acceso. Los ambientes no deben compartir DATABASE_URL, BETTER_AUTH_SECRET, credenciales SMTP, cuentas S3 ni buckets. La verificación de correo puede permanecer desactivada solo durante pruebas controladas.
 

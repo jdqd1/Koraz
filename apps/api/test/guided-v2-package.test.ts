@@ -1,6 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -67,24 +66,31 @@ describe("portable guided v2 package", () => {
     expect(disk).toEqual(routePackageJsonSchema());
     expect(disk.$schema).toBe("https://json-schema.org/draft/2020-12/schema");
   });
-  it("uses CLI exit codes 0, 1 and 2", () => {
+  it.each([
+    { mode: "draft", status: 0 },
+    { mode: "standalone", status: 0 },
+    { mode: "publish", status: 1 },
+    { mode: "unsupported", status: 2 },
+    { mode: "missing", status: 2 },
+  ])("returns CLI exit code $status for $mode", ({ mode, status }) => {
     const dir = mkdtempSync(join(tmpdir(), "koraz-route-"));
     try {
       const file = join(dir, "test.koraz-route.json");
-      writeFileSync(file, JSON.stringify(fixture()));
+      if (mode !== "missing") {
+        const pkg = fixture();
+        writeFileSync(file, JSON.stringify(mode === "unsupported" ? { ...pkg, schemaVersion: "3.0" } : pkg));
+      }
       const cli = resolve(contracts, "bin/validate-learning-route.mjs");
       const bundle = join(dir, "validator.mjs");
-      copyFileSync(resolve(contracts, "bin/validate-learning-route.bundle.mjs"), bundle);
-      const run = (...args: string[]) => spawnSync(process.execPath, [cli, ...args], { encoding: "utf8" });
-      expect(run(file).status).toBe(0);
-      expect(spawnSync(process.execPath, [bundle, file], { cwd: dir, encoding: "utf8", env: { PATH: process.env.PATH ?? "" } }).status).toBe(0);
-      expect(run("--publish", file).status).toBe(1);
-      writeFileSync(file, JSON.stringify({ ...fixture(), schemaVersion: "3.0" }));
-      expect(run(file).status).toBe(2);
-      expect(run(join(dir, "missing.koraz-route.json")).status).toBe(2);
+      if (mode === "standalone") copyFileSync(resolve(contracts, "bin/validate-learning-route.bundle.mjs"), bundle);
+      const result = mode === "standalone"
+        ? spawnSync(process.execPath, [bundle, file], { cwd: dir, encoding: "utf8", env: { PATH: process.env.PATH ?? "" } })
+        : spawnSync(process.execPath, mode === "publish" ? [cli, "--publish", file] : [cli, file], { encoding: "utf8" });
+      expect(result.error).toBeUndefined();
+      expect(result.status, result.stderr).toBe(status);
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
-  it("keeps the autonomous publication validator equivalent to the backend on accepted and rejected packages", () => {
+  describe("autonomous publication validator", () => {
     const pilot = JSON.parse(readFileSync(resolve(root, "docs/aprendizaje-guiado/v2/piloto/vascularizacion-abdomen.koraz-route.json"), "utf8"));
     const cycle = structuredClone(pilot);
     cycle.objectives[0].prerequisiteKeys = [cycle.objectives[0].key];
@@ -97,24 +103,27 @@ describe("portable guided v2 package", () => {
     const ambiguous = structuredClone(pilot);
     const choice = ambiguous.activities.find((activity: { kind: string }) => activity.kind === "single_choice");
     choice.payload.options[1].text = choice.payload.options[0].text;
-    const dir = mkdtempSync(join(tmpdir(), "koraz-bundle-equivalence-"));
-    try {
-      const bundle = join(dir, "validator.mjs");
-      copyFileSync(resolve(contracts, "bin/validate-learning-route.bundle.mjs"), bundle);
-      for (const [name, pkg] of Object.entries({ pilot, cycle, reference, coverage, reserve, ambiguous })) {
-        const file = join(dir, `${name}.koraz-route.json`);
-        writeFileSync(file, JSON.stringify(pkg));
-        const expected = validateRoutePackage(pkg);
-        expect(expected.publishable, name).toBe(name === "pilot");
-        for (const cli of [resolve(contracts, "bin/validate-learning-route.mjs"), bundle]) {
-          const actual = spawnSync(process.execPath, [cli, "--publish", file], {
-            cwd: dir, encoding: "utf8", env: { PATH: process.env.PATH ?? "", NODE_PATH: "", HTTP_PROXY: "", HTTPS_PROXY: "" },
-          });
-          expect(actual.error, name).toBeUndefined();
-          expect(actual.status, `${name}: ${actual.stderr}`).toBe(expected.valid && expected.publishable ? 0 : 1);
-          expect(JSON.parse(actual.stdout), name).toEqual(expected);
-        }
-      }
-    } finally { rmSync(dir, { recursive: true, force: true }); }
+    it.each(Object.entries({ pilot, cycle, reference, coverage, reserve, ambiguous }))(
+      "matches the backend for %s",
+      (name, pkg) => {
+        const dir = mkdtempSync(join(tmpdir(), "koraz-bundle-equivalence-"));
+        try {
+          const bundle = join(dir, "validator.mjs");
+          copyFileSync(resolve(contracts, "bin/validate-learning-route.bundle.mjs"), bundle);
+          const file = join(dir, `${name}.koraz-route.json`);
+          writeFileSync(file, JSON.stringify(pkg));
+          const expected = validateRoutePackage(pkg);
+          expect(expected.publishable, name).toBe(name === "pilot");
+          for (const cli of [resolve(contracts, "bin/validate-learning-route.mjs"), bundle]) {
+            const actual = spawnSync(process.execPath, [cli, "--publish", file], {
+              cwd: dir, encoding: "utf8", env: { PATH: process.env.PATH ?? "", NODE_PATH: "", HTTP_PROXY: "", HTTPS_PROXY: "" },
+            });
+            expect(actual.error, name).toBeUndefined();
+            expect(actual.status, `${name}: ${actual.stderr}`).toBe(expected.valid && expected.publishable ? 0 : 1);
+            expect(JSON.parse(actual.stdout), name).toEqual(expected);
+          }
+        } finally { rmSync(dir, { recursive: true, force: true }); }
+      },
+    );
   });
 });

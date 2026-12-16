@@ -5,8 +5,8 @@ export default defineConfig({
   ...base,
   tsconfig: "./tsconfig.activities.json",
   testMatch: "activity-player-redesign.spec.ts",
-  outputDir: "../../tmp/activity-redesign/final",
-  reporter: [["list"], ["json", { outputFile: "../../tmp/activity-redesign/playwright.json" }]],
+  outputDir: "test-results/activities/artifacts",
+  reporter: [["list"], ["json", { outputFile: "test-results/activities/playwright.json" }]],
   timeout: 90_000,
   use: { ...base.use, permissions: ["local-network-access"] },
   projects: [

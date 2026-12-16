@@ -1,67 +1,22 @@
-# CEDIAH - Plataforma educativa de anatomía
+# Koraz
 
-CEDIAH es una plataforma semivirtual compuesta por una web Next.js, una API Fastify y una base de datos PostgreSQL portable. En producción, el proyecto gratuito de Supabase `Koraz database` aloja tanto PostgreSQL como los buckets privados de videos. La aplicación no usa Supabase Auth ni su Data API: Better Auth y Fastify siguen siendo los únicos límites de identidad, sesión y acceso a datos.
+Plataforma de educación médica con rutas guiadas, actividades, repasos y edición de contenido. Los paquetes conservan el prefijo interno `@cediah`.
 
-## Arquitectura actual
+- [Web](apps/web) usa Next.js y mantiene la sesión en cookies. Reenvía las operaciones protegidas a la API.
+- [API](apps/api) usa Fastify, Better Auth, Kysely y PostgreSQL. Controla permisos, progreso, intentos, dominio y XP.
+- [Contratos](packages/contracts) comparte esquemas Zod entre clientes y servidor. La compilación también genera el esquema de rutas.
+- [Migraciones](database/migrations) contiene el historial activo. `supabase/migrations` es histórico y no se aplica en instalaciones nuevas.
 
-- apps/web: Next.js y TypeScript. Mantiene la sesión en cookies y reenvía las operaciones de autenticación a la API.
-- apps/api: Fastify, Better Auth, Kysely y PostgreSQL. Es el límite de autenticación, autorización y reglas de negocio.
-- packages/contracts: esquemas Zod y contratos independientes del proveedor.
-- database/migrations: migraciones SQL versionadas y portátiles.
-- docs: arquitectura, seguridad y procedimientos de migración.
-- supabase: material legado de la implementación anterior. No es la fuente de migraciones activa.
+## Desarrollo local
 
-Supabase actúa como proveedor de infraestructura detrás de dos interfaces portátiles dentro del mismo proyecto:
+Usa Node.js 24.x, pnpm 11.9.0 y una base PostgreSQL vacía y exclusiva para desarrollo. CI usa PostgreSQL 17.
 
-~~~text
-Navegador -> Next.js -> Fastify -> PostgreSQL estándar -> Supabase Postgres
-                          |
-                          +-> S3 compatible -> Supabase Storage
-                                      (mismo proyecto: Koraz database)
-~~~
+1. Revisa los ejemplos de [API](apps/api/.env.example) y [web](apps/web/.env.example). Carga las variables de API en el proceso. La web admite `apps/web/.env.local`.
+2. Configura `DATABASE_URL` local, `BETTER_AUTH_URL=http://localhost:3000`, `WEB_ORIGINS=http://localhost:3000` y un `BETTER_AUTH_SECRET` aleatorio de al menos 32 caracteres. En la web, usa `API_BASE_URL=http://127.0.0.1:4000` y `NEXT_PUBLIC_SITE_URL=http://localhost:3000`.
+3. Ejecuta `pnpm install --frozen-lockfile` y `pnpm dev`. También puedes usar `pnpm dev:web` y `pnpm dev:api` por separado.
+4. Abre [Koraz](http://localhost:3000) y comprueba la [salud de la API](http://localhost:4000/health).
 
-## Requisitos
-
-- Node.js 24.
-- pnpm 11.9.0.
-- PostgreSQL accesible desde la API.
-- Un bucket privado compatible con S3 únicamente si se habilita la prueba de videos.
-- Docker es opcional para comprobar la imagen de la API.
-
-## Inicio local
-
-1. Crea una base de datos PostgreSQL vacía para desarrollo.
-2. Usa .env.example como guía y carga las variables de la API en el entorno del proceso. Para la web local puedes colocar sus variables en apps/web/.env.local.
-3. Sustituye DATABASE_URL y genera un BETTER_AUTH_SECRET de al menos 32 caracteres. Por ejemplo: openssl rand -base64 32.
-4. Ejecuta pnpm install.
-5. Ejecuta pnpm dev.
-6. Abre http://localhost:3000. La API responde en http://localhost:4000/health.
-
-También se pueden iniciar por separado con pnpm dev:web y pnpm dev:api.
-
-Al arrancar, la API aplica por defecto las migraciones de database/migrations. Cada archivo se ejecuta una sola vez y su checksum queda registrado en public.cediah_schema_migrations. Una migración ya aplicada no debe modificarse; cualquier cambio posterior requiere un archivo nuevo. DATABASE_MIGRATIONS_ENABLED=false desactiva esta ejecución automática y DATABASE_MIGRATIONS_PATH permite indicar otra ubicación.
-
-## Variables esenciales
-
-En la API:
-
-~~~dotenv
-DATABASE_URL=postgresql://cediah:replace_me@127.0.0.1:5432/cediah
-DATABASE_MIGRATIONS_ENABLED=true
-BETTER_AUTH_URL=http://localhost:3000
-BETTER_AUTH_SECRET=replace_with_at_least_32_random_characters
-AUTH_REQUIRE_EMAIL_VERIFICATION=false
-WEB_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
-~~~
-
-En la web:
-
-~~~dotenv
-API_BASE_URL=http://127.0.0.1:4000
-NEXT_PUBLIC_SITE_URL=http://localhost:3000
-~~~
-
-DATABASE_URL, BETTER_AUTH_SECRET y BETTER_AUTH_URL son secretos o configuración de servidor y deben permanecer en la API. No uses el prefijo NEXT_PUBLIC_ para valores de base de datos, autenticación, SMTP o almacenamiento.
+La API aplica migraciones al arrancar salvo que `DATABASE_MIGRATIONS_ENABLED=false`. Comprueba el destino antes de arrancar o usar `pnpm db:migrate`. No edites migraciones aplicadas. Sus checksums quedan en `public.cediah_schema_migrations`.
 
 ## Autenticación
 
@@ -86,7 +41,7 @@ begin
   limit 1;
 
   if admin_id is null then
-    raise exception 'Primero registra la cuenta en CEDIAH';
+    raise exception 'Primero registra la cuenta en Koraz';
   end if;
 
   insert into public.user_roles (user_id, role, assigned_by)
@@ -98,55 +53,28 @@ $$;
 
 Después inicia sesión y abre /panel/administracion/roles. La API vuelve a comprobar el rol en cada petición, audita las mutaciones y la base de datos impide eliminar al último administrador.
 
-## Videos privados de prueba
+## Verificación
 
-El flujo /pruebas/video usa el Storage del mismo proyecto que aloja PostgreSQL, pero únicamente a través de su interfaz S3 compatible. La API genera URLs firmadas de carga PUT y reproducción; las credenciales S3 nunca llegan al navegador. Para habilitarlo configura solo en la API:
+Desde la raíz, tras instalar dependencias, sigue el orden de [CI](.github/workflows/ci.yml).
 
-~~~dotenv
-VIDEO_TEST_PROVIDER=s3
-VIDEO_TEST_UPLOAD_ENABLED=true
-VIDEO_TEST_UPLOADER_IDS=UUID_DE_UNA_CUENTA_BETTER_AUTH
-STORAGE_S3_ENDPOINT=https://PROJECT_REF.storage.supabase.co/storage/v1/s3
-STORAGE_S3_REGION=us-east-1
-STORAGE_S3_ACCESS_KEY_ID=replace_me
-STORAGE_S3_SECRET_ACCESS_KEY=replace_me
-STORAGE_S3_FORCE_PATH_STYLE=true
-CONTENT_STORAGE_BUCKET=content-assets
-VIDEO_STORAGE_BUCKET=video-test
-VIDEO_TEST_MAX_DURATION_SECONDS=900
-VIDEO_TEST_MAX_FILE_BYTES=50000000
-~~~
+```sh
+pnpm --filter @cediah/contracts build
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm build
+node work/test/prod01/braces-regression.mjs
+pnpm audit --audit-level high
+```
 
-En la web, NEXT_PUBLIC_VIDEO_STORAGE_ORIGIN debe contener solo el origen del endpoint de Storage para que la política CSP permita cargar y reproducir los archivos. El bucket debe ser privado y su CORS debe autorizar los orígenes exactos de la web y los métodos PUT, GET y HEAD necesarios. No uses service-role ni claves de Supabase Auth/Database.
+- Para probar el mapa con datos simulados usa `pnpm --filter @cediah/web test:e2e learning-map.spec.ts` con Chromium de Playwright instalado y el puerto 3000 libre.
+- Para integración PostgreSQL sigue la configuración desechable de CI. Las pruebas guiadas requieren `KORAZ_TEST_DATABASE=true` y `KORAZ_GUIDED_V2_TEST_DATABASE_URL` con la base de control local de CI. Ejecuta `pnpm --filter @cediah/web test:e2e:guided-v2` en un entorno aislado.
+- Usa `apps/web/test-results/` para nuevas salidas de Playwright. Conserva en Git solo informes y evidencia seleccionada. [El plan de aprendizaje](docs/aprendizaje-guiado/plan-maestro) referencia resultados de `output/` y `work/`. El directorio `work/test/` también contiene utilidades de CI.
 
-Los archivos se organizan por propietario bajo test-videos/{userId}/{videoId}. La API confirma existencia, MIME y tamaño antes de considerarlos listos. La prueba admite MP4, QuickTime y WebM, y sigue estando desactivada por defecto.
+## Despliegue y seguridad
 
-Las publicaciones históricas conservan sus objetos en el bucket privado content-assets. Cuando las credenciales S3 están configuradas, la API genera una URL GET de corta duración únicamente al abrir el detalle publicado; el catálogo nunca expone claves ni credenciales del almacenamiento.
+Coolify tiene aplicaciones para web y API. Los [Dockerfile de web](apps/web/Dockerfile) y [API](apps/api/Dockerfile) usan la raíz como contexto. Verifica el destino y el dominio antes de publicar. Se conservan configuraciones de Vercel y Render.
 
-## Contenido editorial
+En producción usa TLS, orígenes exactos, `API_BASE_URL` en la web y el mismo `AUTH_PROXY_SECRET` privado de al menos 32 caracteres en ambos servidores. Separa bases, buckets y credenciales por ambiente. Nunca uses `NEXT_PUBLIC_` para secretos. Better Auth gestiona identidad y sesiones. El almacenamiento privado usa la interfaz S3 y es independiente de la conexión a PostgreSQL.
 
-El catálogo, workflow, roles, auditoría, cursos, inscripciones y progreso viven en PostgreSQL. El contenido se crea como borrador, puede pasar por revisión y solo se expone públicamente después de ser publicado.
-
-Los uploads dinámicos de archivos editoriales no-video están deshabilitados temporalmente. Guías basadas en texto, cuestionarios, flashcards, temas y videos referenciados mediante URL externa pueden seguir probándose. El flujo privado /pruebas/video es independiente y no publica contenido académico.
-
-## Comprobaciones
-
-- pnpm lint
-- pnpm typecheck
-- pnpm test
-- pnpm audit --audit-level high
-- pnpm build
-
-## Despliegue
-
-La web y la API pueden desplegarse en proveedores diferentes. En Vercel, apps/web debe ser el Root Directory y API_BASE_URL debe apuntar a la API pública. La API requiere conectividad TLS hacia PostgreSQL, BETTER_AUTH_URL con el origen canónico de la web, WEB_ORIGINS con orígenes exactos y un secreto de autenticación distinto por ambiente.
-
-La producción actual conecta Render con el Transaction Pooler de Supabase. Por esa limitación, DATABASE_MIGRATIONS_ENABLED=false: las migraciones pendientes de database/migrations se aplican manualmente en Supabase y se validan en public.cediah_schema_migrations antes de desplegar la API. DATABASE_URL se administra como secreto de Render y nunca debe guardarse en render.yaml ni en Git.
-
-Los ambientes de desarrollo, preview y producción no deben compartir base de datos, secretos ni buckets. Consulta docs/architecture.md para los límites y docs/migration-runbook.md para mover PostgreSQL o reemplazar el almacenamiento de videos.
-
-## Seguridad
-
-No versiones secretos. El archivo local Cediah web.txt está ignorado por Git, pero eso no reemplaza la rotación de sus credenciales ni MFA. Consulta docs/security.md.
-
-El nombre oficial confirmado es CEDIAH. La identidad visual y el contenido académico siguen sujetos a aprobación de coordinación.
+Consulta [arquitectura](docs/architecture.md), [seguridad](docs/security.md), [migración y recuperación](docs/migration-runbook.md) y [contribución](docs/contributing.md).

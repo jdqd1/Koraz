@@ -3,7 +3,7 @@ import { defineConfig, devices } from "@playwright/test";
 export default defineConfig({
   expect: { timeout: 10_000 },
   fullyParallel: false,
-  outputDir: ".editor-test-results",
+  outputDir: "test-results/editor/artifacts",
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { height: 900, width: 1440 } } },
     { name: "mobile", use: { ...devices["Desktop Chrome"], viewport: { height: 844, width: 390 } } },

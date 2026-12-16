@@ -4,7 +4,7 @@ import base from "./playwright.functional.config";
 export default defineConfig({
   ...base,
   testMatch: "practice-library.spec.ts",
-  outputDir: "../../work/f05/catalog-browser",
+  outputDir: "test-results/learning-catalog/artifacts",
   reporter: [["list"]],
   webServer: {
     command: "pnpm exec next start --hostname 127.0.0.1 --port 31044",

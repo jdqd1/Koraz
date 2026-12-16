@@ -13,8 +13,6 @@ import "./identity-v3.css";
 import "./guide-citations.css";
 import "./guide-interactive-terms.css";
 import "./interactive-term-polish.css";
-import "./interactive-term-admin.css";
-import "./admin-section-tabs.css";
 import "./dashboard-home.css";
 import "./drive-study-polish.css";
 import "./reference-dashboard.css";

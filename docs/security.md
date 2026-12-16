@@ -20,7 +20,7 @@ El archivo local histórico sigue ignorado por Git. El responsable confirmó que
 - `BETTER_AUTH_URL` y `WEB_ORIGINS` fijan el origen canónico y los orígenes confiables. Las redirecciones posteriores al acceso se limitan a rutas internas verificadas.
 - Registro, acceso, recuperación y cambio de contraseña comparten validaciones y mensajes que evitan enumeración. La contraseña requiere al menos 12 caracteres y el restablecimiento revoca las sesiones existentes.
 - La verificación de correo puede exigirse por ambiente. Al activarla, la configuración obliga a proporcionar SMTP. Cloudflare Turnstile puede proteger los endpoints de autenticación.
-- Better Auth guarda el rate limiting en PostgreSQL. La resolución de IP debe probarse detrás de la cadena real Vercel/Render antes de producción para evitar un bucket compartido o confiar en cabeceras falsificables.
+- Better Auth guarda el rate limiting en PostgreSQL. La resolución de IP debe probarse detrás de la cadena real de proxies antes de producción para evitar un bucket compartido o confiar en cabeceras falsificables.
 - Las migraciones activas viven en `database/migrations`, se ejecutan bajo un advisory lock y se verifican mediante checksum. Una migración aplicada no debe modificarse.
 - La API aplica límites de cuerpo, CORS con allowlist, cabeceras seguras y redacción de cookies y encabezados de autorización en logs.
 - La web genera CSP por solicitud con nonce, además de protecciones contra framing y MIME sniffing.
@@ -36,7 +36,7 @@ El archivo local histórico sigue ignorado por Git. El responsable confirmó que
 - Usar una conexión PostgreSQL cifrada, un rol dedicado con los privilegios mínimos necesarios y respaldos restaurables. Probar las migraciones sobre una copia antes de desplegarlas.
 - Generar `BETTER_AUTH_SECRET` con entropía criptográfica, documentar su rotación y asumir que cambiarlo puede invalidar sesiones.
 - Activar `AUTH_REQUIRE_EMAIL_VERIFICATION=true`, configurar SMTP y comprobar registro, confirmación, recuperación, expiración y revocación con URLs reales.
-- Validar cómo Vercel y Render construyen `X-Forwarded-For` y configurar proxies confiables antes de depender de la IP para rate limiting o auditoría.
+- Validar cómo los proxies del despliegue construyen `X-Forwarded-For` y configurar proxies confiables antes de depender de la IP para rate limiting o auditoría.
 - Mantener el bucket de videos privado, limitar CORS a los orígenes y métodos exactos, usar credenciales S3 exclusivas por ambiente y rotarlas periódicamente. Las claves S3 de Supabase son credenciales de servidor con acceso amplio y no sustituyen la autorización de la aplicación.
 - Añadir inspección real del archivo —cabeceras mágicas, duración, códecs y, si el alcance lo requiere, análisis antimalware— antes de aceptar material de usuarios finales. `HeadObject` solo confirma metadatos declarados y tamaño.
 - Definir una política de ciclo de vida y reconciliación para eliminar cargas abandonadas o inválidas, además de monitorear consumo y errores de Storage.
