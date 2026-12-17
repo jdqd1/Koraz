@@ -45,7 +45,12 @@ function databaseFor(pg: PGlite): Kysely<CediahDatabase> {
   }, async *streamQuery<R>(): AsyncIterableIterator<QueryResult<R>> { yield { rows: [] }; } };
   return new Kysely<CediahDatabase>({ dialect: {
     createAdapter: () => new PostgresAdapter(), createIntrospector: (db) => new PostgresIntrospector(db), createQueryCompiler: () => new PostgresQueryCompiler(),
-    createDriver: () => ({ acquireConnection: async () => connection, beginTransaction: async () => { await pg.exec("begin"); },
+    createDriver: () => ({ acquireConnection: async () => connection, beginTransaction: async (_, settings) => {
+      if (settings.accessMode === "read only") {
+        expect(settings.isolationLevel).toBe("repeatable read");
+        await pg.exec("begin isolation level repeatable read read only");
+      } else await pg.exec("begin");
+    },
       commitTransaction: async () => { await pg.exec("commit"); }, rollbackTransaction: async () => { await pg.exec("rollback"); },
       destroy: async () => {}, init: async () => {}, releaseConnection: async () => {} }),
   } });
@@ -209,6 +214,17 @@ describe("guided v2 metrics/rewards persisted in isolated PGlite", () => {
       confidence: null, answer: { kind: "single_choice" as const, optionKey: "yes" } };
     const result = await attempts.respond(input); expect(result.status).toBe("success"); return { input, result };
   }
+  it("reports both learners without materializing missing progress or granting rewards", async () => {
+    const counts = async () => (await pg.query(`select
+      (select count(*) from learning_v2_objective_state) as objectives,
+      (select count(*) from learning_v2_review_state) as reviews,
+      (select count(*) from learning_rewards) as rewards,
+      (select count(*) from learning_events) as events`)).rows;
+    const before = await counts();
+    expect(await adapter.metrics({ pathId: v2Id(4), pathVersionId: v2Id(6), cohortStart: at(), cohortEnd: at(1) }))
+      .toMatchObject({ status: "success", value: { enrolled: 2 } });
+    expect(await counts()).toEqual(before);
+  });
   it("opening/reading grants zero XP; correct recall grants +5 exactly once", async () => {
     const attemptId = await create("recall-a");
     expect((await readLearningRewardSummary(database, v2Id(1))).points).toBe(0);

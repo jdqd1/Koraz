@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { Pool } from "pg";
 import type { IdentityProvider } from "@cediah/contracts";
 import { buildApp } from "../src/app.js";
 import { readEnvironment } from "../src/config.js";
@@ -10,6 +11,32 @@ const testEnvironment = {
   WEB_ORIGINS: "http://localhost:3000",
   webOrigins: new Set(["http://localhost:3000"]),
 };
+
+describe("GET /ready", () => {
+  it("reports unavailable without a configured database", async () => {
+    const app = await buildApp(testEnvironment);
+    try { expect((await app.inject("/ready")).statusCode).toBe(503); }
+    finally { await app.close(); }
+  });
+
+  it.each([true, false])("shares probes and keeps liveness independent (reachable=%s)", async reachable => {
+    const query = vi.spyOn(Pool.prototype, "query").mockImplementation(() => {
+      if (!reachable) return Promise.reject(new Error("private database details"));
+      return Promise.resolve({ rows: [] });
+    });
+    const app = await buildApp({ ...testEnvironment, databaseUrl: "postgres://localhost/test", migrationsEnabled: false });
+    try {
+      const probes = await Promise.all([app.inject("/ready"), app.inject("/ready")]);
+      for (const response of probes) {
+        expect(response.statusCode).toBe(reachable ? 200 : 503);
+        expect(response.headers["cache-control"]).toBe("no-store");
+        expect(response.json()).toEqual({ status: reachable ? "ok" : "unavailable" });
+      }
+      expect((await app.inject("/health")).statusCode).toBe(200);
+      expect(query).toHaveBeenCalledTimes(1);
+    } finally { query.mockRestore(); await app.close(); }
+  });
+});
 
 describe("GET /health", () => {
   it("returns a validated healthy response without caching", async () => {

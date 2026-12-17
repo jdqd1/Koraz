@@ -34,7 +34,14 @@ import type {
 import type { S3ObjectStorage } from "./s3-object-storage.js";
 
 type QueryDatabase = DatabaseClient | Transaction<CediahDatabase>;
-type ContentRow = Selectable<ContentItemTable>;
+// Keep the search vector and editorial metadata out of hydrated publication responses.
+const contentColumns = [
+  "content_items.id", "content_items.author_user_id", "content_items.catalog_visibility", "content_items.content",
+  "content_items.created_at", "content_items.estimated_minutes", "content_items.is_featured", "content_items.kind",
+  "content_items.published_at", "content_items.slug", "content_items.status", "content_items.summary",
+  "content_items.title", "content_items.topic", "content_items.updated_at",
+] as const;
+type ContentRow = Pick<Selectable<ContentItemTable>, typeof contentColumns[number] extends `content_items.${infer K}` ? K : never>;
 type AssetRow = Selectable<ContentAssetTable>;
 type ContentAssetDownloadStorage = Pick<S3ObjectStorage, "bucket" | "createDownloadUrl">;
 type TopicMutationResult =
@@ -298,7 +305,7 @@ async function hydrateRows(
 async function getItemById(database: QueryDatabase, contentId: string) {
   const row = await database
     .selectFrom("content_items")
-    .selectAll()
+    .select(contentColumns)
     .where("id", "=", contentId)
     .executeTakeFirst();
   if (!row) return null;
@@ -719,7 +726,7 @@ export function createPostgresContentProvider(
     async getPublishedBySlug(slug) {
       const row = await database
         .selectFrom("content_items")
-        .selectAll()
+        .select(contentColumns)
         .where("slug", "=", slug)
         .where("status", "=", "published")
         .where("catalog_visibility", "=", "catalog")
@@ -748,7 +755,7 @@ export function createPostgresContentProvider(
       if (!capabilities.canCreate && !capabilities.canEditAll) return [];
       const rows = await database
         .selectFrom("content_items")
-        .selectAll()
+        .select(contentColumns)
         .$if(!capabilities.canEditAll, (query) =>
           query.where("author_user_id", "=", input.actorUserId),
         )
@@ -770,7 +777,7 @@ export function createPostgresContentProvider(
             )
             .where("content_subjects.subject_id", "=", input.subjectId ?? ""),
         )
-        .selectAll("content_items")
+        .select(contentColumns)
         .$if(input.sort === "views", (query) => query
           .leftJoin("content_view_counts", "content_view_counts.content_item_id", "content_items.id")
           .orderBy(sql<number>`coalesce(content_view_counts.view_count, 0)`, "desc"),
@@ -802,7 +809,7 @@ export function createPostgresContentProvider(
       const row = await database
         .selectFrom("user_recent_guides")
         .innerJoin("content_items", "content_items.id", "user_recent_guides.content_item_id")
-        .selectAll("content_items")
+        .select(contentColumns)
         .where("user_recent_guides.user_id", "=", userId)
         .where("content_items.kind", "=", "guide")
         .where("content_items.status", "=", "published")

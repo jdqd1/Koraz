@@ -66,13 +66,24 @@ export function calculateMetricsV2(input: {
   const assessments = [...input.assessments].filter((item) => known.has(item.enrollmentId) && time(item.acceptedAt) <= now)
     .sort((a, b) => time(a.acceptedAt) - time(b.acceptedAt) || a.attemptId.localeCompare(b.attemptId))
     .filter((item) => { if (attempts.has(item.attemptId)) return false; attempts.add(item.attemptId); return true; });
+  function byEnrollment<T extends { enrollmentId: string }>(items: readonly T[]) {
+    const groups = new Map<string, T[]>();
+    for (const item of items) {
+      const group = groups.get(item.enrollmentId);
+      if (group) group.push(item);
+      else groups.set(item.enrollmentId, [item]);
+    }
+    return groups;
+  }
+  const byLearner = byEnrollment(assessments);
+  const ticks = byEnrollment(input.heartbeats);
   const immediate: number[] = [], efficiency: number[] = [];
   let diagnosticOmitted = 0, zeroActiveMinutes = 0, activeMinutes = 0;
   for (const learner of learners) {
-    const own = assessments.filter((item) => item.enrollmentId === learner.enrollmentId);
+    const own = byLearner.get(learner.enrollmentId) ?? [];
     const final = own.find((item) => item.kind === "final");
     const diagnostic = own.find((item) => item.kind === "diagnostic" && (!final || time(item.acceptedAt) <= time(final.acceptedAt)));
-    const ownHeartbeats = input.heartbeats.filter((item) => item.enrollmentId === learner.enrollmentId)
+    const ownHeartbeats = (ticks.get(learner.enrollmentId) ?? [])
       .map((item) => ({ ...item, start: new Date(Math.max(time(item.start), time(learner.activatedAt))).toISOString() }));
     const minutes = activeMillisecondsV2(ownHeartbeats, final?.acceptedAt ?? input.nowUtc) / 60000;
     activeMinutes += activeMillisecondsV2(ownHeartbeats, input.nowUtc) / 60000;
@@ -95,7 +106,7 @@ export function calculateMetricsV2(input: {
       const mastered = learner.firstMasteredAt[key];
       if (!mastered || now - time(mastered) < days * 86400000) continue;
       eligible.add(learner.enrollmentId); eligibleObjectives++;
-      const assessment = assessments.find((item) => item.enrollmentId === learner.enrollmentId && item.kind === kind
+      const assessment = byLearner.get(learner.enrollmentId)?.find((item) => item.kind === kind
         && item.objectiveKeys.includes(key) && time(item.acceptedAt) - time(mastered) >= days * 86400000);
       if (!assessment) continue;
       responded.add(learner.enrollmentId); respondedObjectives++;

@@ -92,9 +92,12 @@ export function acceptsUpgradeFact(versions: Map<string, Set<string> | null>, ve
 export async function readUpgradeEvidence(transaction: Tx, userId: string, enrollmentId: string, pathVersionId: string) {
   const versions = await upgradeEvidenceVersions(transaction, enrollmentId, pathVersionId);
   const versionIds = [...versions.keys()];
-  const attempts = await transaction.selectFrom("learning_v2_attempts").selectAll()
+  const attempts = await transaction.selectFrom("learning_v2_attempts")
+    .select(["id", "path_version_id", "purpose", "snapshot_json", "status", "started_at", "submitted_at", "created_at"])
     .where("user_id", "=", userId).where("enrollment_id", "=", enrollmentId).where("path_version_id", "in", versionIds).orderBy("created_at").execute();
-  const responses = (await transaction.selectFrom("learning_v2_responses").selectAll()
+  const responses = (await transaction.selectFrom("learning_v2_responses")
+    .select(["id", "attempt_id", "path_version_id", "activity_key", "objective_key", "equivalence_key", "item_revision_hash",
+      "modality", "purpose", "answer_json", "grading_json", "grading_source", "assisted", "novel_at_presentation", "score01", "accepted_at"])
     .where("user_id", "=", userId).where("enrollment_id", "=", enrollmentId).where("path_version_id", "in", versionIds).execute())
     .filter(row => acceptsUpgradeFact(versions, row.path_version_id, row.objective_key));
   return { versions, attempts, responses };

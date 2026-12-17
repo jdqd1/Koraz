@@ -42,8 +42,10 @@ function fixture() {
     ].map((item) => ({ ...item, afterUnitKey: null, objectiveKeys: ["core"], thresholdPercent: 80, thresholdRationale: "Umbral sintético documentado para comprobar el flujo HTTP." })),
     reviewPlan: { objectiveKeys: ["core"] }, editorial: { notes: "", unresolvedIssues: [] } });
 }
+let factReads = 0;
 function databaseFor(pg: PGlite) {
   const connection: DatabaseConnection = { async executeQuery<R>(query: CompiledQuery): Promise<QueryResult<R>> {
+    if (query.sql.includes("as attempts,") && query.sql.includes("as responses,")) factReads++;
     const result = await pg.query<R>(query.sql, [...query.parameters]); return { rows: result.rows, numAffectedRows: BigInt(result.affectedRows ?? 0) };
   }, async *streamQuery<R>(): AsyncIterableIterator<QueryResult<R>> { yield { rows: [] }; } };
   return new Kysely<CediahDatabase>({ dialect: { createAdapter: () => new PostgresAdapter(), createIntrospector: (db) => new PostgresIntrospector(db), createQueryCompiler: () => new PostgresQueryCompiler(),
@@ -116,6 +118,24 @@ describe("diagnostic admission to a selected objective", () => {
     expect(end.statusCode, end.body).toBe(200);
     return { result, end, path, payload, requestKey };
   }
+  it("rebuilds history once for each new response and completion, and refreshes progress on replay", async () => {
+    const attempt = (await begin({ kind: "activity", key: "learn" })).json().attempt;
+    const url = `attempts/${attempt.attemptId}/responses`;
+    const body = { activityKey: "learn", answer: { kind: "study", acknowledged: true }, confidence: null, expectedVersion: attempt.rowVersion };
+    const key = v2Id(serial++);
+    factReads = 0;
+    const response = await post(url, body, key);
+    expect(response.statusCode, response.body).toBe(200);
+    expect(factReads).toBe(1);
+    expect(response.json().state).toEqual((await get()).json().state);
+    factReads = 0;
+    const completed = await post(`attempts/${attempt.attemptId}/complete`, { expectedVersion: response.json().attempt.rowVersion });
+    expect(completed.statusCode, completed.body).toBe(200);
+    expect(factReads).toBe(1);
+    const current = (await get()).json().state;
+    expect(completed.json().state).toEqual(current);
+    expect((await post(url, body, key)).json().state).toEqual(current);
+  });
   it.each([false, true])("requires a fully submitted independent diagnostic and preserves mastery (passed=%s)", async correct => {
     const before = (await get()).json().state;
     expect(before.maintenance.placements.find((item: { objectiveKey: string }) => item.objectiveKey === "last")).toMatchObject({ status: "available", prerequisiteKeys: ["middle", "core"] });

@@ -447,6 +447,20 @@ export async function buildApp(
     await database?.destroy();
   });
 
+  // Share concurrent probes and bound the rate independently of the liveness check.
+  let readiness: Promise<boolean> | undefined;
+  app.get("/ready", async (_request, reply) => {
+    reply.header("Cache-Control", "no-store");
+    if (pool && !readiness) {
+      const probe = { text: "select 1", query_timeout: 1500 };
+      readiness = pool.query(probe).then(() => true, () => false).finally(() => {
+        setTimeout(() => { readiness = undefined; }, 1000).unref();
+      });
+    }
+    if (!(await readiness)) return reply.code(503).send({ status: "unavailable" });
+    return reply.send({ status: "ok" });
+  });
+
   app.get("/health", async (_request, reply) => {
     const response = HealthResponseSchema.parse({
       checkedAt: new Date().toISOString(),

@@ -14,11 +14,20 @@ describe("F03 review center loading", () => {
     api.getLearningV2Path.mockResolvedValue({ status: "ready", value: { path: a.path } });
     api.getLearningV2State.mockResolvedValue({ status: "unavailable" });
     const result = await getLearningReviewCenter(5);
-    expect(api.getLearningV2Paths).toHaveBeenNthCalledWith(2, "page2");
+    expect(api.getLearningV2Paths).toHaveBeenNthCalledWith(2, "page2", true);
     expect(api.getLearningV2State.mock.calls).toEqual([[a.card.enrollmentId], [b.enrollmentId]]);
     expect(result.routes).toHaveLength(2);
     expect(result.routes.every(route => route.state === null)).toBe(true);
     expect(result.unavailable).toBe(false);
+  });
+  it("reuses matching progress and rejects a revision change between catalog and detail", async () => {
+    const { card, path, state } = studentFixture("review");
+    api.getLearningV2Paths.mockResolvedValue({ status: "ready", value: { items: [card], states: [state], nextCursor: null } });
+    api.getLearningV2Path.mockResolvedValueOnce({ status: "ready", value: { path } })
+      .mockResolvedValueOnce({ status: "ready", value: { path: { ...path, pathVersionId: fixtureId(909) } } });
+    expect((await getLearningReviewCenter(5)).routes[0]?.state).toEqual(state);
+    expect((await getLearningReviewCenter(5)).routes[0]?.state).toBeNull();
+    expect(api.getLearningV2State).not.toHaveBeenCalled();
   });
   it("marks partial catalogs unavailable without discarding known routes", async () => {
     const a = studentFixture("review");

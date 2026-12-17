@@ -29,7 +29,9 @@ El default sigue siendo `restore`, que mantiene la restauración legacy y su
 requisito de identidad exacta. Una base que ya aplicó 0005 conserva su registro y
 verificación habituales. No se fabrica una identidad legacy para las pruebas.
 
-En la producción actual de CEDIAH, Render usa el Transaction Pooler de Supabase. Como ese modo no conserva el advisory lock de sesión, DATABASE_MIGRATIONS_ENABLED permanece en false. Las migraciones se aplican manualmente en Supabase antes del despliegue y se registra su nombre y checksum en public.cediah_schema_migrations. Nunca se debe desplegar código que requiera un esquema nuevo hasta completar y verificar ese paso.
+Koraz ejecuta la web, la API y PostgreSQL en Coolify. Antes de publicar, verifica el destino, el estado de las migraciones y qué proceso las aplica. La conexión del migrador debe mantener la misma sesión mientras dura el bloqueo. La configuración histórica del pool de Supabase solo correspondía al alojamiento anterior.
+
+La API expone `/health` para comprobar que responde y `/ready` para verificar la conexión del pool principal con una consulta de lectura. Este último devuelve 503 si la base no está configurada o la consulta falla. No comprueba permisos sobre las tablas ni sustituye una prueba funcional.
 
 ## Orden actual
 

@@ -275,7 +275,7 @@ function editorFilterPredicate(
     ? sql<boolean>`public.cediah_search_normalize(item.title) like ${`%${normalizedQuery}%`}`
     : tsquery
       ? sql<boolean>`(
-          coalesce(item.search_vector, ''::tsvector) @@ to_tsquery('simple', ${tsquery})
+          item.search_vector @@ to_tsquery('simple', ${tsquery})
           or public.cediah_search_normalize(item.slug) like ${`%${slugNeedle}%`}
         )`
       : sql<boolean>`true`;

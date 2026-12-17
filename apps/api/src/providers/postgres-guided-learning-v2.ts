@@ -67,6 +67,7 @@ type Tx = Transaction<CediahDatabase>;
 type Path = Selectable<LearningPathTable>;
 type Version = Selectable<LearningPathVersionTable>;
 type LoadedDefinition = { pathVersionId: string; definition: RoutePackage };
+type MutationEvidence = (transaction: Tx, enrollmentId: string, definition: LoadedDefinition, at: Date) => Promise<GuidedV2EvidenceState>;
 type GuidedV2AssetStorage = Pick<S3ObjectStorage, "bucket" | "createDownloadUrl"> & Partial<Pick<S3ObjectStorage, "hashObject">>;
 export type GuidedV2DefinitionMetadata = Pick<Version, "id" | "policy_version" | "status" | "edit_version"> & { updatedAt: string };
 export type GuidedV2DefinitionReader = (transaction: Tx, id: string, metadata?: GuidedV2DefinitionMetadata | null) => Promise<RoutePackage | null>;
@@ -1173,7 +1174,8 @@ async function v2AttemptManifestFromRow(transaction: Tx, row: AttemptRow,
   if (!snapshot || snapshot.pathVersionId !== row.path_version_id) return null;
   const resume = parseGuidedV2AttemptResume(row.resume_json, snapshot);
   if (!resume) return null;
-  const rows = await transaction.selectFrom("learning_v2_responses").selectAll()
+  const rows = await transaction.selectFrom("learning_v2_responses")
+    .select(["activity_key", "answer_json", "accepted_at", "grading_json", "grading_source", "assisted", "score01"])
     .where("attempt_id", "=", row.id).orderBy("accepted_at").orderBy("id").execute();
   const responses = rows.map((response) => {
     const grading = response.grading_json as Partial<BasicGradingResult>;
@@ -1280,52 +1282,40 @@ export type GuidedV2EvidenceReadFacts = {
 type JsonDateRow<Row> = { [Key in keyof Row]: Row[Key] extends Date ? string : Row[Key] extends Date | null ? string | null : Row[Key] };
 type GuidedV2SourceFacts = Awaited<ReturnType<typeof readUpgradeEvidence>> & { events: GuidedV2EvidenceReadFacts["events"] };
 
-/** Batch fresh append-only reads after the unchanged adopted-version traversal.
- * Caller holds the actor lock. No learner facts survive this operation. */
+/** Read once under the actor lock or in a read-only repeatable snapshot. */
 export async function readGuidedV2SourceFacts(transaction: Tx, userId: string, enrollmentId: string,
   pathVersionId: string): Promise<GuidedV2SourceFacts> {
   const versions = await upgradeEvidenceVersions(transaction, enrollmentId, pathVersionId);
   const versionIds = [...versions.keys()];
   const result = await sql<{
-    attempts: JsonDateRow<AttemptRow>[];
+    attempts: JsonDateRow<GuidedV2SourceFacts["attempts"][number]>[];
     responses: JsonDateRow<GuidedV2SourceFacts["responses"][number]>[];
     events: JsonDateRow<GuidedV2EvidenceReadFacts["events"][number]>[];
   }>`select
-    coalesce((select jsonb_agg(to_jsonb(fact) order by fact.created_at) from learning_v2_attempts fact
-      where fact.user_id=${userId}::uuid and fact.enrollment_id=${enrollmentId}::uuid
-        and fact.path_version_id=any(${versionIds}::uuid[])), '[]'::jsonb) as attempts,
-    coalesce((select jsonb_agg(to_jsonb(fact)) from learning_v2_responses fact
-      where fact.user_id=${userId}::uuid and fact.enrollment_id=${enrollmentId}::uuid
-        and fact.path_version_id=any(${versionIds}::uuid[])), '[]'::jsonb) as responses,
+    coalesce((select jsonb_agg(to_jsonb(fact) order by fact.created_at) from
+      (select id,path_version_id,purpose,snapshot_json,status,started_at,submitted_at,created_at
+       from learning_v2_attempts where user_id=${userId}::uuid and enrollment_id=${enrollmentId}::uuid
+        and path_version_id=any(${versionIds}::uuid[])) fact), '[]'::jsonb) as attempts,
+    coalesce((select jsonb_agg(to_jsonb(fact)) from
+      (select id,attempt_id,path_version_id,activity_key,objective_key,equivalence_key,item_revision_hash,
+        modality,purpose,answer_json,grading_json,grading_source,assisted,novel_at_presentation,score01,accepted_at
+       from learning_v2_responses where user_id=${userId}::uuid and enrollment_id=${enrollmentId}::uuid
+        and path_version_id=any(${versionIds}::uuid[])) fact), '[]'::jsonb) as responses,
     coalesce((select jsonb_agg(to_jsonb(event) order by event.occurred_at,event.id) from
       (select id,user_id,enrollment_id,event_type,semantic_key,occurred_at,policy_version,payload_json
         from learning_events where user_id=${userId}::uuid and enrollment_id=${enrollmentId}::uuid
           and policy_version='guided-v2.0') event), '[]'::jsonb) as events`.execute(transaction);
   const row = result.rows[0]!;
   const attempts = row.attempts.map(attempt => ({ ...attempt, started_at: new Date(attempt.started_at),
-    submitted_at: attempt.submitted_at ? new Date(attempt.submitted_at) : null,
-    created_at: new Date(attempt.created_at), updated_at: new Date(attempt.updated_at) }));
+    submitted_at: attempt.submitted_at ? new Date(attempt.submitted_at) : null, created_at: new Date(attempt.created_at) }));
   const responses = row.responses.filter(response => acceptsUpgradeFact(versions, response.path_version_id, response.objective_key))
     .map(response => ({ ...response, accepted_at: new Date(response.accepted_at) }));
   const events = row.events.map(event => ({ ...event, occurred_at: new Date(event.occurred_at) }));
   return { versions, attempts, responses, events };
 }
 
-/** Source facts are append-only responses and semantic events, never the derived cache. */
-export async function v2RebuildEvidence(transaction: Tx, userId: string, enrollmentId: string, pathVersionId: string, now: Date,
-  options: { persist?: boolean; award?: boolean; readSnapshot?: GuidedV2SnapshotReader; onReadFacts?: (facts: GuidedV2EvidenceReadFacts) => void;
-    definition?: { pathVersionId: string; definition: RoutePackage }; loaded?: {
-    userId: string; enrollmentId: string; pathVersionId: string; definition: RoutePackage;
-    facts: GuidedV2SourceFacts;
-  } } = {}): Promise<GuidedV2EvidenceState> {
-  // Caller may reuse facts only within the same actor-locked operation, before
-  // any mutation. Mutation callers continue to read fresh append-only facts.
-  const loaded = options.loaded?.userId === userId && options.loaded.enrollmentId === enrollmentId
-    && options.loaded.pathVersionId === pathVersionId ? options.loaded : undefined;
-  const definition = loaded?.definition ?? (options.definition?.pathVersionId === pathVersionId ? options.definition.definition : undefined)
-    ?? RoutePackageSchema.parse((await transaction.selectFrom("learning_path_versions")
-    .select("definition_v2_json").where("id", "=", pathVersionId).executeTakeFirstOrThrow()).definition_v2_json);
-  const { attempts, responses, versions, events } = loaded?.facts ?? await readGuidedV2SourceFacts(transaction, userId, enrollmentId, pathVersionId);
+function replayEvidence(definition: RoutePackage, pathVersionId: string, facts: GuidedV2SourceFacts, readSnapshot?: GuidedV2SnapshotReader) {
+  const { attempts, responses, versions, events } = facts;
   // Index only this operation's freshly read facts. Keep the first-match and
   // source-order semantics of the former repeated array searches.
   const responsesByAttempt = new Map<string, typeof responses>();
@@ -1343,8 +1333,8 @@ export async function v2RebuildEvidence(transaction: Tx, userId: string, enrollm
       times.add(response.accepted_at.toISOString()); inheritedResponseTimes.set(response.objective_key, times);
     }
   }
-  const snapshots = new Map(attempts.map((attempt) => [attempt.id, options.readSnapshot
-    ? options.readSnapshot(attempt.id, attempt.snapshot_json) : parseGuidedV2AttemptSnapshot(attempt.snapshot_json)]));
+  const snapshots = new Map(attempts.map((attempt) => [attempt.id, readSnapshot
+    ? readSnapshot(attempt.id, attempt.snapshot_json) : parseGuidedV2AttemptSnapshot(attempt.snapshot_json)]));
   const responseEvents = new Map<string, typeof events[number]>();
   const timeline: GuidedV2EvidenceEvent[] = [];
   for (const event of events) {
@@ -1404,9 +1394,27 @@ export async function v2RebuildEvidence(transaction: Tx, userId: string, enrollm
       answers: answers.map((response) => ({ objectiveKey: response.objective_key, score01: response.score01,
         gradingSource: response.grading_source, assisted: response.assisted })) });
   }
-  // Rebuild the agenda inside the same actor-locked transaction as the response
-  // receipt. The append-only answers recover session retries without extra columns.
-  const achievements = rebuildGuidedV2Evidence(definition, timeline);
+  return { achievements: rebuildGuidedV2Evidence(definition, timeline), timeline, snapshots, storedByAttempt, responsesById, inheritedResponseTimes };
+}
+
+/** Source facts are append-only responses and semantic events, never the derived cache. */
+export async function v2RebuildEvidence(transaction: Tx, userId: string, enrollmentId: string, pathVersionId: string, now: Date,
+  options: { persist?: boolean; award?: boolean; readSnapshot?: GuidedV2SnapshotReader; onReadFacts?: (facts: GuidedV2EvidenceReadFacts) => void;
+    definition?: { pathVersionId: string; definition: RoutePackage }; loaded?: {
+    userId: string; enrollmentId: string; pathVersionId: string; definition: RoutePackage;
+    facts: GuidedV2SourceFacts;
+  } } = {}): Promise<GuidedV2EvidenceState> {
+  // Caller may reuse facts only within the same actor-locked operation, before
+  // any mutation. Mutation callers continue to read fresh append-only facts.
+  const loaded = options.loaded?.userId === userId && options.loaded.enrollmentId === enrollmentId
+    && options.loaded.pathVersionId === pathVersionId ? options.loaded : undefined;
+  const definition = loaded?.definition ?? (options.definition?.pathVersionId === pathVersionId ? options.definition.definition : undefined)
+    ?? RoutePackageSchema.parse((await transaction.selectFrom("learning_path_versions")
+    .select("definition_v2_json").where("id", "=", pathVersionId).executeTakeFirstOrThrow()).definition_v2_json);
+  const facts = loaded?.facts ?? await readGuidedV2SourceFacts(transaction, userId, enrollmentId, pathVersionId);
+  const { attempts, events } = facts;
+  const { achievements, timeline, snapshots, storedByAttempt, responsesById, inheritedResponseTimes } =
+    replayEvidence(definition, pathVersionId, facts, options.readSnapshot);
   const factsByObjective = new Map<string, Extract<GuidedV2EvidenceEvent, { kind: "response" }>[]>();
   for (const event of timeline) if (event.kind === "response") {
     const facts = factsByObjective.get(event.objectiveKey) ?? [];
@@ -1764,7 +1772,7 @@ export function createPostgresGuidedV2AttemptService(database: DatabaseClient, o
 
     async respond(input: { userId: string; attemptId: string; idempotencyKey: string; activityKey: string;
       answer: unknown; confidence: "sure" | "unsure" | "guessed" | null; expectedVersion: number; definition?: LoadedDefinition;
-      readSnapshot?: GuidedV2SnapshotReader;
+      readSnapshot?: GuidedV2SnapshotReader; rebuildWithState?: MutationEvidence;
     }): Promise<GuidedV2AttemptResult<GuidedV2ResponseReceipt>> {
       const answer = V2AnswerSchema.safeParse(input.answer);
       if (!answer.success) return { status: "invalid_answer" };
@@ -1862,7 +1870,8 @@ export function createPostgresGuidedV2AttemptService(database: DatabaseClient, o
                 userId: input.userId, pathVersionId: row.path_version_id, objectiveKey: activity.objectiveKey,
                 equivalenceKey: activity.equivalenceKey, responseId: response.id, eventId: acceptedEvent.id, acceptedAt: serverTime,
               });
-            await v2RebuildEvidence(transaction, input.userId, row.enrollment_id, row.path_version_id, serverTime,
+            if (input.rebuildWithState) await input.rebuildWithState(transaction, row.enrollment_id, authorized, serverTime);
+            else await v2RebuildEvidence(transaction, input.userId, row.enrollment_id, row.path_version_id, serverTime,
               { definition: authorized, readSnapshot: input.readSnapshot });
             const manifest = await v2AttemptManifestFromRow(transaction, updated, authorized);
             const feedback = graded.feedback;
@@ -1875,7 +1884,7 @@ export function createPostgresGuidedV2AttemptService(database: DatabaseClient, o
     },
 
     async complete(input: { userId: string; attemptId: string; idempotencyKey: string; expectedVersion: number; definition?: LoadedDefinition;
-      readSnapshot?: GuidedV2SnapshotReader;
+      readSnapshot?: GuidedV2SnapshotReader; rebuildWithState?: MutationEvidence;
     }): Promise<GuidedV2AttemptResult<V2AttemptManifest>> {
       return database.transaction().execute(async (transaction) => {
         const actor = await v2LockActor(transaction, input.userId);
@@ -1914,8 +1923,10 @@ export function createPostgresGuidedV2AttemptService(database: DatabaseClient, o
                 pathVersionId: row.path_version_id, kind: kind.startsWith("retention") ? "retention_submitted" : `${kind}_submitted`,
                 semanticKey: `v2-assessment-submitted:${row.id}`, at: serverTime });
             }
-            const state = await v2RebuildEvidence(transaction, input.userId, row.enrollment_id, row.path_version_id, serverTime,
-              { definition: authorized, readSnapshot: input.readSnapshot });
+            const state = input.rebuildWithState
+              ? await input.rebuildWithState(transaction, row.enrollment_id, authorized, serverTime)
+              : await v2RebuildEvidence(transaction, input.userId, row.enrollment_id, row.path_version_id, serverTime,
+                { definition: authorized, readSnapshot: input.readSnapshot });
             if (snapshot.target.kind === "assessment") {
               const gate = authorized.definition.assessments.find((item) => item.key === snapshot.target.key && item.kind === "unit_gate");
               if (gate && state.gates.some((item) => item.unitKey === gate.afterUnitKey && item.passed)) {
@@ -1977,31 +1988,28 @@ export function createPostgresGuidedV2MetricsService(database: DatabaseClient, o
       });
     },
     async metrics(input: { pathId: string; pathVersionId: string; cohortStart: string; cohortEnd: string }) {
-      return database.transaction().execute(async (transaction) => {
+      return database.transaction().setIsolationLevel("repeatable read").setAccessMode("read only").execute(async (transaction) => {
         const at = now();
         const version = await transaction.selectFrom("learning_path_versions").select("definition_v2_json")
           .where("id", "=", input.pathVersionId).where("path_id", "=", input.pathId).where("policy_version", "=", "guided-v2.0").executeTakeFirst();
         if (!version) return { status: "not_found" as const };
         const definition = RoutePackageSchema.parse(version.definition_v2_json);
-        const enrollments = await transaction.selectFrom("learning_enrollments").selectAll()
+        const enrollments = await transaction.selectFrom("learning_enrollments").select(["id", "user_id", "created_at"])
           .where("path_id", "=", input.pathId).where("path_version_id", "=", input.pathVersionId)
           .where("created_at", ">=", new Date(input.cohortStart)).where("created_at", "<", new Date(input.cohortEnd))
           .where("created_at", "<=", at).orderBy("user_id").execute();
         const learners: MetricLearnerV2[] = [], assessments: MetricAssessmentV2[] = [], heartbeats: MetricHeartbeatV2[] = [];
         for (const enrollment of enrollments) {
-          // Deterministic actor lock order also protects cache/reward reconstruction.
-          if (!(await v2LockActor(transaction, enrollment.user_id))) throw new Error("Guided v2 actor not found");
-          const state = await v2RebuildEvidence(transaction, enrollment.user_id, enrollment.id, input.pathVersionId, at);
+          const facts = await readGuidedV2SourceFacts(transaction, enrollment.user_id, enrollment.id, input.pathVersionId);
+          const { achievements: state, snapshots } = replayEvidence(definition, input.pathVersionId, facts);
           learners.push({ enrollmentId: enrollment.id, activatedAt: enrollment.created_at.toISOString(),
             requiredObjectiveKeys: definition.objectives.filter((item) => item.required).map((item) => item.key),
             firstMasteredAt: Object.fromEntries(state.objectives.filter((item) => item.firstMasteredAt).map((item) => [item.objectiveKey, item.firstMasteredAt!])),
             completedAt: state.route.completedAt, masteredAt: state.route.masteredAt, consolidatedAt: state.route.consolidatedAt });
-          const attempts = await transaction.selectFrom("learning_v2_attempts").selectAll()
-            .where("enrollment_id", "=", enrollment.id).where("path_version_id", "=", input.pathVersionId).execute();
-          const responses = await transaction.selectFrom("learning_v2_responses").selectAll()
-            .where("enrollment_id", "=", enrollment.id).where("path_version_id", "=", input.pathVersionId).execute();
-          const events = await transaction.selectFrom("learning_events").selectAll()
-            .where("enrollment_id", "=", enrollment.id).where("policy_version", "=", "guided-v2.0").where("occurred_at", "<=", at).execute();
+          const attempts = facts.attempts.filter(item => item.path_version_id === input.pathVersionId);
+          const currentAttempts = new Set(attempts.map(item => item.id));
+          const responses = facts.responses.filter(item => item.path_version_id === input.pathVersionId);
+          const events = facts.events.filter(item => item.occurred_at <= at);
           for (const event of events) {
             const payload = event.payload_json;
             if (event.event_type === "heartbeat" && payload && typeof payload === "object" && !Array.isArray(payload)
@@ -2011,7 +2019,7 @@ export function createPostgresGuidedV2MetricsService(database: DatabaseClient, o
           }
           for (const attempt of attempts) {
             if (attempt.status !== "completed" || !attempt.submitted_at || attempt.submitted_at > at) continue;
-            const snapshot = parseGuidedV2AttemptSnapshot(attempt.snapshot_json);
+            const snapshot = snapshots.get(attempt.id);
             if (!snapshot || snapshot.target.kind !== "assessment") continue;
             const assessment = definition.assessments.find((item) => item.key === snapshot.target.key);
             if (!assessment || !["diagnostic", "final", "retention7", "retention30"].includes(assessment.kind)) continue;
@@ -2022,8 +2030,8 @@ export function createPostgresGuidedV2MetricsService(database: DatabaseClient, o
               && ["activity_presented", "help_requested"].includes(item.event_type))) {
               const payload = event.payload_json;
               if (!payload || typeof payload !== "object" || Array.isArray(payload) || typeof payload.v2AttemptId !== "string") continue;
-              const previous = attempts.find((item) => item.id === payload.v2AttemptId);
-              const previousSnapshot = previous && parseGuidedV2AttemptSnapshot(previous.snapshot_json);
+              if (!currentAttempts.has(payload.v2AttemptId)) continue;
+              const previousSnapshot = snapshots.get(payload.v2AttemptId);
               const key = typeof payload.activityKey === "string" ? payload.activityKey : previousSnapshot?.orderedKeys[0];
               const activity = previousSnapshot?.activities.find((item) => item.key === key);
               if (activity) priorPresentations.push(activity);

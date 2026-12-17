@@ -381,18 +381,21 @@ export function createGuidedV2HttpProvider(database: DatabaseClient, options: { 
     return current ? { status: "success", value: { state: current.state } } : { status: "not_found" };
   });
   const path = (userId: string, slug: string, maintenance = false) => locked(userId, async (transaction) => {
-    const row = await transaction.selectFrom("learning_paths").selectAll().where("slug", "=", slug).executeTakeFirst();
-    if (!row) return { status: "not_found" };
-    const enrollment = await transaction.selectFrom("learning_enrollments").selectAll().where("path_id", "=", row.id).where("user_id", "=", userId).executeTakeFirst();
-    if (maintenance && !enrollment) return { status: "not_found" };
-    const version = await transaction.selectFrom("learning_path_versions").selectAll().where("id", "=", enrollment?.path_version_id ?? row.published_version_id ?? "00000000-0000-4000-8000-000000000000").executeTakeFirst();
-    if (!version || version.policy_version !== "guided-v2.0" || (!enrollment && row.archived_at)
-      || !(await v2ContentAvailable(transaction, version.id))) return { status: "not_found" };
-    const definition = RoutePackageSchema.parse(version.definition_v2_json);
+    const row = await transaction.selectFrom("learning_paths as path")
+      .leftJoin("learning_enrollments as enrollment", join => join.onRef("enrollment.path_id", "=", "path.id").on("enrollment.user_id", "=", userId))
+      .innerJoin("learning_path_versions as version", join => join.on("version.id", "=", sql<string>`coalesce(enrollment.path_version_id, path.published_version_id)`))
+      .select(["path.id", "path.slug", "path.archived_at", "enrollment.id as enrollmentId", "enrollment.status as enrollmentStatus",
+        "version.id as versionId", "version.policy_version", "version.status", "version.edit_version"])
+      .select(sql<string>`version.updated_at::text`.as("updatedAt"))
+      .where("path.slug", "=", slug).where("version.policy_version", "=", "guided-v2.0").executeTakeFirst();
+    if (!row || (!row.enrollmentId && (maintenance || row.archived_at))) return { status: "not_found" };
+    const definition = await readDefinition(transaction, row.versionId, { id: row.versionId,
+      policy_version: row.policy_version, status: row.status, edit_version: row.edit_version, updatedAt: row.updatedAt });
+    if (!definition || !(await v2ContentAvailable(transaction, row.versionId, { pathVersionId: row.versionId, definition }))) return { status: "not_found" };
     return { status: "success", value: { path: V2PublicPathSchema.parse({ engineVersion: "guided-v2", policyVersion: "guided-v2.0",
-      pathId: row.id, pathVersionId: version.id, slug: row.slug, title: definition.route.title, summary: definition.route.summary,
-      coverKey: definition.route.coverKey, topicLabel: definition.route.topicLabel, access: enrollment ? enrollment.status === "active" ? "enrolled" : "revoked" : "available",
-      enrollmentId: enrollment?.id ?? null, availability: maintenance ? "maintenance" : "active", units: toV2PublicUnits(definition) }) } };
+      pathId: row.id, pathVersionId: row.versionId, slug: row.slug, title: definition.route.title, summary: definition.route.summary,
+      coverKey: definition.route.coverKey, topicLabel: definition.route.topicLabel, access: row.enrollmentId ? row.enrollmentStatus === "active" ? "enrolled" : "revoked" : "available",
+      enrollmentId: row.enrollmentId, availability: maintenance ? "maintenance" : "active", units: toV2PublicUnits(definition) }) } };
   });
   return { async invoke(name, userId, params, body, key) {
     const maintenance = params.maintenance === true;
@@ -418,31 +421,37 @@ export function createGuidedV2HttpProvider(database: DatabaseClient, options: { 
       }));
     }
     if (name === "catalog" || name === "home") {
-      const rows = await database.selectFrom("learning_paths as path")
+      const candidates = database.selectFrom("learning_paths as path")
         .leftJoin("learning_enrollments as enrollment", join => join.onRef("enrollment.path_id", "=", "path.id").on("enrollment.user_id", "=", userId))
         .innerJoin("learning_path_versions as version", join => join.on("version.id", "=", sql<string>`coalesce(enrollment.path_version_id, path.published_version_id)`))
         .select(["path.id", "path.slug"]).where("path.archived_at", "is", null).where("version.policy_version", "=", "guided-v2.0")
-        .where("path.id", ">", String(params.cursor ?? "00000000-0000-0000-0000-000000000000")).orderBy("path.id").execute();
+        .orderBy("path.id");
       const cards = [];
       const states = new Map<string, z.infer<typeof V2RouteStateSchema>>();
       let dueReviews = 0;
       const limit = Number(params.limit ?? 20);
-      for (const row of rows) {
-        if (params.cursor && row.id <= String(params.cursor)) continue;
-        const result = await path(userId, row.slug, maintenance);
-        if (result.status !== "success" || !("value" in result) || !result.value) continue;
-        const publicPath = V2PublicPathSchema.parse(result.value.path);
-        // One lookahead card establishes the next page without calculating its state.
-        if (name === "catalog" && cards.length === limit) return { status: "success", value: {
-          items: cards, nextCursor: cards.at(-1)!.id, ...(params.includeState === "true" ? { states: [...states.values()] } : {}),
-        } };
-        const enrolled = publicPath.enrollmentId ? await state(userId, publicPath.enrollmentId, maintenance) : null;
-        const routeState = enrolled && "value" in enrolled && enrolled.value ? V2RouteStateSchema.parse(enrolled.value.state) : null;
-        if (routeState && publicPath.enrollmentId) { states.set(publicPath.enrollmentId, routeState); dueReviews += routeState.dueReviews; }
-        cards.push(V2PathCardSchema.parse({ engineVersion: "guided-v2", policyVersion: "guided-v2.0", id: row.id, pathVersionId: publicPath.pathVersionId,
-          enrollmentId: publicPath.enrollmentId, slug: publicPath.slug, title: publicPath.title, summary: publicPath.summary, coverKey: publicPath.coverKey,
-          topicLabel: publicPath.topicLabel, unitCount: publicPath.units.length, completed: routeState?.completedAt !== null && !!routeState,
-          mastered: routeState?.masteredAt !== null && !!routeState, consolidated: routeState?.consolidatedAt !== null && !!routeState }));
+      let cursor = String(params.cursor ?? "00000000-0000-0000-0000-000000000000");
+      // A revoked resource can hide a candidate. Continue until a visible lookahead or the end.
+      while (true) {
+        const rows = await candidates.where("path.id", ">", cursor).limit(limit + 1).execute();
+        for (const row of rows) {
+          const result = await path(userId, row.slug, maintenance);
+          if (result.status !== "success" || !("value" in result) || !result.value) continue;
+          const publicPath = V2PublicPathSchema.parse(result.value.path);
+          // One lookahead card establishes the next page without calculating its state.
+          if (name === "catalog" && cards.length === limit) return { status: "success", value: {
+            items: cards, nextCursor: cards.at(-1)!.id, ...(params.includeState === "true" ? { states: [...states.values()] } : {}),
+          } };
+          const enrolled = publicPath.enrollmentId ? await state(userId, publicPath.enrollmentId, maintenance) : null;
+          const routeState = enrolled && "value" in enrolled && enrolled.value ? V2RouteStateSchema.parse(enrolled.value.state) : null;
+          if (routeState && publicPath.enrollmentId) { states.set(publicPath.enrollmentId, routeState); dueReviews += routeState.dueReviews; }
+          cards.push(V2PathCardSchema.parse({ engineVersion: "guided-v2", policyVersion: "guided-v2.0", id: row.id, pathVersionId: publicPath.pathVersionId,
+            enrollmentId: publicPath.enrollmentId, slug: publicPath.slug, title: publicPath.title, summary: publicPath.summary, coverKey: publicPath.coverKey,
+            topicLabel: publicPath.topicLabel, unitCount: publicPath.units.length, completed: routeState?.completedAt !== null && !!routeState,
+            mastered: routeState?.masteredAt !== null && !!routeState, consolidated: routeState?.consolidatedAt !== null && !!routeState }));
+        }
+        if (rows.length <= limit) break;
+        cursor = rows.at(-1)!.id;
       }
       if (name === "catalog") {
         return { status: "success", value: { items: cards, nextCursor: null, ...(params.includeState === "true" ? { states: [...states.values()] } : {}) } };
@@ -516,11 +525,24 @@ export function createGuidedV2HttpProvider(database: DatabaseClient, options: { 
     if (name === "attemptResponse" || name === "attemptComplete") {
       if (name === "attemptResponse" && !(await reserveResponse(userId, attemptId, body, key))) return { status: "rate_limited" };
       const readSnapshot = createGuidedV2SnapshotReader();
-      const result = name === "attemptResponse" ? await attempts.respond({ ...V2HttpContracts.attemptResponse.body.parse(body), userId, attemptId, idempotencyKey: key, definition: loadedDefinition, readSnapshot })
-        : await attempts.complete({ ...V2HttpContracts.attemptComplete.body.parse(body), userId, attemptId, idempotencyKey: key, definition: loadedDefinition, readSnapshot });
+      // The actor lock covers the fresh evidence and its projection. Replays and
+      // partial answers still reload current progress, never a receipt's old state.
+      let projected: z.infer<typeof V2RouteStateSchema> | undefined;
+      const rebuildWithState = async (transaction: Tx, enrollmentId: string,
+        definition: { pathVersionId: string; definition: RoutePackage }, at: Date) => {
+        const current = await context(transaction, userId, enrollmentId, at, false, true, definition, readSnapshot);
+        if (!current || current.version.id !== definition.pathVersionId) throw new Error("Enrollment changed during mutation");
+        projected = current.state;
+        return current.evidence;
+      };
+      const mutation = { userId, attemptId, idempotencyKey: key, definition: loadedDefinition, readSnapshot, rebuildWithState };
+      const result = name === "attemptResponse"
+        ? await attempts.respond({ ...V2HttpContracts.attemptResponse.body.parse(body), ...mutation })
+        : await attempts.complete({ ...V2HttpContracts.attemptComplete.body.parse(body), ...mutation });
       if (result.status !== "success") return result;
       const manifest = await projectAttempt("attempt" in result.value ? result.value.attempt : result.value, userId);
-      const current = await state(userId, manifest.enrollmentId, false, loadedDefinition, readSnapshot);
+      const current = projected ? { value: { state: projected } }
+        : await state(userId, manifest.enrollmentId, false, loadedDefinition, readSnapshot);
       if (!("value" in current)) return current;
       const feedback = "feedback" in result.value ? result.value.feedback : null;
       return { status: "success", value: name === "attemptComplete" ? { attempt: manifest, ...current.value }
