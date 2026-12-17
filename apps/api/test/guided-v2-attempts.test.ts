@@ -196,9 +196,18 @@ describe.skipIf(!concurrencyUrl)("guided v2 PostgreSQL independent-connection co
     const counts = await control.query(`select
       (select count(*)::int from public.learning_v2_responses where attempt_id = $1) as responses,
       (select count(*)::int from public.learning_v2_activity_state where evidence_attempt_id = $1) as progress,
-      (select count(*)::int from public.learning_events where payload_json->>'v2AttemptId' = $1::text) as events,
+      (select jsonb_agg(event_type order by event_type) from public.learning_events
+        where payload_json->>'v2AttemptId' = $1::text and event_type <> 'v2_objective_recalled') as events,
       row_version from public.learning_v2_attempts where id = $1`, [attemptId]);
-    expect(counts.rows[0]).toEqual({ responses: 1, progress: 1, events: 2, row_version: 2 });
+    expect(counts.rows[0]).toEqual({ responses: 1, progress: 1, events: ["activity_presented", "response_accepted"], row_version: 2 });
+    const recall = await control.query(`select e.payload_json->>'v2AttemptId' as attempt, r.xp
+      from learning_events e left join learning_rewards r on r.event_id=e.id
+      where e.enrollment_id=$1 and e.event_type='v2_objective_recalled'`, [enrollmentId]);
+    // This fixture freezes time and issues increasing client IDs for successive attempts.
+    const first = await control.query(`select r.attempt_id as attempt, 5 as xp from learning_v2_responses r
+      join learning_v2_attempts a on a.id=r.attempt_id
+      where r.enrollment_id=$1 and r.score01=1 order by a.client_attempt_id limit 1`, [enrollmentId]);
+    expect(recall.rows).toEqual(first.rows);
   }
 
   it("concurrent identical creation returns the original receipt and one private snapshot", async () => {

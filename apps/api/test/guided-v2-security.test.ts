@@ -416,11 +416,12 @@ describe("T022 endpoint authorization and privacy", () => {
       expect(response?.status()).toBe(200);
       const html = await response!.text();
       await writeFile(new URL("../../../docs/aprendizaje-guiado/v2/evidencias/T022/browser-ssr.html", import.meta.url), html);
-      await page.getByRole("heading", { name: "404", exact: true }).waitFor({ timeout: 15000 });
+      await page.getByRole("heading", { name: "Pregunta", exact: true }).waitFor({ timeout: 15000 });
       const dom = await page.content();
       expect(page.url()).not.toContain("acceder");
       await writeFile(new URL("../../../docs/aprendizaje-guiado/v2/evidencias/T022/browser-dom.html", import.meta.url), dom);
-      expect(html).toContain("NEXT_HTTP_ERROR_FALLBACK;404");
+      expect(html).not.toContain("NEXT_HTTP_ERROR_FALLBACK;404");
+      expect(html).toContain("Pregunta");
       for (const secret of secrets) { expect(html).not.toContain(secret); expect(dom).not.toContain(secret); }
       const urls = [`/api/v2/guided-learning/attempts/${attemptId}`, "/api/v2/guided-learning/paths/http-route", "/api/v2/guided-learning/paths", "/api/v2/guided-learning/home"];
       const captured = [];
@@ -431,7 +432,7 @@ describe("T022 endpoint authorization and privacy", () => {
         captured.push({ url, ...network });
       }
       await page.screenshot({ path: fileURLToPath(new URL("../../../docs/aprendizaje-guiado/v2/evidencias/T022/browser-ssr.png", import.meta.url)), fullPage: true });
-      await writeFile(new URL("../../../docs/aprendizaje-guiado/v2/evidencias/T022/browser-network-completion.json", import.meta.url), JSON.stringify({ result: "PASS", identity: "synthetic local test adapter", server: "real production Next build", ssrBoundary: "Current v1 session renderer rejects v2 attempts; v2 renderer belongs to T028-T033", htmlBytes: html.length, captured }, null, 2));
+      await writeFile(new URL("../../../docs/aprendizaje-guiado/v2/evidencias/T022/browser-network-completion.json", import.meta.url), JSON.stringify({ result: "PASS", identity: "synthetic local test adapter", server: "real production Next build", ssrBoundary: "V2 session renders the question without exposing private fields", htmlBytes: html.length, captured }, null, 2));
     } finally {
       await browser?.close(); child.kill();
       await writeFile(new URL("../../../docs/aprendizaje-guiado/v2/evidencias/T022/next-production-completion.txt", import.meta.url), output);

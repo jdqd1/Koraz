@@ -393,7 +393,9 @@ for (const backend of ["pglite", "postgres"] as const) {
       expect(await left.read({ userId: v2Id(1), attemptId: attempt.attemptId })).toMatchObject({ status: "success", value: { rowVersion: 1 } });
     });
 
-    it.skipIf(backend !== "postgres")("independent devices cannot extend twice at the exact 24h boundary", async () => {
+    // These cases require two independent connections waiting on the same row lock.
+    if (backend !== "postgres") return;
+    it("independent devices cannot extend twice at the exact 24h boundary", async () => {
       await answer("recall-a");
       const a = await create("recall-b");
       const b = await create("recall-c");
@@ -403,7 +405,7 @@ for (const backend of ["pglite", "postgres"] as const) {
       expect(await rows()).toHaveLength(1);
       expect((await rows())[0]).toMatchObject({ stage: 2, due_at: new Date(at(4)), last_extended_at: new Date(at(1)) });
     });
-    it.skipIf(backend !== "postgres")("concurrent failure/correct responses leave reinforcement and one lapse", async () => {
+    it("concurrent failure/correct responses leave reinforcement and one lapse", async () => {
       const a = await create("recall-a");
       const b = await create("recall-b");
       const wrong = input(a.attemptId, "recall-a", 1, false);

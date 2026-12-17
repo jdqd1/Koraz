@@ -30,9 +30,10 @@ export async function createRealAuthHarness(){
     const cookie=cookies.map(x=>x.split(';')[0]).join('; ');assert.ok(cookie.includes('cediah.session_token='));
     return {userId,cookie};
   }
-  async function expire(userId:string,seconds=0){
+  // Better Auth checks expiresAt < now, so a zero offset can land in the same millisecond.
+  async function expire(userId:string,seconds=-1){
     assert.ok(createdUsers.has(userId),'Only a session issued by this disposable harness may be expired');
-    assert.ok(Number.isInteger(seconds)&&seconds>=0&&seconds<=3);
+    assert.ok(Number.isInteger(seconds)&&seconds>=-1&&seconds<=3);
     const result=await h.db.pool.query('update auth_sessions set expires_at=now()+($2::int * interval \'1 second\') where user_id=$1 returning expires_at',[userId,seconds]);
     assert.equal(result.rowCount,1);return result.rows[0].expires_at.toISOString();
   }
