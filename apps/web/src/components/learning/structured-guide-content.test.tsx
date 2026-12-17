@@ -4,7 +4,6 @@ import { RichTextDocumentSchema } from "@cediah/contracts";
 import { StructuredGuideContent } from "./structured-guide-content";
 import { guideDocumentPages, richTextDocumentToSections } from "@/lib/guide-document";
 import { StudyRenderer } from "./v2/renderers/study";
-import { VideoActivity } from "./activities/video-activity";
 import { legacyActivityFixture } from "./activities/activity-player-fixtures";
 import type { LearningAttempt } from "@cediah/contracts";
 
@@ -36,11 +35,5 @@ describe("structured learning guides", () => {
       payload: { body: "Texto", focusSpans: [], assetKey: "image", scaffold: "explanation" as const, videoRange: null } };
     const html = renderToStaticMarkup(<StudyRenderer activity={activity} disabled={false} onSubmit={() => {}} />);
     expect(html).toContain("Imagen no disponible"); expect(html).toMatch(/disabled=""[^>]*>Guardar lectura/);
-  });
-  it("does not offer completion for a native video before its media is available", () => {
-    const attempt = legacyActivityFixture("video") as LearningAttempt & { manifest: Extract<LearningAttempt["manifest"], { projection: "video" }> };
-    const html = renderToStaticMarkup(<VideoActivity attempt={attempt} mutate={async () => null} />);
-    expect(html).toContain("Preparando el video");
-    expect(html).toMatch(/disabled=""[^>]*>[\s\S]*?Omitir video y completar/);
   });
 });

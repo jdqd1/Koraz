@@ -19,7 +19,7 @@ export async function createImageHarness(options: { now?: () => Date; studyImage
   const definition=imageDefinition();
   if (options.studyImage) {
     definition.activities.push({ ...definition.activities[0]!, key: "study-image", equivalenceKey: "study-image", kind: "study", phase: "learn", representation: "text", required: true,
-      payload: { body: "Lectura sintética con figura", focusSpans: [], assetKey: "figure", scaffold: "explanation", videoRange: null } });
+      payload: { body: "Lectura sintética con figura", focusSpans: [], assetKey: "figure", scaffold: "explanation" } });
     definition.units[0]!.activityKeys.push("study-image");
   }
   await pg.query("update learning_path_versions set definition_v2_json=$1 where id=$2",[JSON.stringify(definition),v2Id(6)]);

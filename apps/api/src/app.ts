@@ -19,8 +19,6 @@ import {
   ContentDraftSchema,
   ContentItemSchema,
   ContentKindSchema,
-  ContentReactionRequestSchema,
-  ContentReactionResponseSchema,
   ContentTransitionRequestSchema,
   ContentWorkspaceResponseSchema,
   DeletedSubjectSchema,
@@ -42,12 +40,8 @@ import {
   LessonProgressRouteParamsSchema,
   LessonProgressResponseSchema,
   type LearningProvider,
-  TestVideoAssetResponseSchema,
-  TestVideoUploadRequestSchema,
-  TestVideoUploadResponseSchema,
   UpdateLessonProgressRequestSchema,
   type ProviderUser,
-  type VideoProvider,
 } from "@cediah/contracts";
 import { type ApiEnvironment, readEnvironment } from "./config.js";
 import { type AuthService, createBetterAuthService } from "./auth.js";
@@ -55,7 +49,6 @@ import { getContentCapabilities } from "./content-authorization.js";
 import { registerContentTopicEditorRoutes } from "./content-topic-editor-routes.js";
 import { createPostgresDatabase, createPostgresPool } from "./db/database.js";
 import { applySqlMigrations } from "./db/migrate.js";
-import { createCloudflareStreamVideoProvider } from "./providers/cloudflare-stream.js";
 import { createPostgresLearningProvider } from "./providers/postgres-learning.js";
 import {
   createPostgresContentProvider,
@@ -65,7 +58,6 @@ import { createPostgresRoleManagementProvider } from "./providers/postgres-role-
 import { createPostgresSubjectProvider } from "./providers/postgres-subjects.js";
 import { createPostgresGuidedLearningProvider } from "./providers/postgres-guided-learning.js";
 import { createS3ObjectStorage } from "./providers/s3-object-storage.js";
-import { createS3VideoProvider } from "./providers/s3-video.js";
 import { registerGuidedLearningEditorRoutes } from "./guided-learning/editor-routes.js";
 import { registerGuidedLearningRoutes } from "./guided-learning/routes.js";
 import { registerLearningResourceRoutes } from "./guided-learning/resource-reader.js";
@@ -92,7 +84,6 @@ type AppDependencies = {
   roleManagementProvider?: RoleManagementProvider;
   identityProvider?: IdentityProvider;
   learningProvider?: LearningProvider;
-  videoProvider?: VideoProvider;
 };
 
 type UserResolution =
@@ -140,15 +131,12 @@ const ContentTopicResponseSchema = z.object({
 });
 const ContentListQuerySchema = z.object({
   kind: ContentKindSchema.optional(),
-  linkedVideoId: z.string().uuid().optional(),
   limit: z.coerce.number().int().min(1).max(100).default(40),
   subjectId: z.string().uuid().optional(),
   sort: z.enum(["recent", "views"]).optional(),
 });
 
 const directUploadLifetimeMilliseconds = 15 * 60 * 1_000;
-const playbackLifetimeSeconds = 10 * 60;
-const VideoIdPattern = /^[A-Za-z0-9_-]{1,64}$/;
 
 function toIdentityRequest(headers: FastifyRequest["headers"]): IdentityRequest {
   const forwardedFor = headers["x-forwarded-for"];
@@ -338,23 +326,9 @@ export async function buildApp(
   const learningProvider =
     dependencies.learningProvider ??
     (database ? createPostgresLearningProvider(database) : undefined);
-  const videoProvider =
-    dependencies.videoProvider ??
-    (environment.VIDEO_TEST_PROVIDER === "s3"
-      ? environment.videoStorage
-        ? createS3VideoProvider(createS3ObjectStorage(environment.videoStorage), {
-            maxFileSizeBytes: environment.testVideoUpload?.maxFileSizeBytes,
-          })
-        : undefined
-      : environment.cloudflareStream
-        ? createCloudflareStreamVideoProvider(
-            environment.cloudflareStream,
-            [...environment.webOrigins].map((origin) => new URL(origin).host),
-          )
-      : undefined);
   const guidedLearningProvider = environment.guidedLearningEnabled
     ? dependencies.guidedLearningProvider ??
-      (database ? createPostgresGuidedLearningProvider(database, { assetStorage: contentAssetStorage }) : undefined)
+      (database ? createPostgresGuidedLearningProvider(database) : undefined)
     : undefined;
   const app = Fastify({
     bodyLimit: 1_048_576,
@@ -733,39 +707,6 @@ export async function buildApp(
       return reply.status(503).send({ error: "content_unavailable" });
     }
   });
-
-  for (const method of ["GET", "PATCH"] as const) {
-    app.route<{ Params: { contentId: string } }>({
-      method,
-      url: "/v1/content/:contentId/reaction",
-      handler: async (request, reply) => {
-        reply.header("Cache-Control", "private, no-store");
-        const params = ContentIdParamsSchema.safeParse(request.params);
-        if (!params.success) return reply.status(400).send({ error: "invalid_content_id" });
-        const viewer = await resolveRequestUser(toIdentityRequest(request.headers), identityProvider);
-        if (viewer.kind !== "authenticated") return sendUserResolutionError(viewer, reply);
-        if (!contentProvider?.getReaction || !contentProvider.setReaction || !environment.auth?.secret) {
-          return reply.status(503).send({ error: "reactions_unavailable" });
-        }
-        const payload = method === "PATCH" ? ContentReactionRequestSchema.safeParse(request.body) : null;
-        if (payload && !payload.success) return reply.status(400).send({ error: "invalid_reaction" });
-        try {
-          const viewerKey = createHmac("sha256", environment.auth.secret)
-            .update(`content-reaction:${params.data.contentId}:${viewer.user.id}`)
-            .digest("hex");
-          const input = { contentId: params.data.contentId, viewerKey };
-          const result = payload?.success
-            ? await contentProvider.setReaction({ ...input, reaction: payload.data.reaction })
-            : await contentProvider.getReaction(input);
-          if (result.status !== "success") return reply.status(404).send({ error: "not_found" });
-          return reply.send(ContentReactionResponseSchema.parse(result.value));
-        } catch {
-          request.log.error("Content-reaction request failed");
-          return reply.status(503).send({ error: "reactions_unavailable" });
-        }
-      },
-    });
-  }
 
   app.get("/v1/editor/content", async (request, reply) => {
     const editor = await resolveEditorUser(
@@ -1381,112 +1322,6 @@ export async function buildApp(
         .status(503)
         .header("Cache-Control", "no-store")
         .send({ error: "role_management_unavailable" });
-    }
-  });
-
-  app.post<{ Body: unknown }>("/v1/videos/test-uploads", async (request, reply) => {
-    const testVideoUpload = environment.testVideoUpload;
-    if (!testVideoUpload || !videoProvider) {
-      return reply.status(404).header("Cache-Control", "no-store").send({ error: "not_found" });
-    }
-
-    const resolution = await resolveRequestUser(toIdentityRequest(request.headers), identityProvider);
-    if (resolution.kind !== "authenticated") return sendUserResolutionError(resolution, reply);
-    if (!testVideoUpload.uploaderIds.has(resolution.user.id.toLowerCase())) {
-      return reply.status(403).header("Cache-Control", "no-store").send({ error: "forbidden" });
-    }
-
-    const input = TestVideoUploadRequestSchema.safeParse(request.body);
-    if (!input.success) {
-      return reply
-        .status(400)
-        .header("Cache-Control", "no-store")
-        .send({ error: "invalid_video_test_upload" });
-    }
-    if (input.data.fileSizeBytes > testVideoUpload.maxFileSizeBytes) {
-      return reply
-        .status(413)
-        .header("Cache-Control", "no-store")
-        .send({ error: "video_test_file_too_large" });
-    }
-    if (input.data.durationSeconds > testVideoUpload.maxDurationSeconds) {
-      return reply
-        .status(422)
-        .header("Cache-Control", "no-store")
-        .send({ error: "video_test_duration_too_long" });
-    }
-
-    try {
-      const upload = await videoProvider.createDirectUpload({
-        creatorId: resolution.user.id,
-        durationSeconds: input.data.durationSeconds,
-        expiresAt: new Date(Date.now() + directUploadLifetimeMilliseconds).toISOString(),
-        fileSizeBytes: input.data.fileSizeBytes,
-        maxDurationSeconds: testVideoUpload.maxDurationSeconds,
-        mimeType: input.data.mimeType,
-      });
-      const response = TestVideoUploadResponseSchema.parse({
-        constraints: {
-          maxDurationSeconds: testVideoUpload.maxDurationSeconds,
-          maxFileSizeBytes: testVideoUpload.maxFileSizeBytes,
-        },
-        upload,
-      });
-      return reply.header("Cache-Control", "no-store").send(response);
-    } catch {
-      request.log.error("Test-video direct-upload provisioning failed");
-      return reply
-        .status(503)
-        .header("Cache-Control", "no-store")
-        .send({ error: "video_test_unavailable" });
-    }
-  });
-
-  app.get<{ Params: { videoId: string } }>("/v1/videos/test-assets/:videoId", async (request, reply) => {
-    const testVideoUpload = environment.testVideoUpload;
-    if (!testVideoUpload || !videoProvider || !VideoIdPattern.test(request.params.videoId)) {
-      return reply.status(404).header("Cache-Control", "no-store").send({ error: "not_found" });
-    }
-
-    const resolution = await resolveRequestUser(toIdentityRequest(request.headers), identityProvider);
-    if (resolution.kind !== "authenticated") return sendUserResolutionError(resolution, reply);
-    if (!testVideoUpload.uploaderIds.has(resolution.user.id.toLowerCase())) {
-      return reply.status(403).header("Cache-Control", "no-store").send({ error: "forbidden" });
-    }
-
-    try {
-      const asset = await videoProvider.getVideoAsset(request.params.videoId, resolution.user.id);
-      if (!asset || asset.creatorId !== resolution.user.id) {
-        return reply.status(404).header("Cache-Control", "no-store").send({ error: "not_found" });
-      }
-
-      if (asset.status === "ready") {
-        const playback = await videoProvider.createPlaybackSession(
-          request.params.videoId,
-          playbackLifetimeSeconds,
-          resolution.user.id,
-        );
-        const response = TestVideoAssetResponseSchema.parse({
-          expiresAt: playback.expiresAt,
-          iframeUrl: playback.iframeUrl,
-          playbackUrl: playback.playbackUrl,
-          status: asset.status,
-          videoId: request.params.videoId,
-        });
-        return reply.header("Cache-Control", "no-store").send(response);
-      }
-
-      const response = TestVideoAssetResponseSchema.parse({
-        status: asset.status,
-        videoId: request.params.videoId,
-      });
-      return reply.header("Cache-Control", "no-store").send(response);
-    } catch {
-      request.log.error("Test-video status or playback request failed");
-      return reply
-        .status(503)
-        .header("Cache-Control", "no-store")
-        .send({ error: "video_test_unavailable" });
     }
   });
 

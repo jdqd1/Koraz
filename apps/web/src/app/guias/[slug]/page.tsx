@@ -28,13 +28,6 @@ export default async function GuidePage({ params, searchParams }: GuidePageProps
   ]);
 
   if (result.status === "ready") {
-    if (result.item.kind === "video") {
-      const guide = result.item.content.guide;
-      if (!guide.sections.some(section => section.body.trim()) && !guide.document?.content.length) notFound();
-      const guided = await getLearningLibraryOptions(result.item.id, "guide");
-      return <ContentDetailScreen item={result.item} guideMode trackView={false} isAdministrator={isAdministrator}
-        guidedActivities={guided.status === "ready" ? guided.items : []} returnHref="/guias" returnLabel="Volver a guías" />;
-    }
     if (result.item.kind !== "guide") notFound();
 
     if (result.item.kind === "guide") {

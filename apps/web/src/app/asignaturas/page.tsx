@@ -14,7 +14,7 @@ type SubjectsPageProps = {
 export default async function SubjectsPage({ searchParams }: SubjectsPageProps) {
   const params = await searchParams;
   const requestedKind = Array.isArray(params.tipo) ? params.tipo[0] : params.tipo;
-  const kind = isStudyContentKind(requestedKind) && requestedKind !== "video" ? requestedKind : undefined;
+  const kind = isStudyContentKind(requestedKind) ? requestedKind : undefined;
   if (kind === "quiz" || kind === "flashcards") return <PracticeLibraryScreen kind={kind} params={params} isAdministrator={await currentUserIsAdministrator()} />;
   const [result, isAdministrator, contentResult] = await Promise.all([
     getSubjects(),

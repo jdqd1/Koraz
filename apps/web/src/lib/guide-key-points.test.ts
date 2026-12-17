@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   appendDiscoveredGuideKeyPoints,
   extractGuideKeyPoints,
-  isGuideKeyPointLinked,
   mergeGuideKeyPoints,
 } from "./guide-key-points";
 
@@ -161,25 +160,5 @@ describe("guide key points", () => {
       "La bomba Na+/K+-ATPasa transporta tres Na+ hacia afuera y dos K+ hacia adentro.",
       "RELACIÓN CLÍNICA — La digoxina inhibe la Na+/K+-ATPasa.",
     ]);
-  });
-
-  it("recognizes visual callouts and selected passages as linked", () => {
-    expect(isGuideKeyPointLinked(
-      document,
-      "La bomba Na+/K+-ATPasa transporta tres Na+ hacia afuera y dos K+ hacia adentro.",
-    )).toBe(true);
-    expect(isGuideKeyPointLinked(
-      document,
-      "RELACIÓN CLÍNICA — La digoxina inhibe la Na+/K+-ATPasa.",
-    )).toBe(true);
-    expect(isGuideKeyPointLinked(document, "mantiene gradientes electroquímicos")).toBe(true);
-    expect(isGuideKeyPointLinked(
-      unlabeledCallouts,
-      "Este recuadro no tiene etiqueta, pero sigue siendo información importante.",
-    )).toBe(true);
-  });
-
-  it("allows manual study points that are not linked to guide text", () => {
-    expect(isGuideKeyPointLinked(document, "Repasar este concepto antes del examen")).toBe(false);
   });
 });

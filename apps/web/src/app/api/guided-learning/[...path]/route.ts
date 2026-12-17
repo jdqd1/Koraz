@@ -5,7 +5,6 @@ import {
   LearningMapSuggestionsResponseSchema,
   LearningMapMutationResponseSchema,
   LearningAttemptMutationResponseSchema,
-  LearningAttemptMediaResponseSchema,
   LearningAttemptSchema,
   LearningEnrollmentProgressSchema,
   LearningEnrollmentResponseSchema,
@@ -101,14 +100,6 @@ export async function GET(request: Request, context: RouteContext) {
       method: "GET",
       request,
       responseSchema: LearningAttemptSchema,
-    });
-  }
-  if (path.length === 3 && path[0] === "attempts" && Uuid.test(path[1] ?? "") && path[2] === "media") {
-    return forwardGuidedLearningRequest({
-      apiPath: `/v1/guided-learning/attempts/${path[1]}/media`,
-      method: "GET",
-      request,
-      responseSchema: LearningAttemptMediaResponseSchema,
     });
   }
   return Response.json({ error: "not_found" }, { status: 404 });

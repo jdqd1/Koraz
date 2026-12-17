@@ -12,7 +12,6 @@ import type {
   ContentDraft,
   ContentItem,
   ContentProvider,
-  ContentReaction,
   IdentityProvider,
   PlatformRole,
   ProviderUser,
@@ -35,7 +34,7 @@ const contentId = "7a8a6513-9384-4b5d-a825-439f42355714";
 const subjectId = "19d4f11b-9ff1-45c2-b2b5-50686038fe42";
 const secondSubjectId = "89c55c8a-90e5-44c1-95b5-feb6d301acda";
 const assetId = "86bc79c0-c73b-4aa6-9257-f22f0d89b080";
-const linkedVideoId = "16a730c2-f283-45bc-80fd-8a8fbfe11345";
+const otherContentId = "16a730c2-f283-45bc-80fd-8a8fbfe11345";
 const createdAt = "2026-08-10T12:00:00.000Z";
 const publishedAt = "2026-08-10T13:00:00.000Z";
 
@@ -59,7 +58,6 @@ const guideDraft: ContentDraft = {
   content: {
     document: null,
     keyPoints: [],
-    linkedVideoId: null,
     quiz: { questions: [] },
     regions: [],
     sections: [{ body: "Verified anatomy content.", heading: "Introduction" }],
@@ -94,7 +92,6 @@ const partialGuideDraft: ContentDraft = {
   content: {
     document: null,
     keyPoints: [],
-    linkedVideoId: null,
     quiz: { questions: [] },
     regions: [],
     sections: [],
@@ -113,65 +110,6 @@ function guideItem(overrides: Partial<ContentItem> = {}): ContentItem {
   return {
     ...guideDraft,
     asset: null,
-    authorUserId: users.contributor.id,
-    createdAt,
-    id: contentId,
-    publishedAt: null,
-    status: "draft",
-    updatedAt: createdAt,
-    ...overrides,
-  } as ContentItem;
-}
-
-type VideoDraft = Extract<ContentDraft, { kind: "video" }>;
-
-const completeVideoDraft: VideoDraft = {
-  content: {
-    description: "A complete anatomy video package.",
-    durationSeconds: null,
-    externalUrl: null,
-    guide: {
-      document: null,
-      sections: [{ body: "Review the anatomical relationships.", heading: "Study guide" }],
-    },
-    keyPoints: ["Identify the principal anatomical landmark."],
-    quiz: {
-      questions: [
-        {
-          correctOptionIndex: 0,
-          explanation: "The first option identifies the landmark.",
-          options: ["Correct landmark", "Distractor"],
-          prompt: "Which option identifies the landmark?",
-        },
-      ],
-    },
-    regions: [],
-  },
-  estimatedMinutes: null,
-  featured: false,
-  kind: "video",
-  slug: "anatomy-video",
-  subjectIds: [],
-  summary: "A video package used by the content readiness tests.",
-  title: "Anatomy video",
-  topic: "Anatomy",
-};
-
-const readyVideoAsset: ContentAsset = {
-  contentId,
-  downloadUrl: "https://storage.example.test/anatomy-video.mp4",
-  fileName: "anatomy-video.mp4",
-  id: assetId,
-  kind: "video",
-  mimeType: "video/mp4",
-  sizeBytes: 2048,
-  status: "ready",
-};
-
-function videoItem(overrides: Partial<ContentItem> = {}): ContentItem {
-  return {
-    ...completeVideoDraft,
-    asset: readyVideoAsset,
     authorUserId: users.contributor.id,
     createdAt,
     id: contentId,
@@ -264,7 +202,7 @@ describe("content API", () => {
       expect(response.headers["cache-control"]).toBe("no-store");
       expect(response.json()).toEqual({ counted: true, viewCount: 7, retryAfterMs: 1_800_000 });
       await app.inject({ method: "POST", url, headers: auth("student-token") });
-      await app.inject({ method: "POST", url: `/v1/content/${linkedVideoId}/views`, headers: auth("student-token") });
+      await app.inject({ method: "POST", url: `/v1/content/${otherContentId}/views`, headers: auth("student-token") });
       expect(calls[0]?.viewerKey).toMatch(/^[a-f0-9]{64}$/);
       expect(calls[0]).toHaveProperty("userId", users.student.id);
       expect(calls[0]).toEqual(calls[1]);
@@ -298,79 +236,10 @@ describe("content API", () => {
       listPublished: async (query) => { input = query; return []; },
     }) });
     try {
-      expect((await app.inject({ url: "/v1/content?kind=video&sort=views&limit=8" })).statusCode).toBe(200);
-      expect(input).toEqual({ kind: "video", sort: "views", limit: 8 });
+      expect((await app.inject({ url: "/v1/content?kind=video" })).statusCode).toBe(400);
+      expect((await app.inject({ url: "/v1/content?kind=guide&sort=views&limit=8" })).statusCode).toBe(200);
+      expect(input).toEqual({ kind: "guide", sort: "views", limit: 8 });
       expect((await app.inject({ url: "/v1/content?sort=untrusted" })).statusCode).toBe(400);
-    } finally { await app.close(); }
-  });
-
-  it("authenticates reaction reads/writes, isolates viewers, and never returns totals", async () => {
-    const calls: Array<{ contentId: string; viewerKey: string; reaction?: ContentReaction | null }> = [];
-    const saved = new Map<string, ContentReaction | null>();
-    const app = await buildApp({ ...testEnvironment, auth: {
-      databaseUrl: "postgres://unused.test/test", publicUrl: "http://localhost:4000",
-      requireEmailVerification: false, secret: "test-only-reaction-secret-at-least-32-characters", trustedOrigins: [],
-    } }, { identityProvider: identityProvider(), contentProvider: contentProvider([], {
-      getReaction: async (input) => {
-        calls.push(input);
-        return { status: "success", value: { reaction: saved.get(input.viewerKey) ?? null, likeCount: 99, dislikeCount: 44 } };
-      },
-      setReaction: async (input) => {
-        calls.push(input);
-        saved.set(input.viewerKey, input.reaction);
-        return { status: "success", value: { reaction: input.reaction, likeCount: 99 } };
-      },
-    }) });
-    try {
-      const url = `/v1/content/${contentId}/reaction`;
-      expect((await app.inject({ url })).statusCode).toBe(401);
-      expect((await app.inject({ method: "PATCH", url, payload: { reaction: "liked" } })).statusCode).toBe(401);
-      expect(calls).toHaveLength(0);
-      for (const reaction of ["liked", "disliked", null] as const) {
-        const response = await app.inject({ method: "PATCH", url, headers: auth("student-token"), payload: { reaction } });
-        expect(response.statusCode).toBe(200);
-        expect(response.headers["cache-control"]).toBe("private, no-store");
-        expect(response.json()).toEqual({ reaction });
-        expect((await app.inject({ url, headers: auth("student-token") })).json()).toEqual({ reaction });
-      }
-      expect(calls[0]?.viewerKey).toMatch(/^[a-f0-9]{64}$/);
-      expect(calls[0]?.viewerKey).toBe(calls[1]?.viewerKey);
-      await app.inject({ url, headers: auth("editor-token") });
-      expect(calls.at(-1)?.viewerKey).not.toBe(calls[0]?.viewerKey);
-      await app.inject({ url: `/v1/content/${linkedVideoId}/reaction`, headers: auth("student-token") });
-      expect(calls.at(-1)?.viewerKey).not.toBe(calls[0]?.viewerKey);
-    } finally { await app.close(); }
-  });
-
-  it("rejects malformed or caller-supplied reaction identities and totals", async () => {
-    let writes = 0;
-    const app = await buildApp({ ...testEnvironment, auth: {
-      databaseUrl: "postgres://unused.test/test", publicUrl: "http://localhost:4000",
-      requireEmailVerification: false, secret: "test-only-reaction-secret-at-least-32-characters", trustedOrigins: [],
-    } }, { identityProvider: identityProvider(), contentProvider: contentProvider([], {
-      getReaction: async () => ({ status: "not_found" }),
-      setReaction: async () => { writes += 1; return { status: "not_found" }; },
-    }) });
-    try {
-      const url = `/v1/content/${contentId}/reaction`;
-      for (const payload of [{}, { reaction: "up" }, { reaction: "liked", viewerKey: "another-user" }, { reaction: "liked", likeCount: 100 }]) {
-        expect((await app.inject({ method: "PATCH", url, headers: auth("student-token"), payload })).statusCode).toBe(400);
-      }
-      expect(writes).toBe(0);
-      expect((await app.inject({ url: "/v1/content/invalid/reaction", headers: auth("student-token") })).statusCode).toBe(400);
-      expect((await app.inject({ url, headers: auth("student-token") })).statusCode).toBe(404);
-      expect((await app.inject({ method: "PATCH", url, headers: auth("student-token"), payload: { reaction: "liked" } })).statusCode).toBe(404);
-    } finally { await app.close(); }
-  });
-
-  it("returns an unavailable reaction response when persistence is not configured", async () => {
-    const app = await buildApp(testEnvironment, { identityProvider: identityProvider(), contentProvider: contentProvider() });
-    try {
-      for (const method of ["GET", "PATCH"] as const) {
-        const response = await app.inject({ method, url: `/v1/content/${contentId}/reaction`, headers: auth("student-token") });
-        expect(response.statusCode).toBe(503);
-        expect(response.json()).toEqual({ error: "reactions_unavailable" });
-      }
     } finally { await app.close(); }
   });
 
@@ -413,28 +282,10 @@ describe("content API", () => {
     });
   });
 
-  it("hydrates empty companion content when parsing a legacy video draft", () => {
-    const draft = ContentDraftSchema.parse({
-      content: {
-        description: "A legacy video without companion fields.",
-        durationSeconds: null,
-        externalUrl: null,
-      },
-      estimatedMinutes: null,
-      featured: false,
-      kind: "video",
-      slug: "legacy-video",
-      summary: "Legacy video fixture.",
-      title: "Legacy video",
-      topic: "Anatomy",
-    });
-
-    expect(draft.kind).toBe("video");
-    if (draft.kind !== "video") throw new Error("Expected a video draft");
-    expect(draft.content.guide).toEqual({ document: null, sections: [] });
-    expect(draft.content.keyPoints).toEqual([]);
-    expect(draft.content.quiz).toEqual({ questions: [] });
-    expect(draft.content.regions).toEqual([]);
+  it("rejects legacy video drafts even with an embedded guide", () => {
+    expect(ContentDraftSchema.safeParse({ ...guideDraft, kind: "video", content: {
+      description: "Legacy", externalUrl: "https://example.test/clip", guide: guideDraft.content,
+    } }).success).toBe(false);
   });
 
   it("hydrates guide authoring fields and normalizes region tags in a legacy guide", () => {
@@ -455,8 +306,7 @@ describe("content API", () => {
     expect(draft.content).toEqual({
       document: null,
       keyPoints: [],
-      linkedVideoId: null,
-      quiz: { questions: [] },
+        quiz: { questions: [] },
       regions: ["Miembro inferior", "Pelvis"],
       sections: [{ body: "Verified anatomy content.", heading: "Introduction" }],
     });
@@ -490,23 +340,6 @@ describe("content API", () => {
   it("persists incomplete authoring fields only in working draft states", () => {
     const partialDrafts: ContentDraft[] = [
       partialGuideDraft,
-      ContentDraftSchema.parse({
-        content: {
-          description: "",
-          guide: { sections: [{ body: "", heading: "" }] },
-          keyPoints: [""],
-          quiz: {
-            questions: [
-              { correctOptionIndex: 0, options: ["", ""], prompt: "" },
-            ],
-          },
-        },
-        kind: "video",
-        slug: "video-draft-in-progress",
-        summary: "",
-        title: "",
-        topic: "",
-      }),
       ContentDraftSchema.parse({
         content: {
           questions: [
@@ -620,65 +453,6 @@ describe("content API", () => {
         type: "doc",
       }).success,
     ).toBe(false);
-  });
-
-  it("requires every video companion before review and publication", () => {
-    const incompleteVideos = [
-      videoItem({ asset: null }),
-      videoItem({
-        content: { ...completeVideoDraft.content, keyPoints: [] },
-      }),
-      videoItem({
-        content: {
-          ...completeVideoDraft.content,
-          guide: { document: null, sections: [] },
-        },
-      }),
-      videoItem({
-        content: {
-          ...completeVideoDraft.content,
-          quiz: { questions: [] },
-        },
-      }),
-      videoItem({
-        content: { ...completeVideoDraft.content, keyPoints: [""] },
-      }),
-      videoItem({
-        content: {
-          ...completeVideoDraft.content,
-          quiz: {
-            questions: [
-              {
-                correctOptionIndex: 0,
-                explanation: "",
-                options: ["", ""],
-                prompt: "",
-              },
-            ],
-          },
-        },
-      }),
-    ];
-
-    expect(isContentReadyForTransition(videoItem(), "in_review")).toBe(true);
-    expect(isContentReadyForTransition(videoItem(), "published")).toBe(true);
-    for (const item of incompleteVideos) {
-      expect(isContentReadyForTransition(item, "in_review")).toBe(false);
-      expect(isContentReadyForTransition(item, "published")).toBe(false);
-    }
-  });
-
-  it("keeps complete legacy externally hosted videos publishable", () => {
-    const item = videoItem({
-      asset: null,
-      content: {
-        ...completeVideoDraft.content,
-        externalUrl: "https://videos.example.test/anatomy-video",
-      },
-    });
-
-    expect(isContentReadyForTransition(item, "in_review")).toBe(true);
-    expect(isContentReadyForTransition(item, "published")).toBe(true);
   });
 
   it("keeps incomplete optional guide companions out of review and publication", () => {
@@ -797,10 +571,10 @@ describe("content API", () => {
   });
 
   it("retains legacy explanations in drafts and requires editorial correction before release", () => {
-    const question = completeVideoDraft.content.quiz.questions[0]!;
+    const question = { correctOptionIndex: 0, options: ["Correct landmark", "Distractor"], prompt: "Which option identifies the landmark?" };
     for (const explanation of ["dasdasd", "Explicación de prueba.", "La prueba de esfuerzo mide la respuesta al ejercicio."]) {
       const quiz = { questions: [{ ...question, explanation }] };
-      const item = videoItem({ content: { ...completeVideoDraft.content, quiz } });
+      const item = guideItem({ content: { ...guideDraft.content, quiz } });
       expect(ContentItemSchema.safeParse(item).success).toBe(true);
       for (const status of ["in_review", "approved", "published"] as const) {
         expect(isContentReadyForTransition(item, status)).toBe(explanation.startsWith("La prueba"));
@@ -819,16 +593,7 @@ describe("content API", () => {
     const standalone = guideItem({
       content: { ...guideDraft.content, document, sections: [] },
     });
-    const video = videoItem({
-      content: {
-        ...completeVideoDraft.content,
-        guide: { document, sections: [] },
-      },
-    });
-
     expect(isContentReadyForTransition(standalone, "published")).toBe(true);
-    expect(isContentReadyForTransition(video, "in_review")).toBe(true);
-    expect(isContentReadyForTransition(video, "published")).toBe(true);
   });
 
   it("does not treat a heading-only rich document as publishable guide content", () => {
@@ -875,19 +640,14 @@ describe("content API", () => {
 
     const response = await app.inject({
       method: "GET",
-      url: `/v1/content?kind=guide&limit=12&linkedVideoId=${contentId}`,
+      url: `/v1/content?kind=guide&limit=12`,
     });
 
     expect(response.statusCode).toBe(200);
     expect(response.headers["cache-control"]).toBe("public, max-age=30, stale-while-revalidate=120");
     expect(response.json()).toEqual({ items: [published] });
-    expect(requests).toEqual([{ kind: "guide", limit: 12, linkedVideoId: contentId }]);
+    expect(requests).toEqual([{ kind: "guide", limit: 12 }]);
 
-    const invalidReference = await app.inject({
-      method: "GET",
-      url: "/v1/content?kind=guide&linkedVideoId=not-a-uuid",
-    });
-    expect(invalidReference.statusCode).toBe(400);
     await app.close();
   });
 
@@ -1216,7 +976,6 @@ describe("content API", () => {
       topic: "Cuello",
       content: {
         ...published.content,
-        linkedVideoId,
         regions: ["Cuello", "Cabeza"],
       },
     });
@@ -1456,7 +1215,7 @@ describe("content API", () => {
 
   it("removes an attached asset through the authenticated editor API", async () => {
     const removals: Parameters<ContentProvider["deleteAsset"]>[0][] = [];
-    const updated = videoItem({ asset: null });
+    const updated = guideItem({ asset: null });
     const provider = contentProvider(["content_creator"], {
       deleteAsset: async (input) => {
         removals.push(input);

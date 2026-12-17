@@ -39,7 +39,6 @@ import {
   type StoredRouteAttemptManifest,
 } from "../guided-learning/attempt-manifest.js";
 import { gradeQuizOption } from "../guided-learning/adapters/quiz.js";
-import { optionHasVideoSource } from "../guided-learning/video-availability.js";
 import { recomputeObjectiveEvidence } from "../guided-learning/learning-evidence.js";
 import { withLearningReceipt } from "../guided-learning/mutation-receipt.js";
 import { learningEventTime } from "../guided-learning/time-zone.js";
@@ -62,10 +61,6 @@ import {
   awardCompletedUnit,
   toLearningReward,
 } from "../guided-learning/rewards.js";
-import {
-  createContentAssetDownloadUrl,
-  type PostgresContentProviderConfiguration,
-} from "./postgres-content.js";
 
 type QueryDatabase = DatabaseClient | Transaction<CediahDatabase>;
 type AttemptRow = Selectable<LearningAttemptTable>;
@@ -74,7 +69,6 @@ type ActivityMethods = Pick<GuidedLearningProvider,
   | "createAttempt"
   | "createReviewSession"
   | "getAttempt"
-  | "getAttemptMedia"
   | "getEnrollmentProgress"
   | "recordAttemptResponse"
   | "revealAttemptItem"
@@ -83,7 +77,7 @@ type ActivityMethods = Pick<GuidedLearningProvider,
 
 const RevisionSnapshotSchema = z.strictObject({
   content: z.unknown(),
-  projection: z.enum(["video", "guide", "quiz", "flashcards"]),
+  projection: z.enum(["guide", "quiz", "flashcards"]),
   sourceContentId: z.string().uuid(),
   sourceVersion: z.number().int().positive(),
   title: z.string().trim().min(1).max(500),
@@ -380,51 +374,12 @@ async function markStepStarted(
   }
 }
 
-function mergeRanges(
-  current: Array<{ endSeconds: number; startSeconds: number }>,
-  incoming: Array<{ endSeconds: number; startSeconds: number }>,
-  bounds: { endSeconds: number; startSeconds: number },
-) {
-  const clipped = [...current, ...incoming].map((range) => ({
-    endSeconds: Math.min(bounds.endSeconds, Math.max(bounds.startSeconds, range.endSeconds)),
-    startSeconds: Math.min(bounds.endSeconds, Math.max(bounds.startSeconds, range.startSeconds)),
-  })).filter((range) => range.endSeconds > range.startSeconds)
-    .sort((left, right) => left.startSeconds - right.startSeconds || left.endSeconds - right.endSeconds);
-  const merged: typeof clipped = [];
-  for (const range of clipped) {
-    const previous = merged.at(-1);
-    if (previous && range.startSeconds <= previous.endSeconds + 0.25) {
-      previous.endSeconds = Math.max(previous.endSeconds, range.endSeconds);
-    } else {
-      merged.push({ ...range });
-    }
-  }
-  return merged;
-}
-
-function videoBounds(manifest: StoredAttemptManifest, resume?: LearningAttemptResume) {
-  if (manifest.projection !== "video") return null;
-  const publicManifest = toPublicAttemptManifest(manifest);
-  if (publicManifest.projection !== "video") return null;
-  if (publicManifest.range) return publicManifest.range;
-  const durationSeconds = publicManifest.durationSeconds ?? resume?.videoDurationSeconds;
-  return durationSeconds ? { endSeconds: durationSeconds, startSeconds: 0 } : null;
-}
-
-function videoCoverage(manifest: StoredAttemptManifest, resume: LearningAttemptResume) {
-  const bounds = videoBounds(manifest, resume);
-  if (!bounds) return 0;
-  const covered = mergeRanges([], resume.observedRanges, bounds)
-    .reduce((sum, range) => sum + range.endSeconds - range.startSeconds, 0);
-  return covered / (bounds.endSeconds - bounds.startSeconds);
-}
-
 async function finishAttempt(
   transaction: Transaction<CediahDatabase>,
   row: AttemptRow,
   manifest: StoredRouteAttemptManifest,
   resume: LearningAttemptResume,
-  method: "graded" | "observed" | "rated" | "self_reported",
+  method: "graded" | "rated" | "self_reported",
   acceptedAt: Date,
 ) {
   if (!row.enrollment_id || !row.path_version_id || !row.step_id) throw new Error("Missing route context");
@@ -659,15 +614,12 @@ async function lockedAttempt(
   if (row.status !== "in_progress") return { status: "invalid_state" };
   if (learningOptionUnderReview(row.step_option_id)) return { status: "resource_changed" };
   if (row.row_version !== expectedVersion) return { status: "version_conflict" };
-  if (row.projection === "video" && row.step_option_id && !await transaction.selectFrom("learning_step_options")
-    .select("id").where("id", "=", row.step_option_id).where(optionHasVideoSource).executeTakeFirst()) return { status: "resource_changed" };
   return { status: "success", value: row };
 }
 
 export function createPostgresLearningActivityMethods(
   database: DatabaseClient,
   configuration: {
-    assetStorage?: PostgresContentProviderConfiguration["assetStorage"];
     clock?: () => Date;
   } = {},
 ): ActivityMethods {
@@ -785,13 +737,13 @@ export function createPostgresLearningActivityMethods(
             "learning_path_steps.purpose", "learning_enrollments.id as enrollment_id",
             "learning_resource_revisions.payload_hash", "learning_resource_revisions.payload_json",
             "learning_resources.retired_at", "content_items.status as source_status",
-            optionHasVideoSource.as("has_video_source"),
-          ]).where("learning_step_options.id", "=", input.request.stepOptionId)
+          ]).where("learning_step_options.projection", "in", ["guide", "quiz", "flashcards"])
+          .where("learning_step_options.id", "=", input.request.stepOptionId)
           .where("learning_path_versions.status", "=", LearningPathStatusSchema.enum.published)
           .where("learning_paths.archived_at", "is", null)
           .where("learning_enrollments.status", "=", "active").executeTakeFirst();
         if (!option) return { status: "not_found" };
-        if (!option.has_video_source || learningOptionUnderReview(option.id)) return { status: "resource_changed" };
+        if (learningOptionUnderReview(option.id)) return { status: "resource_changed" };
         if (option.retired_at || option.source_status !== "published") return { status: "resource_changed" };
         if (hashLearningSnapshot(option.payload_json) !== option.payload_hash) return { status: "resource_changed" };
         const snapshot = RevisionSnapshotSchema.safeParse(option.payload_json);
@@ -855,44 +807,6 @@ export function createPostgresLearningActivityMethods(
       return row ? { status: "success", value: await readAttempt(database, row) } : { status: "not_found" };
     },
 
-    async getAttemptMedia(input) {
-      const attempt = await database.selectFrom("learning_attempts").select(["manifest_json", "projection", "step_option_id"])
-        .where("id", "=", input.attemptId).where("user_id", "=", input.userId).executeTakeFirst();
-      if (!attempt || attempt.projection !== "video") return { status: "not_found" };
-      if (learningOptionUnderReview(attempt.step_option_id)) return { status: "resource_changed" };
-      const manifest = parseStoredAttemptManifest(attempt.manifest_json);
-      if (manifest.projection === "review") return { status: "not_found" };
-      const publicManifest = toPublicAttemptManifest(manifest);
-      if (publicManifest.projection !== "video" || publicManifest.externalUrl) return { status: "not_found" };
-      const resource = await database.selectFrom("learning_resource_revisions")
-        .innerJoin("learning_resources", "learning_resources.id", "learning_resource_revisions.resource_id")
-        .innerJoin("content_items", "content_items.id", "learning_resources.source_content_id")
-        .select(["content_items.status", "learning_resources.retired_at"])
-        .where("learning_resource_revisions.id", "=", manifest.resourceRevisionId)
-        .where("learning_resources.source_content_id", "=", manifest.sourceContentId)
-        .executeTakeFirst();
-      if (!resource || resource.retired_at || resource.status !== "published") return { status: "resource_changed" };
-      const asset = await database.selectFrom("content_assets")
-        .select(["status", "storage_bucket", "storage_path"])
-        .where("content_item_id", "=", manifest.sourceContentId)
-        .where("kind", "=", "video").where("status", "=", "ready")
-        .orderBy("created_at", "desc").executeTakeFirst();
-      if (!asset) return { status: "resource_changed" };
-      const lifetimeSeconds = 10 * 60;
-      const downloadUrl = await createContentAssetDownloadUrl(
-        asset,
-        configuration.assetStorage,
-        lifetimeSeconds,
-      );
-      return downloadUrl ? {
-        status: "success",
-        value: {
-          downloadUrl,
-          expiresAt: new Date(Date.now() + lifetimeSeconds * 1_000).toISOString(),
-        },
-      } : { status: "resource_changed" };
-    },
-
     async getEnrollmentProgress(input) {
       const progress = await readLearningEnrollmentProgress(database, input.enrollmentId, input.userId, input.includeOpenAttempts);
       return progress ? { status: "success", value: progress } : { status: "not_found" };
@@ -900,8 +814,6 @@ export function createPostgresLearningActivityMethods(
 
     async updateAttemptResume(input) {
       return database.transaction().execute(async (transaction) => {
-        // A video heartbeat can complete the step, unit and route.
-        if (input.request.kind === "video") await lockLearningRewards(transaction, input.userId);
         return withReceipt(transaction, {
         idempotencyKey: input.idempotencyKey,
         request: { attemptId: input.attemptId, operation: "resume", ...input.request },
@@ -912,9 +824,7 @@ export function createPostgresLearningActivityMethods(
         if (locked.status !== "success") return locked;
         const row = locked.value;
         const manifest = parseStoredAttemptManifest(row.manifest_json);
-        if (manifest.projection === "review") return { status: "invalid_state" };
         const resume = LearningAttemptResumeSchema.parse(row.resume_json);
-        if (input.request.kind === "guide") {
           if (manifest.projection !== "guide") return { status: "invalid_state" };
           const publicManifest = toPublicAttemptManifest(manifest);
           if (publicManifest.projection !== "guide" || input.request.sectionIndex >= publicManifest.sections.length) {
@@ -924,31 +834,6 @@ export function createPostgresLearningActivityMethods(
             offsetPercent: input.request.offsetPercent,
             sectionIndex: input.request.sectionIndex,
           };
-        } else {
-          if (manifest.projection !== "video") return { status: "invalid_state" };
-          const publicManifest = toPublicAttemptManifest(manifest);
-          if (publicManifest.projection !== "video") return { status: "invalid_state" };
-          if (publicManifest.durationSeconds === null && resume.videoDurationSeconds === null &&
-            input.request.durationSeconds !== undefined) {
-            resume.videoDurationSeconds = input.request.durationSeconds;
-          }
-          const bounds = videoBounds(manifest, resume);
-          const maximumPosition = publicManifest.durationSeconds ?? resume.videoDurationSeconds ?? bounds?.endSeconds ?? 0;
-          if (!bounds || input.request.positionSeconds > maximumPosition + 1 ||
-            input.request.observedRanges.some((range) => range.endSeconds - range.startSeconds > 30) ||
-            input.request.observedRanges.reduce((sum, range) => sum + range.endSeconds - range.startSeconds, 0) > 45) {
-            return { status: "invalid_state" };
-          }
-          resume.videoPositionSeconds = Math.min(input.request.positionSeconds, maximumPosition);
-          resume.observedRanges = mergeRanges(resume.observedRanges, input.request.observedRanges, bounds);
-          const rule = manifest.completionRule;
-          if (rule.type === "video" && publicManifest.projection === "video" &&
-            publicManifest.externalUrl === null &&
-            videoCoverage(manifest, resume) >= rule.minimumCoveragePercent / 100) {
-            const completed = await finishAttempt(transaction, row, manifest, resume, "observed", acceptedAt);
-            return mutationResponse(transaction, completed.row, input.userId, null, completed.awards);
-          }
-        }
         const updated = await transaction.updateTable("learning_attempts").set({
           resume_json: resume as unknown as JsonValue,
           row_version: row.row_version + 1,
@@ -1223,7 +1108,7 @@ export function createPostgresLearningActivityMethods(
         if (manifest.projection === "review") return { status: "invalid_state" };
         if (!(await available(transaction, manifest))) return { status: "resource_changed" };
         const resume = LearningAttemptResumeSchema.parse(row.resume_json);
-        let method: "graded" | "observed" | "rated" | "self_reported";
+        let method: "graded" | "rated" | "self_reported";
         if (manifest.projection === "quiz") {
           if (!manifestItemIds(manifest).every((itemId) => resume.answeredItemIds.includes(itemId))) {
             return { status: "invalid_state" };
@@ -1234,21 +1119,9 @@ export function createPostgresLearningActivityMethods(
             return { status: "invalid_state" };
           }
           method = "rated";
-        } else if (manifest.projection === "guide") {
+        } else {
           if (input.request.confirmation !== true) return { status: "invalid_state" };
           method = "self_reported";
-        } else {
-          const publicManifest = toPublicAttemptManifest(manifest);
-          const rule = manifest.completionRule;
-          if (publicManifest.projection !== "video" || rule.type !== "video") return { status: "invalid_state" };
-          const coverageObserved = publicManifest.externalUrl === null && videoBounds(manifest, resume) !== null &&
-            videoCoverage(manifest, resume) >= rule.minimumCoveragePercent / 100;
-          if (coverageObserved) {
-            method = "observed";
-          } else {
-            if (input.request.confirmation !== true) return { status: "invalid_state" };
-            method = "self_reported";
-          }
         }
         const completed = await finishAttempt(transaction, row, manifest, resume, method, acceptedAt);
         return mutationResponse(transaction, completed.row, input.userId, null, completed.awards);

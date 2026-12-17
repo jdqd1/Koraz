@@ -87,14 +87,12 @@ export const activityLabelByProjection = {
   flashcards: "Repasar tarjetas",
   guide: "Leer guía",
   quiz: "Responder cuestionario",
-  video: "Ver video",
 } as const;
 
 export const activityPurposeByProjection = {
   flashcards: "recall",
   guide: "understand",
   quiz: "check",
-  video: "understand",
 } as const;
 
 type ReadyMaterialDetail = Extract<LearningEditorMaterialDetail, { status: "ready" }>;
@@ -182,7 +180,6 @@ export function editorDraftFromDetail(path: LearningPathDetail): EditorDraft {
                 objectiveIds: [...mapping.objectiveIds],
               })),
               selectedItemIds: [...option.config.selectedItemIds],
-              videoRange: option.config.videoRange ? { ...option.config.videoRange } : undefined,
             },
             estimatedMinutes: option.estimatedMinutes,
             id: option.id,

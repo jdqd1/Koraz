@@ -9,7 +9,7 @@ export type PublishedContentSearchResult = {
   excerptType: "content" | "metadata";
   href: string;
   id: string;
-  kind: "guide" | "video";
+  kind: "guide";
   title: string;
   topic: string;
 };
@@ -17,7 +17,6 @@ export type PublishedContentSearchResult = {
 export type PublishedContentSearchResponse = {
   guides: PublishedContentSearchResult[];
   query: string;
-  videos: PublishedContentSearchResult[];
 };
 
 type SearchRow = {
@@ -134,7 +133,7 @@ function searchExcerpt(value: string, query: string) {
 }
 
 function toSearchResult(row: SearchRow, query: string): RankedSearchResult | null {
-  if (row.kind !== "guide" && row.kind !== "video") return null;
+  if (row.kind !== "guide") return null;
   const tokens = queryTokens(query);
   const contentText = publishedContentSearchText(row.kind, row.content);
   const normalizedContent = normalizedSearchValue(contentText);
@@ -159,7 +158,7 @@ export async function searchPublishedContent(
 ): Promise<PublishedContentSearchResponse> {
   const query = input.query.trim().slice(0, 120);
   const tokens = queryTokens(query);
-  if (!query || tokens.length === 0) return { guides: [], query: "", videos: [] };
+  if (!query || tokens.length === 0) return { guides: [], query: "" };
 
   const normalizedQuery = normalizedSearchValue(query);
   const tsQuery = tokens.map((token) => `${token}:*`).join(" & ");
@@ -193,7 +192,7 @@ export async function searchPublishedContent(
       cross join search_query
       where item.status = 'published'
         and item.catalog_visibility = 'catalog'
-        and item.kind in ('guide', 'video')
+        and item.kind = 'guide'
         and item.search_vector @@ search_query.query
     ),
     ranked as (
@@ -242,16 +241,10 @@ export async function searchPublishedContent(
 
   return {
     guides: ranked
-      .filter((item) => item.kind === "guide")
       .sort(byScore)
       .slice(0, limitPerKind)
       .map(stripScore),
     query,
-    videos: ranked
-      .filter((item) => item.kind === "video")
-      .sort(byScore)
-      .slice(0, limitPerKind)
-      .map(stripScore),
   };
 }
 

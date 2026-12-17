@@ -37,7 +37,7 @@ const orderResponseSchema = z.object({
 
 type TopicItemSummary = {
   id: string;
-  kind: "guide" | "video";
+  kind: "guide";
   status: ContentItem["status"];
   subjectIds: string[];
   title: string;
@@ -92,7 +92,7 @@ function contentItemTopics(item: ContentItem) {
 }
 
 function toTopicItemSummary(item: ContentItem): TopicItemSummary | null {
-  if (item.kind !== "guide" && item.kind !== "video") return null;
+  if (item.kind !== "guide") return null;
   return {
     id: item.id,
     kind: item.kind,
@@ -674,7 +674,7 @@ export function TopicItemManager({
         {topicItems.length > 1 && <small>Arrastra el icono de puntos para reorganizar.</small>}
       </header>
       {topicItems.length === 0 ? (
-        <p className={styles.empty}>Todavía no hay guías o videos asociados a este tema.</p>
+        <p className={styles.empty}>Todavía no hay guías asociadas a este tema.</p>
       ) : (
         <div className={styles.list}>
           {topicItems.map((item) => (
@@ -724,7 +724,7 @@ export function TopicItemManager({
               </button>
               <div className={styles.copy}>
                 <strong>{item.title}</strong>
-                <span>{item.kind === "guide" ? "Guía" : "Video"} · {statusLabels[item.status]}</span>
+                <span>Guía · {statusLabels[item.status]}</span>
               </div>
               <div className={styles.actions}>
                 <button

@@ -14,7 +14,7 @@ const plannedJourney = [
   {
     number: "02",
     title: "Experiencia de estudio",
-    description: "Dos lecciones iniciales, video protegido y guía descargable con contenidos reales.",
+    description: "Dos lecciones iniciales y una guía descargable.",
   },
   {
     number: "03",
@@ -125,10 +125,6 @@ export default async function CoursePage({ params }: CoursePageProps) {
               <p>{item.description}</p>
             </article>
           ))}
-          <p className="video-note">
-            <strong>Estado actual:</strong> no hay videos, matrículas ni materiales académicos publicados. La carga
-            permanecerá deshabilitada hasta contar con permisos editoriales y un proveedor de pruebas configurado.
-          </p>
         </div>
       </section>
 

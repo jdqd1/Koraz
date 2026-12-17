@@ -153,7 +153,7 @@ export function CoursesScreen({ isAdministrator = false }: { isAdministrator?: b
 
         <div className="course-list" id="courses-list-title">
           {visibleCourses.map((course) => (
-            <Link className="course-list-row" href="/clases/reproductor" key={course.title}>
+            <div className="course-list-row" key={course.title}>
               <span className="course-list-image"><Image src={course.image} alt="" fill sizes="140px" /></span>
               <span className="course-list-copy">
                 <strong>{course.title}</strong>
@@ -162,8 +162,7 @@ export function CoursesScreen({ isAdministrator = false }: { isAdministrator?: b
                 <small><BookOpenText size={15} /> {course.modules} <Clock size={15} /> {course.hours} <span>•</span> {course.date}</small>
               </span>
               <ProgressRing percentage={course.percentage} color={course.color} />
-              <ArrowRight className="course-row-arrow" size={23} />
-            </Link>
+            </div>
           ))}
           {visibleCourses.length === 0 && <p className="empty-course-state">No encontramos cursos con esos filtros.</p>}
         </div>

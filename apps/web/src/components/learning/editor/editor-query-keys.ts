@@ -1,6 +1,6 @@
 export type EditorQueryScope = readonly ["route-editor", string, string];
 export type MaterialFilters = {
-  projection: "" | "flashcards" | "guide" | "quiz" | "video";
+  projection: "" | "flashcards" | "guide" | "quiz";
   q: string;
   topic: string;
 };

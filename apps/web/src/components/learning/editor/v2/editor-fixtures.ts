@@ -5,7 +5,7 @@ export function editorV2FixturePackage(): RoutePackage {
   const base = { objectiveKey: "objective", relatedObjectiveKeys: [], phase: "retrieve", required: true, sourceKeys: ["source"], representation: "text", hints: [], use: "learning", prompt: "Pregunta sintética", feedback: { explanation: "Explicación sintética", commonError: "", sourceKeys: ["source"] }, misconceptionMappings: [], alternativeActivityKey: null };
   const activity = (key: string, kind: string, payload: unknown) => ({ ...base, key, equivalenceKey: `family-${key}`, kind, payload });
   const activities = [
-    activity("study", "study", { body: "Texto de ejemplo", focusSpans: [], assetKey: null, scaffold: "explanation", videoRange: null }),
+    activity("study", "study", { body: "Texto de ejemplo", focusSpans: [], assetKey: null, scaffold: "explanation" }),
     activity("choice", "single_choice", { options: [{ key: "a", text: "A" }, { key: "b", text: "B" }], correctKey: "a", distractorFeedback: { b: "Explicación" } }),
     activity("short", "short_answer", { acceptedAnswers: ["respuesta"], maxChars: 100, modelAnswer: "respuesta", normalization: "nfkc-lower-space" }),
     activity("constructed", "constructed_response", { rubric: [{ key: "criterion", criterion: "Criterio", example: "Ejemplo" }], modelAnswer: "Ejemplo", verificationActivityKey: "choice" }),

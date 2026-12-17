@@ -1,7 +1,6 @@
 import { z } from "zod";
 
 export const StudyCatalogKindSchema = z.enum([
-  "video",
   "guide",
   "quiz",
   "flashcards",
@@ -11,12 +10,10 @@ export const StudyCatalogKindSchema = z.enum([
 export const StudyCatalogItemSchema = z.object({
   estimatedMinutes: z.number().int().min(0).max(100_000).nullable(),
   featured: z.boolean(),
-  hasEmbeddedGuide: z.boolean(),
   hasFlashcards: z.boolean(),
   hasQuiz: z.boolean(),
   id: z.string().uuid(),
   kind: StudyCatalogKindSchema,
-  linkedVideoId: z.string().uuid().nullable(),
   publishedAt: z.string().datetime({ offset: true }).nullable(),
   regions: z.array(z.string().trim().min(1).max(120)).max(12),
   slug: z.string().trim().min(1).max(200).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),

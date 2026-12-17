@@ -29,6 +29,7 @@ export type EditorContentIndexInput = {
   query?: string;
   scope?: "all" | "publications";
   status?: ContentStatus;
+  subjectId?: string;
 };
 
 export type EditorContentIndexPage = {
@@ -70,28 +71,14 @@ function stringArray(value: JsonValue | null) {
 }
 
 function compactContent(input: {
-  externalUrl: string | null;
   kind: ContentKind;
-  linkedVideoId: string | null;
   regions: JsonValue | null;
 }) {
   const regions = stringArray(input.regions);
-  if (input.kind === "video") {
-    return {
-      description: "",
-      durationSeconds: null,
-      externalUrl: input.externalUrl,
-      guide: { document: null, sections: [] },
-      keyPoints: [],
-      quiz: { questions: [] },
-      regions,
-    };
-  }
   if (input.kind === "guide") {
     return {
       document: null,
       keyPoints: [],
-      linkedVideoId: input.linkedVideoId,
       quiz: { questions: [] },
       regions,
       sections: [],
@@ -107,11 +94,9 @@ type IndexRow = {
   catalog_visibility: "catalog" | "hidden";
   created_at: Date | string;
   estimated_minutes: number | null;
-  external_url: string | null;
   id: string;
   is_featured: boolean;
   kind: ContentKind;
-  linked_video_id: string | null;
   published_at: Date | string | null;
   regions: JsonValue | null;
   slug: string;
@@ -151,7 +136,7 @@ async function latestAssetsByContent(database: DatabaseClient, ids: string[]) {
   if (ids.length === 0) return new Map<string, {
     content_item_id: string;
     id: string;
-    kind: "video" | "document" | "image";
+    kind: "document" | "image";
     mime_type: string;
     original_file_name: string;
     size_bytes: string;
@@ -169,6 +154,7 @@ async function latestAssetsByContent(database: DatabaseClient, ids: string[]) {
       "size_bytes",
       "status",
     ])
+    .where("kind", "in", ["document", "image"])
     .where("content_item_id", "in", ids)
     .execute();
   assets.sort((left, right) => {
@@ -203,9 +189,7 @@ function compactItem(
     authorUserId: row.author_user_id,
     catalogVisibility: row.catalog_visibility,
     content: compactContent({
-      externalUrl: row.external_url,
       kind: row.kind,
-      linkedVideoId: row.linked_video_id,
       regions: row.regions,
     }),
     createdAt: toIso(row.created_at),
@@ -237,30 +221,8 @@ function searchTsquery(value: string) {
   return tokens.slice(0, 12).map((token) => `${token}:*`).join(" & ");
 }
 
-function accessPredicate(input: NormalizedEditorContentIndexInput, alias = "item") {
-  if (alias === "linked_video") {
-    return sql<boolean>`(${input.canEditAll} or linked_video.author_user_id = ${input.actorUserId})`;
-  }
-  return sql<boolean>`(${input.canEditAll} or item.author_user_id = ${input.actorUserId})`;
-}
-
-function independentPublicationPredicate(input: NormalizedEditorContentIndexInput) {
-  return sql<boolean>`not (
-    item.kind::text = 'guide'
-    and nullif(item.content ->> 'linkedVideoId', '') is not null
-    and exists (
-      select 1
-      from public.content_items as linked_video
-      where linked_video.id::text = nullif(item.content ->> 'linkedVideoId', '')
-        and linked_video.kind::text = 'video'
-        and ${accessPredicate(input, "linked_video")}
-    )
-  )`;
-}
-
 function editorFilterPredicate(
   input: NormalizedEditorContentIndexInput,
-  forcePublications = false,
 ) {
   const tsquery = searchTsquery(input.query);
   const normalizedQuery = normalizeSearch(input.query);
@@ -271,6 +233,12 @@ function editorFilterPredicate(
   const statusPredicate = input.status
     ? sql<boolean>`item.status::text = ${input.status}`
     : sql<boolean>`true`;
+  const subjectPredicate = input.subjectId
+    ? sql<boolean>`exists (
+        select 1 from public.content_subjects as assignment
+        where assignment.content_item_id = item.id and assignment.subject_id = ${input.subjectId}
+      )`
+    : sql<boolean>`true`;
   const searchPredicate = input.scope === "publications" && normalizedQuery
     ? sql<boolean>`public.cediah_search_normalize(item.title) like ${`%${normalizedQuery}%`}`
     : tsquery
@@ -279,15 +247,13 @@ function editorFilterPredicate(
           or public.cediah_search_normalize(item.slug) like ${`%${slugNeedle}%`}
         )`
       : sql<boolean>`true`;
-  const scopePredicate = forcePublications || input.scope === "publications"
-    ? independentPublicationPredicate(input)
-    : sql<boolean>`true`;
   return sql<boolean>`
-    ${accessPredicate(input)}
+    (${input.canEditAll} or item.author_user_id = ${input.actorUserId})
+    and item.kind in ('guide','quiz','flashcards','topic')
     and ${kindPredicate}
     and ${statusPredicate}
+    and ${subjectPredicate}
     and ${searchPredicate}
-    and ${scopePredicate}
   `;
 }
 
@@ -322,11 +288,9 @@ export async function listEditorContentIndex(
       item.catalog_visibility,
       item.created_at,
       item.estimated_minutes,
-      nullif(item.content ->> 'externalUrl', '') as external_url,
       item.id,
       item.is_featured,
       item.kind,
-      nullif(item.content ->> 'linkedVideoId', '') as linked_video_id,
       item.published_at,
       case
         when jsonb_typeof(item.content -> 'regions') = 'array' then item.content -> 'regions'
@@ -349,16 +313,9 @@ export async function listEditorContentIndex(
     from public.content_items as item
     where ${editorFilterPredicate(input)}
   `.execute(database);
-  const countPublications = sql<CountRow>`
-    select count(*)::integer as count
-    from public.content_items as item
-    where ${editorFilterPredicate(input, true)}
-  `.execute(database);
-
-  const [result, totalItemsResult, totalPublicationsResult] = await Promise.all([
+  const [result, totalItemsResult] = await Promise.all([
     selectRows,
     countItems,
-    countPublications,
   ]);
   const hasMore = result.rows.length > input.limit;
   const pageRows = hasMore ? result.rows.slice(0, input.limit) : result.rows;
@@ -380,7 +337,7 @@ export async function listEditorContentIndex(
         ? encodeEditorContentCursor({ id: last.id, updatedAt: toIso(last.updated_at) })
         : null,
       totalItems: Number(totalItemsResult.rows[0]?.count ?? 0),
-      totalPublications: Number(totalPublicationsResult.rows[0]?.count ?? 0),
+      totalPublications: Number(totalItemsResult.rows[0]?.count ?? 0),
     },
     items,
   };
@@ -393,6 +350,7 @@ export async function getEditorContentItem(
   const row = await database
     .selectFrom("content_items")
     .selectAll()
+    .where("kind", "in", ["guide", "quiz", "flashcards", "topic"])
     .where("id", "=", input.contentId)
     .$if(!input.canEditAll, (query) => query.where("author_user_id", "=", input.actorUserId))
     .executeTakeFirst();

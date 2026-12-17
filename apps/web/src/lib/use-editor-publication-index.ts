@@ -9,12 +9,13 @@ import {
   type ContentStatus,
   type ContentWorkspaceResponse,
 } from "@cediah/contracts";
-import { getIndependentPublications } from "./content-guide-links";
+
 
 type PublicationFilters = {
   kind: "all" | ContentKind;
   query: string;
   status: "all" | ContentStatus;
+  subjectId: string;
 };
 
 type RemoteIndexState = {
@@ -36,12 +37,13 @@ function normalizeSearch(value: string) {
 
 function filterLocal(items: readonly ContentItem[], filters: PublicationFilters) {
   const text = normalizeSearch(filters.query.trim());
-  return getIndependentPublications(items)
+  return items
     .filter((current) => {
       const title = normalizeSearch(current.title);
       return (
         (!text || title.includes(text)) &&
         (filters.kind === "all" || current.kind === filters.kind) &&
+        (!filters.subjectId || current.subjectIds.includes(filters.subjectId)) &&
         (filters.status === "all" || current.status === filters.status)
       );
     })
@@ -53,6 +55,7 @@ function publicationFilterKey(filters: PublicationFilters) {
     filters.query.trim(),
     filters.kind,
     filters.status,
+    filters.subjectId,
   ]);
 }
 
@@ -70,7 +73,7 @@ async function requestPublicationPage(
   signal?: AbortSignal,
 ) {
   const filtersActive = Boolean(
-    filters.query.trim() || filters.kind !== "all" || filters.status !== "all",
+    filters.subjectId || filters.query.trim() || filters.kind !== "all" || filters.status !== "all",
   );
   const params = new URLSearchParams({
     includeWorkspace: "0",
@@ -80,6 +83,7 @@ async function requestPublicationPage(
   if (filters.query.trim()) params.set("q", filters.query.trim());
   if (filters.kind !== "all") params.set("kind", filters.kind);
   if (filters.status !== "all") params.set("status", filters.status);
+  if (filters.subjectId) params.set("subjectId", filters.subjectId);
   if (cursor) params.set("cursor", cursor);
 
   const response = await fetch(`/api/editor/content-index?${params.toString()}`, {
@@ -116,12 +120,14 @@ export function useEditorPublicationIndex(input: {
   kindFilter: "all" | ContentKind;
   query: string;
   statusFilter: "all" | ContentStatus;
+  subjectFilter: string;
 }) {
   const filters = useMemo<PublicationFilters>(() => ({
     kind: input.kindFilter,
     query: input.query,
     status: input.statusFilter,
-  }), [input.kindFilter, input.query, input.statusFilter]);
+    subjectId: input.subjectFilter,
+  }), [input.kindFilter, input.query, input.statusFilter, input.subjectFilter]);
   const key = publicationFilterKey(filters);
   const localItems = useMemo(
     () => filterLocal(input.items, filters),
@@ -129,7 +135,7 @@ export function useEditorPublicationIndex(input: {
   );
   const version = corpusVersion(input.items);
   const filtersActive = Boolean(
-    filters.query.trim() || filters.kind !== "all" || filters.status !== "all",
+    filters.subjectId || filters.query.trim() || filters.kind !== "all" || filters.status !== "all",
   );
   const legacyMayBeTruncated = !input.initialWorkspace.index && input.initialWorkspace.items.length >= 200;
   const initialMayBeTruncated = Boolean(input.initialWorkspace.index?.nextCursor);

@@ -68,7 +68,6 @@ function legacyDetail(): LearningPathDetail {
               guideSectionIndexes: [1, 3],
               objectiveMappings: [{ itemId: ids.item, objectiveIds: [secondObjective] }],
               selectedItemIds: [ids.item],
-              videoRange: { endSeconds: 80, startSeconds: 20 },
             },
             estimatedMinutes: null,
             id: ids.option,
@@ -105,7 +104,6 @@ describe("route editor model", () => {
       config: {
         guideSectionIndexes: [1, 3],
         selectedItemIds: [ids.item],
-        videoRange: { endSeconds: 80, startSeconds: 20 },
       },
       label: "Etiqueta propia",
       rewardVersion: 6,

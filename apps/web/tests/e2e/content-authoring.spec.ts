@@ -8,7 +8,6 @@ test.use({ actionTimeout: 15_000 });
 test.beforeEach(async ({ context, page }) => {
   await context.addCookies([{ name: "practice_fixture", value: "editor", url: "http://127.0.0.1:31044" }]);
   await page.goto("/panel/contenido");
-  await page.getByRole("button", { name: "Expandir publicaciones" }).click();
 });
 
 test("repairs, saves, reopens and publishes a legacy quiz with stable option identities", async ({ page, context }, info) => {
@@ -35,7 +34,6 @@ test("repairs, saves, reopens and publishes a legacy quiz with stable option ide
     id: original.id, optionIds: original.optionIds, memoryVersion: original.memoryVersion + 1,
   });
   await page.reload();
-  await page.getByRole("button", { name: "Expandir publicaciones" }).click();
   await item.click();
   await page.getByRole("button", { name: /Qué opción contiene la palabra término/ }).click();
   await expect(option).toHaveValue("Término con tilde");

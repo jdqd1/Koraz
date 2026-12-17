@@ -7,15 +7,6 @@ const KEY_POINT_CONTAINER_TYPES = new Set([
   "tableCell",
   "tableHeader",
 ]);
-const LINKABLE_BLOCK_TYPES = new Set([
-  "blockquote",
-  "heading",
-  "listItem",
-  "paragraph",
-  "tableCell",
-  "tableHeader",
-]);
-
 function asNode(value: unknown): JsonNode | null {
   return typeof value === "object" && value !== null ? value as JsonNode : null;
 }
@@ -143,38 +134,4 @@ export function mergeGuideKeyPoints(
   }
 
   return merged;
-}
-
-export function isGuideKeyPointLinked(source: unknown, point: string): boolean {
-  const target = normalizeGuideKeyPoint(point);
-  if (!target) return false;
-  let linked = false;
-
-  const visit = (value: unknown, depth = 0) => {
-    if (linked || depth > 100) return;
-    if (Array.isArray(value)) {
-      value.forEach((child) => visit(child, depth + 1));
-      return;
-    }
-
-    const node = asNode(value);
-    if (!node) return;
-
-    if (typeof node.type === "string" && LINKABLE_BLOCK_TYPES.has(node.type)) {
-      const raw = nodeText(node).replace(KEY_POINT_PREFIX, "");
-      const candidate = normalizeGuideKeyPoint(raw);
-      if (
-        candidate &&
-        (candidate.includes(target) || (candidate.length >= 24 && target.includes(candidate)))
-      ) {
-        linked = true;
-        return;
-      }
-    }
-
-    childrenOf(node).forEach((child) => visit(child, depth + 1));
-  };
-
-  visit(source);
-  return linked;
 }

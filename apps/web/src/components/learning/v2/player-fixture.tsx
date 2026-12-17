@@ -10,7 +10,7 @@ import { V2Player } from "./player";
 export function playerFixture(kind = "study") {
   const fixture = studentFixture();
   const base = { key: "practice-a", objectiveKey: "objective-a", phase: kind === "study" ? "learn" : "retrieve", representation: "text", prompt: kind === "study" ? "Comprende la relación entre A y B" : kind === "constructed_response" ? "Explica cómo se relacionan A y B" : "Recupera la relación entre A y B" };
-  const activeActivity = V2PublicActivitySchema.parse({ ...base, kind, payload: kind === "study" ? { body: "EXPLICACION_PREVIA: A precede a B en este ejemplo sintético.", focusSpans: [{ start: 20, end: 32 }], assetKey: null, scaffold: "explanation", videoRange: null } : kind === "single_choice" ? { options: [{ key: "a", text: "A precede a B" }, { key: "b", text: "B precede a A" }] } : { maxChars: kind === "short_answer" ? 120 : 4000 } });
+  const activeActivity = V2PublicActivitySchema.parse({ ...base, kind, payload: kind === "study" ? { body: "EXPLICACION_PREVIA: A precede a B en este ejemplo sintético.", focusSpans: [{ start: 20, end: 32 }], assetKey: null, scaffold: "explanation" } : kind === "single_choice" ? { options: [{ key: "a", text: "A precede a B" }, { key: "b", text: "B precede a A" }] } : { maxChars: kind === "short_answer" ? 120 : 4000 } });
   return { ...fixture, attempt: V2AttemptManifestSchema.parse({ ...fixture.attempt, activeActivity }) };
 }
 export function PlayerFixture({ mode }: { mode: string }) {

@@ -12,7 +12,6 @@ const coverIcons: Record<ContentKind, typeof BookOpen> = {
   guide: BookOpen,
   quiz: ClipboardText,
   topic: Compass,
-  video: PlayCircle,
 };
 
 export function ContentTypeCover({
@@ -31,7 +30,7 @@ export function ContentTypeCover({
     >
       <span className="content-type-cover-accent" />
       <span className="content-type-cover-glyph">
-        <Icon size={25} weight={kind === "video" ? "fill" : "regular"} />
+        <Icon size={25} weight="regular" />
       </span>
     </span>
   );

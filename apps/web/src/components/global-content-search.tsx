@@ -16,7 +16,7 @@ import {
   type ContentSearchResult,
 } from "@/lib/content-search";
 
-const emptyResponse: ContentSearchResponse = { guides: [], query: "", videos: [] };
+const emptyResponse: ContentSearchResponse = { guides: [], query: "" };
 
 function HighlightedText({ query, value }: { query: string; value: string }) {
   const ranges = getSearchMatchRanges(value, query);
@@ -151,7 +151,7 @@ export function GlobalContentSearch() {
       } catch (requestError) {
         if (requestError instanceof DOMException && requestError.name === "AbortError") return;
         setError(true);
-        setResponse({ guides: [], query: normalizedQuery, videos: [] });
+        setResponse({ guides: [], query: normalizedQuery });
       } finally {
         if (!controller.signal.aborted) setLoading(false);
       }
@@ -169,7 +169,7 @@ export function GlobalContentSearch() {
     setQuery(nextQuery);
     setError(false);
     setLoading(Boolean(normalizedQuery));
-    setResponse(normalizedQuery ? { guides: [], query: normalizedQuery, videos: [] } : emptyResponse);
+    setResponse(normalizedQuery ? { guides: [], query: normalizedQuery } : emptyResponse);
   }
 
   function clearSearch() {

@@ -52,7 +52,6 @@ beforeAll(async () => {
           ],
         },
         keyPoints: [],
-        linkedVideoId: null,
         quiz: { questions: [] },
         regions: ["Abdomen"],
         sections: [],

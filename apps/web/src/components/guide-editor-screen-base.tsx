@@ -91,8 +91,6 @@ const PublishedGuideReader = dynamic(
 );
 
 type GuideDraft = Extract<ContentDraft, { kind: "guide" }>;
-type VideoDraft = Extract<ContentDraft, { kind: "video" }>;
-type EditableGuideDraft = GuideDraft | VideoDraft;
 type QuizQuestion = Extract<ContentDraft, { kind: "quiz" }>[
   "content"
 ]["questions"][number];
@@ -181,42 +179,33 @@ function showBubbleMenuForSelection({ from, to }: { from: number; to: number }) 
   return from !== to;
 }
 
-function guideDocument(draft: EditableGuideDraft) {
-  const guide = draft.kind === "video" ? draft.content.guide : draft.content;
+function guideDocument(draft: GuideDraft) {
+  const guide = draft.content;
   return normalizeMarkdownHighlights(guide.document ?? sectionsToRichTextDocument(guide.sections));
 }
 
-function guideKeyPoints(draft: EditableGuideDraft) {
+function guideKeyPoints(draft: GuideDraft) {
   return draft.content.keyPoints;
 }
 
-function guideQuestions(draft: EditableGuideDraft) {
+function guideQuestions(draft: GuideDraft) {
   return draft.content.quiz.questions;
 }
 
-function withDocument(draft: EditableGuideDraft, document: RichTextDocument): EditableGuideDraft {
+function withDocument(draft: GuideDraft, document: RichTextDocument): GuideDraft {
   const sections = richTextDocumentToSections(document);
-  if (draft.kind === "video") {
-    return {
-      ...draft,
-      content: {
-        ...draft.content,
-        guide: { ...draft.content.guide, document, sections },
-      },
-    };
-  }
   return { ...draft, content: { ...draft.content, document, sections } };
 }
 
-function withKeyPoints(draft: EditableGuideDraft, keyPoints: string[]): EditableGuideDraft {
-  return { ...draft, content: { ...draft.content, keyPoints } } as EditableGuideDraft;
+function withKeyPoints(draft: GuideDraft, keyPoints: string[]): GuideDraft {
+  return { ...draft, content: { ...draft.content, keyPoints } } as GuideDraft;
 }
 
-function withQuestions(draft: EditableGuideDraft, questions: QuizQuestion[]): EditableGuideDraft {
+function withQuestions(draft: GuideDraft, questions: QuizQuestion[]): GuideDraft {
   return {
     ...draft,
     content: { ...draft.content, quiz: { questions } },
-  } as EditableGuideDraft;
+  } as GuideDraft;
 }
 
 function sanitizeEditorJson(content: JSONContent): JSONContent {
@@ -565,7 +554,7 @@ function KeyPointsPanel({
   return (
     <section className={`guide-companion-panel ${collapsed ? "is-collapsed" : ""}`}>
       <header>
-        <button type="button" onClick={() => setCollapsed((value) => !value)}>
+        <button aria-expanded={!collapsed} type="button" onClick={() => setCollapsed((value) => !value)}>
           <span><HighlighterCircle size={19} /> Puntos clave <small className="guide-count guide-count-key-points">{values.length}</small></span>
           {collapsed ? <CaretDown size={16} /> : <CaretUp size={16} />}
         </button>
@@ -649,7 +638,6 @@ function GuideReaderPreview({
         content={{
           document: guideDocument,
           keyPoints,
-          linkedVideoId: null,
           quiz: { questions },
           regions: [],
           sections: [],
@@ -677,13 +665,13 @@ export function GuideEditorScreen({
 }: {
   asset?: ContentAsset | null;
   busy: boolean;
-  draft: EditableGuideDraft;
+  draft: GuideDraft;
   editable: boolean;
   hasUnsavedChanges: boolean;
   focusIssue?: QuizFieldIssue;
   isNew: boolean;
   notice: PlatformNotice | null;
-  onChange: (draft: EditableGuideDraft) => void;
+  onChange: (draft: GuideDraft) => void;
   onLeave: (discard: boolean) => void;
   onDismissNotice: () => void;
   onPrepareEdit: () => Promise<boolean>;
@@ -839,7 +827,7 @@ export function GuideEditorScreen({
       );
       if (currentDraft.kind === "guide") {
         const summary = summaryFromText(richTextDocumentToPlainText(parsed.data));
-        next = { ...next, summary } as EditableGuideDraft;
+        next = { ...next, summary } as GuideDraft;
       }
       onChange(next);
     },
@@ -1098,7 +1086,7 @@ export function GuideEditorScreen({
     if (hasUnsavedChanges) {
       openExitPrompt({ kind: "panel" });
     }
-    else onLeave(isNew && draft.kind === "guide");
+    else onLeave(isNew);
   }
 
   async function saveAndLeave() {
@@ -1287,8 +1275,7 @@ export function GuideEditorScreen({
           <ArrowLeft size={18} />
         </button>
         <div className="guide-editor-title-block">
-          {draft.kind === "guide" ? (
-            editingTitle ? (
+            {editingTitle ? (
               <input
                 aria-label="Título de la guía"
                 autoFocus
@@ -1318,10 +1305,7 @@ export function GuideEditorScreen({
               >
                 {draft.title || "Título de la guía"}
               </button>
-            )
-          ) : (
-            <h2>Guía de {draft.title || "nuevo video"}</h2>
-          )}
+            )}
           <small>
             <span className={`guide-editor-status guide-editor-status-${status}`}>{statusLabels[status]}</span>
             {hasUnsavedChanges ? "Cambios sin guardar" : "Todo guardado"}
@@ -1522,6 +1506,7 @@ export function GuideEditorScreen({
           <aside className={`guide-editor-outline${outlineCollapsed && mobileDrawer !== "outline" ? " is-collapsed" : ""}${mobileDrawer === "outline" ? " is-mobile-open" : ""}`} aria-label="Índice de la guía">
             <header>
               <button
+                title={outlineCollapsed ? "Mostrar índice" : "Contraer índice"}
                 aria-controls="guide-editor-outline-content"
                 aria-expanded={mobileDrawer === "outline" || !outlineCollapsed}
                 aria-label={mobileDrawer === "outline" || !outlineCollapsed ? "Contraer índice de la guía" : "Expandir índice de la guía"}
@@ -1545,7 +1530,6 @@ export function GuideEditorScreen({
                         type="button"
                         onClick={() => {
                           setActiveOutline(index);
-                          setOutlineCollapsed(true);
                           runAfterClosingMobileDrawer(() => {
                             const headings = canvasRef.current?.querySelectorAll(".ProseMirror h1, .ProseMirror h2, .ProseMirror h3");
                             headings?.[index]?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -1584,9 +1568,9 @@ export function GuideEditorScreen({
             onContextMenu={handleTableContextMenu}
             onMouseMove={handleTablePointerMove}
           >
-            <div className="guide-editor-canvas-label">
+            {isEditing && <div className="guide-editor-canvas-label">
               <span><TableIcon aria-hidden="true" size={15} /> Pega una tabla o escribe Markdown: usa ==texto== para importar resaltados automáticamente.</span>
-            </div>
+            </div>}
             <div onPasteCapture={handlePlainPaste}>
               <EditorContent editor={editor} />
             </div>
@@ -1699,6 +1683,7 @@ export function GuideEditorScreen({
             <section className={`guide-companions-container${companionsCollapsed && mobileDrawer !== "companions" ? " is-collapsed" : ""}`}>
               <header>
                 <button
+                  title={companionsCollapsed ? "Mostrar complementos" : "Contraer complementos"}
                   aria-controls="guide-editor-companions-content"
                   aria-expanded={mobileDrawer === "companions" || !companionsCollapsed}
                   aria-label={mobileDrawer === "companions" || !companionsCollapsed ? "Contraer complementos de la guía" : "Expandir complementos de la guía"}

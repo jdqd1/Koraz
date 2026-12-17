@@ -79,34 +79,21 @@ function questionBack(question: {
 
 function adapterContent(row: ContentRow, projection: LearningProjection): unknown {
   const draft = draftFromRow(row);
-  if (projection === "video") {
-    if (draft.kind !== "video") return null;
-    return {
-      durationSeconds: draft.content.durationSeconds,
-      externalUrl: draft.content.externalUrl,
-    };
-  }
   if (projection === "guide") {
     if (draft.kind === "guide") {
       return { document: draft.content.document, sections: draft.content.sections };
-    }
-    if (draft.kind === "video") {
-      return {
-        document: draft.content.guide.document,
-        sections: draft.content.guide.sections,
-      };
     }
     return null;
   }
   if (projection === "quiz") {
     if (draft.kind === "quiz") return { questions: draft.content.questions };
-    if (draft.kind === "video" || draft.kind === "guide") {
+    if (draft.kind === "guide") {
       return { questions: draft.content.quiz.questions };
     }
     return null;
   }
   if (draft.kind === "flashcards") return { cards: draft.content.cards };
-  if (draft.kind === "video" || draft.kind === "guide" || draft.kind === "quiz") {
+  if (draft.kind === "guide" || draft.kind === "quiz") {
     const questions = draft.kind === "quiz"
       ? draft.content.questions
       : draft.content.quiz.questions;
@@ -126,35 +113,16 @@ function adapterContent(row: ContentRow, projection: LearningProjection): unknow
 async function canonicalContentRow(
   database: LearningContentReader,
   sourceContentId: string,
-  projection: LearningProjection,
 ) {
-  let row = await database
+  const row = await database
     .selectFrom("content_items")
     .selectAll()
     .where("id", "=", sourceContentId)
+    .where("kind", "in", ["guide", "quiz", "flashcards"])
     .where("status", "=", "published")
     .executeTakeFirst();
   if (!row) return null;
 
-  if (row.kind === "video" && projection !== "video") {
-    const linkedGuide = await database
-      .selectFrom("content_items")
-      .selectAll()
-      .where("kind", "=", "guide")
-      .where("status", "=", "published")
-      .where(
-        (expression) => expression.fn("jsonb_extract_path_text", [
-          "content_items.content",
-          expression.val("linkedVideoId"),
-        ]),
-        "=",
-        row.id,
-      )
-      .orderBy("updated_at", "desc")
-      .orderBy("id", "asc")
-      .executeTakeFirst();
-    if (linkedGuide) row = linkedGuide;
-  }
   return row;
 }
 
@@ -167,7 +135,7 @@ export async function readCanonicalPublishedLearningContent(
   },
 ): Promise<CanonicalLearningContentRead> {
   if (!LearningProjectionSchema.safeParse(input.projection).success) return { status: "not_found" };
-  const row = await canonicalContentRow(database, input.sourceContentId, input.projection);
+  const row = await canonicalContentRow(database, input.sourceContentId);
   if (!row || (row.catalog_visibility === "guided_only" && !input.allowGuidedOnly)) {
     return { status: "not_found" };
   }

@@ -24,7 +24,7 @@ import { resolveGuidedUser, sendGuidedUserError } from "./http.js";
 
 const PathParamsSchema = z.strictObject({ pathId: z.string().uuid() });
 const MaterialParamsSchema = z.strictObject({ contentId: z.string().uuid() });
-const MaterialDetailQuerySchema = z.strictObject({ projection: z.enum(["video", "guide", "quiz", "flashcards"]) });
+const MaterialDetailQuerySchema = z.strictObject({ projection: z.enum(["guide", "quiz", "flashcards"]) });
 const OptionMaterialParamsSchema = z.strictObject({
   optionId: z.string().uuid(),
   pathId: z.string().uuid(),

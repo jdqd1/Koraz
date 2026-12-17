@@ -219,19 +219,17 @@ const stepIds = [uuid(105), uuid(106), uuid(107), uuid(108), uuid(109), uuid(110
 
 function option(
   stepIndex: number,
-  projection: "video" | "guide" | "quiz" | "flashcards",
+  projection: "guide" | "quiz" | "flashcards",
   isDefault = true,
 ): LearningPathDetail["version"]["units"][number]["steps"][number]["options"][number] {
   return {
-    completionRule: projection === "video"
-      ? { externalDeclarationRequired: true, minimumCoveragePercent: 90, type: "video" as const }
-      : projection === "guide"
+    completionRule: projection === "guide"
         ? { confirmationRequired: true as const, type: "guide" as const }
         : projection === "quiz"
           ? { completion: "submitted" as const, type: "quiz" as const }
           : { minimumRated: 4, type: "flashcards" as const },
     config: { objectiveMappings: [], selectedItemIds: [] },
-    estimatedMinutes: projection === "video" ? 8 : 6,
+    estimatedMinutes: 6,
     id: uuid(200 + stepIndex * 2 + (isDefault ? 0 : 1)),
     isDefault,
     label: isDefault ? "Actividad recomendada" : "Alternativa breve",
@@ -270,7 +268,7 @@ export const learningVisualPathDetail: LearningPathDetail = {
         position: 0,
         stableKey: "ventilacion",
         steps: [
-          { id: stepIds[0]!, isEssential: true, objectiveIds: [objectiveIds[0]!], options: [option(0, "video"), option(0, "guide", false)], pedagogyVersion: 1, position: 0, purpose: "understand", recommendedAfter: [], stableKey: "mecanica", title: "Comprender la mecánica ventilatoria" },
+          { id: stepIds[0]!, isEssential: true, objectiveIds: [objectiveIds[0]!], options: [option(0, "guide"), option(0, "guide", false)], pedagogyVersion: 1, position: 0, purpose: "understand", recommendedAfter: [], stableKey: "mecanica", title: "Comprender la mecánica ventilatoria" },
           { id: stepIds[1]!, isEssential: true, objectiveIds: [objectiveIds[0]!], options: [option(1, "flashcards")], pedagogyVersion: 1, position: 1, purpose: "recall", recommendedAfter: ["mecanica"], stableKey: "conceptos", title: "Recuperar los conceptos esenciales" },
           { id: stepIds[2]!, isEssential: true, objectiveIds: [objectiveIds[0]!], options: [option(2, "quiz")], pedagogyVersion: 1, position: 2, purpose: "check", recommendedAfter: ["conceptos"], stableKey: "comprobar-ventilacion", title: "Comprobar ventilación alveolar" },
         ],
@@ -295,7 +293,7 @@ export const learningVisualPathDetail: LearningPathDetail = {
         position: 2,
         stableKey: "control",
         steps: [
-          { id: stepIds[5]!, isEssential: true, objectiveIds: [objectiveIds[2]!], options: [option(5, "video")], pedagogyVersion: 1, position: 0, purpose: "understand", recommendedAfter: [], stableKey: "centros", title: "Ubicar los centros respiratorios" },
+          { id: stepIds[5]!, isEssential: true, objectiveIds: [objectiveIds[2]!], options: [option(5, "guide")], pedagogyVersion: 1, position: 0, purpose: "understand", recommendedAfter: [], stableKey: "centros", title: "Ubicar los centros respiratorios" },
           { id: stepIds[6]!, isEssential: true, objectiveIds: [objectiveIds[2]!], options: [option(6, "quiz")], pedagogyVersion: 1, position: 1, purpose: "integrate", recommendedAfter: ["centros"], stableKey: "integracion", title: "Integrar el control en un caso clínico" },
         ],
         title: "Control de la respiración",
@@ -442,7 +440,7 @@ export const learningVisualAttempt: LearningAttempt = {
   pathSlug: "bases-de-la-fisiologia-respiratoria",
   pathVersionId: enrollment.pathVersionId,
   responses: [],
-  resume: { answeredItemIds: [uuid(910)], currentIndex: 1, guidePosition: null, observedRanges: [], ratedItemIds: [], revealedItemIds: [], videoDurationSeconds: null, videoPositionSeconds: null },
+  resume: { answeredItemIds: [uuid(910)], currentIndex: 1, guidePosition: null, ratedItemIds: [], revealedItemIds: [] },
   revealedCards: [],
   rowVersion: 3,
   score: { answered: 1, correct: 1, percent: 100, total: 1 },

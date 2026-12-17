@@ -19,7 +19,7 @@ try {
   const contentFixtures = [
     ["guia-de-prueba","Guía de prueba","guide",["Primera","Segunda"]],
     ["guia-en-revision","Guía en revisión","guide",["Misma opción","Misma opción"]],
-    ["video-con-preguntas","Video con preguntas","video",["Primera","Segunda"]],
+    ["guia-con-preguntas","Guía con preguntas","guide",["Primera","Segunda"]],
   ] as const;
   for (const [index, [slug, title, kind, options]] of contentFixtures.entries()) {
     // The web's public content cache can outlive each disposable database.
@@ -27,7 +27,7 @@ try {
     const quiz = { questions: [{ id: guidedV2FixtureId(910 + index), optionIds: options.map((_, optionIndex) => guidedV2FixtureId(920 + index * 2 + optionIndex)), memoryVersion: 1,
       prompt: "¿Qué opción aparece primero?", options, correctOptionIndex: 0, explanation: "Resultado de prueba." }] };
     const guide = { document: null, sections: [{ heading: "Fixture", body: "Lectura sintética." }] };
-    const content = kind === "guide" ? { ...guide, quiz, keyPoints: [], regions: ["Abdomen"] } : { guide, quiz, description: "Fixture", keyPoints: ["Punto"], regions: ["Abdomen"], durationSeconds: 60, externalUrl: null };
+    const content = { ...guide, quiz, keyPoints: [], regions: ["Abdomen"] };
     await db.pool.query(`insert into content_items(id,kind,slug,title,summary,topic,content,author_user_id,status,published_at,published_by)
       values($1,$2,$3,$4,'Catálogo de prueba','Abdomen',$5,$6,'published',now(),$6)`, [id,kind,slug,title,content,learner.id]);
     await db.pool.query("insert into content_subjects(content_item_id,subject_id) select $1,id from subjects where slug='anatomia'", [id]);

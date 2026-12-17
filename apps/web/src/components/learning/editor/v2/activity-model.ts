@@ -23,7 +23,7 @@ export function addActivityV2(pkg: RoutePackage, preset: ActivityPresetV2, objec
     prompt: "", feedback: { explanation: "", commonError: "", sourceKeys: [...objective.sourceKeys] }, misconceptionMappings: [], alternativeActivityKey: null };
   let activity: EditableActivityV2;
   switch (preset) {
-    case "study": activity = { ...base, kind: "study", payload: { body: "", focusSpans: [], assetKey: null, scaffold: "explanation", videoRange: null } }; break;
+    case "study": activity = { ...base, kind: "study", payload: { body: "", focusSpans: [], assetKey: null, scaffold: "explanation" } }; break;
     case "single_choice": activity = { ...base, kind: "single_choice", payload: { options: [{ key: "opcion-1", text: "" }, { key: "opcion-2", text: "" }], correctKey: "opcion-1", distractorFeedback: { "opcion-2": "" } } }; break;
     case "short_answer": activity = { ...base, kind: "short_answer", payload: { acceptedAnswers: [""], maxChars: 500, modelAnswer: "", normalization: "nfkc-lower-space" } }; break;
     default: activity = { ...base, kind: "constructed_response", payload: { rubric: [{ key: "criterio-1", criterion: "", example: "" }], modelAnswer: "", verificationActivityKey: null } };

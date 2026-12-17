@@ -4,7 +4,7 @@ import { hasDuplicateOptionText, isEditorialPlaceholder } from "./question-optio
 export const CatalogVisibilitySchema = z.enum(["catalog", "guided_only"]);
 export type CatalogVisibility = z.infer<typeof CatalogVisibilitySchema>;
 
-export const LearningProjectionSchema = z.enum(["video", "guide", "quiz", "flashcards"]);
+export const LearningProjectionSchema = z.enum(["guide", "quiz", "flashcards"]);
 export type LearningProjection = z.infer<typeof LearningProjectionSchema>;
 
 export const LearningResourceRefSchema = z.object({
@@ -118,7 +118,7 @@ type CardRecord = {
 
 type LearningContentRecord = {
   content: Record<string, unknown>;
-  kind: "video" | "guide" | "quiz" | "flashcards" | "topic";
+  kind: "guide" | "quiz" | "flashcards" | "topic";
 };
 
 export type LearningIdentityNormalization<T> = {

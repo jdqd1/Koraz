@@ -8,7 +8,6 @@ import {
 } from "./content-search";
 
 type GuideItem = Extract<ContentItem, { kind: "guide" }>;
-type VideoItem = Extract<ContentItem, { kind: "video" }>;
 
 function sharedItem(input: {
   id: string;
@@ -62,38 +61,12 @@ function guideItem(input: {
     content: {
       document,
       keyPoints: [],
-      linkedVideoId: null,
+
       quiz: { questions: [] },
       regions: [],
       sections: [],
     },
     kind: "guide",
-  };
-}
-
-function videoItem(input: {
-  id: string;
-  slug: string;
-  title: string;
-}): VideoItem {
-  return {
-    ...sharedItem({
-      id: input.id,
-      slug: input.slug,
-      summary: "Explicación audiovisual de anatomía.",
-      title: input.title,
-      topic: "Cuello",
-    }),
-    content: {
-      description: "Clase anatómica.",
-      durationSeconds: 600,
-      externalUrl: null,
-      guide: { document: null, sections: [] },
-      keyPoints: [],
-      quiz: { questions: [] },
-      regions: ["Cuello"],
-    },
-    kind: "video",
   };
 }
 
@@ -108,7 +81,6 @@ describe("published content search", () => {
       "triangulo cuello",
     );
 
-    expect(response.videos).toEqual([]);
     expect(response.guides).toHaveLength(1);
     expect(response.guides[0]).toMatchObject({
       excerptType: "content",
@@ -118,20 +90,20 @@ describe("published content search", () => {
     expect(response.guides[0]?.excerpt).toContain("triángulo posterior del cuello");
   });
 
-  it("orders the strongest title match first and limits videos to four", () => {
-    const videos = [
-      videoItem({ id: "1", slug: "introduccion-cuello", title: "Introducción al cuello" }),
-      videoItem({ id: "2", slug: "cuello", title: "Cuello" }),
-      videoItem({ id: "3", slug: "vasos-cuello", title: "Vasos del cuello" }),
-      videoItem({ id: "4", slug: "musculos-cuello", title: "Músculos del cuello" }),
-      videoItem({ id: "5", slug: "fascias-cuello", title: "Fascias cervicales" }),
-      videoItem({ id: "6", slug: "nervios-cuello", title: "Nervios cervicales" }),
+  it("orders the strongest title match first and limits guides to four", () => {
+    const guides = [
+      guideItem({ body: "Texto", id: "1", slug: "introduccion-cuello", title: "Introducción al cuello" }),
+      guideItem({ body: "Texto", id: "2", slug: "cuello", title: "Cuello" }),
+      guideItem({ body: "Texto", id: "3", slug: "vasos-cuello", title: "Vasos del cuello" }),
+      guideItem({ body: "Texto", id: "4", slug: "musculos-cuello", title: "Músculos del cuello" }),
+      guideItem({ body: "Texto", id: "5", slug: "fascias-cuello", title: "Fascias cervicales" }),
+      guideItem({ body: "Texto", id: "6", slug: "nervios-cuello", title: "Nervios cervicales" }),
     ];
 
-    const response = searchPublishedContent(videos, "cuello");
+    const response = searchPublishedContent(guides, "cuello");
 
-    expect(response.videos).toHaveLength(4);
-    expect(response.videos[0]?.title).toBe("Cuello");
+    expect(response.guides).toHaveLength(4);
+    expect(response.guides[0]?.title).toBe("Cuello");
   });
 
   it("maps normalized matches back to the accented source text", () => {

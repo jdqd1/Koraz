@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { BookOpen, Cards, CaretDown, Exam, Trash, VideoCamera } from "@phosphor-icons/react";
+import { BookOpen, Cards, CaretDown, Exam, Trash } from "@phosphor-icons/react";
 import { Accordion } from "radix-ui";
 import type { LearningObjective } from "@cediah/contracts";
 import { ActivityOptions, useOptionMaterialDetail } from "./activity-options";
@@ -19,7 +19,6 @@ const formatIcons = {
   flashcards: Cards,
   guide: BookOpen,
   quiz: Exam,
-  video: VideoCamera,
 };
 
 export function ActivityCard({
@@ -58,8 +57,7 @@ export function ActivityCard({
   const focusRegistry = useEditorFocusRegistry();
   const [confirmRemove, setConfirmRemove] = useState(false);
   const removeButtonRef = useRef<HTMLButtonElement>(null);
-  const recommended = activity.options.find((option) => option.isDefault && option.projection !== "video")
-    ?? activity.options.find((option) => option.projection !== "video");
+  const recommended = activity.options.find(option => option.isDefault) ?? activity.options[0];
   const Icon = recommended ? formatIcons[recommended.projection] : BookOpen;
 
   return (

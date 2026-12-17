@@ -38,14 +38,10 @@ await pg.query(
   ],
 );
 await pg.query(
-  "insert into content_items (id,kind,slug,title,summary,topic,content,author_user_id,status,published_by,published_at) values ($1,'video','recurso-e2e','Recurso E2E','Fixture','Tema E2E',$2,$3,'published',$3,now())",
+  "insert into content_items (id,kind,slug,title,summary,topic,content,author_user_id,status,published_by,published_at) values ($1,'guide','recurso-e2e','Recurso E2E','Fixture','Tema E2E',$2,$3,'published',$3,now())",
   [
     source,
     {
-      description: "Fixture E2E",
-      durationSeconds: null,
-      externalUrl: null,
-      guide: {
         document: null,
         sections: [
           {
@@ -53,7 +49,6 @@ await pg.query(
             body: "Contenido sintético sin uso médico.",
           },
         ],
-      },
       keyPoints: ["Fixture"],
       quiz: {
         questions: Array.from({ length: 5 }, (_, i) => ({
@@ -133,7 +128,6 @@ const app = await buildApp(
     HOST: "127.0.0.1",
     PORT: 4100,
     NODE_ENV: "test",
-    VIDEO_TEST_PROVIDER: "s3",
     WEB_ORIGINS: "http://localhost:3000",
     webOrigins: new Set(["http://localhost:3000"]),
     guidedLearningEnabled: true,

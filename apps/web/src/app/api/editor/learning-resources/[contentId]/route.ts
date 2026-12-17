@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 
 type RouteContext = { params: Promise<{ contentId: string }> };
 const Uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const Projection = new Set(["flashcards", "guide", "quiz", "video"]);
+const Projection = new Set(["flashcards", "guide", "quiz"]);
 
 export async function GET(request: Request, context: RouteContext) {
   const { contentId } = await context.params;

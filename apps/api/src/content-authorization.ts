@@ -75,12 +75,10 @@ export function isPublishedPermittedUpdate(
   const currentContent = {
     ...current.content,
     regions: [],
-    ...(current.kind === "guide" ? { linkedVideoId: null } : {}),
   };
   const nextContent = {
     ...next.content,
     regions: [],
-    ...(next.kind === "guide" ? { linkedVideoId: null } : {}),
   };
   return JSON.stringify(currentContent) === JSON.stringify(nextContent);
 }

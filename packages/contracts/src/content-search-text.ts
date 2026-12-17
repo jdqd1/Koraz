@@ -24,9 +24,8 @@ function questionsText(value: unknown) {
 }
 export function publishedContentSearchText(kind: string, value: unknown): string {
   const content = record(value);
-  if (kind === "guide" || kind === "video") return [
-    kind === "video" ? text(content.description) : "",
-    guideText(kind === "video" ? content.guide : content),
+  if (kind === "guide") return [
+    guideText(content),
     list(content.keyPoints).map(text).join("\n"),
     questionsText(record(content.quiz).questions),
   ].filter(Boolean).join("\n\n");

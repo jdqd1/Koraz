@@ -1,11 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { stat } from "node:fs/promises";
 import { LearningPathCreateRequestSchema, type LearningPathCreateRequest } from "@cediah/contracts";
 import { createPostgresGuidedLearningProvider } from "../../src/providers/postgres-guided-learning.js";
 import type { createGuidedV2Postgres } from "./guided-v2-postgres.js";
-
-export const navigationVideoKey = "guided-v1-letters.webm";
-export const navigationVideoFile = new URL(navigationVideoKey, import.meta.url);
 
 async function publishNavigationFixture(
   db: Awaited<ReturnType<typeof createGuidedV2Postgres>>,
@@ -24,39 +20,6 @@ async function publishNavigationFixture(
     if (enrollment.status !== "success") throw new Error(JSON.stringify(enrollment));
   }
   return created.value;
-}
-
-export async function seedLearningVideo(
-  db: Awaited<ReturnType<typeof createGuidedV2Postgres>>,
-  editorId: string,
-  topicId: string,
-  users: string[],
-  clock: () => Date,
-) {
-  const sourceContentId = randomUUID();
-  const objectiveId = randomUUID();
-  const { size } = await stat(navigationVideoFile);
-  await db.pool.query(`insert into content_items(id,kind,slug,title,summary,topic,content,author_user_id,status,catalog_visibility,published_by,published_at)
-    values($1,'video','video-f08-letras','Orden de letras','Simulación de reproducción','Simulación',$2,$3,'published','guided_only',$3,now())`,
-  [sourceContentId, { description: "Observa el orden de A y B en este clip de simulación.", durationSeconds: 8,
-    externalUrl: null, guide: { document: null, sections: [] }, keyPoints: ["A precede a B."], quiz: { questions: [] }, regions: [] }, editorId]);
-  await db.pool.query(`insert into content_assets(content_item_id,owner_user_id,kind,storage_bucket,storage_path,original_file_name,mime_type,size_bytes,status,finalized_at)
-    values($1,$2,'video','test-assets',$3,$3,'video/webm',$4,'ready',now())`, [sourceContentId, editorId, navigationVideoKey, size]);
-  const draft = LearningPathCreateRequestSchema.parse({
-    slug: "simulacion-f08-video", title: "Simulación de video F08", summary: "Criterio de logro: reproducir el clip de orden de letras.",
-    coverKey: "heart", topicContentId: topicId,
-    definition: { policyVersion: "guided-v1", evidenceLevel: "standard", releaseNotes: "Simulación", units: [{
-      title: "Orden de letras", stableKey: "orden", pedagogyVersion: 1,
-      objectives: [{ id: objectiveId, title: "Reconocer el orden de A y B", importance: 2 }],
-      steps: [{ stableKey: "video", title: "Observa qué letra aparece primero", purpose: "understand", isEssential: true,
-        pedagogyVersion: 1, objectiveIds: [objectiveId], recommendedAfter: [], options: [{
-          label: "Video con seguimiento", projection: "video", isDefault: true, sourceContentId,
-          rewardIdentity: randomUUID(), rewardVersion: 1, estimatedMinutes: 1,
-          config: { selectedItemIds: [], objectiveMappings: [] },
-        }] }],
-    }] },
-  });
-  await publishNavigationFixture(db, editorId, users, clock, draft);
 }
 
 export async function seedLearningNavigation(db: Awaited<ReturnType<typeof createGuidedV2Postgres>>, editorId: string, users: string[], clock: () => Date) {

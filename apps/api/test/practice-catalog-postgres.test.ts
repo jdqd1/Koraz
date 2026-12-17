@@ -38,19 +38,19 @@ describe.skipIf(process.env.KORAZ_TEST_DATABASE !== "true")("H26 practice librar
   afterAll(async () => { await db?.close(); });
 
   it.each(["quiz", "flashcards"] as const)("reconciles %s globally, by subject and across pages", async kind => {
-    const expected = kind === "quiz" ? [guide, loneVideo, quiz] : [guide, loneVideo, cards];
+    const expected = kind === "quiz" ? [guide, quiz] : [guide, cards];
     const directory = await readPracticeLibrary(db.database,args(kind));
-    expect(directory?.resourceCount).toBe(3);
-    expect(directory?.groups).toHaveLength(2);
-    const pages = await Promise.all([1,2,3].map(page => readPracticeLibrary(db.database,args(kind,{q:"practica",limit:1,page}))));
-    expect(pages.every(p => p?.total === 3 && p.items.length === 1)).toBe(true);
+    expect(directory?.resourceCount).toBe(2);
+    expect(directory?.groups).toHaveLength(kind === "quiz" ? 1 : 2);
+    const pages = await Promise.all([1,2].map(page => readPracticeLibrary(db.database,args(kind,{q:"practica",limit:1,page}))));
+    expect(pages.every(p => p?.total === 2 && p.items.length === 1)).toBe(true);
     const globalIds = pages.flatMap(p => p!.items.map(item => item.id));
     expect(globalIds.slice().sort()).toEqual(expected.sort());
     expect(globalIds).not.toContain(linkedVideo);
     const subjectIds = new Set<string>();
     for (const [slug,id] of [["anatomia",anatomy],["cirugia",surgery]] as const) {
       const scoped = await readPracticeLibrary(db.database,args(kind,{subject:slug,topic:"Abdomen"}));
-      expect(scoped?.total).toBe(directory?.groups.find(group => group.key === slug)?.count);
+      expect(scoped?.total).toBe(directory?.groups.find(group => group.key === slug)?.count ?? 0);
       expect((await subjectPracticeCounts(db.database,id))[kind]).toBe(scoped?.total);
       for (const item of scoped!.items) { expect(item.subjectSlug).toBe(slug); subjectIds.add(item.id); }
     }
@@ -83,13 +83,16 @@ describe.skipIf(process.env.KORAZ_TEST_DATABASE !== "true")("H26 practice librar
       expect(b.nextOffset).toBeNull();
       const all = [...a.items, ...b.items];
       expect(new Set(all.map(item => item.id)).size).toBe(all.length);
-      expect(all.find(item => item.id === guide)).toMatchObject({ hasQuiz: true, hasFlashcards: true, linkedVideoId: linkedVideo });
-      expect(all.find(item => item.id === loneVideo)).toMatchObject({ hasQuiz: true, hasFlashcards: true });
-      expect(all.length).toBe(1016);
+      expect(all.find(item => item.id === guide)).toMatchObject({ hasQuiz: true, hasFlashcards: true });
+    expect(all.map(item => item.id)).not.toEqual(expect.arrayContaining([loneVideo, linkedVideo]));
+      expect(all.length).toBe(1014);
       expect(all.every(item => !("content" in item) && !("questions" in item))).toBe(true);
       const subject = await app.inject({ url: "/v1/study/subjects/cirugia" });
       expect(subject.statusCode, subject.body).toBe(200);
-      expect(subject.json().items.map((item: { id: string }) => item.id)).toContain(guide);
+    expect(subject.json().items.map((item: { id: string }) => item.id)).not.toContain(guide);
+    const guides = await app.inject({ url: "/v1/study/catalog?kind=guide" });
+    expect(guides.statusCode).toBe(200);
+    expect(guides.json().items.every((item: {kind: string}) => item.kind === "guide")).toBe(true);
     } finally { await app.close(); }
   });
 });

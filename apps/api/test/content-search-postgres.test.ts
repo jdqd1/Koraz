@@ -88,7 +88,6 @@ beforeAll(async () => {
           }],
         },
         keyPoints: [],
-        linkedVideoId: null,
         quiz: { questions: [] },
         regions: ["Cuello"],
         sections: [],
@@ -160,6 +159,5 @@ describe("PostgreSQL published-content search", () => {
     const response = await searchPublishedContent(database, { query: "guia" });
 
     expect(response.guides.length).toBeLessThanOrEqual(4);
-    expect(response.videos.length).toBeLessThanOrEqual(4);
   });
 });

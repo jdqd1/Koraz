@@ -57,7 +57,6 @@ function prepareDraft(draft: EditorDraft): LearningPathCreateRequest {
                   objectiveIds: [...mapping.objectiveIds],
                 })),
                 selectedItemIds: [...option.config.selectedItemIds],
-                videoRange: option.config.videoRange ? { ...option.config.videoRange } : undefined,
               },
             })),
             recommendedAfter: [...step.recommendedAfter],

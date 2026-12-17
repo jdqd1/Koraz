@@ -60,7 +60,6 @@ export default async function LessonPage({ params }: LessonPageProps) {
             <p className="lesson-summary">{lesson.summary}</p>
             <div className="lesson-meta" aria-label="Metadatos de la lección">
               <span><strong>Duración demo</strong><time dateTime="PT12M">{lesson.duration}</time></span>
-              <span><strong>Formato</strong>Video pendiente</span>
               <span><strong>Estado</strong>Preliminar</span>
             </div>
           </div>
@@ -69,25 +68,12 @@ export default async function LessonPage({ params }: LessonPageProps) {
             <span className="lesson-status-dot" aria-hidden="true" />
             <div>
               <strong>Reproductor de demostración</strong>
-              <p>El video real se habilitará cuando coordinación apruebe el contenido y el proveedor privado.</p>
             </div>
           </aside>
         </section>
       </div>
 
       <section className="lesson-workspace" aria-labelledby="workspace-title">
-        <div className="lesson-video-column">
-          <div className="lesson-video-shell" role="img" aria-label="Reproductor de video pendiente de configuración">
-            <span className="lesson-video-index">VIDEO / DEMO</span>
-            <span className="lesson-play" aria-hidden="true">▶</span>
-            <p>Vista previa no disponible</p>
-          </div>
-          <div className="lesson-video-caption">
-            <p>Contenido provisional</p>
-            <span>Sin URL pública, descarga ni sesión de reproducción activa.</span>
-          </div>
-        </div>
-
         <aside className="lesson-outline" aria-labelledby="workspace-title">
           <p className="eyebrow dark">Temario preliminar</p>
           <h2 id="workspace-title">{lesson.module}</h2>

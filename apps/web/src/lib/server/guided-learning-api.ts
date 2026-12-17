@@ -191,7 +191,7 @@ export async function getLearningUpgradePreview(
 
 export async function getLearningLibraryOptions(
   sourceContentId: string,
-  projection: "flashcards" | "guide" | "quiz" | "video",
+  projection: "flashcards" | "guide" | "quiz",
 ): Promise<LearningLibraryOptionsResult> {
   const query = new URLSearchParams({ projection, sourceContentId });
   const response = await sessionRequest(`/v1/guided-learning/library/options?${query.toString()}`);
@@ -242,7 +242,7 @@ export async function getLearningEditorPathForEngine(pathId: string) {
 export async function getLearningEditorResources(input: {
   cursor?: string;
   limit?: number;
-  projection?: "flashcards" | "guide" | "quiz" | "video";
+  projection?: "flashcards" | "guide" | "quiz";
   q?: string;
   topic?: string;
 } = {}): Promise<LearningEditorResourceResult> {

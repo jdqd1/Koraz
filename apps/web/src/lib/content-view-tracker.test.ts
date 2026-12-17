@@ -23,7 +23,7 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe("reliable playback receipts", () => {
   it("waits for playback, sends once during concurrent events and uses the server total", async () => {
-    const tracker = createContentViewTracker("video", recorded);
+    const tracker = createContentViewTracker("guide", recorded);
     tracker.resume();
     expect(fetchMock).not.toHaveBeenCalled();
     tracker.record(); tracker.record(); tracker.record();
@@ -39,7 +39,7 @@ describe("reliable playback receipts", () => {
   it("retries a lost response and reconciles a server-deduplicated playback", async () => {
     fetchMock.mockRejectedValueOnce(new TypeError("network lost"))
       .mockResolvedValueOnce(ok({ counted: false, viewCount: 13, retryAfterMs: 900_000 }));
-    const tracker = createContentViewTracker("video", recorded);
+    const tracker = createContentViewTracker("guide", recorded);
     tracker.record();
     await flush();
     expect(recorded).not.toHaveBeenCalled();
@@ -56,7 +56,7 @@ describe("reliable playback receipts", () => {
 
   it("retains playback intent while hidden or offline and sends on return", async () => {
     page.visibilityState = "hidden";
-    const tracker = createContentViewTracker("video", recorded);
+    const tracker = createContentViewTracker("guide", recorded);
     tracker.record();
     expect(fetchMock).not.toHaveBeenCalled();
     page.visibilityState = "visible";
@@ -71,9 +71,9 @@ describe("reliable playback receipts", () => {
   });
 
   it("does not share browser suppression across mounts or accounts", async () => {
-    const first = createContentViewTracker("video", recorded);
+    const first = createContentViewTracker("guide", recorded);
     first.record(); await flush(); first.dispose();
-    const second = createContentViewTracker("video", recorded);
+    const second = createContentViewTracker("guide", recorded);
     second.record(); await flush(); second.dispose();
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
@@ -93,7 +93,7 @@ describe("reliable playback receipts", () => {
 
   it("bounds retries, recovers after reconnecting and cancels on unmount", async () => {
     fetchMock.mockImplementation(async () => new Response("unavailable", { status: 503 }));
-    const tracker = createContentViewTracker("video", recorded);
+    const tracker = createContentViewTracker("guide", recorded);
     tracker.record();
     await vi.advanceTimersByTimeAsync(200_000);
     expect(fetchMock).toHaveBeenCalledTimes(6);
@@ -112,7 +112,7 @@ describe("reliable playback receipts", () => {
   it("never confirms malformed receipts or retries forbidden content", async () => {
     fetchMock.mockResolvedValueOnce(ok({ ...receipt, viewCount: -1 }))
       .mockResolvedValueOnce(new Response("forbidden", { status: 403 }));
-    const tracker = createContentViewTracker("video", recorded);
+    const tracker = createContentViewTracker("guide", recorded);
     tracker.record();
     await vi.advanceTimersByTimeAsync(200_000);
     tracker.resume();

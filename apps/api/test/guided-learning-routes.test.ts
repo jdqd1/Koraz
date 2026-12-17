@@ -26,7 +26,6 @@ const environment: ApiEnvironment = {
   HOST: "127.0.0.1",
   NODE_ENV: "test",
   PORT: 4000,
-  VIDEO_TEST_PROVIDER: "s3",
   WEB_ORIGINS: "http://localhost:3000",
   webOrigins: new Set(["http://localhost:3000"]),
 };
@@ -77,7 +76,6 @@ function fakeProvider(): GuidedLearningProvider {
     createReviewSession: vi.fn(async () => ({ status: "not_found" as const })),
     createVersion: vi.fn(async () => ({ status: "success" as const, value: detail })),
     getAttempt: vi.fn(async () => ({ status: "not_found" as const })),
-    getAttemptMedia: vi.fn(async () => ({ status: "not_found" as const })),
     getEditorMaterialDetail: vi.fn(async () => {
       throw new Error("getEditorMaterialDetail requires an explicit route fixture");
     }),
@@ -352,15 +350,12 @@ describe("guided-learning route registration", () => {
   it("scopes private media reads to the session and rejects unkeyed mutations", async () => {
     const provider = fakeProvider();
     const app = await buildApp(environment, { guidedLearningProvider: provider, identityProvider });
-    const anonymousMedia = await app.inject({ method: "GET", url: `/v1/guided-learning/attempts/${attemptId}/media` });
-    expect(anonymousMedia.statusCode).toBe(401);
     const media = await app.inject({
       headers: { authorization: "Bearer valid" },
       method: "GET",
       url: `/v1/guided-learning/attempts/${attemptId}/media`,
     });
     expect(media.statusCode).toBe(404);
-    expect(provider.getAttemptMedia).toHaveBeenCalledWith({ attemptId, userId });
 
     const resume = await app.inject({
       headers: { authorization: "Bearer valid" },
@@ -383,19 +378,8 @@ describe("guided-learning route registration", () => {
       },
       url: `/v1/guided-learning/attempts/${attemptId}/resume`,
     });
-    expect(videoResume.statusCode).toBe(404);
-    expect(provider.updateAttemptResume).toHaveBeenCalledWith({
-      attemptId,
-      idempotencyKey,
-      request: {
-        durationSeconds: 70,
-        expectedVersion: 1,
-        kind: "video",
-        observedRanges: [{ endSeconds: 15, startSeconds: 0 }],
-        positionSeconds: 15,
-      },
-      userId,
-    });
+    expect(videoResume.statusCode).toBe(400);
+    expect(provider.updateAttemptResume).not.toHaveBeenCalled();
     await app.close();
   });
 

@@ -70,8 +70,8 @@ function definition(itemIds: string[]): LearningPathDefinition {
             config: { objectiveMappings: [], selectedItemIds: [] },
             estimatedMinutes: 10,
             isDefault: true,
-            label: "Ver video",
-            projection: "video",
+            label: "Leer guía",
+            projection: "guide",
             rewardIdentity: "81000000-0000-4000-8000-000000000006",
             rewardVersion: 2,
             sourceContentId: materialId,
@@ -199,12 +199,9 @@ beforeAll(async () => {
   await pg.query(
     `insert into content_items
       (id, kind, slug, title, summary, topic, content, estimated_minutes, author_user_id, status, published_by, published_at)
-     values ($1, 'video', 'material-storage', 'Material storage', 'Material ficticio', 'Tórax', $2, 10, $3, 'published', $3, now())`,
+     values ($1, 'guide', 'material-storage', 'Material storage', 'Material ficticio', 'Tórax', $2, 10, $3, 'published', $3, now())`,
     [materialId, {
-      description: "Material",
-      durationSeconds: 300,
-      externalUrl: null,
-      guide: { document: null, sections: [{ body: "Contenido", heading: "Sección" }] },
+      document: null, sections: [{ body: "Contenido", heading: "Sección" }],
       keyPoints: ["Punto"],
       quiz: { questions },
       regions: ["Tórax"],
@@ -448,7 +445,7 @@ describe("guided-learning editor snapshot storage", () => {
         (user_id, client_attempt_id, enrollment_id, path_version_id, step_id,
          step_option_id, purpose, projection, manifest_json)
        values ($1, '81000000-0000-4000-8000-000000000090', $2, $3, $4, $5,
-         'understand', 'video', '{}'::jsonb) returning id`,
+         'understand', 'guide', '{}'::jsonb) returning id`,
       [otherCreatorId, enrollment.value.enrollment.id, published.version.id, firstStep.id, firstOption.id],
     );
     const event = await pg.query<{ id: string }>(

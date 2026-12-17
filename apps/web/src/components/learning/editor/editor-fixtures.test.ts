@@ -35,7 +35,7 @@ describe("editor visual fixtures", () => {
 
     const legacy = editorFixture("legacy").initialPath!;
     expect(legacy.version.units[0]!.objectives).toHaveLength(2);
-    expect(legacy.version.units[0]!.steps.flatMap((step) => step.options).map((entry) => entry.projection)).toEqual(["guide", "video", "quiz", "flashcards"]);
+    expect(legacy.version.units[0]!.steps.flatMap((step) => step.options).map((entry) => entry.projection)).toEqual(["guide", "guide", "quiz", "flashcards"]);
     expect(legacy.version.units[0]!.steps.map((step) => step.purpose)).toEqual(["integrate", "diagnostic"]);
 
     const long = editorFixture("long").initialPath!;
@@ -60,7 +60,7 @@ describe("editor visual fixtures", () => {
     const runtime = createEditorFixtureRuntime("legacy");
     const initial = runtime.getPath()!;
     const initialOptions = initial.version.units.flatMap((unit) => unit.steps.flatMap((step) => step.options));
-    expect(initialOptions.map((entry) => entry.projection)).toEqual(["guide", "video", "quiz", "flashcards"]);
+    expect(initialOptions.map((entry) => entry.projection)).toEqual(["guide", "guide", "quiz", "flashcards"]);
 
     const draft = editorDraftFromDetail(initial);
     draft.title = "Ruta heredada editada";

@@ -8,7 +8,7 @@ export type ContentSearchResult = {
   excerptType: "content" | "metadata";
   href: string;
   id: string;
-  kind: "guide" | "video";
+  kind: "guide";
   title: string;
   topic: string;
 };
@@ -16,7 +16,6 @@ export type ContentSearchResult = {
 export type ContentSearchResponse = {
   guides: ContentSearchResult[];
   query: string;
-  videos: ContentSearchResult[];
 };
 
 type SearchField = {
@@ -25,9 +24,7 @@ type SearchField = {
   weight: number;
 };
 
-type SearchableContentItem =
-  | Extract<ContentItem, { kind: "guide" }>
-  | Extract<ContentItem, { kind: "video" }>;
+type SearchableContentItem = Extract<ContentItem, { kind: "guide" }>; 
 
 type RankedContentItem = {
   contentText: string;
@@ -227,11 +224,11 @@ function toSearchResult(ranked: RankedContentItem, query: string): ContentSearch
 
 export function searchPublishedContent(items: ContentItem[], query: string): ContentSearchResponse {
   const trimmedQuery = query.trim();
-  if (!trimmedQuery) return { guides: [], query: "", videos: [] };
+  if (!trimmedQuery) return { guides: [], query: "" };
 
   const ranked = items
     .filter((item): item is SearchableContentItem =>
-      item.kind === "guide" || item.kind === "video",
+      item.kind === "guide" && item.status === "published",
     )
     .map((item) => rankContentItem(item, trimmedQuery))
     .filter((item): item is RankedContentItem => Boolean(item))
@@ -243,14 +240,9 @@ export function searchPublishedContent(items: ContentItem[], query: string): Con
 
   return {
     guides: ranked
-      .filter((item) => item.item.kind === "guide")
       .slice(0, contentSearchResultLimit)
       .map((item) => toSearchResult(item, trimmedQuery)),
     query: trimmedQuery,
-    videos: ranked
-      .filter((item) => item.item.kind === "video")
-      .slice(0, contentSearchResultLimit)
-      .map((item) => toSearchResult(item, trimmedQuery)),
   };
 }
 
@@ -290,7 +282,7 @@ function isContentSearchResult(value: unknown): value is ContentSearchResult {
     (result.excerptType === "content" || result.excerptType === "metadata") &&
     typeof result.href === "string" &&
     typeof result.id === "string" &&
-    (result.kind === "guide" || result.kind === "video") &&
+    result.kind === "guide" &&
     typeof result.title === "string" &&
     typeof result.topic === "string"
   );
@@ -302,8 +294,6 @@ export function isContentSearchResponse(value: unknown): value is ContentSearchR
   return (
     typeof response.query === "string" &&
     Array.isArray(response.guides) &&
-    response.guides.every(isContentSearchResult) &&
-    Array.isArray(response.videos) &&
-    response.videos.every(isContentSearchResult)
+    response.guides.every(isContentSearchResult)
   );
 }

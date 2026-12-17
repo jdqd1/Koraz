@@ -1,5 +1,4 @@
 import { sql, type Selectable, type Transaction } from "kysely";
-import { optionHasVideoSource } from "../guided-learning/video-availability.js";
 import {
   ContentDraftSchema,
   heldLearningOptionIds,
@@ -54,7 +53,6 @@ import {
   createPostgresLearningInsightMethods,
   initializeEnrollmentEvidence,
 } from "./postgres-learning-insights.js";
-import type { PostgresContentProviderConfiguration } from "./postgres-content.js";
 import { withLearningReceipt } from "../guided-learning/mutation-receipt.js";
 import { planLearningEnrollmentUpgrade } from "../guided-learning/path-upgrade.js";
 
@@ -259,7 +257,6 @@ function cloneResolvedDefinition(detail: LearningPathDetail, releaseNotes: strin
               objectiveIds: [...mapping.objectiveIds],
             })),
             selectedItemIds: [...option.config.selectedItemIds],
-            videoRange: option.config.videoRange ? { ...option.config.videoRange } : undefined,
           },
           estimatedMinutes: option.estimatedMinutes,
           isDefault: option.isDefault,
@@ -378,7 +375,7 @@ async function readPathDetail(
       .innerJoin("learning_resource_revisions as revision", "revision.id", "learning_step_options.resource_revision_id")
       .innerJoin("learning_resources as resource", "resource.id", "revision.resource_id")
       .innerJoin("content_items as source", "source.id", "learning_step_options.source_content_id")
-      .where("resource.retired_at", "is", null).where("source.status", "=", "published").where(optionHasVideoSource))
+      .where("resource.retired_at", "is", null).where("source.status", "=", "published").where("learning_step_options.projection", "in", ["guide", "quiz", "flashcards"]))
     .where("learning_step_options.path_version_id", "=", version.id)
     .orderBy("learning_step_options.position", "asc")
     .execute();
@@ -476,7 +473,7 @@ async function storedValidation(
     for (const revision of revisions) {
       const snapshot = revision.payload_json as unknown as {
         content: unknown;
-        projection: "video" | "guide" | "quiz" | "flashcards";
+        projection: "guide" | "quiz" | "flashcards";
       };
       if (
         revision.retired_at
@@ -609,16 +606,7 @@ function editorResource(row: Selectable<ContentItemTable>): LearningEditorResour
     }
   };
 
-  if (parsed.data.kind === "video") {
-    projections.push({ explanationCoverage: "not_applicable", itemCount: 0, itemIds: [], projection: "video" });
-    projections.push({
-      explanationCoverage: "not_applicable",
-      itemCount: parsed.data.content.guide.sections.length,
-      itemIds: [],
-      projection: "guide",
-    });
-    addQuestionProjections(parsed.data.content.quiz.questions);
-  } else if (parsed.data.kind === "guide") {
+  if (parsed.data.kind === "guide") {
     projections.push({
       explanationCoverage: "not_applicable",
       itemCount: parsed.data.content.sections.length,
@@ -653,7 +641,6 @@ function editorResource(row: Selectable<ContentItemTable>): LearningEditorResour
 export function createPostgresGuidedLearningProvider(
   database: DatabaseClient,
   configuration: {
-    assetStorage?: PostgresContentProviderConfiguration["assetStorage"];
     clock?: () => Date;
     resolver?: LearningContentResolver;
   } = {},
@@ -679,7 +666,6 @@ export function createPostgresGuidedLearningProvider(
 
   return {
     ...createPostgresLearningActivityMethods(database, {
-      assetStorage: configuration.assetStorage,
       clock: configuration.clock,
     }),
     ...createPostgresLearningInsightMethods(database, { clock: configuration.clock }),
@@ -957,15 +943,9 @@ export function createPostgresGuidedLearningProvider(
     },
 
     async listEditorResources(input) {
-      const projectionKinds: Array<Selectable<ContentItemTable>["kind"]> = input.projection === "video"
-        ? ["video"]
-        : input.projection === "guide"
-          ? ["video", "guide"]
-          : input.projection === "quiz"
-            ? ["video", "guide", "quiz"]
-            : input.projection === "flashcards"
-              ? ["video", "guide", "quiz", "flashcards"]
-              : ["video", "guide", "quiz", "flashcards"];
+      const projectionKinds: Array<Selectable<ContentItemTable>["kind"]> = input.projection === "guide"
+        ? ["guide"]
+        : input.projection === "quiz" ? ["guide", "quiz"] : ["guide", "quiz", "flashcards"];
       const rows = await database.selectFrom("content_items").selectAll()
         .where("status", "=", "published")
         .where("kind", "in", projectionKinds)
@@ -1015,7 +995,7 @@ export function createPostgresGuidedLearningProvider(
         database.selectFrom("content_items")
           .select("topic")
           .where("status", "=", "published")
-          .where("kind", "in", ["video", "guide", "quiz", "flashcards"])
+          .where("kind", "in", ["guide", "quiz", "flashcards"])
           .where("topic", "!=", "")
           .groupBy("topic")
           .orderBy("topic", "asc")

@@ -15,7 +15,6 @@ import {
 import { flashcardAdapter, type ExecutableCard } from "./adapters/flashcards.js";
 import { guideAdapter } from "./adapters/guide.js";
 import { quizAdapter, type ExecutableQuestion } from "./adapters/quiz.js";
-import { videoAdapter } from "./adapters/video.js";
 
 const StoredRouteAttemptManifestSchema = z.strictObject({
   completionRule: LearningCompletionRuleSchema,
@@ -60,7 +59,6 @@ const StoredReviewAttemptManifestSchema = z.strictObject({
 });
 
 const StoredAttemptManifestSchema = z.discriminatedUnion("projection", [
-  StoredRouteAttemptManifestSchema.extend({ projection: z.literal("video") }),
   StoredRouteAttemptManifestSchema.extend({ projection: z.literal("guide") }),
   StoredRouteAttemptManifestSchema.extend({ projection: z.literal("quiz") }),
   StoredRouteAttemptManifestSchema.extend({ projection: z.literal("flashcards") }),
@@ -97,10 +95,8 @@ export function createStoredAttemptManifest(input: {
     const parsed = flashcardAdapter.parse(input.content);
     const selected = selectedIds(input.config, parsed.cards.map((card) => card.id));
     content = { cards: parsed.cards.filter((card) => selected.has(card.id)) };
-  } else if (input.projection === "guide") {
-    content = guideAdapter.parse(input.content);
   } else {
-    content = videoAdapter.parse(input.content);
+    content = guideAdapter.parse(input.content);
   }
   return StoredRouteAttemptManifestSchema.parse({ ...input, content, schemaVersion: 1 });
 }
@@ -190,7 +186,7 @@ export function toPublicAttemptManifest(value: StoredAttemptManifest): LearningA
       projection: "flashcards",
     });
   }
-  if (value.projection === "guide") {
+  {
     const payload = guideAdapter.parse(value.content);
     const indexes = value.config.guideSectionIndexes ?? [];
     return LearningAttemptManifestSchema.parse({
@@ -203,14 +199,6 @@ export function toPublicAttemptManifest(value: StoredAttemptManifest): LearningA
       selectedSectionIndexes: indexes,
     });
   }
-  const payload = videoAdapter.parse(value.content);
-  return LearningAttemptManifestSchema.parse({
-    ...base,
-    durationSeconds: payload.durationSeconds,
-    externalUrl: payload.externalUrl,
-    projection: "video",
-    range: value.config.videoRange ?? null,
-  });
 }
 
 export function initialAttemptResume(): LearningAttemptResume {
@@ -218,11 +206,8 @@ export function initialAttemptResume(): LearningAttemptResume {
     answeredItemIds: [],
     currentIndex: 0,
     guidePosition: null,
-    observedRanges: [],
     ratedItemIds: [],
     revealedItemIds: [],
-    videoDurationSeconds: null,
-    videoPositionSeconds: null,
   });
 }
 

@@ -3,7 +3,6 @@ import { flashcardAdapter } from "./flashcards.js";
 import { guideAdapter } from "./guide.js";
 import { quizAdapter } from "./quiz.js";
 import type { ActivityAdapter } from "./types.js";
-import { videoAdapter } from "./video.js";
 
 export function createLearningAdapterRegistry<TKey extends string>(
   adapters: ReadonlyArray<ActivityAdapter<unknown, unknown, TKey>>,
@@ -23,7 +22,6 @@ const registry = createLearningAdapterRegistry<LearningProjection>([
   flashcardAdapter,
   guideAdapter,
   quizAdapter,
-  videoAdapter,
 ]);
 
 export function getLearningAdapter(projection: LearningProjection) {

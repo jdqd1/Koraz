@@ -6,7 +6,6 @@ const guideDraft: ContentDraft = {
   content: {
     document: null,
     keyPoints: [],
-    linkedVideoId: null,
     quiz: { questions: [] },
     regions: ["Cuello"],
     sections: [],
@@ -18,26 +17,6 @@ const guideDraft: ContentDraft = {
   subjectIds: [],
   summary: "Resumen",
   title: "Guía de cuello",
-  topic: "Cuello",
-};
-
-const videoDraft: ContentDraft = {
-  content: {
-    description: "Descripción",
-    durationSeconds: 120,
-    externalUrl: "https://example.test/video",
-    guide: { document: null, sections: [] },
-    keyPoints: ["Punto clave"],
-    quiz: { questions: [] },
-    regions: ["Cuello"],
-  },
-  estimatedMinutes: 2,
-  featured: false,
-  kind: "video",
-  slug: "video-de-cuello",
-  subjectIds: [],
-  summary: "Resumen",
-  title: "Video de cuello",
   topic: "Cuello",
 };
 
@@ -69,10 +48,4 @@ describe("published content authorization", () => {
     )).toBe(false);
   });
 
-  it("keeps full editorial updates restricted for published videos", () => {
-    expect(isPublishedPermittedUpdate(
-      publishedItem(videoDraft),
-      { ...videoDraft, summary: "Resumen actualizado" },
-    )).toBe(false);
-  });
 });

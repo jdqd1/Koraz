@@ -330,7 +330,7 @@ async function validateImportCatalog(
         "content_items.version", "content_items.catalog_visibility",
       ]).where("learning_resource_revisions.id", "=", binding.resourceRevisionId).executeTakeFirst();
     if (!revision || revision.source_content_id !== binding.sourceContentId || revision.projection !== "guide"
-      || revision.retired_at || !["guide", "video"].includes(revision.kind)
+      || revision.retired_at || revision.kind !== "guide"
       || (revision.status !== "published" && revision.author_user_id !== actorUserId && !canEditAll)
       || (revision.catalog_visibility !== "catalog" && revision.author_user_id !== actorUserId && !canEditAll)) {
       blockers.push(importIssue("SOURCE_UNRESOLVED", `/sources/${index}`, `La guía ${source.key} no coincide con el binding o no es accesible.`, "Elige la guía y revisión autorizadas por ID."));

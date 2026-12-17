@@ -131,7 +131,6 @@ describe("route editor reducer", () => {
   it("updates item mappings without rebuilding unrelated option configuration", () => {
     const before = state();
     const current = before.draft.definition.units[0]!.steps[0]!.options[0]!;
-    current.config.videoRange = { endSeconds: 90, startSeconds: 10 };
     const nextItemId = "10000000-0000-4000-8000-000000000015";
     const after = routeEditorReducer(before, {
       activityId: activityAId,
@@ -145,7 +144,6 @@ describe("route editor reducer", () => {
     expect(updated.config).toEqual({
       objectiveMappings: [{ itemId: nextItemId, objectiveIds: [objectiveAId] }],
       selectedItemIds: [nextItemId],
-      videoRange: { endSeconds: 90, startSeconds: 10 },
     });
     expect(updated.completionRule).toBe(current.completionRule);
     expect(updated.rewardIdentity).toBe(current.rewardIdentity);

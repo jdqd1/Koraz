@@ -110,61 +110,6 @@ test("F09 V1 and V2 show the active unit on the initial route screen", async ({ 
   }
 });
 
-test("T55 plays authorized V1 video and persists observed completion", async ({ page }, info) => {
-  const durationSeconds = 8;
-  const expectedVideoXp = 10;
-  await actor(page, `f08-video-${info.project.name}`);
-  await page.goto("/aprendizaje/rutas/simulacion-f08-video?leccion=orden");
-  const activity = page.getByRole("tabpanel", { name: "Actividades", exact: true });
-  await activity.getByRole("button", { name: "Video con seguimiento" }).click();
-  await expect(page).toHaveURL(/\/aprendizaje\/sesiones\//);
-  const attemptId = new URL(page.url()).pathname.split("/").at(-1);
-  const webAttempt = `/api/guided-learning/attempts/${attemptId}`;
-  const owner = await page.request.get(webAttempt + "/media");
-  expect(owner.status()).toBe(200);
-  const otherProfile = info.project.name === "desktop" ? "mobile" : "desktop";
-  const foreign = await page.request.get(webAttempt + "/media", { headers: { Cookie: `t035=f08-video-${otherProfile}` } });
-  expect(foreign.status()).toBe(404);
-
-  const video = page.locator("video[aria-label]");
-  await expect(video).toBeVisible();
-  await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.duration)).toBe(durationSeconds);
-  await video.evaluate((element: HTMLVideoElement) => {
-    element.muted = true;
-    return element.play();
-  });
-  await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.currentTime)).toBeGreaterThan(1);
-  const summary = page.getByRole("heading", { name: "Actividad completada", exact: true });
-  await expect(summary).toBeVisible({ timeout: 25_000 });
-
-  const getAttempt = async (): Promise<LearningAttempt> => {
-    const response = await page.request.get(`${api}/v1/guided-learning/attempts/${attemptId}`);
-    expect(response.ok()).toBe(true);
-    return response.json();
-  };
-  const completed = await getAttempt();
-  expect(completed.status).toBe("completed");
-  const coverage = completed.resume.observedRanges.reduce((total, range) => total + range.endSeconds - range.startSeconds, 0);
-  expect(coverage).toBeGreaterThanOrEqual(durationSeconds * 0.9);
-  expect(completed.awards?.filter(award => award.kind === "activity_understand")).toEqual([
-    expect.objectContaining({ xp: expectedVideoXp }),
-  ]);
-  const response = await page.request.get(`${api}/v1/guided-learning/enrollments/${completed.enrollmentId}/progress`);
-  expect(response.ok()).toBe(true);
-  const progress: LearningEnrollmentProgress = await response.json();
-  expect(progress.completedEssentialSteps).toBe(1);
-  expect(progress.units[0]?.steps[0]).toMatchObject({ attemptId, completionMethod: "observed", state: "completed" });
-
-  await page.reload();
-  await expect(summary).toBeVisible();
-  expect(await getAttempt()).toEqual(completed);
-  await info.attach("reproduccion-v1.json", { contentType: "application/json", body: JSON.stringify({
-    profile: info.project.name, mediaOwnerStatus: owner.status(), mediaOtherLearnerStatus: foreign.status(),
-    durationSeconds, coverageSeconds: coverage,
-    activityXp: expectedVideoXp, completionMethod: "observed", completedEssentialSteps: progress.completedEssentialSteps,
-  }) });
-});
-
 test("F06 V1 retains unit, activity, guide section and resource tab without duplicating work", async ({ page }, info) => {
   await actor(page, `f06-${info.project.name}`);
   const slug = "simulacion-f06", route = `/aprendizaje/rutas/${slug}`;

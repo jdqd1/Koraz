@@ -36,7 +36,6 @@ const operations = new Map<string, Pick<GuidedLearningObservation, "operation" |
   ["POST /v1/guided-learning/enrollments/:enrollmentId/upgrade", { operation: "enrollment_upgrade.apply", surface: "student" }],
   ["POST /v1/guided-learning/attempts", { operation: "attempt.create", surface: "student" }],
   ["GET /v1/guided-learning/attempts/:attemptId", { operation: "attempt.read", surface: "student" }],
-  ["GET /v1/guided-learning/attempts/:attemptId/media", { operation: "attempt_media.read", surface: "student" }],
   ["PATCH /v1/guided-learning/attempts/:attemptId/resume", { operation: "attempt_resume.update", surface: "student" }],
   ["POST /v1/guided-learning/attempts/:attemptId/items/:itemId/reveal", { operation: "attempt_item.reveal", surface: "student" }],
   ["POST /v1/guided-learning/attempts/:attemptId/responses", { operation: "attempt_response.create", surface: "student" }],

@@ -340,7 +340,7 @@
 }
 
 .app-shell .dashboard-main .section-heading-row a,
-.app-shell .dashboard-main :is(.dashboard-video-card, .study-material-card, .dashboard-featured-content) {
+.app-shell .dashboard-main :is(.study-material-card, .dashboard-featured-content) {
   border-color: transparent;
   background: var(--app-tonal-surface);
   box-shadow: none;
@@ -351,7 +351,7 @@
 }
 
 .app-shell .dashboard-main .section-heading-row a:hover,
-.app-shell .dashboard-main :is(.dashboard-video-card, .study-material-card):hover {
+.app-shell .dashboard-main :is(.study-material-card):hover {
   border-color: transparent;
   background: var(--app-tonal-hover);
   box-shadow: none;
@@ -484,8 +484,8 @@
     transform: none;
   }
 
-  .dashboard-main :is(.dashboard-shortcuts, .dashboard-video-grid) { scrollbar-width: none; }
-  .dashboard-main :is(.dashboard-shortcuts, .dashboard-video-grid)::-webkit-scrollbar { display: none; width: 0; height: 0; }
+  .dashboard-main :is(.dashboard-shortcuts) { scrollbar-width: none; }
+  .dashboard-main :is(.dashboard-shortcuts)::-webkit-scrollbar { display: none; width: 0; height: 0; }
 }
 
 @media (max-width: 520px) {
@@ -513,18 +513,6 @@
   .app-topbar-simplified .profile-avatar { width: 34px; height: 34px; }
   .app-topbar-simplified .topbar-actions { gap: 6px; }
   .app-topbar-simplified .global-content-search-form { min-height: 40px; }
-}
-
-@media (max-width: 760px) {
-  .video-mobile-navbar {
-    border: 0;
-    background: transparent;
-    box-shadow: none;
-    backdrop-filter: none;
-    pointer-events: none;
-  }
-
-  .video-mobile-navbar > button { pointer-events: auto; box-shadow: none; }
 }
 
 /* Drive-like subject navigation: one quiet surface, compact rows, no floating cards. */
@@ -625,8 +613,8 @@
 .app-main .subject-directory-icon,
 .app-main .subject-destination-icon,
 .app-main .subject-topic-icon,
-.app-main :is(.subject-destination-video, .subject-destination-guide, .subject-destination-flashcards, .subject-destination-quiz) .subject-destination-icon,
-.app-main :is(.subject-topic-list-video, .subject-topic-list-guide, .subject-topic-list-flashcards, .subject-topic-list-quiz) .subject-topic-icon {
+.app-main :is(.subject-destination-guide, .subject-destination-flashcards, .subject-destination-quiz) .subject-destination-icon,
+.app-main :is(.subject-topic-list-guide, .subject-topic-list-flashcards, .subject-topic-list-quiz) .subject-topic-icon {
   display: grid;
   width: 34px;
   height: 34px;
@@ -656,12 +644,6 @@
 }
 
 /* Semantic study-material colors remain visible in the simplified list style. */
-.app-main .subject-destination-video .subject-destination-icon,
-.app-main .subject-topic-list-video .subject-topic-icon {
-  border-radius: 10px;
-  background: #feeceb;
-  color: #d93025;
-}
 
 .app-main .subject-destination-guide .subject-destination-icon,
 .app-main .subject-topic-list-guide .subject-topic-icon {
@@ -719,13 +701,6 @@
 }
 
 /* The list uses the same soft icon treatment as its resource tab. */
-.video-key-points li > span,
-.video-key-points li:nth-child(3n + 2) > span,
-.video-key-points li:nth-child(3n + 3) > span {
-  border-color: transparent;
-  background: #fff1d7;
-  color: #a86618;
-}
 
 /* A quiet study loop, with a static alternative for reduced motion. */
 .route-loading-lockup { width: auto; gap: 20px; }

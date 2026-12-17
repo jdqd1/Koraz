@@ -145,7 +145,7 @@ export interface LessonTable {
   external_video_id: string | null;
   id: Generated<string>;
   is_preview: Generated<boolean>;
-  kind: "document" | "interactive" | "video";
+  kind: "document" | "interactive";
   module_id: string;
   position: number;
   title: string;
@@ -252,7 +252,7 @@ export interface LearningResourceTable {
   adapter_key: string;
   created_at: GeneratedTimestamp;
   id: Generated<string>;
-  projection: "video" | "guide" | "quiz" | "flashcards";
+  projection: "guide" | "quiz" | "flashcards";
   retired_at: NullableTimestamp;
   source_content_id: string;
 }
@@ -353,7 +353,7 @@ export interface LearningV2ResponseTable {
   objective_key: string;
   equivalence_key: string;
   item_revision_hash: string;
-  modality: "text" | "image" | "table" | "diagram" | "case" | "video";
+  modality: "text" | "image" | "table" | "diagram" | "case";
   purpose: "learning" | "diagnostic" | "gate" | "final" | "retention7" | "retention30" | "review";
   policy_version: Generated<"guided-v2.0">;
   answer_json: JsonValue;

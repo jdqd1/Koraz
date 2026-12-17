@@ -53,20 +53,9 @@ export const LearningOptionConfigSchema = z.strictObject({
   guideSectionIndexes: z.array(z.number().int().nonnegative()).max(100).optional(),
   objectiveMappings: z.array(LearningObjectiveMappingSchema).max(500).default([]),
   selectedItemIds: z.array(z.string().uuid()).max(500).default([]),
-  videoRange: z.strictObject({
-    endSeconds: z.number().int().positive(),
-    startSeconds: z.number().int().nonnegative(),
-  }).refine((range) => range.endSeconds > range.startSeconds, {
-    message: "endSeconds must be greater than startSeconds",
-  }).optional(),
 });
 
 export const LearningCompletionRuleSchema = z.discriminatedUnion("type", [
-  z.strictObject({
-    externalDeclarationRequired: z.boolean().default(true),
-    minimumCoveragePercent: z.number().int().min(1).max(100).default(90),
-    type: z.literal("video"),
-  }),
   z.strictObject({ confirmationRequired: z.literal(true).default(true), type: z.literal("guide") }),
   z.strictObject({ completion: z.literal("submitted").default("submitted"), type: z.literal("quiz") }),
   z.strictObject({ minimumRated: z.number().int().min(1).max(500), type: z.literal("flashcards") }),
@@ -304,7 +293,7 @@ export const LearningEditorResourceSchema = z.strictObject({
   estimatedMinutes: z.number().int().nonnegative().nullable(),
   id: z.string().uuid(),
   issues: z.array(z.string().trim().min(1).max(240)).max(20),
-  kind: z.enum(["video", "guide", "quiz", "flashcards"]),
+  kind: z.enum(["guide", "quiz", "flashcards"]),
   projections: z.array(LearningEditorResourceProjectionSchema).max(4),
   title: z.string().trim().min(1).max(200),
   topic: z.string().trim().max(120),
@@ -375,8 +364,6 @@ export const LearningStepProgressStateSchema = z.enum([
 ]);
 export const LearningRecallGradeSchema = z.enum(["again", "hard", "good", "easy"]);
 export const LearningIdempotencyKeySchema = z.string().uuid();
-export const LEARNING_VIDEO_OBSERVED_XP = 10;
-export const LEARNING_VIDEO_SKIPPED_XP = 2;
 export const LearningRewardKindSchema = z.enum([
   "activity_understand",
   "activity_recall",
@@ -471,41 +458,21 @@ export const LearningAttemptManifestSchema = z.discriminatedUnion("projection", 
     selectedSectionIndexes: z.array(z.number().int().nonnegative()).max(100),
   }),
   z.strictObject({
-    ...LearningAttemptManifestBase,
-    durationSeconds: z.number().int().positive().nullable(),
-    externalUrl: z.string().url().nullable(),
-    projection: z.literal("video"),
-    range: z.strictObject({
-      endSeconds: z.number().int().positive(),
-      startSeconds: z.number().int().nonnegative(),
-    }).nullable(),
-  }),
-  z.strictObject({
     items: z.array(LearningReviewItemSchema).min(1).max(10),
     projection: z.literal("review"),
     title: z.string().trim().min(1).max(500),
   }),
 ]);
 
-export const LearningObservedRangeSchema = z.strictObject({
-  endSeconds: z.number().nonnegative(),
-  startSeconds: z.number().nonnegative(),
-}).refine((range) => range.endSeconds > range.startSeconds, {
-  message: "endSeconds must be greater than startSeconds",
-});
-
-export const LearningAttemptResumeSchema = z.strictObject({
+export const LearningAttemptResumeSchema = z.object({
   answeredItemIds: z.array(z.string().uuid()).max(500),
   currentIndex: z.number().int().nonnegative(),
   guidePosition: z.strictObject({
     offsetPercent: z.number().min(0).max(100),
     sectionIndex: z.number().int().nonnegative(),
   }).nullable(),
-  observedRanges: z.array(LearningObservedRangeSchema).max(500),
   ratedItemIds: z.array(z.string().uuid()).max(500),
   revealedItemIds: z.array(z.string().uuid()).max(500),
-  videoDurationSeconds: z.number().int().positive().max(86_400).nullable().default(null),
-  videoPositionSeconds: z.number().nonnegative().nullable(),
 });
 
 export const LearningReviewStateSummarySchema = z.strictObject({
@@ -566,7 +533,7 @@ export const LearningStepProgressSchema = z.strictObject({
   openAttempts: z.array(z.strictObject({ optionId: z.string().uuid(), attemptId: z.string().uuid() })).optional(),
   attemptId: z.string().uuid().nullable(),
   completedAt: z.string().datetime({ offset: true }).nullable(),
-  completionMethod: z.enum(["graded", "observed", "rated", "self_reported"]).nullable(),
+  completionMethod: z.enum(["graded", "rated", "self_reported"]).nullable(),
   isEssential: z.boolean(),
   rowVersion: z.number().int().nonnegative(),
   state: LearningStepProgressStateSchema,
@@ -604,21 +571,12 @@ export const LearningAttemptCreateRequestSchema = z.strictObject({
   clientAttemptId: z.string().uuid(),
   stepOptionId: z.string().uuid(),
 });
-export const LearningAttemptResumeRequestSchema = z.discriminatedUnion("kind", [
-  z.strictObject({
-    durationSeconds: z.number().int().positive().max(86_400).optional(),
-    expectedVersion: z.number().int().positive(),
-    kind: z.literal("video"),
-    observedRanges: z.array(LearningObservedRangeSchema).max(8),
-    positionSeconds: z.number().nonnegative(),
-  }),
-  z.strictObject({
+export const LearningAttemptResumeRequestSchema = z.strictObject({
     expectedVersion: z.number().int().positive(),
     kind: z.literal("guide"),
     offsetPercent: z.number().min(0).max(100),
     sectionIndex: z.number().int().nonnegative(),
-  }),
-]);
+});
 export const LearningAttemptResponseRequestSchema = z.discriminatedUnion("kind", [
   z.strictObject({
     expectedVersion: z.number().int().positive(),
@@ -651,11 +609,6 @@ export const LearningAttemptMutationResponseSchema = z.strictObject({
   progress: LearningEnrollmentProgressSchema.nullable(),
   saved: z.literal(true),
 });
-export const LearningAttemptMediaResponseSchema = z.strictObject({
-  downloadUrl: z.string().url(),
-  expiresAt: z.string().datetime({ offset: true }),
-});
-
 export const LearningEnrollmentUpgradeRequestSchema = z.strictObject({
   expectedVersion: z.number().int().positive(),
   targetPathVersionId: z.string().uuid(),
@@ -819,7 +772,6 @@ export type LearningAttempt = z.infer<typeof LearningAttemptSchema>;
 export type LearningAttemptCompleteRequest = z.infer<typeof LearningAttemptCompleteRequestSchema>;
 export type LearningAttemptCreateRequest = z.infer<typeof LearningAttemptCreateRequestSchema>;
 export type LearningAttemptManifest = z.infer<typeof LearningAttemptManifestSchema>;
-export type LearningAttemptMediaResponse = z.infer<typeof LearningAttemptMediaResponseSchema>;
 export type LearningAttemptMutationResponse = z.infer<typeof LearningAttemptMutationResponseSchema>;
 export type LearningAttemptResponseRequest = z.infer<typeof LearningAttemptResponseRequestSchema>;
 export type LearningAttemptResponseRecord = z.infer<typeof LearningAttemptResponseRecordSchema>;
@@ -932,10 +884,6 @@ export interface GuidedLearningProvider {
     attemptId: string;
     userId: string;
   }): Promise<GuidedLearningResult<LearningAttempt>>;
-  getAttemptMedia(input: {
-    attemptId: string;
-    userId: string;
-  }): Promise<GuidedLearningResult<LearningAttemptMediaResponse>>;
   getEnrollmentProgress(input: {
     enrollmentId: string;
     includeOpenAttempts?: boolean;

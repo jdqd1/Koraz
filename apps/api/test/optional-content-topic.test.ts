@@ -5,7 +5,6 @@ const publishableGuide = {
   content: {
     document: null,
     keyPoints: [],
-    linkedVideoId: null,
     quiz: { questions: [] },
     regions: [],
     sections: [{ body: "Contenido verificable.", heading: "Introducción" }],

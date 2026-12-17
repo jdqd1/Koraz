@@ -99,14 +99,14 @@ for (const mode of ["review", "review-card"]) for (const correct of [true, false
   });
 }
 
-test("F01 keeps a mixed step, a video-only step and a retired step visible with the correct destinations", async ({ page }) => {
+test("F01 keeps a mixed step, a guide-only step and a retired step visible with the correct destinations", async ({ page }) => {
   const steps = learningVisualPathDetail.version.units[0]!.steps;
   await page.goto("/visual-fixtures/aprendizaje?estado=path-editorial");
   await expect(page.getByText("Material en revisión editorial.", { exact: true })).toBeVisible();
   await expect(page.locator(`a[href*="${heldLearningOptionIds[2]}"]`)).toHaveCount(0);
   for (const [label, step, option] of [
     ["Resolver preguntas", steps[0]!, steps[2]!.options[0]!],
-    ["Reproducir video", steps[1]!, steps[0]!.options[0]!],
+    ["Leer guía", steps[1]!, steps[0]!.options[0]!],
   ] as const) {
     const link = page.getByRole("link", { name: new RegExp(label) });
     await expect(link).toBeVisible();

@@ -1,8 +1,3 @@
-import { PlayerScreen } from "@/components/player-screen";
-import { currentUserIsAdministrator } from "@/lib/server/current-user";
+import { notFound } from "next/navigation";
 
-export const dynamic = "force-dynamic";
-
-export default async function PlayerPage() {
-  return <PlayerScreen isAdministrator={await currentUserIsAdministrator()} />;
-}
+export default function Page() { notFound(); }

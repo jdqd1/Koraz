@@ -233,7 +233,7 @@ export function mapVisualLevel(
                   "Organización y relaciones",
                   "Comprueba lo aprendido",
                   "Recuperación activa",
-                  "Video de repaso",
+                  "Lectura de repaso",
                   "Aplicación de conceptos",
                   "Repaso final",
                 ][i] ?? `Actividad ${i + 1}`,
@@ -246,12 +246,12 @@ export function mapVisualLevel(
                 {
                   id: mapFixtureId(500 + i),
                   label: [
-                    "Ver video",
+                    "Leer guía",
                     "Leer guía",
                     "Responder cuestionario",
                     "Repasar tarjetas",
                   ][i % 4],
-                  projection: ["video", "guide", "quiz", "flashcards"][i % 4],
+                  projection: ["guide", "guide", "quiz", "flashcards"][i % 4],
                   estimatedMinutes: 5 + i,
                   isDefault: true,
                   existingAttemptId: null,

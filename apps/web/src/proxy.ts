@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   getPublicContentStorageOrigin,
   getPublicTurnstileSiteKey,
-  getPublicVideoStorageOrigin,
 } from "@/lib/auth/environment";
 
 function createNonce() {
@@ -13,7 +12,6 @@ export async function proxy(request: NextRequest) {
   const nonce = createNonce();
   const developmentScriptPolicy =
     process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : "";
-  const videoStorageOrigin = getPublicVideoStorageOrigin();
   const contentStorageOrigin = getPublicContentStorageOrigin();
   const turnstileEnabled = Boolean(getPublicTurnstileSiteKey());
   const turnstileOrigin = "https://challenges.cloudflare.com";
@@ -23,8 +21,7 @@ export async function proxy(request: NextRequest) {
     "style-src 'self' 'unsafe-inline'",
     `img-src 'self' data: blob:${contentStorageOrigin ? ` ${contentStorageOrigin}` : ""}`,
     "font-src 'self' data:",
-    `media-src 'self'${videoStorageOrigin ? ` ${videoStorageOrigin}` : ""} blob:`,
-    `connect-src 'self'${videoStorageOrigin ? ` ${videoStorageOrigin}` : ""}${turnstileEnabled ? ` ${turnstileOrigin}` : ""}`,
+    `connect-src 'self'${turnstileEnabled ? ` ${turnstileOrigin}` : ""}`,
     ...(turnstileEnabled ? [`frame-src ${turnstileOrigin}`] : []),
     "object-src 'none'",
     "base-uri 'self'",

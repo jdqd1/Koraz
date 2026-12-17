@@ -65,12 +65,10 @@
 .session :global(.learning-question-card),
 .session :global(.learning-guide-activity),
 .session :global(.learning-flashcard),
-.session :global(.learning-video-activity),
 .session :global(.learning-completion-panel) { display: grid; gap: 20px; margin: 0; padding: 0; border: 0; border-radius: 0; box-shadow: none; background: transparent; }
 .session :global(.learning-question-card) h2,
 .session :global(.learning-flashcard) h2,
-.session :global(.learning-guide-activity) h2,
-.session :global(.learning-video-activity) h2 { font-size: clamp(23px, 5.7vw, 30px); line-height: 1.28; letter-spacing: -.035em; }
+.session :global(.learning-guide-activity) h2 { font-size: clamp(23px, 5.7vw, 30px); line-height: 1.28; letter-spacing: -.035em; }
 .session :global(.learning-activity-counter) { color: var(--activity-muted); font-size: 13px; letter-spacing: 0; text-transform: none; font-weight: 500; }
 .session :global(.learning-primary-button) { display: inline-flex; min-height: 52px; width: 100%; justify-content: center; justify-self: stretch; align-items: center; gap: 8px; padding: 13px 20px; border: 1px solid transparent; border-radius: 16px; background: var(--activity-accent); box-shadow: none; color: #fff; font-size: 16px; font-weight: 600; line-height: 1.4; cursor: pointer; transition: background 140ms ease, transform 140ms ease; }
 .session :global(.learning-primary-button):hover:not(:disabled) { background: #1646d0; }

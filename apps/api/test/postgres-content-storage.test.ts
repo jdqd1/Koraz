@@ -5,7 +5,7 @@ import { createContentAssetDownloadUrl } from "../src/providers/postgres-content
 const asset = {
   status: "ready" as const,
   storage_bucket: "content-assets",
-  storage_path: "content/video-id/asset-id.mp4",
+  storage_path: "content/guide-id/asset-id.pdf",
 };
 
 describe("PostgreSQL content-asset downloads", () => {
@@ -16,7 +16,6 @@ describe("PostgreSQL content-asset downloads", () => {
       STORAGE_S3_ENDPOINT: "https://project.storage.supabase.co/storage/v1/s3",
       STORAGE_S3_REGION: "us-east-1",
       STORAGE_S3_SECRET_ACCESS_KEY: "server-secret-key",
-      VIDEO_STORAGE_BUCKET: "video-test",
     });
 
     expect(environment.contentStorage).toMatchObject({
@@ -24,7 +23,6 @@ describe("PostgreSQL content-asset downloads", () => {
       bucket: "content-assets",
       endpoint: "https://project.storage.supabase.co/storage/v1/s3",
     });
-    expect(environment.videoStorage?.bucket).toBe("video-test");
   });
 
   it("signs a ready object only in the configured private bucket", async () => {

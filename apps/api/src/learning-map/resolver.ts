@@ -1,5 +1,4 @@
 import { sql, type Selectable, type Transaction } from "kysely";
-import { optionHasVideoSource } from "../guided-learning/video-availability.js";
 import {
   MapLayoutSchema,
   learningOptionUnderReview,
@@ -255,7 +254,7 @@ export async function resolveMapReferences(
             "learning_step_options.is_default",
           ])
           .where("learning_step_options.step_id", "in", stepIds)
-          .where(optionHasVideoSource)
+          .where("learning_step_options.projection", "in", ["guide", "quiz", "flashcards"])
           .where("resource.retired_at", "is", null)
           .where("source.status", "=", "published")
           .orderBy("learning_step_options.position")

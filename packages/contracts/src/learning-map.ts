@@ -118,7 +118,7 @@ export const MapActivitySchema = z.strictObject({
     z.strictObject({
       id: Id,
       label: z.string(),
-      projection: z.enum(["video", "guide", "quiz", "flashcards"]),
+      projection: z.enum(["guide", "quiz", "flashcards"]),
       estimatedMinutes: z.number().nullable(),
       isDefault: z.boolean(),
       existingAttemptId: Id.nullable(),

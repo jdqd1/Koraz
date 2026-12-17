@@ -20,13 +20,6 @@ export function defaultCompletionRule(
   projection: LearningProjection,
   itemCount: number,
 ): LearningCompletionRule {
-  if (projection === "video") {
-    return {
-      externalDeclarationRequired: true,
-      minimumCoveragePercent: 90,
-      type: "video",
-    };
-  }
   if (projection === "guide") {
     return { confirmationRequired: true, type: "guide" };
   }

@@ -15,8 +15,6 @@ import {
   Compass,
   FileArchive,
   FilePdf,
-  FileVideo,
-  FunnelSimple,
   GraduationCap,
   ImageSquare,
   MagnifyingGlass,
@@ -48,7 +46,6 @@ import {
 } from "@cediah/contracts";
 import { AppShell } from "./app-shell";
 import { isPublishedPermittedDraftUpdate } from "@/lib/content-editing";
-import { findVideoLinkedGuide, getVideoGuideContent } from "@/lib/content-guide-links";
 import { uniqueRegions } from "@/lib/content-regions";
 import { useEditorPublicationIndex } from "@/lib/use-editor-publication-index";
 import { QuizPanel } from "./quiz-panel";
@@ -72,18 +69,9 @@ const GuideEditorScreen = dynamic(
 );
 
 type Props = { initialWorkspace: ContentWorkspaceResponse };
-type Asset = NonNullable<ContentItem["asset"]>;
 type GuideItem = Extract<ContentItem, { kind: "guide" }>;
-type VideoDraft = Extract<ContentDraft, { kind: "video" }>;
-type Mime = ContentAssetUploadResponse["asset"]["mimeType"];
 type QuizFocusRequest = { issue: QuizFieldIssue; sequence: number };
 type TargetStatus = Exclude<ContentStatus, "draft">;
-type GuideEditorReturnContext = {
-  draft: VideoDraft;
-  editingId: string;
-  file: File | null;
-  progress: number;
-};
 type Base = Pick<
   ContentDraft,
   "estimatedMinutes" | "featured" | "slug" | "subjectIds" | "summary" | "title" | "topic"
@@ -91,33 +79,17 @@ type Base = Pick<
 >;
 
 const kinds: { label: string; value: ContentKind }[] = [
-  { label: "Video", value: "video" },
   { label: "Guía", value: "guide" },
   { label: "Cuestionario", value: "quiz" },
   { label: "Flashcards", value: "flashcards" },
   { label: "Tema", value: "topic" },
 ];
 
-const primaryKinds = [
-  { label: "Guía", value: "guide" },
-  { label: "Cuestionario", value: "quiz" },
-  { label: "Flashcards", value: "flashcards" },
-  { label: "Tema", value: "topic" },
-] satisfies { label: string; value: ContentKind }[];
-
-// Non-video editorial assets stay disabled until they have an independent
-// storage provider. The private video test uses its own isolated flow.
-const contentAssetUploadsEnabled = false;
-const defaultVideoCover = "/anatomy/video-cover-default.png";
-const maxCoverSourceBytes = 8_000_000;
-const maxEmbeddedCoverBytes = 340_000;
-
 const kindIcons: Record<ContentKind, typeof PlayCircle> = {
   flashcards: CardsThree,
   guide: Notebook,
   quiz: Question,
   topic: Compass,
-  video: PlayCircle,
 };
 
 const statuses: { label: string; value: ContentStatus }[] = [
@@ -214,19 +186,6 @@ function prepareDraft(draft: ContentDraft): ContentDraft {
   );
   const topic = regions[0] ?? draft.topic;
 
-  if (draft.kind === "video") {
-    return {
-      ...draft,
-      slug,
-      subjectIds: Array.from(new Set(draft.subjectIds)),
-      topic,
-      content: {
-        ...draft.content,
-        description: draft.content.description.trim() || draft.summary.trim(),
-        regions,
-      },
-    };
-  }
   return {
     ...draft,
     slug,
@@ -249,22 +208,6 @@ function emptyDraft(kind: ContentKind, seed: Partial<Base> = {}): ContentDraft {
     ...seed,
   };
 
-  if (kind === "video") {
-    return {
-      ...base,
-      kind,
-      content: {
-        coverImageUrl: null,
-        description: "",
-        durationSeconds: null,
-        externalUrl: null,
-        guide: { document: null, sections: [] },
-        keyPoints: [],
-        quiz: { questions: [] },
-        regions: [],
-      },
-    };
-  }
   if (kind === "guide") {
     return {
       ...base,
@@ -272,7 +215,6 @@ function emptyDraft(kind: ContentKind, seed: Partial<Base> = {}): ContentDraft {
       content: {
         document: null,
         keyPoints: [],
-        linkedVideoId: null,
         quiz: { questions: [] },
         regions: [],
         sections: [],
@@ -301,64 +243,6 @@ function emptyDraft(kind: ContentKind, seed: Partial<Base> = {}): ContentDraft {
     return { ...base, kind, content: { cards: [card], regions: [] } };
   }
   return { ...base, kind: "topic", content: { introduction: "", objectives: [], regions: [] } };
-}
-
-function canvasBlob(canvas: HTMLCanvasElement, quality: number) {
-  return new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/webp", quality));
-}
-
-function blobDataUrl(blob: Blob) {
-  return new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error("No se pudo leer la imagen seleccionada."));
-    reader.onload = () => typeof reader.result === "string"
-      ? resolve(reader.result)
-      : reject(new Error("No se pudo preparar la imagen seleccionada."));
-    reader.readAsDataURL(blob);
-  });
-}
-
-async function prepareVideoCover(file: File) {
-  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
-    throw new Error("La portada debe ser JPG, PNG o WebP. Selecciona una imagen en uno de esos formatos.");
-  }
-  if (file.size > maxCoverSourceBytes) {
-    throw new Error("La portada supera 8 MB. Reduce el tamaño del archivo y vuelve a intentarlo.");
-  }
-
-  const sourceUrl = URL.createObjectURL(file);
-  try {
-    const source = document.createElement("img");
-    source.decoding = "async";
-    source.src = sourceUrl;
-    try {
-      await source.decode();
-    } catch {
-      throw new Error("No pudimos abrir la portada. Comprueba que sea una imagen JPG, PNG o WebP válida y vuelve a seleccionarla.");
-    }
-
-    const scale = Math.min(1, 1280 / source.naturalWidth, 720 / source.naturalHeight);
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(source.naturalWidth * scale));
-    canvas.height = Math.max(1, Math.round(source.naturalHeight * scale));
-    const context = canvas.getContext("2d", { alpha: false });
-    if (!context) throw new Error("El navegador no pudo procesar la portada. Prueba con otra imagen.");
-    context.fillStyle = "#0f172a";
-    context.fillRect(0, 0, canvas.width, canvas.height);
-    context.drawImage(source, 0, 0, canvas.width, canvas.height);
-
-    let blob: Blob | null = null;
-    for (const quality of [0.82, 0.72, 0.62, 0.52]) {
-      blob = await canvasBlob(canvas, quality);
-      if (blob && blob.size <= maxEmbeddedCoverBytes) break;
-    }
-    if (!blob || blob.size > maxEmbeddedCoverBytes) {
-      throw new Error("La portada sigue siendo demasiado pesada. Usa una imagen más sencilla o de menor resolución.");
-    }
-    return blobDataUrl(blob);
-  } finally {
-    URL.revokeObjectURL(sourceUrl);
-  }
 }
 
 function itemDraft(item: ContentItem): ContentDraft {
@@ -430,23 +314,6 @@ function missingGuideContent(draft: ContentDraft) {
   if (!hasQuestionnaire) missing.push("cuestionario");
   return missing;
 }
-function signedPut(url: string, file: File, onProgress: (value: number) => void) {
-  return new Promise<void>((resolve, reject) => {
-    const request = new XMLHttpRequest();
-    request.open("PUT", url);
-    request.setRequestHeader("Content-Type", file.type);
-    request.upload.addEventListener("progress", (event) => {
-      if (event.lengthComputable) onProgress(Math.round((event.loaded / event.total) * 100));
-    });
-    request.addEventListener("error", () => reject(new Error("La carga se interrumpió.")));
-    request.addEventListener("load", () => {
-      if (request.status >= 200 && request.status < 300) resolve();
-      else reject(new Error(`El archivo fue rechazado (${request.status}).`));
-    });
-    request.send(file);
-  });
-}
-
 function workflow(
   item: ContentItem,
   capabilities: ContentWorkspaceResponse["capabilities"],
@@ -522,95 +389,16 @@ function StringList({
   );
 }
 
-function GuideEditorLaunch({
-  description,
-  label,
-  onOpen,
-}: {
-  description?: string;
-  label: string;
-  onOpen: () => void;
-}) {
-  return (
-    <button
-      aria-label={`${label}. Abrir editor visual`}
-      className="studio-type-editor studio-guide-launch studio-guide-cta"
-      type="button"
-      onClick={onOpen}
-    >
-      <span aria-hidden="true" className="studio-guide-preview">
-        <span className="studio-guide-preview-toolbar">
-          <i />
-          <i />
-          <i />
-          <i />
-          <i />
-        </span>
-        <span className="studio-guide-preview-layout">
-          <span className="studio-guide-preview-outline"><i /><i /><i /><i /></span>
-          <span className="studio-guide-preview-document">
-            <i className="is-title" /><i /><i /><i className="is-short" />
-            <i className="is-subtitle" /><i /><i /><i className="is-short" />
-          </span>
-          <span className="studio-guide-preview-companions"><i /><i /><i /></span>
-        </span>
-      </span>
-      <span className="studio-guide-preview-cta">
-        <span className="studio-guide-launch-icon"><NotePencil size={22} /></span>
-        <span className="studio-guide-cta-copy">
-          <strong>{label}</strong>
-          {description && <small>{description}</small>}
-        </span>
-        <span className="studio-guide-preview-action">
-          Ir al editor <CaretRight aria-hidden="true" size={16} />
-        </span>
-      </span>
-    </button>
-  );
-}
-
 function TypeEditor({
   focusRequest,
   draft,
-  linkedGuide,
-  onManageLinkedGuide,
-  onOpenGuide,
   onChange,
 }: {
   draft: ContentDraft;
   focusRequest: QuizFocusRequest | null;
-  linkedGuide?: GuideItem;
-  onManageLinkedGuide?: () => void;
-  onOpenGuide: () => void;
   onChange: (draft: ContentDraft) => void;
 }) {
-  if (draft.kind === "video") {
-    const guide = getVideoGuideContent(draft, linkedGuide);
-    return (
-      <>
-        <GuideEditorLaunch
-          description={`${guide.sections.length} secciones · ${guide.keyPoints.length} puntos clave · ${guide.quiz.questions.length} preguntas`}
-          label="Editar guía y recursos"
-          onOpen={onOpenGuide}
-        />
-        {linkedGuide && onManageLinkedGuide && (
-          <div className="studio-linked-guide-context">
-            <span>Guía principal: <strong>{linkedGuide.title}</strong></span>
-            <button type="button" onClick={onManageLinkedGuide}>Opciones de la guía</button>
-          </div>
-        )}
-      </>
-    );
-  }
-
-  if (draft.kind === "guide") {
-    return (
-      <GuideEditorLaunch
-        label="Editar contenido"
-        onOpen={onOpenGuide}
-      />
-    );
-  }
+  if (draft.kind === "guide") return null;
   if (draft.kind === "quiz") {
     return (
       <div className="studio-type-editor">
@@ -731,65 +519,6 @@ function TypeEditor({
   );
 }
 
-function SupportingMaterialFields() {
-  const [ankiDeck, setAnkiDeck] = useState<File | null>(null);
-  const [slideDeck, setSlideDeck] = useState<File | null>(null);
-
-  return (
-    <section className="studio-form-section studio-supporting-materials" aria-labelledby="studio-supporting-materials-title">
-      <h4 id="studio-supporting-materials-title">Archivos complementarios</h4>
-      <div className="studio-supporting-material-grid">
-        <article className={slideDeck ? "has-file" : ""}>
-          <label>
-            <span className="studio-supporting-material-icon"><FilePdf aria-hidden="true" size={24} /></span>
-            <span className="studio-supporting-material-copy">
-              <strong>Diapositivas</strong>
-              <small>{slideDeck?.name ?? "Adjuntar PDF"}</small>
-            </span>
-            <span className="studio-supporting-material-action">
-              {slideDeck ? <CheckCircle aria-hidden="true" size={19} weight="fill" /> : <CloudArrowUp aria-hidden="true" size={19} />}
-            </span>
-            <input
-              accept="application/pdf,.pdf"
-              aria-label="Adjuntar PDF de diapositivas"
-              type="file"
-              onChange={(event) => setSlideDeck(event.target.files?.[0] ?? null)}
-            />
-          </label>
-          {slideDeck && (
-            <button aria-label="Quitar PDF de diapositivas" type="button" onClick={() => setSlideDeck(null)}>
-              <X aria-hidden="true" size={15} />
-            </button>
-          )}
-        </article>
-
-        <article className={ankiDeck ? "has-file" : ""}>
-          <label>
-            <span className="studio-supporting-material-icon"><FileArchive aria-hidden="true" size={24} /></span>
-            <span className="studio-supporting-material-copy">
-              <strong>Mazo de Anki</strong>
-              <small>{ankiDeck?.name ?? "Adjuntar APKG"}</small>
-            </span>
-            <span className="studio-supporting-material-action">
-              {ankiDeck ? <CheckCircle aria-hidden="true" size={19} weight="fill" /> : <CloudArrowUp aria-hidden="true" size={19} />}
-            </span>
-            <input
-              accept=".apkg,.colpkg,application/octet-stream"
-              aria-label="Adjuntar mazo de Anki"
-              type="file"
-              onChange={(event) => setAnkiDeck(event.target.files?.[0] ?? null)}
-            />
-          </label>
-          {ankiDeck && (
-            <button aria-label="Quitar mazo de Anki" type="button" onClick={() => setAnkiDeck(null)}>
-              <X aria-hidden="true" size={15} />
-            </button>
-          )}
-        </article>
-      </div>
-    </section>
-  );
-}
 export function ContentStudio({ initialWorkspace }: Props) {
   const [items, setItems] = useState(initialWorkspace.items);
   const [subjects, setSubjects] = useState(initialWorkspace.subjects);
@@ -802,33 +531,18 @@ export function ContentStudio({ initialWorkspace }: Props) {
   const [isNew, setIsNew] = useState(false);
   const [query, setQuery] = useState("");
   const [kindFilter, setKindFilter] = useState<"all" | ContentKind>("all");
+  const [subjectFilter, setSubjectFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | ContentStatus>("all");
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<PlatformNotice | null>(null);
-  const [file, setFile] = useState<File | null>(null);
-  const [progress, setProgress] = useState(0);
   const [quizFocus, setQuizFocus] = useState<QuizFocusRequest | null>(null);
   const [guideEditing, setGuideEditing] = useState(false);
-  const [guideCreateOpen, setGuideCreateOpen] = useState(false);
   const [archiveConfirmationOpen, setArchiveConfirmationOpen] = useState(false);
-  const [publicationsCollapsed, setPublicationsCollapsed] = useState(true);
-  const coverFileRef = useRef<HTMLInputElement>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
+  const [publicationsCollapsed, setPublicationsCollapsed] = useState(false);
   const guideEntryDraftRef = useRef<ContentDraft | null>(null);
-  const guideReturnRef = useRef<GuideEditorReturnContext | null>(null);
-  const guideChoiceDialogRef = useRef<HTMLElement>(null);
-  const guideChoiceTriggerRef = useRef<HTMLElement | null>(null);
   const capabilities = initialWorkspace.capabilities;
   const isAdministrator = initialWorkspace.roles.includes("administrator");
   const item = editingId ? items.find((current) => current.id === editingId) : undefined;
-  const videoLinkedGuide = useMemo(
-    () => draft?.kind === "video" ? findVideoLinkedGuide(items, editingId) : undefined,
-    [draft?.kind, editingId, items],
-  );
-  const videoGuideResources = draft?.kind === "video"
-    ? getVideoGuideContent(draft, videoLinkedGuide)
-    : null;
-
   const topicSuggestions = useMemo(
     () => topicsForSubjects(
       items,
@@ -838,24 +552,10 @@ export function ContentStudio({ initialWorkspace }: Props) {
     ),
     [capabilities.canManageTaxonomy, draft?.subjectIds, initialWorkspace.topics, items],
   );
-  const linkableVideos = useMemo(
-    () =>
-      items.filter(
-        (current): current is ContentItem & { kind: "video" } =>
-          current.kind === "video" &&
-          current.status !== "archived" &&
-          ((current.asset?.kind === "video" && current.asset.status === "ready") ||
-            Boolean(current.content.externalUrl)),
-      ),
-    [items],
-  );
-  const guideCreationVideos = useMemo(
-    () => linkableVideos.filter((video) => !findVideoLinkedGuide(items, video.id)),
-    [items, linkableVideos],
-  );
   const {
     hasMorePublications,
     loadMorePublications,
+    publicationCount,
     publicationIndexBusy,
     publicationIndexError,
     visibleItems,
@@ -865,8 +565,8 @@ export function ContentStudio({ initialWorkspace }: Props) {
     kindFilter,
     query,
     statusFilter,
+    subjectFilter,
   });
-  const launchVisibleItems = visibleItems.filter((current) => current.kind !== "video");
 
   const editable =
     Boolean(draft) &&
@@ -889,7 +589,6 @@ export function ContentStudio({ initialWorkspace }: Props) {
   const hasUnsavedChanges = Boolean(
     draft &&
       (!draftBaseline ||
-        file !== null ||
         JSON.stringify(draft) !== JSON.stringify(draftBaseline)),
   );
 
@@ -908,13 +607,6 @@ export function ContentStudio({ initialWorkspace }: Props) {
     draftBaseline &&
     isPublishedPermittedDraftUpdate(draft, draftBaseline),
   );
-  useEffect(() => {
-    if (!guideCreateOpen) return;
-    guideChoiceDialogRef.current
-      ?.querySelector<HTMLElement>("[data-guide-choice-initial]")
-      ?.focus();
-  }, [guideCreateOpen]);
-
   function confirmDiscard() {
     return (
       !hasUnsavedChanges ||
@@ -930,9 +622,6 @@ export function ContentStudio({ initialWorkspace }: Props) {
     setSubjectCreateOpen(false);
     setSubjectRenameTarget(null);
     setSubjectRenameName("");
-    setFile(null);
-    setProgress(0);
-    if (fileRef.current) fileRef.current.value = "";
   }
 
   async function open(current: ContentItem) {
@@ -943,29 +632,11 @@ export function ContentStudio({ initialWorkspace }: Props) {
     setBusy("open");
     setNotice(null);
     try {
-      const linkedSummary = current.kind === "video"
-        ? findVideoLinkedGuide(items, current.id)
-        : undefined;
-      const [loaded, loadedLinkedGuide] = await Promise.all([
-        contentItemJson(`/api/editor/content/${encodeURIComponent(current.id)}`),
-        linkedSummary
-          ? contentItemJson(`/api/editor/content/${encodeURIComponent(linkedSummary.id)}`)
-          : Promise.resolve(undefined),
-      ]);
-      if (loadedLinkedGuide && loadedLinkedGuide.kind !== "guide") {
-        throw new Error(errors.content_unavailable);
-      }
-
-      const loadedItems = loadedLinkedGuide ? [loaded, loadedLinkedGuide] : [loaded];
-      const loadedIds = new Set(loadedItems.map((entry) => entry.id));
-      setItems((existing) => [
-        ...loadedItems,
-        ...existing.filter((entry) => !loadedIds.has(entry.id)),
-      ]);
+      const loaded = await contentItemJson(`/api/editor/content/${encodeURIComponent(current.id)}`);
+      upsert(loaded);
       setDraft(itemDraft(loaded));
       setEditingId(loaded.id);
       setIsNew(false);
-      guideReturnRef.current = null;
       resetFeedback();
       if (loaded.kind === "guide") {
         guideEntryDraftRef.current = itemDraft(loaded);
@@ -989,132 +660,21 @@ export function ContentStudio({ initialWorkspace }: Props) {
   function create(kind: ContentKind = "guide") {
     if (busy) return;
     if (!confirmDiscard()) return;
-    guideReturnRef.current = null;
-    if (kind === "guide") {
-      guideChoiceTriggerRef.current =
-        document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      setGuideCreateOpen(true);
-      return;
-    }
-    setDraft(emptyDraft(kind));
-    setEditingId(null);
-    setIsNew(true);
-    resetFeedback();
-  }
-
-  function closeGuideCreationChoice() {
-    const trigger = guideChoiceTriggerRef.current;
-    setGuideCreateOpen(false);
-    window.requestAnimationFrame(() => {
-      if (trigger?.isConnected) trigger.focus();
-    });
-  }
-
-  function handleGuideChoiceKeyDown(event: ReactKeyboardEvent<HTMLElement>) {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
-      closeGuideCreationChoice();
-      return;
-    }
-    if (event.key !== "Tab") return;
-
-    const focusable = Array.from(
-      event.currentTarget.querySelectorAll<HTMLElement>(
-        'button:not([disabled]), select:not([disabled]), [href], [tabindex]:not([tabindex="-1"])',
-      ),
-    ).filter((element) => !element.hasAttribute("hidden"));
-    if (focusable.length === 0) {
-      event.preventDefault();
-      event.currentTarget.focus();
-      return;
-    }
-
-    const first = focusable[0]!;
-    const last = focusable.at(-1)!;
-    const active = document.activeElement;
-    if (event.shiftKey && active === first) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && active === last) {
-      event.preventDefault();
-      first.focus();
-    }
-  }
-
-  async function beginGuideCreation(videoId: string | null) {
-    const linkedVideoSummary = videoId
-      ? guideCreationVideos.find((current) => current.id === videoId)
-      : undefined;
-    if (videoId && !linkedVideoSummary) {
-      setNotice({
-        text: "Este video ya tiene una guía principal o dejó de estar disponible. Abre el video y usa «Editar guía y recursos» para trabajar en su guía actual.",
-        tone: "warning",
-      });
-      return;
-    }
-
-    let linkedVideo: (ContentItem & { kind: "video" }) | undefined;
-    if (linkedVideoSummary) {
-      setBusy("open");
-      setNotice(null);
-      try {
-        const loaded = await contentItemJson(
-          `/api/editor/content/${encodeURIComponent(linkedVideoSummary.id)}`,
-        );
-        if (loaded.kind !== "video") throw new Error(errors.content_unavailable);
-        linkedVideo = loaded;
-        upsert(loaded);
-      } catch (error) {
-        setNotice({
-          text: error instanceof Error
-            ? error.message
-            : "No se pudo cargar el video relacionado.",
-          tone: "error",
-        });
-        setBusy(null);
-        return;
-      }
-      setBusy(null);
-    }
-
-    const created = emptyDraft("guide") as Extract<ContentDraft, { kind: "guide" }>;
-    const regions = linkedVideo
-      ? linkedVideo.content.regions.length > 0
-        ? linkedVideo.content.regions
-        : [linkedVideo.topic]
-      : [];
-    const next: Extract<ContentDraft, { kind: "guide" }> = {
-      ...created,
-      subjectIds: linkedVideo?.subjectIds ?? [],
-      topic: regions[0] ?? "",
-      content: {
-        ...created.content,
-        linkedVideoId: linkedVideo?.id ?? null,
-        regions,
-      },
-    };
+    const next = emptyDraft(kind);
     setDraft(next);
+    if (kind === "guide") {
+      guideEntryDraftRef.current = structuredClone(next);
+      setGuideEditing(true);
+    }
     setEditingId(null);
     setIsNew(true);
-    setGuideCreateOpen(false);
-    guideReturnRef.current = linkedVideo
-      ? { draft: itemDraft(linkedVideo) as VideoDraft, editingId: linkedVideo.id, file: null, progress: 0 }
-      : null;
-    guideEntryDraftRef.current = structuredClone(next);
-    setGuideEditing(true);
     resetFeedback();
   }
 
   async function openGuideEditor() {
-    if (!draft || (draft.kind !== "guide" && draft.kind !== "video") || busy) return;
+    if (draft?.kind !== "guide" || busy) return;
 
-    const targetGuide = draft.kind === "video"
-      ? videoLinkedGuide
-      : item?.kind === "guide"
-        ? item
-        : undefined;
-    let guideToEdit = targetGuide;
+    let guideToEdit = item?.kind === "guide" ? item : undefined;
     let archivedAutomatically = false;
 
     if (guideToEdit?.status === "published") {
@@ -1148,19 +708,7 @@ export function ContentStudio({ initialWorkspace }: Props) {
       }
     }
 
-    if (draft.kind === "video" && guideToEdit && editingId) {
-      guideReturnRef.current = { draft: structuredClone(draft), editingId, file, progress };
-      const linkedDraft = itemDraft(guideToEdit);
-      guideEntryDraftRef.current = structuredClone(linkedDraft);
-      setDraft(linkedDraft);
-      setEditingId(guideToEdit.id);
-      setIsNew(false);
-      setFile(null);
-      setProgress(0);
-    } else {
-      guideReturnRef.current = null;
-      guideEntryDraftRef.current = structuredClone(draft);
-    }
+    guideEntryDraftRef.current = structuredClone(draft);
     setGuideEditing(true);
     setNotice(archivedAutomatically
       ? { text: "Guía archivada automáticamente para editarla.", tone: "success" }
@@ -1169,18 +717,6 @@ export function ContentStudio({ initialWorkspace }: Props) {
 
   function leaveGuideEditor(discard: boolean) {
     setQuizFocus(null);
-    const returnContext = guideReturnRef.current;
-    if (returnContext) {
-      setDraft(structuredClone(returnContext.draft));
-      setEditingId(returnContext.editingId);
-      setIsNew(false);
-      setFile(returnContext.file);
-      setProgress(returnContext.progress);
-      setGuideEditing(false);
-      guideReturnRef.current = null;
-      guideEntryDraftRef.current = null;
-      return;
-    }
     if (discard && isNew && draft?.kind === "guide") {
       setDraft(null);
       setEditingId(null);
@@ -1203,7 +739,6 @@ export function ContentStudio({ initialWorkspace }: Props) {
     setEditingId(null);
     setIsNew(false);
     setGuideEditing(false);
-    guideReturnRef.current = null;
     resetFeedback();
   }
 
@@ -1307,6 +842,7 @@ export function ContentStudio({ initialWorkspace }: Props) {
       );
       if (deleted.id !== subject.id) throw new Error(errors.content_unavailable);
 
+      if (subjectFilter === subject.id) setSubjectFilter("");
       setSubjects((current) => current.filter((value) => value.id !== subject.id));
       setItems((current) => current.map((value) => ({
         ...value,
@@ -1340,7 +876,7 @@ export function ContentStudio({ initialWorkspace }: Props) {
       setNotice({
         text: item.status === "published"
           ? capabilities.canEditAll
-            ? "No se guardaron los cambios editoriales porque el contenido está publicado. Archívalo para editar el documento; desde aquí sólo puedes cambiar título, materias, tema y video relacionado."
+            ? "No se guardaron los cambios editoriales porque el contenido está publicado. Archívalo para editar el documento; desde aquí sólo puedes cambiar título, materias y tema."
             : "No puedes reorganizar contenido publicado con tus permisos actuales. Solicita el cambio a coordinación o administración."
           : "No puedes editar contenido archivado con tus permisos actuales. Pide a coordinación o administración que lo restaure o realice el cambio.",
         tone: "error",
@@ -1366,42 +902,12 @@ export function ContentStudio({ initialWorkspace }: Props) {
         },
       );
       upsert(current);
-      const linkedVideoSummary = current.kind === "guide" && current.content.linkedVideoId
-        ? items.find((candidate): candidate is ContentItem & { kind: "video" } =>
-            candidate.kind === "video" && candidate.id === current.content.linkedVideoId)
-        : undefined;
-      let linkedVideo: (ContentItem & { kind: "video" }) | undefined;
-      if (linkedVideoSummary) {
-        try {
-          const loaded = await contentItemJson(
-            `/api/editor/content/${encodeURIComponent(linkedVideoSummary.id)}`,
-          );
-          if (loaded.kind === "video") {
-            linkedVideo = loaded;
-            upsert(loaded);
-          }
-        } catch {
-          // The guide itself is already saved. Keep it selected if the related
-          // video cannot be refreshed instead of turning a successful save into an error.
-        }
-      }
-      if (guideEditing && linkedVideo && !guideReturnRef.current) {
-        guideReturnRef.current = {
-          draft: itemDraft(linkedVideo) as VideoDraft,
-          editingId: linkedVideo.id,
-          file: null,
-          progress: 0,
-        };
-      }
-      const selectedAfterSave = linkedVideo && !guideEditing ? linkedVideo : current;
-      setDraft(itemDraft(selectedAfterSave));
-      setEditingId(selectedAfterSave.id);
+      setDraft(itemDraft(current));
+      setEditingId(current.id);
       setIsNew(false);
       guideEntryDraftRef.current = itemDraft(current);
       const missing = missingGuideContent(payload);
-      const savedMessage = linkedVideo && !guideEditing
-        ? `Guía guardada como principal de «${linkedVideo.title}». Ahora puedes abrirla desde «Editar guía y recursos» del video.`
-        : "Contenido guardado.";
+      const savedMessage = "Contenido guardado.";
       setNotice(missing.length > 0
         ? {
             text: `${savedMessage} La guía aún está incompleta: añade ${missing.join(", ")} antes de enviarla a revisión.`,
@@ -1425,7 +931,7 @@ export function ContentStudio({ initialWorkspace }: Props) {
   function focusInvalidQuestion() {
     if (!draft) return false;
     const questions = draft.kind === "quiz" ? draft.content.questions
-      : draft.kind === "video" || draft.kind === "guide" ? draft.content.quiz.questions : [];
+      : draft.kind === "guide" ? draft.content.quiz.questions : [];
     for (const [index, question] of questions.entries()) {
       const issue = quizFieldIssue(question, index);
       if (!issue) continue;
@@ -1530,10 +1036,9 @@ export function ContentStudio({ initialWorkspace }: Props) {
 }
 
   async function removeContent() {
-    if (!item || !["guide", "video"].includes(item.kind) || !capabilities.canDeleteContent || busy) return;
-    const kindLabel = item.kind === "guide" ? "guía" : "video";
+    if (!item || item.kind !== "guide" || !capabilities.canDeleteContent || busy) return;
     const confirmed = window.confirm(
-      `¿Eliminar permanentemente ${kindLabel === "guía" ? "la" : "el"} ${kindLabel} “${item.title}”?\n\nSe borrarán su contenido y sus archivos asociados. Esta acción no se puede deshacer.`,
+      `¿Eliminar permanentemente la guía “${item.title}”?\n\nSe borrarán su contenido y sus archivos asociados. Esta acción no se puede deshacer.`,
     );
     if (!confirmed) return;
 
@@ -1552,17 +1057,13 @@ export function ContentStudio({ initialWorkspace }: Props) {
       setEditingId(null);
       setIsNew(false);
       setGuideEditing(false);
-      guideReturnRef.current = null;
       guideEntryDraftRef.current = null;
-      setFile(null);
-      setProgress(0);
-      if (fileRef.current) fileRef.current.value = "";
-      setNotice({ text: `${kindLabel === "guía" ? "Guía eliminada" : "Video eliminado"} permanentemente.`, tone: "success" });
+      setNotice({ text: `Guía eliminada permanentemente.`, tone: "success" });
     } catch (error) {
       setNotice({
         text: error instanceof Error
           ? error.message
-          : `No se pudo eliminar ${kindLabel === "guía" ? "la guía" : "el video"}. Actualiza la página, confirma tus permisos y vuelve a intentarlo.`,
+          : `No se pudo eliminar la guía. Actualiza la página, confirma tus permisos y vuelve a intentarlo.`,
         tone: "error",
       });
     } finally {
@@ -1570,239 +1071,7 @@ export function ContentStudio({ initialWorkspace }: Props) {
     }
   }
 
-  function selectFile(event: ChangeEvent<HTMLInputElement>) {
-    const selected = event.target.files?.[0] ?? null;
-    setFile(selected);
-    setProgress(0);
-    setNotice(null);
-
-    if (selected && draft?.kind === "video" && selected.type.startsWith("video/")) {
-      const media = document.createElement("video");
-      const objectUrl = URL.createObjectURL(selected);
-      media.preload = "metadata";
-      media.onloadedmetadata = () => {
-        if (fileRef.current?.files?.[0] !== selected) {
-          URL.revokeObjectURL(objectUrl);
-          return;
-        }
-        const seconds = Number.isFinite(media.duration) ? Math.round(media.duration) : null;
-        setDraft((current) =>
-          current?.kind === "video"
-            ? { ...current, content: { ...current.content, durationSeconds: seconds } }
-            : current,
-        );
-        URL.revokeObjectURL(objectUrl);
-      };
-      media.onerror = () => URL.revokeObjectURL(objectUrl);
-      media.src = objectUrl;
-    }
-
-    if (selected) void upload(selected);
-  }
-
-  async function selectCover(event: ChangeEvent<HTMLInputElement>) {
-    const selected = event.target.files?.[0];
-    if (!selected || draft?.kind !== "video" || !editable || busy) return;
-
-    setBusy("cover");
-    setNotice(null);
-    try {
-      const coverImageUrl = await prepareVideoCover(selected);
-      setDraft((current) => current?.kind === "video"
-        ? { ...current, content: { ...current.content, coverImageUrl } }
-        : current);
-      setNotice({
-        text: "La portada está lista. Guarda los cambios para publicarla con el video.",
-        tone: "success",
-      });
-    } catch (error) {
-      setNotice({
-        text: error instanceof Error
-          ? error.message
-          : "No se pudo preparar la portada. Selecciona otra imagen JPG, PNG o WebP.",
-        tone: "error",
-      });
-    } finally {
-      setBusy(null);
-      if (coverFileRef.current) coverFileRef.current.value = "";
-    }
-  }
-
-  function removeCover() {
-    if (draft?.kind !== "video" || !editable || busy) return;
-    setDraft({
-      ...draft,
-      content: { ...draft.content, coverImageUrl: null },
-    });
-    setNotice({
-      text: "Se usará la portada genérica. Guarda los cambios para confirmar esta elección.",
-      tone: "warning",
-    });
-  }
-
-  async function upload(selectedFile: File) {
-    if (!draft || !editable || !capabilities.canUpload || busy) return;
-    const isVideo = draft.kind === "video";
-    const isGuide = draft.kind === "guide";
-    const valid =
-      (isVideo && ["video/mp4", "video/quicktime", "video/webm"].includes(selectedFile.type)) ||
-      (isGuide && selectedFile.type === "application/pdf");
-
-    if (!valid) {
-      setFile(null);
-      if (fileRef.current) fileRef.current.value = "";
-      setNotice({
-        text: "El archivo no corresponde al tipo de contenido. Para un video usa MP4, MOV o WebM; para una guía usa PDF.",
-        tone: "error",
-      });
-      return;
-    }
-
-    setBusy("upload");
-    setNotice(null);
-    try {
-      // Assets require a content ID, but authors should not have to save a
-      // separate draft just to reveal the video picker. Create it as part of
-      // the upload action when this is a new item.
-      const target =
-        item ??
-        (await contentItemJson("/api/editor/content", {
-          body: JSON.stringify(prepareDraft(draft)),
-          method: "POST",
-        }));
-      if (!item) {
-        upsert(target);
-        setDraft(itemDraft(target));
-        setEditingId(target.id);
-        setIsNew(false);
-      }
-
-      const reservation = await json<ContentAssetUploadResponse>(
-        `/api/editor/content/${encodeURIComponent(target.id)}/assets`,
-        {
-          body: JSON.stringify({
-            fileName: selectedFile.name,
-            fileSizeBytes: selectedFile.size,
-            kind: isVideo ? "video" : "document",
-            mimeType: selectedFile.type as Mime,
-          }),
-          method: "POST",
-        },
-      );
-      if (selectedFile.size > reservation.constraints.maxFileSizeBytes) {
-        throw new Error("El archivo supera el límite permitido. Comprímelo o selecciona uno más pequeño antes de volver a cargarlo.");
-      }
-      await signedPut(reservation.upload.url, selectedFile, setProgress);
-      const asset = await json<Asset>(
-        `/api/editor/assets/${encodeURIComponent(reservation.asset.id)}/finalize`,
-        { method: "POST" },
-      );
-      setItems((current) =>
-        current.map((value) =>
-          value.id === target.id ? ({ ...value, asset } as ContentItem) : value,
-        ),
-      );
-      setFile(null);
-      setProgress(100);
-      if (fileRef.current) fileRef.current.value = "";
-      setNotice({ text: "Archivo cargado y verificado.", tone: "success" });
-    } catch (error) {
-      setFile(null);
-      if (fileRef.current) fileRef.current.value = "";
-      setNotice({
-        text: error instanceof Error
-          ? error.message
-          : "No se pudo cargar el archivo. Comprueba tu conexión y vuelve a seleccionarlo.",
-        tone: "error",
-      });
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  async function removeAsset() {
-    const asset = item?.asset;
-    if (!item || !asset || !editable || !capabilities.canUpload || busy) return;
-    if (item.status === "published") {
-      setNotice({
-        text: "No puedes quitar el archivo de un video publicado. Archiva primero la publicación y vuelve a intentar la eliminación.",
-        tone: "warning",
-      });
-      return;
-    }
-    if (!window.confirm(`¿Quitar el video “${asset.fileName}”? Esta acción no se puede deshacer.`)) return;
-
-    setBusy("asset-delete");
-    setNotice(null);
-    try {
-      const updated = await contentItemJson(
-        `/api/editor/assets/${encodeURIComponent(asset.id)}`,
-        { method: "DELETE" },
-      );
-      upsert(updated);
-      setFile(null);
-      setProgress(0);
-      if (fileRef.current) fileRef.current.value = "";
-      setNotice({ text: "Video eliminado del contenido.", tone: "success" });
-    } catch (error) {
-      setNotice({
-        text: error instanceof Error
-          ? error.message
-          : "No se pudo quitar el video. Actualiza la página, confirma que esté archivado y vuelve a intentarlo.",
-        tone: "error",
-      });
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  const actions = item ? workflow(item, capabilities) : [];
-  const accepts = draft?.kind === "video"
-    ? "video/mp4,video/quicktime,video/webm"
-    : undefined;
-  const videoChecklist = draft?.kind === "video" && videoGuideResources
-    ? [
-        {
-          icon: FileVideo,
-          label: "Video",
-          ready: Boolean(
-            (item?.asset?.status === "ready" && item.asset.kind === "video") ||
-              draft.content.externalUrl,
-          ),
-        },
-        {
-          icon: CheckCircle,
-          label: "Puntos clave",
-          ready:
-            videoGuideResources.keyPoints.length > 0 &&
-            videoGuideResources.keyPoints.every((point) => point.trim().length > 0),
-        },
-        {
-          icon: Notebook,
-          label: "Guía",
-          ready:
-            (videoGuideResources.sections.length > 0 &&
-              videoGuideResources.sections.every(
-                (section) => section.heading.trim().length > 0 && section.body.trim().length > 0,
-              )) || richTextDocumentHasBody(videoGuideResources.document),
-        },
-        {
-          icon: Question,
-          label: "Cuestionario",
-          ready:
-            videoGuideResources.quiz.questions.length > 0 &&
-            videoGuideResources.quiz.questions.every(
-              (question, index) => !quizFieldIssue(question, index),
-            ),
-        },
-      ]
-    : [];
-  const videoHasInvalidQuestion = draft?.kind === "video" && draft.content.quiz.questions.some((question, index) => !!quizFieldIssue(question, index));
-  const videoComplete = videoChecklist.length > 0 && videoChecklist.every((requirement) => requirement.ready);
-  const videoReadyCount = videoChecklist.filter((requirement) => requirement.ready).length;
-  const videoNextStepIndex = videoChecklist.findIndex((requirement) => !requirement.ready);
-
-  if (guideEditing && draft && (draft.kind === "guide" || draft.kind === "video")) {
+  if (guideEditing && draft && draft.kind === "guide") {
     return (
       <AppShell
         activeKey="editor"
@@ -1848,7 +1117,7 @@ export function ContentStudio({ initialWorkspace }: Props) {
         </div>
         {capabilities.canCreate && (
           <div className="studio-create-actions" aria-label="Crear contenido">
-            {primaryKinds.map((option) => {
+            {kinds.map((option) => {
               const CreateIcon = kindIcons[option.value];
               return (
                 <button
@@ -1869,75 +1138,56 @@ export function ContentStudio({ initialWorkspace }: Props) {
         )}
       </header>
 
-      <div className="studio-toolbar" role="search">
+      <div className="studio-toolbar" role="search" onChange={() => setPublicationsCollapsed(false)}>
         <label className="studio-search">
           <MagnifyingGlass aria-hidden="true" size={18} />
           <input
             aria-label="Buscar contenido"
-            placeholder="Buscar en todo el contenido…"
+            placeholder="Buscar por título"
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
         </label>
-        <div className="studio-filter-section">
-          <span className="studio-filter-label">Tipo</span>
-          <div className="studio-kind-filters" role="group" aria-label="Filtrar por tipo">
-            {([
-              { label: "Todo", value: "all" },
-              { label: "Guías", value: "guide" },
-              { label: "Cuestionarios", value: "quiz" },
-              { label: "Flashcards", value: "flashcards" },
-              { label: "Temas", value: "topic" },
-            ] as const).map((option) => (
-              <button
-                aria-pressed={kindFilter === option.value}
-                className={kindFilter === option.value ? "is-active" : ""}
-                key={option.value}
-                type="button"
-                onClick={() => setKindFilter(option.value)}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
-        </div>
-        <label className="studio-kind-select">
-          <span className="sr-only">Filtrar por tipo</span>
-          <select
-            aria-label="Filtrar por tipo"
-            value={kindFilter}
-            onChange={(event) => setKindFilter(event.target.value as "all" | ContentKind)}
-          >
-            <option value="all">Todos los tipos</option>
-            <option value="guide">Guías</option>
-            <option value="quiz">Cuestionarios</option>
-            <option value="flashcards">Flashcards</option>
-            <option value="topic">Temas</option>
-          </select>
-        </label>
-        <label className="studio-status-filter">
-          <FunnelSimple aria-hidden="true" size={17} />
-          <select
-            aria-label="Filtrar por estado"
-            value={statusFilter}
-            onChange={(event) => setStatusFilter(event.target.value as "all" | ContentStatus)}
-          >
-            <option value="all">Todos los estados</option>
-            {statuses.map((option) => (
-              <option key={option.value} value={option.value}>{option.label}</option>
-            ))}
-          </select>
-        </label>
+        <select
+          aria-label="Filtrar por materia"
+          value={subjectFilter}
+          onChange={(event) => setSubjectFilter(event.target.value)}
+        >
+          <option value="">Todas las materias</option>
+          {subjects.map((subject) => <option key={subject.id} value={subject.id}>{subject.name}</option>)}
+        </select>
+        <select
+          aria-label="Filtrar por tipo"
+          value={kindFilter}
+          onChange={(event) => setKindFilter(event.target.value as "all" | ContentKind)}
+        >
+          <option value="all">Todos los tipos</option>
+          <option value="guide">Guías</option>
+          <option value="quiz">Cuestionarios</option>
+          <option value="flashcards">Flashcards</option>
+          <option value="topic">Temas</option>
+        </select>
+        <select
+          aria-label="Filtrar por estado"
+          value={statusFilter}
+          onChange={(event) => setStatusFilter(event.target.value as "all" | ContentStatus)}
+        >
+          <option value="all">Todos los estados</option>
+          {statuses.map((option) => (
+            <option key={option.value} value={option.value}>{option.label}</option>
+          ))}
+        </select>
       </div>
 
-      <div className={`studio-workspace ${publicationsCollapsed ? "publications-collapsed" : ""}`}>
+      <div className={`studio-workspace ${!draft ? "is-list" : publicationsCollapsed ? "publications-collapsed" : ""}`}>
         <aside className="studio-items" aria-label="Publicaciones" id="studio-publications">
           <header className="studio-publications-heading">
             <div>
               <strong>Publicaciones</strong>
+              <small>{publicationCount}</small>
             </div>
-            <button
+            {draft && <button
               aria-controls="studio-publications"
               aria-expanded={!publicationsCollapsed}
               aria-label={publicationsCollapsed ? "Expandir publicaciones" : "Contraer publicaciones"}
@@ -1946,9 +1196,9 @@ export function ContentStudio({ initialWorkspace }: Props) {
               onClick={() => setPublicationsCollapsed((value) => !value)}
             >
               {publicationsCollapsed ? <CaretRight size={17} /> : <CaretLeft size={17} />}
-            </button>
+            </button>}
           </header>
-          {launchVisibleItems.map((current) => {
+          {visibleItems.map((current) => {
             const ItemIcon = kindIcons[current.kind];
             return (
               <button
@@ -1957,7 +1207,7 @@ export function ContentStudio({ initialWorkspace }: Props) {
                 className={`studio-item ${item?.id === current.id ? "studio-item-active" : ""}`}
                 disabled={busy !== null}
                 key={current.id}
-                title={publicationsCollapsed ? current.title : undefined}
+                title={current.title}
                 type="button"
                 onClick={() => void open(current)}
               >
@@ -1973,10 +1223,10 @@ export function ContentStudio({ initialWorkspace }: Props) {
               </button>
             );
           })}
-          {publicationIndexBusy && launchVisibleItems.length === 0 && (
+          {publicationIndexBusy && visibleItems.length === 0 && (
             <p className="studio-empty">Buscando publicaciones…</p>
           )}
-          {!publicationIndexBusy && launchVisibleItems.length === 0 && (
+          {!publicationIndexBusy && visibleItems.length === 0 && (
             <p className="studio-empty">No hay contenido con estos filtros.</p>
           )}
           {publicationIndexError && (
@@ -1995,382 +1245,240 @@ export function ContentStudio({ initialWorkspace }: Props) {
           )}
         </aside>
 
-        <section
-          className="studio-editor"
-          aria-busy={busy !== null}
-          aria-label="Editor de contenido"
-        >
-          {!draft ? (
-            <>
-              <div className="studio-empty">
-                <Notebook size={30} />
-                <h3>Elige o crea una publicación</h3>
+        {draft && (
+          <section className="studio-editor" aria-busy={busy !== null} aria-label="Editor de contenido">
+            <header className="studio-editor-heading">
+              <div className="studio-editor-title-block">
+                <h3>{draft.title || `${labelOf(kinds, draft.kind)} sin título`}</h3>
               </div>
-            </>
-          ) : (
-            <>
-              <header className="studio-editor-heading">
-                <div className="studio-editor-title-block">
-                  <small>{labelOf(kinds, draft.kind)}</small>
-                  <h3>{draft.title || `${labelOf(kinds, draft.kind)} sin título`}</h3>
-                </div>
-                <div className="studio-editor-heading-actions">
-                  {item && (
-                    <span className={`studio-badge studio-editor-status studio-badge-${item.status}`}>
-                      {labelOf(statuses, item.status)}
-                    </span>
-                  )}
-                  {actions.map((action) => (
-                    <button
-                      aria-label={action.label}
-                      className={`studio-button studio-editor-action studio-button-${action.tone}${action.status === "archived" ? " is-icon-only" : ""}`}
-                      disabled={busy !== null || (draft.kind === "video" && !videoComplete && !videoHasInvalidQuestion
-                        && ["in_review", "published"].includes(action.status))}
-                      key={action.status}
-                      title={
-                        draft.kind === "video" && !videoComplete
-                          ? "Completa el video, los puntos clave, la guía y el cuestionario"
-                          : action.label
-                      }
-                      type="button"
-                      onClick={() => action.status === "archived"
-                        ? setArchiveConfirmationOpen(true)
-                        : void transition(action.status)}
-                    >
-                      {action.status === "archived"
-                        ? <Archive aria-hidden="true" size={17} />
-                        : action.label}
-                    </button>
-                  ))}
-                  {item && ["guide", "video"].includes(item.kind) && capabilities.canDeleteContent && (
-                    <button
-                      aria-label={`Eliminar ${item.kind === "guide" ? "guía" : "video"} ${item.title}`}
-                      className="studio-button studio-editor-action studio-content-delete"
-                      disabled={busy !== null}
-                      title={`Eliminar ${item.kind === "guide" ? "guía" : "video"} permanentemente`}
-                      type="button"
-                      onClick={() => void removeContent()}
-                    >
-                      <Trash aria-hidden="true" size={16} />
-                    </button>
-                  )}
+              <div className="studio-editor-heading-actions">
+                {item && (
+                  <span className={`studio-badge studio-editor-status studio-badge-${item.status}`}>
+                    {labelOf(statuses, item.status)}
+                  </span>
+                )}
+                {actions.map((action) => (
                   <button
-                    className="studio-editor-close"
-                    aria-label="Cerrar editor"
+                    aria-label={action.label}
+                    className={`studio-button studio-editor-action studio-button-${action.tone}${action.status === "archived" ? " is-icon-only" : ""}`}
                     disabled={busy !== null}
+                    key={action.status}
+                    title={action.label}
                     type="button"
-                    onClick={close}
+                    onClick={() => action.status === "archived"
+                      ? setArchiveConfirmationOpen(true)
+                      : void transition(action.status)}
                   >
-                    <X size={19} />
+                    {action.status === "archived"
+                      ? <Archive aria-hidden="true" size={17} />
+                      : action.label}
                   </button>
-                </div>
-              </header>
+                ))}
+                {item && item.kind === "guide" && capabilities.canDeleteContent && (
+                  <button
+                    aria-label={`Eliminar guía ${item.title}`}
+                    className="studio-button studio-editor-action studio-content-delete"
+                    disabled={busy !== null}
+                    title={`Eliminar guía permanentemente`}
+                    type="button"
+                    onClick={() => void removeContent()}
+                  >
+                    <Trash aria-hidden="true" size={16} />
+                  </button>
+                )}
+                <button
+                  className="studio-editor-close"
+                  aria-label="Cerrar editor"
+                  disabled={busy !== null}
+                  type="button"
+                  onClick={close}
+                >
+                  <X size={19} />
+                </button>
+              </div>
+            </header>
 
-              {draft.kind === "video" && (
-                <section className="studio-package-roadmap" aria-label="Preparación del video">
-                  <header>
-                    <strong>Preparación del video</strong>
-                    <span>{videoReadyCount}/{videoChecklist.length} completado</span>
-                  </header>
-                  <ol>
-                    {videoChecklist.map((requirement, index) => {
-                      return (
-                        <li
-                          aria-label={`${requirement.label}: ${requirement.ready ? "completo" : "pendiente"}`}
-                          className={`${requirement.ready ? "is-ready" : ""}${index === videoNextStepIndex ? " is-current" : ""}`.trim()}
-                          key={requirement.label}
-                        >
-                          <span>{requirement.ready ? <Check aria-hidden="true" size={13} weight="bold" /> : index + 1}</span>
-                          <small>{requirement.label}</small>
-                        </li>
-                      );
-                    })}
-                  </ol>
-                </section>
-              )}
-
-              {contentAssetUploadsEnabled && accepts && capabilities.canUpload && editable && (
-                <section className="studio-assets" aria-labelledby="studio-upload-title">
-                  <div className="studio-assets-heading">
-                    <span className="studio-assets-icon">
-                      <FileVideo size={22} />
-                    </span>
-                    <div>
-                      <h4 id="studio-upload-title">Video</h4>
-                      {item?.asset && (
-                        <p className="studio-current-file">
-                          <CheckCircle size={15} weight="fill" /> {item.asset.fileName}
-                        </p>
-                      )}
-                    </div>
-                    {item?.asset && (
-                      <button
-                        aria-label={`Quitar video ${item.asset.fileName}`}
-                        className="studio-asset-remove"
-                        disabled={busy !== null}
-                        title="Quitar video"
-                        type="button"
-                        onClick={() => void removeAsset()}
-                      >
-                        <Trash aria-hidden="true" size={16} />
-                        <span>{busy === "asset-delete" ? "Quitando…" : "Quitar"}</span>
-                      </button>
-                    )}
-                  </div>
-                  <label className={`studio-upload-zone ${file ? "has-file" : ""}`}>
-                    <CloudArrowUp size={24} />
-                    <span>{file ? file.name : item?.asset ? "Reemplazar video" : "Adjuntar video"}</span>
-                    <small>{busy === "upload" ? `Subiendo automáticamente · ${progress}%` : "MP4, MOV o WebM · carga automática"}</small>
-                    <input
-                      ref={fileRef}
-                      accept={accepts}
-                      disabled={busy !== null}
-                      type="file"
-                      onChange={selectFile}
-                    />
-                  </label>
-                  {busy === "upload" && (
-                    <div className="studio-progress" aria-live="polite">
-                      <progress aria-label="Progreso de carga" max={100} value={progress} />
-                      <span>{progress}%</span>
-                    </div>
-                  )}
-                </section>
-              )}
-
-              <form id="studio-content-form" onSubmit={save}>
-                <fieldset disabled={!editable || busy !== null}>
-                  <section className="studio-form-section">
-                    <h4>Información básica</h4>
-                    <div className="studio-form-grid">
-                      <label className="studio-field studio-field-wide">
-                        <span>Título</span>
-                        <input
-                          aria-label="Título"
-                          autoFocus={isNew}
-                          maxLength={200}
-                          placeholder="Escribe el título de la publicación"
-                          required
-                          value={draft.title}
-                          onChange={(event) => {
-                            const title = event.target.value;
-                            setDraft({
-                              ...draft,
-                              slug: isNew ? slugify(title) : draft.slug,
-                              title,
-                            } as ContentDraft);
-                          }}
-                        />
-                      </label>
-                      {draft.kind === "video" && process.env.NEXT_PUBLIC_MEDIA_DISABLED !== "true" && (
-                        <section className="studio-video-cover-field studio-field-wide" aria-labelledby="studio-video-cover-title">
-                          <div className="studio-video-cover-preview">
-                            <Image
-                              alt={draft.content.coverImageUrl ? "Vista previa de la portada del video" : "Portada genérica para videos"}
-                              fill
-                              loading="eager"
-                              sizes="(max-width: 720px) 100vw, 320px"
-                              src={draft.content.coverImageUrl || defaultVideoCover}
-                              unoptimized={Boolean(draft.content.coverImageUrl)}
-                            />
-                            <span aria-hidden="true" className="studio-video-cover-play"><PlayCircle size={38} weight="fill" /></span>
-                          </div>
-                          <div className="studio-video-cover-copy">
-                            <span className="studio-video-cover-icon"><ImageSquare aria-hidden="true" size={21} /></span>
-                            <div>
-                              <h5 id="studio-video-cover-title">Foto de portada</h5>
-                              <p>
-                                {draft.content.coverImageUrl
-                                  ? "Esta imagen aparecerá en las tarjetas del video."
-                                  : "Si no eliges una imagen, se usará la portada genérica de Koras."}
-                              </p>
-                            </div>
-                            <div className="studio-video-cover-actions">
-                              <label className="studio-video-cover-upload">
-                                <CloudArrowUp aria-hidden="true" size={16} />
-                                <span>{draft.content.coverImageUrl ? "Cambiar" : "Subir imagen"}</span>
-                                <input
-                                  ref={coverFileRef}
-                                  accept="image/jpeg,image/png,image/webp"
-                                  aria-label="Subir foto de portada del video"
-                                  disabled={busy !== null}
-                                  type="file"
-                                  onChange={(event) => void selectCover(event)}
-                                />
-                              </label>
-                              {draft.content.coverImageUrl && (
-                                <button
-                                  className="studio-video-cover-remove"
-                                  disabled={busy !== null}
-                                  type="button"
-                                  onClick={removeCover}
-                                >
-                                  <Trash aria-hidden="true" size={15} /> Usar genérica
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        </section>
-                      )}
-                      <section className="studio-subject-assignment studio-field-wide" aria-labelledby="studio-subject-title">
-                        <div className="studio-subject-heading">
-                          <div>
-                            <h5 id="studio-subject-title">Materias</h5>
-                          </div>
-                        </div>
-                        <div className="studio-subject-options" role="group" aria-label="Materias del contenido">
-                          {subjects.map((subject) => (
-                            <div className="studio-subject-option-row" key={subject.id}>
-                              <label className={`studio-subject-option ${draft.subjectIds.includes(subject.id) ? "is-selected" : ""}`.trim()}>
-                                <input
-                                  checked={draft.subjectIds.includes(subject.id)}
-                                  type="checkbox"
-                                  onChange={(event) => setDraft((current) => {
-                                    if (!current) return current;
-                                    const nextSubjectIds = event.target.checked
-                                      ? Array.from(new Set([...current.subjectIds, subject.id]))
-                                      : current.subjectIds.filter((id) => id !== subject.id);
-                                    const currentTopics = uniqueRegions(
-                                      current.content.regions.length > 0
-                                        ? current.content.regions
-                                        : [current.topic],
-                                    );
-                                    const previousTopics = topicsForSubjects(
-                                      items,
-                                      initialWorkspace.topics,
-                                      current.subjectIds,
-                                      !capabilities.canManageTaxonomy,
-                                    );
-                                    const nextTopics = topicsForSubjects(
-                                      items,
-                                      initialWorkspace.topics,
-                                      nextSubjectIds,
-                                      !capabilities.canManageTaxonomy,
-                                    );
-                                    const nextRegions = nextSubjectIds.length > 0
-                                      ? currentTopics.filter((currentTopic) => {
-                                          const topicWasExisting = previousTopics.some(
-                                            (value) => normalizeSearch(value) === normalizeSearch(currentTopic),
-                                          );
-                                          const topicStillAvailable = nextTopics.some(
-                                            (value) => normalizeSearch(value) === normalizeSearch(currentTopic),
-                                          );
-                                          return topicStillAvailable || !topicWasExisting;
-                                        })
-                                      : [];
-                                    return {
-                                      ...current,
-                                      subjectIds: nextSubjectIds,
-                                      topic: nextRegions[0] ?? "",
-                                      content: { ...current.content, regions: nextRegions },
-                                    } as ContentDraft;
-                                  })}
-                                />
-                                <span>
-                                  <strong>{subject.name}</strong>
-                                  <small>{subject.contentCount} recursos</small>
-                                </span>
-                              </label>
-                              {capabilities.canManageTaxonomy && (
-                                <>
-                                  <button
-                                    aria-label={`Editar nombre de materia ${subject.name}`}
-                                    className="studio-subject-action"
-                                    disabled={busy !== null}
-                                    title={`Editar nombre de ${subject.name}`}
-                                    type="button"
-                                    onClick={() => {
-                                      setSubjectRenameTarget(subject);
-                                      setSubjectRenameName(subject.name);
-                                    }}
-                                  >
-                                    <NotePencil aria-hidden="true" size={15} />
-                                  </button>
-                                  <button
-                                    aria-label={`Eliminar materia ${subject.name}`}
-                                    className="studio-subject-action studio-subject-action-danger"
-                                    disabled={busy !== null}
-                                    title={`Eliminar ${subject.name}`}
-                                    type="button"
-                                    onClick={() => void removeSubject(subject)}
-                                  >
-                                    <Trash aria-hidden="true" size={15} />
-                                  </button>
-                                </>
-                              )}
-                            </div>
-                          ))}
-                          {subjects.length === 0 && (
-                            <p className="studio-subject-empty">
-                              {capabilities.canManageTaxonomy
-                                ? "Crea la primera materia para organizar el contenido."
-                                : "Administración aún no ha creado materias disponibles."}
-                            </p>
-                          )}
-                        </div>
-                        {capabilities.canManageTaxonomy && (
-                          <div className="studio-new-subject">
-                            <button
-                              className="studio-entity-create-button studio-entity-create-button-primary"
-                              disabled={!editable || busy !== null}
-                              type="button"
-                              onClick={() => setSubjectCreateOpen(true)}
-                            >
-                              <Plus aria-hidden="true" size={16} /> Nueva materia
-                            </button>
-                          </div>
-                        )}
-                      </section>
-                      <TopicSelector
-                        allowCreate={capabilities.canManageTaxonomy}
-                        disabled={!editable || busy !== null}
-                        items={items}
-                        subjectIds={draft.subjectIds}
-                        subjectSelected={draft.subjectIds.length > 0}
-                        suggestions={topicSuggestions}
-                        values={draft.content.regions.length > 0
-                          ? draft.content.regions
-                          : draft.topic ? [draft.topic] : []}
-                        onChange={(regions) =>
+            <form id="studio-content-form" onSubmit={save}>
+              <fieldset disabled={!editable || busy !== null}>
+                <section className="studio-form-section">
+                  <div className="studio-form-grid">
+                    <label className="studio-field studio-field-wide">
+                      <span>Título</span>
+                      <input
+                        aria-label="Título"
+                        autoFocus={isNew}
+                        maxLength={200}
+                        placeholder="Escribe el título de la publicación"
+                        required
+                        value={draft.title}
+                        onChange={(event) => {
+                          const title = event.target.value;
                           setDraft({
                             ...draft,
-                            topic: regions[0] ?? "",
-                            content: { ...draft.content, regions },
-                          } as ContentDraft)
-                        }
+                            slug: isNew ? slugify(title) : draft.slug,
+                            title,
+                          } as ContentDraft);
+                        }}
                       />
-                    </div>
-                  </section>
+                    </label>
+                    {draft.kind === "guide" && (
+                      <button className="studio-guide-launch studio-field-wide" type="button" onClick={openGuideEditor}>
+                        <NotePencil aria-hidden="true" size={19} />
+                        {item?.status === "published" ? "Archivar y abrir editor de guía" : "Abrir editor de guía"}
+                        <CaretRight aria-hidden="true" size={16} />
+                      </button>
+                    )}
+                    <section className="studio-subject-assignment studio-field-wide" aria-labelledby="studio-subject-title">
+                      <div className="studio-subject-heading">
+                        <div>
+                          <h5 id="studio-subject-title">Materias</h5>
+                        </div>
+                      </div>
+                      <div className="studio-subject-options" role="group" aria-label="Materias del contenido">
+                        {subjects.map((subject) => (
+                          <div className="studio-subject-option-row" key={subject.id}>
+                            <label className={`studio-subject-option ${draft.subjectIds.includes(subject.id) ? "is-selected" : ""}`.trim()}>
+                              <input
+                                checked={draft.subjectIds.includes(subject.id)}
+                                type="checkbox"
+                                onChange={(event) => setDraft((current) => {
+                                  if (!current) return current;
+                                  const nextSubjectIds = event.target.checked
+                                    ? Array.from(new Set([...current.subjectIds, subject.id]))
+                                    : current.subjectIds.filter((id) => id !== subject.id);
+                                  const currentTopics = uniqueRegions(
+                                    current.content.regions.length > 0
+                                      ? current.content.regions
+                                      : [current.topic],
+                                  );
+                                  const previousTopics = topicsForSubjects(
+                                    items,
+                                    initialWorkspace.topics,
+                                    current.subjectIds,
+                                    !capabilities.canManageTaxonomy,
+                                  );
+                                  const nextTopics = topicsForSubjects(
+                                    items,
+                                    initialWorkspace.topics,
+                                    nextSubjectIds,
+                                    !capabilities.canManageTaxonomy,
+                                  );
+                                  const nextRegions = nextSubjectIds.length > 0
+                                    ? currentTopics.filter((currentTopic) => {
+                                        const topicWasExisting = previousTopics.some(
+                                          (value) => normalizeSearch(value) === normalizeSearch(currentTopic),
+                                        );
+                                        const topicStillAvailable = nextTopics.some(
+                                          (value) => normalizeSearch(value) === normalizeSearch(currentTopic),
+                                        );
+                                        return topicStillAvailable || !topicWasExisting;
+                                      })
+                                    : [];
+                                  return {
+                                    ...current,
+                                    subjectIds: nextSubjectIds,
+                                    topic: nextRegions[0] ?? "",
+                                    content: { ...current.content, regions: nextRegions },
+                                  } as ContentDraft;
+                                })}
+                              />
+                              <span>
+                                <strong>{subject.name}</strong>
+                                <small>{subject.contentCount} recursos</small>
+                              </span>
+                            </label>
+                            {capabilities.canManageTaxonomy && (
+                              <>
+                                <button
+                                  aria-label={`Editar nombre de materia ${subject.name}`}
+                                  className="studio-subject-action"
+                                  disabled={busy !== null}
+                                  title={`Editar nombre de ${subject.name}`}
+                                  type="button"
+                                  onClick={() => {
+                                    setSubjectRenameTarget(subject);
+                                    setSubjectRenameName(subject.name);
+                                  }}
+                                >
+                                  <NotePencil aria-hidden="true" size={15} />
+                                </button>
+                                <button
+                                  aria-label={`Eliminar materia ${subject.name}`}
+                                  className="studio-subject-action studio-subject-action-danger"
+                                  disabled={busy !== null}
+                                  title={`Eliminar ${subject.name}`}
+                                  type="button"
+                                  onClick={() => void removeSubject(subject)}
+                                >
+                                  <Trash aria-hidden="true" size={15} />
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        ))}
+                        {subjects.length === 0 && (
+                          <p className="studio-subject-empty">
+                            {capabilities.canManageTaxonomy
+                              ? "Crea la primera materia para organizar el contenido."
+                              : "Administración aún no ha creado materias disponibles."}
+                          </p>
+                        )}
+                      </div>
+                      {capabilities.canManageTaxonomy && (
+                        <div className="studio-new-subject">
+                          <button
+                            className="studio-entity-create-button studio-entity-create-button-primary"
+                            disabled={!editable || busy !== null}
+                            type="button"
+                            onClick={() => setSubjectCreateOpen(true)}
+                          >
+                            <Plus aria-hidden="true" size={16} /> Nueva materia
+                          </button>
+                        </div>
+                      )}
+                    </section>
+                    <TopicSelector
+                      allowCreate={capabilities.canManageTaxonomy}
+                      disabled={!editable || busy !== null}
+                      items={items}
+                      subjectIds={draft.subjectIds}
+                      subjectSelected={draft.subjectIds.length > 0}
+                      suggestions={topicSuggestions}
+                      values={draft.content.regions.length > 0
+                        ? draft.content.regions
+                        : draft.topic ? [draft.topic] : []}
+                      onChange={(regions) =>
+                        setDraft({
+                          ...draft,
+                          topic: regions[0] ?? "",
+                          content: { ...draft.content, regions },
+                        } as ContentDraft)
+                      }
+                    />
+                  </div>
+                </section>
 
-                  {draft.kind === "video" && (
-                    <SupportingMaterialFields key={`${editingId ?? "new"}-supporting-materials`} />
-                  )}
+                <TypeEditor
+                  focusRequest={quizFocus}
+                  draft={draft}
+                  onChange={setDraft}
+                />
+              </fieldset>
 
-                  <TypeEditor
-                    focusRequest={quizFocus}
-                    draft={draft}
-                    linkedGuide={videoLinkedGuide}
-                    onChange={setDraft}
-                    onManageLinkedGuide={videoLinkedGuide ? () => void open(videoLinkedGuide) : undefined}
-                    onOpenGuide={openGuideEditor}
-                  />
-                </fieldset>
-
-                {editable && hasUnsavedChanges && (isNew || draft.kind === "quiz" || !actions.some(action => action.status === "in_review")) && (
-                  <footer className="studio-save">
-                    <button
-                      className="studio-button studio-button-primary"
-                      disabled={busy !== null}
-                      type="submit"
-                    >
-                      {busy === "save" ? "Guardando..." : isNew ? "Guardar borrador" : "Guardar cambios"}
-                    </button>
-                  </footer>
-                )}
-              </form>
-            </>
-          )}
-        </section>
+              {editable && hasUnsavedChanges && (isNew || draft.kind === "quiz" || !actions.some(action => action.status === "in_review")) && (
+                <footer className="studio-save">
+                  <button
+                    className="studio-button studio-button-primary"
+                    disabled={busy !== null}
+                    type="submit"
+                  >
+                    {busy === "save" ? "Guardando..." : isNew ? "Guardar borrador" : "Guardar cambios"}
+                  </button>
+                </footer>
+              )}
+            </form>
+          </section>
+        )}
       </div>
 
       <StudioNameDialog
@@ -2422,52 +1530,6 @@ export function ContentStudio({ initialWorkspace }: Props) {
         onConfirm={() => transition("archived")}
       />
 
-      {guideCreateOpen && (
-        <div
-          className="studio-guide-choice-backdrop"
-          role="presentation"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) closeGuideCreationChoice();
-          }}
-        >
-          <section
-            aria-describedby="guide-choice-description"
-            aria-labelledby="guide-choice-title"
-            aria-modal="true"
-            className="studio-guide-choice"
-            ref={guideChoiceDialogRef}
-            role="dialog"
-            tabIndex={-1}
-            onKeyDown={handleGuideChoiceKeyDown}
-          >
-            <header>
-              <span><Notebook size={23} /></span>
-              <div>
-                <small>Nueva guía</small>
-                <h3 id="guide-choice-title">¿Dónde se publicará?</h3>
-                <p id="guide-choice-description">Crea una guía de estudio para compartirla en el catálogo.</p>
-              </div>
-              <button aria-label="Cerrar" type="button" onClick={closeGuideCreationChoice}><X size={18} /></button>
-            </header>
-            <div className="studio-guide-choice-options">
-              <button
-                className="studio-guide-choice-card"
-                data-guide-choice-initial
-                type="button"
-                onClick={() => void beginGuideCreation(null)}
-              >
-                <span><Notebook size={22} /></span>
-                <strong>Guía independiente</strong>
-                <small>Se mostrará en el catálogo de guías.</small>
-                <CaretRight size={18} />
-              </button>
-            </div>
-            <button className="studio-guide-choice-cancel" type="button" onClick={closeGuideCreationChoice}>
-              <ArrowLeft size={16} /> Cancelar
-            </button>
-          </section>
-        </div>
-      )}
     </AppShell>
   );
 }

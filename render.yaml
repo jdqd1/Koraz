@@ -53,17 +53,3 @@ services:
         value: "true"
       - key: CONTENT_STORAGE_BUCKET
         value: content-assets
-      - key: VIDEO_STORAGE_BUCKET
-        value: video-test
-      - key: VIDEO_TEST_UPLOAD_ENABLED
-        # Keep optional video uploads off until all S3 credentials are set.
-        # Authentication and the rest of the API must still be able to start.
-        value: "false"
-      - key: VIDEO_TEST_PROVIDER
-        value: s3
-      - key: VIDEO_TEST_UPLOADER_IDS
-        sync: false
-      - key: VIDEO_TEST_MAX_DURATION_SECONDS
-        value: "900"
-      - key: VIDEO_TEST_MAX_FILE_BYTES
-        value: "50000000"

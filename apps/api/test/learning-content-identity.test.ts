@@ -81,7 +81,6 @@ beforeAll(async () => {
   const content = {
     document: null,
     keyPoints: ["Punto verificable"],
-    linkedVideoId: null,
     quiz: {
       questions: [
         {

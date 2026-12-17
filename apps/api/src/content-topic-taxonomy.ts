@@ -21,7 +21,7 @@ export type ContentTopicItemOrder = {
 
 export type ContentTopicItemSummary = {
   id: string;
-  kind: "guide" | "video";
+  kind: "guide";
   status: ContentStatus;
   subjectIds: string[];
   title: string;
@@ -127,7 +127,7 @@ export async function listContentTopicItems(database: DatabaseClient): Promise<{
   const [itemResult, topicResult] = await Promise.all([
     sql<{
       id: string;
-      kind: "guide" | "video";
+      kind: "guide";
       regions: JsonValue;
       status: ContentStatus;
       subject_ids: string[] | null;
@@ -150,7 +150,7 @@ export async function listContentTopicItems(database: DatabaseClient): Promise<{
           where link.content_item_id = item.id
         ), '{}'::uuid[]) as subject_ids
       from public.content_items as item
-      where item.kind in ('guide', 'video')
+      where item.kind = 'guide'
       order by lower(item.title) asc, item.id asc
     `.execute(database),
     sql<{

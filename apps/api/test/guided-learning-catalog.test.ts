@@ -29,9 +29,8 @@ const creatorId = "20000000-0000-4000-8000-000000000001";
 const coordinatorId = "20000000-0000-4000-8000-000000000002";
 const studentId = "20000000-0000-4000-8000-000000000003";
 const otherStudentId = "20000000-0000-4000-8000-000000000004";
-const videoStudentId = "20000000-0000-4000-8000-000000000005";
 const topicId = "30000000-0000-4000-8000-000000000001";
-const videoId = "30000000-0000-4000-8000-000000000002";
+const guideId = "30000000-0000-4000-8000-000000000002";
 
 const connection: DatabaseConnection = {
   async executeQuery<R>(query: CompiledQuery): Promise<QueryResult<R>> {
@@ -87,7 +86,7 @@ function option(input: {
   default: boolean;
   label: string;
   objectiveId: string;
-  projection: "video" | "guide" | "quiz" | "flashcards";
+  projection: "guide" | "quiz" | "flashcards";
   rewardIdentity: string;
   selectedItemIds?: string[];
 }) {
@@ -106,7 +105,7 @@ function option(input: {
     projection: input.projection,
     rewardIdentity: input.rewardIdentity,
     rewardVersion: 1,
-    sourceContentId: videoId,
+    sourceContentId: guideId,
   } as const;
 }
 
@@ -127,8 +126,7 @@ function definition(selectedItemIds = itemIds): LearningPathDefinition {
             isEssential: true,
             objectiveIds: [objectiveId],
             options: [
-              option({ default: true, label: "Ver video", objectiveId, projection: "video", rewardIdentity: comprehensionReward }),
-              option({ default: false, label: "Leer guía", objectiveId, projection: "guide", rewardIdentity: comprehensionReward }),
+              option({ default: true, label: "Leer guía", objectiveId, projection: "guide", rewardIdentity: comprehensionReward }),
             ],
             pedagogyVersion: 1,
             purpose: "understand" as const,
@@ -208,7 +206,6 @@ beforeAll(async () => {
     [coordinatorId, "coordinator@example.test"],
     [studentId, "student@example.test"],
     [otherStudentId, "other@example.test"],
-    [videoStudentId, "video.student@example.test"],
   ]) {
     await pg.query("insert into auth_users (id, name, email) values ($1, 'Test', $2)", [id, email]);
   }
@@ -227,12 +224,9 @@ beforeAll(async () => {
   await pg.query(
     `insert into content_items
       (id, kind, slug, title, summary, topic, content, estimated_minutes, author_user_id, status, published_by, published_at)
-     values ($1, 'video', 'video-ruta-prueba', 'Video de prueba', 'Material ficticio', 'Tórax', $2, 10, $3, 'published', $3, now())`,
-    [videoId, {
-      description: "Material ficticio para pruebas.",
-      durationSeconds: null,
-      externalUrl: null,
-      guide: { document: null, sections: [{ body: "Contenido de prueba", heading: "Sección" }] },
+     values ($1, 'guide', 'guide-ruta-prueba', 'Guide de prueba', 'Material ficticio', 'Tórax', $2, 10, $3, 'published', $3, now())`,
+    [guideId, {
+      document: null, sections: [{ body: "Contenido de prueba", heading: "Sección" }],
       keyPoints: ["Punto de prueba"],
       quiz: { questions },
       regions: ["Tórax"],
@@ -247,7 +241,7 @@ beforeAll(async () => {
   await applyMigration("0015_guided_learning_foreign_key_indexes.sql");
   const normalized = await pg.query<{ content: { quiz: { questions: Array<{ id: string }> } } }>(
     "select content from content_items where id = $1",
-    [videoId],
+    [guideId],
   );
   itemIds = normalized.rows[0]!.content.quiz.questions.map((question) => question.id);
 }, 30_000);
@@ -304,7 +298,7 @@ describe("guided-learning catalog and versioning", () => {
     publishedPathId = created.value.id;
     expect(created.value.version.units).toHaveLength(2);
     expect(created.value.version.units[0]?.steps[0]?.options.map((value) => value.projection))
-      .toEqual(["video", "guide"]);
+      .toEqual(["guide"]);
 
     const validation = await provider.validatePath({ actorUserId: creatorId, canEditAll: false, pathId: publishedPathId });
     expect(validation).toEqual({
@@ -350,105 +344,18 @@ describe("guided-learning catalog and versioning", () => {
       .toBe("not_found");
     const paused = await provider.updateEnrollment({ enrollmentId, expectedVersion: 1, status: "paused", userId: studentId });
     expect(paused.status).toBe("success");
-    expect(await provider.listLibraryOptions({ projection: "quiz", sourceContentId: videoId, userId: studentId }))
+    expect(await provider.listLibraryOptions({ projection: "quiz", sourceContentId: guideId, userId: studentId }))
       .toEqual([]);
     expect((await provider.updateEnrollment({ enrollmentId, expectedVersion: 1, status: "active", userId: studentId })).status)
       .toBe("version_conflict");
     expect((await provider.updateEnrollment({ enrollmentId, expectedVersion: 2, status: "active", userId: studentId })).status)
       .toBe("success");
-    const tracked = await provider.listLibraryOptions({ projection: "quiz", sourceContentId: videoId, userId: studentId });
+    const tracked = await provider.listLibraryOptions({ projection: "quiz", sourceContentId: guideId, userId: studentId });
     expect(tracked).toHaveLength(2);
     expect(tracked[0]).toMatchObject({ pathTitle: "Ruta completa de prueba", projection: "quiz" });
     expect(tracked[0]?.href).toContain("/aprendizaje/rutas/ruta-completa/actividades/");
-    expect(await provider.listLibraryOptions({ projection: "quiz", sourceContentId: videoId, userId: otherStudentId }))
+    expect(await provider.listLibraryOptions({ projection: "quiz", sourceContentId: guideId, userId: otherStudentId }))
       .toEqual([]);
-  });
-
-  it("allows a native video to be skipped for reduced XP while observed coverage earns full XP", async () => {
-    const enrollment = await provider.createEnrollment({ pathId: publishedPathId, userId: videoStudentId });
-    expect(enrollment.status).toBe("success");
-    const editorial = await provider.getEditorPath({ actorUserId: creatorId, canEditAll: true, pathId: publishedPathId });
-    if (editorial.status !== "success") throw new Error("Expected editable video metadata");
-    const missing = editorial.value.version.units[0]!.steps[0]!.options.find(option => option.projection === "video")!;
-    expect((await provider.createAttempt({ userId: videoStudentId, idempotencyKey: randomUUID(), request: { clientAttemptId: randomUUID(), stepOptionId: missing.id } })).status).toBe("resource_changed");
-    const before = await provider.getPathBySlug({ slug: "ruta-completa", userId: videoStudentId });
-    expect(before?.version.units[0]?.steps[0]?.options.some(option => option.id === missing.id)).toBe(false);
-    await pg.query(`insert into content_assets(content_item_id,owner_user_id,kind,storage_bucket,storage_path,original_file_name,mime_type,size_bytes,status,finalized_at)
-      values($1,$2,'video','test','test/fixture.mp4','fixture.mp4','video/mp4',1024,'ready',now())`, [videoId, creatorId]);
-    const detail = await provider.getPathBySlug({ slug: "ruta-completa", userId: videoStudentId });
-    const skippedOption = detail?.version.units[0]?.steps[0]?.options
-      .find((entry) => entry.projection === "video");
-    const observedOption = detail?.version.units[1]?.steps[0]?.options
-      .find((entry) => entry.projection === "video");
-    if (!skippedOption || !observedOption) throw new Error("Expected native video options");
-    expect((await provider.getHome({ userId: videoStudentId })).tasks
-      .some((task) => task.href.includes(skippedOption.id) || task.href.includes(observedOption.id))).toBe(true);
-
-    const skippedAttempt = await provider.createAttempt({
-      idempotencyKey: "74000000-0000-4000-8000-000000000001",
-      request: {
-        clientAttemptId: "74000000-0000-4000-8001-000000000001",
-        stepOptionId: skippedOption.id,
-      },
-      userId: videoStudentId,
-    });
-    if (skippedAttempt.status !== "success") throw new Error("Expected skipped video attempt");
-    const skipped = await provider.completeAttempt({
-      attemptId: skippedAttempt.value.attempt.id,
-      idempotencyKey: "74000000-0000-4000-8000-000000000002",
-      request: { confirmation: true, expectedVersion: skippedAttempt.value.attempt.rowVersion },
-      userId: videoStudentId,
-    });
-    expect(skipped.status).toBe("success");
-    if (skipped.status !== "success") throw new Error("Expected skipped video completion");
-    expect(skipped.value.attempt.status).toBe("completed");
-    expect(skipped.value.awards.find((award) => award.kind === "activity_understand")?.xp).toBe(2);
-
-    const observedAttempt = await provider.createAttempt({
-      idempotencyKey: "75000000-0000-4000-8000-000000000001",
-      request: {
-        clientAttemptId: "75000000-0000-4000-8001-000000000001",
-        stepOptionId: observedOption.id,
-      },
-      userId: videoStudentId,
-    });
-    if (observedAttempt.status !== "success") throw new Error("Expected observed video attempt");
-    expect((await provider.getHome({ userId: videoStudentId })).tasks
-      .some((task) => task.kind === "resume" && task.href.includes(observedOption.id))).toBe(true);
-    let current = observedAttempt.value.attempt;
-    let finalAwards = observedAttempt.value.awards;
-    for (let segment = 0; segment < 9; segment += 1) {
-      const startSeconds = segment * 30;
-      const saved = await provider.updateAttemptResume({
-        attemptId: current.id,
-        idempotencyKey: `75000000-0000-4000-8002-${String(segment + 1).padStart(12, "0")}`,
-        request: {
-          durationSeconds: 300,
-          expectedVersion: current.rowVersion,
-          kind: "video",
-          observedRanges: [{ endSeconds: startSeconds + 30, startSeconds }],
-          positionSeconds: startSeconds + 30,
-        },
-        userId: videoStudentId,
-      });
-      if (saved.status !== "success") throw new Error("Expected observed video progress");
-      current = saved.value.attempt;
-      finalAwards = saved.value.awards;
-    }
-    expect(current.status).toBe("completed");
-    expect(current.resume.videoDurationSeconds).toBe(300);
-    expect(finalAwards.find((award) => award.kind === "activity_understand")?.xp).toBe(10);
-
-    const methods = await pg.query<{ completion_method: string; step_id: string }>(
-      `select completion_method, step_id
-       from learning_step_progress
-       where enrollment_id = $1 and step_id in ($2, $3)`,
-      [enrollment.status === "success" ? enrollment.value.enrollment.id : "", skippedAttempt.value.attempt.stepId, current.stepId],
-    );
-    expect(methods.rows).toEqual(expect.arrayContaining([
-      { completion_method: "self_reported", step_id: skippedAttempt.value.attempt.stepId },
-      { completion_method: "observed", step_id: current.stepId },
-    ]));
   });
 
   it("persists and resumes a server-graded quiz without leaking future solutions", async () => {
@@ -525,12 +432,11 @@ describe("guided-learning catalog and versioning", () => {
     expect(counts.rows[0]).toEqual({ events: "1", responses: "5" });
   });
 
-  it("requires flashcard reveal and explicit guide/video completion while one alternative counts once", async () => {
+  it("requires flashcard reveal and explicit guide completion while one alternative counts once", async () => {
     const detail = await provider.getPathBySlug({ slug: "ruta-completa", userId: studentId });
     const recallOption = detail?.version.units[1]?.steps[1]?.options[0];
     const guideOption = detail?.version.units[1]?.steps[0]?.options.find((entry) => entry.projection === "guide");
-    const videoOption = detail?.version.units[1]?.steps[0]?.options.find((entry) => entry.projection === "video");
-    if (!recallOption || !guideOption || !videoOption) throw new Error("Expected all activity formats");
+    if (!recallOption || !guideOption) throw new Error("Expected all activity formats");
 
     const cards = await provider.createAttempt({
       idempotencyKey: "63000000-0000-4000-8000-000000000001",
@@ -605,35 +511,6 @@ describe("guided-learning catalog and versioning", () => {
       ]);
       expect(guideDone.value.awards.reduce((total, award) => total + award.xp, 0)).toBe(30);
     }
-
-    const video = await provider.createAttempt({
-      idempotencyKey: "67000000-0000-4000-8000-000000000001",
-      request: { clientAttemptId: "68000000-0000-4000-8000-000000000001", stepOptionId: videoOption.id },
-      userId: studentId,
-    });
-    if (video.status !== "success") throw new Error("Expected video");
-    const jumped = await provider.updateAttemptResume({
-      attemptId: video.value.attempt.id,
-      idempotencyKey: "67000000-0000-4000-8000-000000000002",
-      request: { durationSeconds: 300, expectedVersion: video.value.attempt.rowVersion, kind: "video", observedRanges: [{ startSeconds: 299, endSeconds: 300 }], positionSeconds: 300 },
-      userId: studentId,
-    });
-    if (jumped.status !== "success") throw new Error("Expected video position");
-    expect(jumped.value.attempt.status).toBe("in_progress");
-    expect((await provider.completeAttempt({
-      attemptId: video.value.attempt.id,
-      idempotencyKey: "67000000-0000-4000-8000-000000000003",
-      request: { expectedVersion: jumped.value.attempt.rowVersion },
-      userId: studentId,
-    }))).toMatchObject({ status: "invalid_state" });
-    const videoDone = await provider.completeAttempt({
-      attemptId: video.value.attempt.id,
-      idempotencyKey: "67000000-0000-4000-8000-000000000004",
-      request: { confirmation: true, expectedVersion: jumped.value.attempt.rowVersion },
-      userId: studentId,
-    });
-    expect(videoDone.status).toBe("success");
-    if (videoDone.status === "success") expect(videoDone.value.awards).toEqual([]);
 
     const oneStep = await pg.query<{ count: string }>(
       "select count(*)::text as count from learning_step_progress where enrollment_id = $1 and step_id = $2 and state = 'completed'",
@@ -1280,14 +1157,14 @@ describe("guided-learning catalog and versioning", () => {
     const resources = await provider.listEditorResources({
       limit: 1,
       projection: "quiz",
-      q: "video de prueba",
+      q: "guide de prueba",
       topic: "Tórax",
     });
     expect(resources.items).toHaveLength(1);
     expect(resources.items[0]).toMatchObject({
-      id: videoId,
+      id: guideId,
       issues: [],
-      title: "Video de prueba",
+      title: "Guide de prueba",
       topic: "Tórax",
       version: expect.any(Number),
     });
@@ -1300,7 +1177,7 @@ describe("guided-learning catalog and versioning", () => {
       limit: 10,
       topic: resources.resourceTopics.find((topic) => topic === "Tórax"),
     });
-    expect(selectedTopic.items.some((item) => item.id === videoId)).toBe(true);
+    expect(selectedTopic.items.some((item) => item.id === guideId)).toBe(true);
 
     const missing = await provider.listEditorResources({ limit: 10, q: "material inexistente" });
     expect(missing).toMatchObject({ items: [], nextCursor: null });
@@ -1536,7 +1413,7 @@ describe("guided-learning catalog and versioning", () => {
        inner join learning_resources resource on resource.id = revision.resource_id
        where resource.source_content_id = $1 and resource.projection = 'quiz'
        order by revision.revision_number desc limit 1`,
-      [videoId],
+      [guideId],
     );
     const row = current.rows[0]!;
     const changedPayload = { ...row.payload_json, title: "Revisión posterior no fijada" };
@@ -1554,7 +1431,7 @@ describe("guided-learning catalog and versioning", () => {
         hashLearningSnapshot(changedPayload),
       ],
     );
-    expect(await provider.listLibraryOptions({ projection: "quiz", sourceContentId: videoId, userId: studentId }))
+    expect(await provider.listLibraryOptions({ projection: "quiz", sourceContentId: guideId, userId: studentId }))
       .toEqual([]);
   });
 
@@ -1571,40 +1448,40 @@ describe("guided-learning catalog and versioning", () => {
     await provider.createEnrollment({ userId: otherStudentId, pathId });
     const launch = (stepOptionId: string) => provider.createAttempt({ userId: otherStudentId, idempotencyKey: randomUUID(), request: { stepOptionId, clientAttemptId: randomUUID() } });
     expect((await launch(heldId)).status).toBe("resource_changed");
-    const otherVideo = created.value.version.units[1]!.steps[0]!.options.find(option => option.projection === "video")!;
-    expect((await launch(otherVideo.id)).status).toBe("success");
+    const otherGuide = created.value.version.units[1]!.steps[0]!.options.find(option => option.projection === "guide")!;
+    expect((await launch(otherGuide.id)).status).toBe("success");
     expect((await pg.query("select id from learning_attempts where step_option_id=$1", [heldId])).rows).toEqual([]);
   });
 
   it("keeps historical attempts readable while retired resources cannot launch again", async () => {
     const currentPath = await provider.getPathBySlug({ slug: "ruta-completa", userId: studentId });
-    const videoOption = currentPath?.version.units.flatMap((unit) => unit.steps)
-      .flatMap((step) => step.options).find((option) => option.projection === "video");
-    if (!videoOption) throw new Error("Expected current video option");
+    const guideOption = currentPath?.version.units.flatMap((unit) => unit.steps)
+      .flatMap((step) => step.options).find((option) => option.projection === "guide");
+    if (!guideOption) throw new Error("Expected current guide option");
     const historical = await pg.query<{ id: string }>(
-      "select id from learning_attempts where user_id = $1 and projection = 'video' and status = 'completed' order by created_at asc limit 1",
+      "select id from learning_attempts where user_id = $1 and projection = 'guide' and status = 'completed' order by created_at asc limit 1",
       [studentId],
     );
     expect(historical.rows[0]?.id).toBeTruthy();
     await pg.query(
-      "update learning_resources set retired_at = now() where source_content_id = $1 and projection = 'video'",
-      [videoId],
+      "update learning_resources set retired_at = now() where source_content_id = $1 and projection = 'guide'",
+      [guideId],
     );
     expect((await provider.getAttempt({ attemptId: historical.rows[0]!.id, userId: studentId })).status)
       .toBe("success");
 
     const retired = await provider.getPathBySlug({ slug: "ruta-completa", userId: studentId });
-    expect(retired?.version.units.flatMap(unit => unit.steps).flatMap(step => step.options).some(option => option.id === videoOption.id)).toBe(false);
+    expect(retired?.version.units.flatMap(unit => unit.steps).flatMap(step => step.options).some(option => option.id === guideOption.id)).toBe(false);
     expect((await provider.createAttempt({
       idempotencyKey: "72000000-0000-4000-8000-000000000001",
       request: {
         clientAttemptId: "72000000-0000-4000-8001-000000000001",
-        stepOptionId: videoOption.id,
+        stepOptionId: guideOption.id,
       },
       userId: studentId,
     })).status).toBe("resource_changed");
 
-    const catalog = await provider.listEditorResources({ limit: 10, projection: "video" });
+    const catalog = await provider.listEditorResources({ limit: 10, projection: "guide" });
     expect(catalog.items).toEqual([]);
   });
 

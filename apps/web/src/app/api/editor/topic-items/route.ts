@@ -4,7 +4,7 @@ import { forwardEditorContentRequest } from "@/lib/server/editor-content-route";
 const ContentTopicItemsResponseSchema = z.object({
   items: z.array(z.object({
     id: z.string().uuid(),
-    kind: z.enum(["guide", "video"]),
+    kind: z.enum(["guide"]),
     status: z.enum([
       "draft",
       "in_review",

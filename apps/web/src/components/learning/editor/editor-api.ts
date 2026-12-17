@@ -52,7 +52,7 @@ export function unwrapEditorReadResult<T>(result: EditorApiResult<T>): T {
 }
 
 type EditorFetch = typeof fetch;
-type Projection = "flashcards" | "guide" | "quiz" | "video";
+type Projection = "flashcards" | "guide" | "quiz";
 type SearchInput = {
   cursor?: string;
   limit?: number;

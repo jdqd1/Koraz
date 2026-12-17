@@ -45,7 +45,6 @@ const kindSearchLabels: Record<StudyContentKind, string> = {
   flashcards: "Buscar flashcard",
   guide: "Buscar guía",
   quiz: "Buscar cuestionario",
-  video: "Buscar video",
 };
 
 function visualFor(subject: Subject) {

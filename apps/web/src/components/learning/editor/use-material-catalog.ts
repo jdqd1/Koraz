@@ -22,7 +22,7 @@ export function useMaterialCatalog(input: {
   initialCatalog: LearningEditorResourceCatalogResponse;
   open: boolean;
   scope: EditorQueryScope;
-  selectedProjection: "" | "flashcards" | "guide" | "quiz" | "video";
+  selectedProjection: "" | "flashcards" | "guide" | "quiz";
   selectedResourceId: string | null;
 }) {
   const queryClient = useQueryClient();

@@ -1,6 +1,6 @@
 import type { ContentKind } from "@cediah/contracts";
 
-export const studyContentKinds = ["video", "guide", "flashcards", "quiz"] as const;
+export const studyContentKinds = ["guide", "flashcards", "quiz"] as const;
 
 export type StudyContentKind = (typeof studyContentKinds)[number];
 
@@ -8,7 +8,6 @@ export const studyContentKindLabels: Record<StudyContentKind, string> = {
   flashcards: "Flashcards",
   guide: "Guías",
   quiz: "Cuestionarios",
-  video: "Videos",
 };
 
 export function isStudyContentKind(value: string | null | undefined): value is StudyContentKind {

@@ -30,7 +30,6 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
 
   if (result.status === "ready") {
     const requestedKind = firstSearchValue(query.tipo)?.trim();
-    if (result.item.kind === "video" && requestedKind !== "quiz" && requestedKind !== "flashcards") notFound();
     const requestedSubject = firstSearchValue(query.asignatura)?.trim();
     const subjects = subjectsResult.status === "ready" ? subjectsResult.subjects : [];
     const subject = subjects.find((current) => current.slug === requestedSubject) ??

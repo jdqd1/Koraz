@@ -163,10 +163,10 @@ describe("PostgreSQL editorial content index", () => {
       scope: "all",
     });
 
-    expect(response.items).toHaveLength(206);
+    expect(response.items).toHaveLength(205);
     expect(response.index).toEqual({
       nextCursor: null,
-      totalItems: 206,
+      totalItems: 205,
       totalPublications: 205,
     });
   });
@@ -188,9 +188,27 @@ describe("PostgreSQL editorial content index", () => {
     } while (cursor);
 
     expect(ids.size).toBe(205);
-    expect(ids.has(linkedGuideId)).toBe(false);
-    expect(ids.has(videoId)).toBe(true);
+    expect(ids.has(linkedGuideId)).toBe(true);
+    expect(ids.has(videoId)).toBe(false);
     expect(ids.has(targetGuide)).toBe(true);
+  });
+
+  it("filters by assigned subject before pagination and combines filters without duplicating guides", async () => {
+    const { rows } = await pg.query<{ subject_id: string }>(
+      `insert into content_subjects (content_item_id, subject_id)
+       select $1, id from subjects where slug in ('anatomia', 'histologia') returning subject_id`,
+      [targetGuide],
+    );
+    const filters = {
+      actorUserId: author, canEditAll: false, limit: 1, scope: "publications",
+      kind: "guide", status: "draft", subjectId: rows[0]!.subject_id,
+    } as const;
+    const result = await listEditorContentIndex(database, filters);
+    expect(result.index).toEqual({ totalItems: 1, totalPublications: 1, nextCursor: null });
+    expect(result.items.map((item) => item.id)).toEqual([targetGuide]);
+    expect(result.items[0]?.subjectIds).toHaveLength(2);
+    expect((await listEditorContentIndex(database, { ...filters, query: "relleno" })).items).toEqual([]);
+    expect((await listEditorContentIndex(database, { ...filters, actorUserId: targetGuide })).items).toEqual([]);
   });
 
   it("searches the full editorial corpus instead of only the loaded page", async () => {

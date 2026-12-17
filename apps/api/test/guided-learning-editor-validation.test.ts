@@ -44,16 +44,14 @@ function detail(evidenceLevel: "limited" | "standard"): LearningPathDetail {
             objectiveIds: [objectiveId],
             options: [{
               completionRule: {
-                externalDeclarationRequired: false,
-                minimumCoveragePercent: 80,
-                type: "video",
+                confirmationRequired: true, type: "guide",
               },
               config: { objectiveMappings: [], selectedItemIds: [] },
               estimatedMinutes: 5,
               id: "92000000-0000-4000-8000-000000000031",
               isDefault: true,
               label: "Comprender",
-              projection: "video",
+              projection: "guide",
               resourceRevisionId: "92000000-0000-4000-8000-000000000041",
               rewardIdentity: "92000000-0000-4000-8000-000000000051",
               rewardVersion: 1,

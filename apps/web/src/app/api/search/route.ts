@@ -34,7 +34,7 @@ const indexedSearchCache = new Map<string, IndexedSearchCacheEntry>();
 const indexedSearchInFlight = new Map<string, Promise<ContentSearchResponse | null>>();
 
 function emptySearchResponse(query = "") {
-  return { guides: [], query, videos: [] };
+  return { guides: [], query };
 }
 
 function normalizedCacheKey(query: string) {
@@ -56,16 +56,12 @@ function cacheIndexedSearch(key: string, response: ContentSearchResponse) {
 }
 
 async function refreshFallbackCatalog() {
-  const [videosResult, guidesResult] = await Promise.all([
-    getPublishedContent({ cachePublic: true, kind: "video", limit: 100, timeoutMs: 20_000 }),
-    getPublishedContent({ cachePublic: true, kind: "guide", limit: 100, timeoutMs: 20_000 }),
-  ]);
-  if (videosResult.status !== "ready" || guidesResult.status !== "ready") {
+  const guidesResult = await getPublishedContent({ cachePublic: true, kind: "guide", limit: 100, timeoutMs: 20_000 });
+  if (guidesResult.status !== "ready") {
     throw new Error("fallback_search_catalog_unavailable");
   }
 
-  const source = [...videosResult.catalog.items, ...guidesResult.catalog.items];
-  const items = [...videosResult.catalog.items, ...getGuideCatalog(source)];
+  const items = getGuideCatalog(guidesResult.catalog.items);
   fallbackCatalogCache = {
     expiresAt: Date.now() + fallbackCatalogTtlMilliseconds,
     items,

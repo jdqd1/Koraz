@@ -51,7 +51,6 @@ const fieldCopy: Record<string, Copy> = {
   polygon: { title: "Ajusta la zona de la imagen", detail: "Dibuja una zona cerrada con al menos 3 puntos distintos, sin cruzar sus bordes." },
   acceptedOrders: { title: "Revisa el orden de los pasos", detail: "Cada orden aceptado debe incluir todos los pasos, una sola vez." },
   focusSpans: { title: "Vuelve a ubicar el fragmento destacado", detail: "Selecciona un fragmento que exista dentro del texto de estudio." },
-  videoRange: { title: "Ajusta el fragmento de video", detail: "Elige un final posterior al inicio del fragmento." },
   rubric: { title: "Completa los criterios de comparación", detail: "Indica qué debe incluir una buena respuesta y añade un ejemplo para cada criterio." },
   thresholdRationale: { title: "Explica el criterio de aprobación", detail: "Describe por qué elegiste este porcentaje para aprobar, con entre 40 y 2000 caracteres." },
   title: { title: "Revisa el nombre", detail: "Escribe un nombre claro para identificar este contenido." },

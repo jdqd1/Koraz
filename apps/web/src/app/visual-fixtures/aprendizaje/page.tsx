@@ -40,7 +40,7 @@ const dashboardGuides: ContentItem[] = [
 ].map(([title, topic, summary], index) => ({
   asset: null,
   authorUserId: "a1000000-0000-4000-8000-000000000001",
-  content: { document: null, keyPoints: [], linkedVideoId: null, quiz: { questions: [] }, regions: [], sections: [] },
+  content: { document: null, keyPoints: [], linkedLecturaId: null, quiz: { questions: [] }, regions: [], sections: [] },
   createdAt: `2026-09-${String(20 + index).padStart(2, "0")}T12:00:00.000Z`,
   estimatedMinutes: 8 + index * 2,
   featured: false,
@@ -178,13 +178,13 @@ export default async function LearningVisualFixturePage({ searchParams }: {
   if (mode === "path-editorial") {
     const path = structuredClone(learningVisualPathDetail);
     const unit = path.version.units[0]!;
-    const mixed = unit.steps[0]!, videoOnly = unit.steps[1]!, retired = unit.steps[2]!;
-    const video = mixed.options[0]!;
+    const mixed = unit.steps[0]!, guideOnly = unit.steps[1]!, retired = unit.steps[2]!;
+    const reading = mixed.options[0]!;
     const quiz = retired.options[0]!;
-    mixed.title = "Video y cuestionario";
-    mixed.options = [{ ...video, id: heldLearningOptionIds[2]!, label: "Video en revisión" }, { ...quiz, label: "Resolver preguntas" }];
-    videoOnly.title = "Video esencial";
-    videoOnly.options = [{ ...video, label: "Reproducir video" }];
+    mixed.title = "Lectura y cuestionario";
+    mixed.options = [{ ...reading, id: heldLearningOptionIds[2]!, label: "Lectura en revisión" }, { ...quiz, label: "Resolver preguntas" }];
+    guideOnly.title = "Lectura esencial";
+    guideOnly.options = [{ ...reading, label: "Leer guía" }];
     retired.title = "Paso con material retirado";
     retired.options = [];
     path.version.units = [unit];

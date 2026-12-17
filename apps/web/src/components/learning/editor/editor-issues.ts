@@ -170,7 +170,7 @@ export function presentIssue(issue: LearningPathValidationIssue, validatedDetail
     case "option_required": return {
       ...base,
       actionLabel: "Elegir material",
-      resolution: "Selecciona un video, guía, cuestionario o tarjetas.",
+      resolution: "Selecciona una guía, cuestionario o tarjetas.",
       target: located.unit && located.activity
         ? { activityId: located.activity.id, kind: "alternative", unitId: located.unit.id }
         : addActivity,
@@ -184,7 +184,7 @@ export function presentIssue(issue: LearningPathValidationIssue, validatedDetail
     case "question_explanation_required": return { ...base, actionLabel: "Abrir Contenido", resolution: `En Contenido, busca “${located.activity?.title || "este material"}”, añade las explicaciones y publica la corrección. Después actualiza el material aquí.`, target: { href: "/panel/contenido", kind: "external" }, title: "Hay preguntas sin explicación de la respuesta" };
     case "unknown_prerequisite": return { ...base, actionLabel: "Revisar orden", resolution: "Quita esa referencia o elige otra actividad.", target: focusTarget(located, true), title: "El orden recomendado incluye una actividad eliminada" };
     case "cyclic_recommendation": return { ...base, actionLabel: "Revisar orden", resolution: "Revisa el orden y quita una de esas relaciones.", target: located.activity ? focusTarget(located, true) : { focusKey: issueFocusKeys.activities, kind: "focus", section: "activities" }, title: "Dos o más actividades se recomiendan unas después de otras" };
-    case "objective_understanding_missing": return { ...base, actionLabel: "Añadir explicación", resolution: "Añade una guía o un video. Si ya existe, comprueba que esté asociado a este objetivo y su uso sea Comprender o Integrar conocimientos.", target: addActivity, title: "Falta una actividad para comprender este objetivo" };
+    case "objective_understanding_missing": return { ...base, actionLabel: "Añadir explicación", resolution: "Añade una guía. Si ya existe, comprueba que esté asociado a este objetivo y su uso sea Comprender o Integrar conocimientos.", target: addActivity, title: "Falta una actividad para comprender este objetivo" };
     case "objective_retrieval_missing": return { ...base, actionLabel: "Añadir práctica", resolution: "Añade un cuestionario o tarjetas y asócialos a este objetivo.", target: addActivity, title: "Falta práctica para este objetivo" };
     case "objective_mapping_missing": return { ...base, actionLabel: "Asociar práctica", resolution: "Indica qué preguntas o tarjetas practican este objetivo.", target: focusTarget(located, true), title: "Las preguntas o tarjetas no están asociadas a este objetivo" };
     case "insufficient_evidence": {

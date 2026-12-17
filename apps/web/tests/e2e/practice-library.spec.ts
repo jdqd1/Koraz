@@ -20,15 +20,15 @@ test("H26 and H27 open and finish the free quiz through its subject", async ({ p
   await expect(page).toHaveURL(/contenido\/guia-de-prueba\?/);
 });
 
-test("F05 embedded video guides open from the global library and match subject discovery", async ({ page }) => {
+test("F05 published guides open from the global library and match subject discovery", async ({ page }) => {
   await page.goto("/guias");
   const search = page.getByRole("searchbox", { name: /Buscar guía/ });
-  await search.fill("Video con preguntas");
-  await page.getByRole("link", { name: /Video con preguntas/ }).click();
-  await expect(page).toHaveURL(/guias\/video-con-preguntas/);
+  await search.fill("Guía con preguntas");
+  await page.getByRole("link", { name: /Guía con preguntas/ }).click();
+  await expect(page).toHaveURL(/guias\/guia-con-preguntas/);
   await expect(page.getByText("Lectura sintética.", { exact: true })).toBeVisible();
   await page.goto("/asignaturas/anatomia?tipo=guide&tema=Abdomen");
-  await page.getByRole("link", { name: /Video con preguntas/ }).click();
+  await page.getByRole("link", { name: /Guía con preguntas/ }).click();
   await expect(page.getByText("Lectura sintética.", { exact: true })).toBeVisible();
 });
 
@@ -81,14 +81,14 @@ test("F05 consultation and free practice preserve guided progress; the guided de
     .find((step: { title: string }) => step.title === "Comprobar el orden").state).toBe("completed");
 });
 
-test("H26 searches flashcards in video companions and differentiates an empty search", async ({ page }) => {
+test("H26 searches flashcards in guide companions and differentiates an empty search", async ({ page }) => {
   await page.goto("/asignaturas?tipo=flashcards");
   const input = page.getByRole("searchbox", { name: "Buscar flashcards" });
-  await input.fill("video con preguntas");
+  await input.fill("guía con preguntas");
   await input.press("Enter");
-  await page.getByRole("link", { name: /Video con preguntas/ }).click();
-  await expect(page).toHaveURL(/contenido\/video-con-preguntas\?.*tipo=flashcards/);
-  await expect(page.getByRole("heading", { name: "Video con preguntas", exact:true }).first()).toBeVisible();
+  await page.getByRole("link", { name: /Guía con preguntas/ }).click();
+  await expect(page).toHaveURL(/contenido\/guia-con-preguntas\?.*tipo=flashcards/);
+  await expect(page.getByRole("heading", { name: "Guía con preguntas", exact:true }).first()).toBeVisible();
   await page.goto("/asignaturas?tipo=flashcards&q=inexistente");
   await expect(page.getByText("No encontramos recursos para esa búsqueda.")).toBeVisible();
 });

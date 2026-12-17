@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef } from "react";
 import type { ContentViewResponse } from "@cediah/contracts";
 import { createContentViewTracker } from "./content-view-tracker";
 
-/** Content views use a visible delay; videos activate only on playback. */
 export function useContentView(contentId: string | null, {
   automatic = true,
   delayMs = 4_000,

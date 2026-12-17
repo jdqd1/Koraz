@@ -144,7 +144,6 @@ export async function requestContentApi(
 export async function getPublishedContent(input: {
   cachePublic?: boolean;
   kind?: ContentKind;
-  linkedVideoId?: string;
   limit?: number;
   subjectId?: string;
   sort?: "recent" | "views";
@@ -152,7 +151,6 @@ export async function getPublishedContent(input: {
 } = {}): Promise<PublishedContentResult> {
   const query = new URLSearchParams();
   if (input.kind) query.set("kind", input.kind);
-  if (input.linkedVideoId) query.set("linkedVideoId", input.linkedVideoId);
   if (input.subjectId) query.set("subjectId", input.subjectId);
   if (input.sort) query.set("sort", input.sort);
   query.set("limit", String(input.limit ?? 40));
@@ -171,11 +169,11 @@ export async function getPublishedContent(input: {
 }
 
 /** Full metadata union for capability projection; errors never become truncated success. */
-export async function getAllPublishedStudyCatalog(): Promise<PublishedStudyCatalogResult> {
+export async function getAllPublishedStudyCatalog(kind?: StudyCatalogKind): Promise<PublishedStudyCatalogResult> {
   const items = new Map<string, StudyCatalogResponse["items"][number]>();
   let offset = 0;
   while (true) {
-    const result = await getPublishedStudyCatalog({ limit: 1_000, offset });
+    const result = await getPublishedStudyCatalog({ kind, limit: 1_000, offset });
     if (result.status !== "ready") return result;
     for (const item of result.catalog.items) items.set(item.id, item);
     const next = result.catalog.nextOffset;
@@ -283,25 +281,14 @@ export async function getSubjectStudyCatalog(slug: string): Promise<SubjectStudy
   }
 
   // Deployment-order fallback. Once the API route is live this path is not used.
-  const [legacySubject, legacyGuides] = await Promise.all([
-    getSubjectContent(slug),
-    getPublishedContent({ kind: "guide", limit: 100, timeoutMs: 20_000 }),
-  ]);
+  const legacySubject = await getSubjectContent(slug);
   if (legacySubject.status !== "ready") return legacySubject;
 
   const items = legacySubject.detail.items.map(summarizeContentItem);
-  const videoIds = new Set(items.filter((item) => item.kind === "video").map((item) => item.id));
-  const byId = new Map(items.map((item) => [item.id, item]));
-  if (legacyGuides.status === "ready" && videoIds.size > 0) {
-    for (const guide of legacyGuides.catalog.items.map(summarizeContentItem)) {
-      if (guide.linkedVideoId && videoIds.has(guide.linkedVideoId)) byId.set(guide.id, guide);
-    }
-  }
-
   return {
     status: "ready",
     detail: {
-      items: [...byId.values()],
+      items,
       subject: legacySubject.detail.subject,
     },
   };

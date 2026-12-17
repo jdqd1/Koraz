@@ -44,7 +44,6 @@ const kindSearchLabels: Record<StudyContentKind, string> = {
   flashcards: "Buscar flashcard",
   guide: "Buscar guía",
   quiz: "Buscar cuestionario",
-  video: "Buscar video",
 };
 
 function normalize(value: string) {
@@ -109,7 +108,7 @@ export function SubjectDetailScreen({
     initialContentOrder?.topicOrder ?? [],
   );
   const requestedKind = searchParams.get("tipo");
-  const kind = isStudyContentKind(requestedKind) && requestedKind !== "video" ? requestedKind : undefined;
+  const kind = isStudyContentKind(requestedKind) ? requestedKind : undefined;
   const topic = searchParams.get("tema")?.trim() ?? "";
   const searching = Boolean(search.trim());
   const catalogs = useMemo(() => Object.fromEntries(

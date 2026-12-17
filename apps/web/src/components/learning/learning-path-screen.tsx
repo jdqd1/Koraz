@@ -11,8 +11,8 @@ import { RouteDetailContent } from "./route-detail-content";
 import styles from "./v2/path-screen.module.css";
 import curriculum from "./v2/curriculum.module.css";
 
-const projectionLabels = { flashcards: "Tarjetas", guide: "Guía", quiz: "Cuestionario", video: "Video" } as const;
-const projectionIcons = { flashcards: CardsThree, guide: BookOpen, quiz: Exam, video: PlayCircle } as const;
+const projectionLabels = { flashcards: "Tarjetas", guide: "Guía", quiz: "Cuestionario" } as const;
+const projectionIcons = { flashcards: CardsThree, guide: BookOpen, quiz: Exam } as const;
 const evidenceLabels = { consolidated: "Consolidado", developing: "Bien encaminado", practicing: "En práctica", unassessed: "Por comprobar" } as const;
 
 export function LearningPathScreen({ path, progress, upgrade, focusUnit, context = {}, notice }: {

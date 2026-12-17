@@ -219,7 +219,7 @@ export async function convertGuidedV1(transaction: Tx, path: Selectable<Learning
         activities.push({ key: activityKey, objectiveKey, relatedObjectiveKeys: targetObjectives.slice(1).map(item => key("objective", item.id)), kind: "study", phase: "learn", required: step.is_essential,
           sourceKeys: [sourceKey], representation: "text", equivalenceKey: activityKey, use: "learning", hints: [], prompt: step.title,
           feedback: { explanation: "Revisar la explicación y su referencia antes de publicar.", commonError: "", sourceKeys: [sourceKey] }, misconceptionMappings: [], alternativeActivityKey: null,
-          payload: { body, focusSpans: [], assetKey: null, scaffold: "explanation", videoRange: null } });
+          payload: { body, focusSpans: [], assetKey: null, scaffold: "explanation" } });
         unitActivities.push(activityKey); mapping.push({ kind: "step", fromId: step.id, toKey: activityKey }, { kind: "step-option", fromId: option.id, toKey: activityKey });
       }
     }

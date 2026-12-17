@@ -27,7 +27,6 @@ const SubjectSlugParamsSchema = z.object({
 
 type StudyCatalogQuery = {
   kind?: z.infer<typeof StudyCatalogKindSchema>;
-  linkedVideoIds?: string[];
   limit?: number;
   offset?: number;
   sort?: "recent" | "views";
@@ -76,25 +75,15 @@ export async function loadPublishedStudyCatalog(
       "content_items.topic",
       "content_items.updated_at",
       sql<JsonValue>`coalesce(content_items.content->'regions', '[]'::jsonb)`.as("regions"),
-      sql<string | null>`case
-        when content_items.kind = 'guide' then nullif(content_items.content->>'linkedVideoId', '')
-        else null
-      end`.as("linked_video_id"),
       sql<boolean>`case
-        when content_items.kind = 'video' then
-          coalesce(jsonb_typeof(content_items.content->'guide'->'sections'->0) = 'object', false)
-          or coalesce(jsonb_typeof(content_items.content->'guide'->'document'->'content'->0) = 'object', false)
-        else false
-      end`.as("has_embedded_guide"),
-      sql<boolean>`case
-        when content_items.kind in ('video', 'guide') then
+        when content_items.kind = 'guide' then
           coalesce(jsonb_typeof(content_items.content->'quiz'->'questions'->0) = 'object', false)
         when content_items.kind = 'quiz' then
           coalesce(jsonb_typeof(content_items.content->'questions'->0) = 'object', false)
         else false
       end`.as("has_quiz"),
       sql<boolean>`case
-        when content_items.kind in ('video', 'guide') then
+        when content_items.kind = 'guide' then
           coalesce(jsonb_typeof(content_items.content->'quiz'->'questions'->0) = 'object', false)
         when content_items.kind = 'flashcards' then
           coalesce(jsonb_typeof(content_items.content->'cards'->0) = 'object', false)
@@ -112,7 +101,7 @@ export async function loadPublishedStudyCatalog(
     ])
     .where("content_items.status", "=", "published")
     .where("content_items.catalog_visibility", "=", "catalog")
-    .$if(Boolean(input.linkedVideoIds?.length), query => query.where(sql<string>`content_items.content->>'linkedVideoId'`, "in", input.linkedVideoIds!))
+    .where("content_items.kind", "in", StudyCatalogKindSchema.options)
     .$if(Boolean(input.kind), (query) =>
       query.where("content_items.kind", "=", input.kind ?? "topic"),
     )
@@ -128,12 +117,10 @@ export async function loadPublishedStudyCatalog(
   return rows.map((row) => StudyCatalogItemSchema.parse({
     estimatedMinutes: row.estimated_minutes,
     featured: row.is_featured,
-    hasEmbeddedGuide: row.has_embedded_guide,
     hasFlashcards: row.has_flashcards,
     hasQuiz: row.has_quiz,
     id: row.id,
     kind: row.kind,
-    linkedVideoId: row.linked_video_id,
     publishedAt: row.published_at ? toIsoString(row.published_at) : null,
     regions: regionsFromJson(row.regions),
     slug: row.slug,
@@ -170,6 +157,7 @@ async function loadSubject(database: DatabaseClient, slug: string) {
         inner join public.content_items as item on item.id = link.content_item_id
         where link.subject_id = subjects.id
           and item.status = 'published'
+          and item.kind in ('guide','quiz','flashcards','topic')
           and item.catalog_visibility = 'catalog'
       )`.as("content_count"),
     ])
@@ -235,27 +223,11 @@ export function registerPublishedStudyCatalogRoutes(
         limit: maxStudyCatalogLimit,
         subjectId: subject.id,
       }), subjectPracticeCounts(database, subject.id)]);
-      const videoIds = new Set(
-        subjectItems.filter((item) => item.kind === "video").map((item) => item.id),
-      );
-      let linkedGuides: StudyCatalogItem[] = [];
-      if (videoIds.size > 0) {
-        const guides = await loadAllPublishedStudyCatalog(database, {
-          kind: "guide",
-          linkedVideoIds: [...videoIds],
-          limit: maxStudyCatalogLimit,
-        });
-        linkedGuides = guides;
-      }
-
-      const itemsById = new Map(subjectItems.map((item) => [item.id, item]));
-      for (const guide of linkedGuides) itemsById.set(guide.id, guide);
-
       return reply
         .header("Cache-Control", "public, max-age=60, stale-while-revalidate=300")
         .send(SubjectStudyCatalogResponseSchema.parse({
           practiceCounts,
-          items: [...itemsById.values()],
+          items: subjectItems,
           subject: {
             contentCount: Number(subject.content_count),
             id: subject.id,

@@ -3,7 +3,6 @@ import { z } from "zod";
 import {
   LearningAttemptCompleteRequestSchema,
   LearningAttemptCreateRequestSchema,
-  LearningAttemptMediaResponseSchema,
   LearningAttemptMutationResponseSchema,
   LearningAttemptResponseRequestSchema,
   LearningAttemptResumeRequestSchema,
@@ -410,26 +409,6 @@ export async function registerGuidedLearningRoutes(
           .send(LearningAttemptSchema.parse(result.value));
       } catch {
         request.log.error("Guided-learning attempt read failed");
-        return reply.status(503).send({ error: "learning_unavailable" });
-      }
-    },
-  );
-
-  app.get<{ Params: { attemptId: string } }>(
-    "/v1/guided-learning/attempts/:attemptId/media",
-    async (request, reply) => {
-      const user = await resolveGuidedUser(request, dependencies.identityProvider);
-      if (user.kind !== "authenticated") return sendGuidedUserError(user, reply);
-      if (!dependencies.provider) return reply.status(503).send({ error: "learning_unavailable" });
-      const params = AttemptParamsSchema.safeParse(request.params);
-      if (!params.success) return reply.status(404).send({ error: "not_found" });
-      try {
-        const result = await dependencies.provider.getAttemptMedia({ attemptId: params.data.attemptId, userId: user.user.id });
-        if (result.status !== "success") return sendFailure(result.status, reply);
-        return reply.header("Cache-Control", "private, no-store")
-          .send(LearningAttemptMediaResponseSchema.parse(result.value));
-      } catch {
-        request.log.error("Guided-learning attempt media failed");
         return reply.status(503).send({ error: "learning_unavailable" });
       }
     },

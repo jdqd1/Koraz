@@ -28,7 +28,6 @@ const environment: ApiEnvironment = {
   HOST: "127.0.0.1",
   NODE_ENV: "test",
   PORT: 4000,
-  VIDEO_TEST_PROVIDER: "s3",
   WEB_ORIGINS: "http://localhost:3000",
   webOrigins: new Set(["http://localhost:3000"]),
 };

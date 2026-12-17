@@ -107,7 +107,7 @@ const PublicBase = z.strictObject({
   representation: RouteActivitySchema.options[0].shape.representation,
   prompt: z.string().min(1),
 });
-const PublicStudy = PublicBase.extend({ kind: z.literal("study"), payload: z.strictObject({ body: z.string(), focusSpans: z.array(z.strictObject({ start: z.number().int(), end: z.number().int() })), assetKey: RouteKeySchema.nullable(), scaffold: z.enum(["explanation", "worked_example", "partial_example"]), videoRange: z.strictObject({ startSeconds: z.number(), endSeconds: z.number() }).nullable() }) }).strict();
+const PublicStudy = PublicBase.extend({ kind: z.literal("study"), payload: z.strictObject({ body: z.string(), focusSpans: z.array(z.strictObject({ start: z.number().int(), end: z.number().int() })), assetKey: RouteKeySchema.nullable(), scaffold: z.enum(["explanation", "worked_example", "partial_example"]) }) }).strict();
 const PublicChoice = PublicBase.extend({ kind: z.literal("single_choice"), payload: z.strictObject({ options: z.array(z.strictObject({ key: RouteKeySchema, text: z.string() })) }) }).strict();
 const PublicShort = PublicBase.extend({ kind: z.literal("short_answer"), payload: z.strictObject({ maxChars: z.number().int().positive() }) }).strict();
 const PublicConstructed = PublicBase.extend({ kind: z.literal("constructed_response"), payload: z.strictObject({ maxChars: z.literal(4000) }) }).strict();
@@ -127,8 +127,8 @@ export function toV2PublicActivity(activity: RouteActivity, activeStageIndex = 0
   };
   switch (activity.kind) {
     case "study": {
-      const { body, focusSpans, assetKey, scaffold, videoRange } = activity.payload;
-      return { ...base, kind: "study", payload: { body, focusSpans: focusSpans.map(({ start, end }) => ({ start, end })), assetKey, scaffold, videoRange: videoRange && { startSeconds: videoRange.startSeconds, endSeconds: videoRange.endSeconds } } };
+      const { body, focusSpans, assetKey, scaffold } = activity.payload;
+      return { ...base, kind: "study", payload: { body, focusSpans: focusSpans.map(({ start, end }) => ({ start, end })), assetKey, scaffold } };
     }
     case "single_choice": return { ...base, kind: "single_choice", payload: { options: activity.payload.options.map(({ key, text }) => ({ key, text })) } };
     case "short_answer": return { ...base, kind: "short_answer", payload: { maxChars: activity.payload.maxChars } };
@@ -229,7 +229,7 @@ export const V2AnswerSchema = z.union([
 export const V2PersistedResponseSchema = z.strictObject({
   id: V2ResponseIdSchema, attemptId: V2AttemptIdSchema,
   activityKey: RouteKeySchema, objectiveKey: RouteKeySchema, equivalenceKey: RouteKeySchema,
-  itemRevisionHash: Hash, modality: z.enum(["text", "image", "table", "diagram", "case", "video"]),
+  itemRevisionHash: Hash, modality: z.enum(["text", "image", "table", "diagram", "case"]),
   answer: V2AnswerSchema, score01: z.number().min(0).max(1).nullable(),
   gradingSource: z.enum(["server", "self", "none"]), assisted: z.boolean(), novelAtPresentation: z.boolean(),
   confidence: z.enum(["sure", "unsure", "guessed"]).nullable(), serverAcceptedAt: Timestamp,
@@ -318,7 +318,7 @@ export const V2AttemptManifestSchema = z.strictObject({
   const pending = value.constructedResponse;
   if (pending && (value.status !== "open" || value.activeActivity?.kind !== "constructed_response"
     || value.activeActivity.key !== pending.activityKey || value.acceptedResponses.some(item => item.activityKey === pending.activityKey))) {
-    context.addIssue({ code: "custom", path: ["constructedResponse"], message: "La comparación debe pertenecer a la respuesta activa pendiente." });
+    context.addIssue({ code: "custom", path: ["constructedResponse"], message: "La comparaciÃ³n debe pertenecer a la respuesta activa pendiente." });
   }
 });
 
@@ -401,7 +401,7 @@ type Endpoint<M extends "GET" | "POST" | "PATCH", P extends z.ZodType, Q extends
 };
 const route = <M extends "GET" | "POST" | "PATCH", P extends z.ZodType, Q extends z.ZodType, B extends z.ZodType, R extends z.ZodType>(method: M, path: string, params: P, query: Q, body: B, response: R): Endpoint<M, P, Q, B, R, M extends "GET" ? typeof NoHeaders : typeof MutationHeaders> => ({ method, path, params, query, body, headers: (method === "GET" ? NoHeaders : MutationHeaders) as M extends "GET" ? typeof NoHeaders : typeof MutationHeaders, response });
 
-/** One entry per HTTP route in §8.10; request parts and response remain separately typed. */
+/** One entry per HTTP route in Â§8.10; request parts and response remain separately typed. */
 export const V2HttpContracts = {
   editorSourceCatalog: route("GET", "/v2/editor/learning-paths/source-catalog", Empty, z.strictObject({ q: z.string().max(120).optional(), cursor: Id.optional(), limit: z.coerce.number().int().min(1).max(100).default(24) }), Empty, V2EditorSourceCatalogSchema),
   importValidate: route("POST", "/v2/editor/learning-paths/imports/validate", Empty, Empty, PackageAndBindings.extend({ targetPathId: V2PathIdSchema.nullable(), expectedVersion: NullableVersion }).strict(), z.strictObject({ importId: V2ImportIdSchema, hash: Hash, expiresAt: Timestamp, issues: z.array(V2IssueSchema), diff: z.array(z.strictObject({ path: z.string(), before: z.unknown(), after: z.unknown() })), readyToImport: z.boolean() })),

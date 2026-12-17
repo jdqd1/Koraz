@@ -48,7 +48,7 @@ const ContentTopicResponseSchema = z.object({
 
 const ContentTopicItemSummarySchema = z.object({
   id: z.string().uuid(),
-  kind: z.enum(["guide", "video"]),
+  kind: z.literal("guide"),
   status: z.enum([
     "draft",
     "in_review",
@@ -118,6 +118,7 @@ const EditorContentIndexQuerySchema = z.object({
   q: z.string().trim().max(200).optional(),
   scope: z.enum(["all", "publications"]).default("all"),
   status: ContentStatusSchema.optional(),
+  subjectId: z.string().uuid().optional(),
 });
 
 function toIdentityRequest(headers: FastifyRequest["headers"]): IdentityRequest {
@@ -224,6 +225,7 @@ export async function registerContentTopicEditorRoutes(
       query: query.data.q,
       scope: query.data.scope,
       status: query.data.status,
+      subjectId: query.data.subjectId,
     };
 
     try {

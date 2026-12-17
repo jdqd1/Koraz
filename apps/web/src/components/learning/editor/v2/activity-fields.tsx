@@ -21,7 +21,7 @@ export function ActivitySourcesV2({ pkg, value, path, label, onChange }: { pkg: 
 }
 const phases: Record<RouteActivity["phase"], string> = { activate: "Recordar lo que ya sabe", learn: "Comprender una explicación", retrieve: "Recordar sin ayuda", elaborate: "Explicar y conectar ideas", apply: "Aplicar lo aprendido", remediate: "Corregir un error" };
 const uses: Record<RouteActivity["use"], string> = { learning: "Durante el aprendizaje", diagnostic: "Solo en el diagnóstico", gate: "Al comprobar una unidad", final: "Solo en la evaluación final", retention7: "Solo en el control a 7 días", retention30: "Solo en el control a 30 días" };
-const representations: Record<RouteActivity["representation"], string> = { text: "Texto", image: "Imagen", table: "Tabla", diagram: "Diagrama", case: "Caso", video: "Video" };
+const representations: Record<RouteActivity["representation"], string> = { text: "Texto", image: "Imagen", table: "Tabla", diagram: "Diagrama", case: "Caso" };
 export function ActivityPromptV2({ activity, path, issues, onChange }: ActivityFieldsPropsV2) {
   return <FieldV2 label={activity.kind === "constructed_response" ? "Pregunta o frente de la tarjeta" : "Consigna"} path={`${path}.prompt`} issues={issues} wide>{(input) => <textarea {...input} className={local.canvasPrompt} placeholder="Escribe lo que verá el estudiante…" required rows={2} maxLength={4000} value={activity.prompt} onChange={(event) => onChange({ ...activity, prompt: event.target.value })} />}</FieldV2>;
 }

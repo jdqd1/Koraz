@@ -10,9 +10,6 @@ const EnvironmentSchema = z
     AUTH_REQUIRE_EMAIL_VERIFICATION: z.enum(["true", "false"]).default("false"),
     BETTER_AUTH_SECRET: z.string().min(32).optional(),
     BETTER_AUTH_URL: z.string().url().optional(),
-    CLOUDFLARE_STREAM_ACCOUNT_ID: z.string().regex(/^[a-z0-9]{32}$/i).optional(),
-    CLOUDFLARE_STREAM_API_TOKEN: z.string().min(1).optional(),
-    CLOUDFLARE_STREAM_CUSTOMER_CODE: z.string().regex(/^[a-z0-9-]+$/i).optional(),
     CONTENT_STORAGE_BUCKET: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{1,62}$/).default("content-assets"),
     DATABASE_URL: z.string().min(1).optional(),
     AUTH_DATABASE_URL: z.string().min(1).optional(),
@@ -40,12 +37,6 @@ const EnvironmentSchema = z
     STORAGE_S3_REGION: z.string().min(1).default("us-east-1"),
     STORAGE_S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
     TURNSTILE_SECRET_KEY: z.string().min(1).optional(),
-    VIDEO_STORAGE_BUCKET: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{1,62}$/).default("video-test"),
-    VIDEO_TEST_PROVIDER: z.enum(["cloudflare", "s3"]).default("s3"),
-    VIDEO_TEST_MAX_DURATION_SECONDS: z.coerce.number().int().min(60).max(36_000).default(900),
-    VIDEO_TEST_MAX_FILE_BYTES: z.coerce.number().int().min(1_000_000).max(200_000_000).default(50_000_000),
-    VIDEO_TEST_UPLOAD_ENABLED: z.enum(["true", "false"]).default("false"),
-    VIDEO_TEST_UPLOADER_IDS: z.string().optional(),
     WEB_ORIGINS: z.string().default("http://localhost:3000,http://127.0.0.1:3000"),
   })
   .superRefine((environment, context) => {
@@ -78,22 +69,6 @@ const EnvironmentSchema = z
       });
     }
 
-    const cloudflareValues = [
-      environment.CLOUDFLARE_STREAM_ACCOUNT_ID,
-      environment.CLOUDFLARE_STREAM_API_TOKEN,
-      environment.CLOUDFLARE_STREAM_CUSTOMER_CODE,
-    ];
-    const hasSomeCloudflareConfiguration = cloudflareValues.some(Boolean);
-    const hasCompleteCloudflareConfiguration = cloudflareValues.every(Boolean);
-
-    if (hasSomeCloudflareConfiguration && !hasCompleteCloudflareConfiguration) {
-      context.addIssue({
-        code: "custom",
-        message:
-          "CLOUDFLARE_STREAM_ACCOUNT_ID, CLOUDFLARE_STREAM_API_TOKEN and CLOUDFLARE_STREAM_CUSTOMER_CODE must be configured together",
-      });
-    }
-
     const s3Values = [
       environment.STORAGE_S3_ACCESS_KEY_ID,
       environment.STORAGE_S3_ENDPOINT,
@@ -108,55 +83,7 @@ const EnvironmentSchema = z
           "STORAGE_S3_ENDPOINT, STORAGE_S3_ACCESS_KEY_ID and STORAGE_S3_SECRET_ACCESS_KEY must be configured together",
       });
     }
-
-    if (environment.VIDEO_TEST_UPLOAD_ENABLED === "true") {
-      if (environment.VIDEO_TEST_PROVIDER === "cloudflare" && !hasCompleteCloudflareConfiguration) {
-        context.addIssue({
-          code: "custom",
-          message: "Cloudflare Stream must be configured when VIDEO_TEST_PROVIDER is cloudflare",
-        });
-      }
-
-      if (environment.VIDEO_TEST_PROVIDER === "s3" && !hasCompleteS3Configuration) {
-        context.addIssue({
-          code: "custom",
-          message: "S3-compatible video storage must be configured when VIDEO_TEST_PROVIDER is s3",
-        });
-      }
-
-      const uploaderIds = readUploaderIds(environment.VIDEO_TEST_UPLOADER_IDS);
-      if (uploaderIds.length === 0) {
-        context.addIssue({
-          code: "custom",
-          message: "VIDEO_TEST_UPLOADER_IDS must contain at least one test account when video testing is enabled",
-        });
-      }
-
-      uploaderIds.forEach((id) => {
-        if (!UuidSchema.safeParse(id).success) {
-          context.addIssue({
-            code: "custom",
-            message: "VIDEO_TEST_UPLOADER_IDS must contain comma-separated user UUIDs",
-          });
-        }
-      });
-    }
   });
-
-function readUploaderIds(value: string | undefined) {
-  return (value ?? "")
-    .split(",")
-    .map((id) => id.trim())
-    .filter(Boolean);
-}
-
-export type CloudflareStreamConfiguration = {
-  accountId: string;
-  apiToken: string;
-  customerCode: string;
-};
-
-export type VideoTestProvider = "cloudflare" | "s3";
 
 export type S3StorageConfiguration = {
   accessKeyId: string;
@@ -167,15 +94,8 @@ export type S3StorageConfiguration = {
   secretAccessKey: string;
 };
 
-export type TestVideoUploadConfiguration = {
-  maxDurationSeconds: number;
-  maxFileSizeBytes: number;
-  uploaderIds: Set<string>;
-};
-
 export type ApiEnvironment = {
   auth?: BetterAuthConfiguration;
-  cloudflareStream?: CloudflareStreamConfiguration;
   contentStorage?: S3StorageConfiguration;
   databaseUrl?: string;
   guidedLearningEnabled?: boolean;
@@ -189,10 +109,7 @@ export type ApiEnvironment = {
   HOST: string;
   NODE_ENV: "development" | "test" | "production";
   PORT: number;
-  VIDEO_TEST_PROVIDER?: VideoTestProvider;
   WEB_ORIGINS: string;
-  testVideoUpload?: TestVideoUploadConfiguration;
-  videoStorage?: S3StorageConfiguration;
   webOrigins: Set<string>;
 };
 
@@ -204,17 +121,6 @@ export function readEnvironment(source: NodeJS.ProcessEnv = process.env): ApiEnv
       .filter(Boolean)
       .map((origin) => new URL(origin).origin),
   );
-
-  const cloudflareStream =
-    environment.CLOUDFLARE_STREAM_ACCOUNT_ID &&
-    environment.CLOUDFLARE_STREAM_API_TOKEN &&
-    environment.CLOUDFLARE_STREAM_CUSTOMER_CODE
-      ? {
-          accountId: environment.CLOUDFLARE_STREAM_ACCOUNT_ID,
-          apiToken: environment.CLOUDFLARE_STREAM_API_TOKEN,
-          customerCode: environment.CLOUDFLARE_STREAM_CUSTOMER_CODE,
-        }
-      : undefined;
 
   const sharedS3Configuration =
     environment.STORAGE_S3_ACCESS_KEY_ID &&
@@ -230,9 +136,6 @@ export function readEnvironment(source: NodeJS.ProcessEnv = process.env): ApiEnv
       : undefined;
   const contentStorage = sharedS3Configuration
     ? { ...sharedS3Configuration, bucket: environment.CONTENT_STORAGE_BUCKET }
-    : undefined;
-  const videoStorage = sharedS3Configuration
-    ? { ...sharedS3Configuration, bucket: environment.VIDEO_STORAGE_BUCKET }
     : undefined;
 
   const smtp =
@@ -261,18 +164,8 @@ export function readEnvironment(source: NodeJS.ProcessEnv = process.env): ApiEnv
         }
       : undefined;
 
-  const testVideoUpload =
-    environment.VIDEO_TEST_UPLOAD_ENABLED === "true"
-      ? {
-          maxDurationSeconds: environment.VIDEO_TEST_MAX_DURATION_SECONDS,
-          maxFileSizeBytes: environment.VIDEO_TEST_MAX_FILE_BYTES,
-          uploaderIds: new Set(readUploaderIds(environment.VIDEO_TEST_UPLOADER_IDS).map((id) => id.toLowerCase())),
-        }
-      : undefined;
-
   return {
     auth,
-    cloudflareStream,
     contentStorage,
     databaseUrl: environment.DATABASE_URL,
     guidedLearningEnabled: environment.GUIDED_LEARNING_ENABLED === "true",
@@ -288,9 +181,6 @@ export function readEnvironment(source: NodeJS.ProcessEnv = process.env): ApiEnv
     migrationsPath:
       environment.DATABASE_MIGRATIONS_PATH ??
       fileURLToPath(new URL("../../../database/migrations/", import.meta.url)),
-    testVideoUpload,
-    VIDEO_TEST_PROVIDER: environment.VIDEO_TEST_PROVIDER,
-    videoStorage,
     WEB_ORIGINS: environment.WEB_ORIGINS,
     webOrigins,
   };

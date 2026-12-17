@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { sql, type Selectable, type Transaction, type Updateable } from "kysely";
 import {
   ContentAssetSchema,
+  ContentKindSchema,
   ContentDraftSchema,
   ContentItemSchema,
   normalizeContentLearningIdentity,
@@ -141,19 +142,6 @@ export function isContentReadyForTransition(
   if (!requiresCompleteContent) return true;
   if (!PublishableContentDraftSchema.safeParse(item).success) return false;
 
-  if (item.kind === "video") {
-    const hasReadyVideo = item.asset?.status === "ready" && item.asset.kind === "video";
-    const hasExternalVideo = Boolean(item.content.externalUrl);
-    return (
-      (hasReadyVideo || hasExternalVideo) &&
-      item.content.keyPoints.length > 0 &&
-      item.content.keyPoints.every((point) => point.trim().length > 0) &&
-      (item.content.guide.sections.length > 0 ||
-        richTextDocumentHasBody(item.content.guide.document)) &&
-      item.content.quiz.questions.length > 0 &&
-      companionQuestionsAreComplete(item.content.quiz.questions)
-    );
-  }
   if (item.kind === "guide") {
     return (
       (item.content.sections.length > 0 ||
@@ -261,6 +249,7 @@ async function hydrateRows(
   const [assets, subjects, views] = await Promise.all([
     database
       .selectFrom("content_assets")
+    .where("kind", "in", ["document", "image"])
       .selectAll()
       .where("content_item_id", "in", ids)
       .execute(),
@@ -305,6 +294,7 @@ async function hydrateRows(
 async function getItemById(database: QueryDatabase, contentId: string) {
   const row = await database
     .selectFrom("content_items")
+    .where("content_items.kind", "in", ContentKindSchema.options)
     .select(contentColumns)
     .where("id", "=", contentId)
     .executeTakeFirst();
@@ -319,6 +309,7 @@ async function getStoredAccess(
 ) {
   const row = await database
     .selectFrom("content_items")
+    .where("content_items.kind", "in", ContentKindSchema.options)
     .select(["author_user_id", "kind", "status", "version"])
     .where("id", "=", contentId)
     .$if(lock, (query) => query.forUpdate())
@@ -549,7 +540,6 @@ export function createPostgresContentProvider(
         return { status: "not_found" };
       }
       // Dynamic document/image uploads stay disabled until an independent
-      // object-storage provider is configured. Video tests use VideoProvider.
       return { status: "conflict" };
     },
 
@@ -644,7 +634,7 @@ export function createPostgresContentProvider(
         const access = await getStoredAccess(transaction, input.contentId, true);
         if (!access) return { status: "not_found" };
         if (
-          !["guide", "video"].includes(access.kind) ||
+          access.kind !== "guide" ||
           !getContentCapabilities(input.roles).canDeleteContent
         ) {
           return { status: "not_found" };
@@ -670,6 +660,7 @@ export function createPostgresContentProvider(
       return database.transaction().execute(async (transaction) => {
         const asset = await transaction
           .selectFrom("content_assets")
+    .where("kind", "in", ["document", "image"])
           .selectAll()
           .where("id", "=", input.assetId)
           .forUpdate()
@@ -717,6 +708,7 @@ export function createPostgresContentProvider(
     async finalizeAsset(input) {
       const asset = await database
         .selectFrom("content_assets")
+    .where("kind", "in", ["document", "image"])
         .select("id")
         .where("id", "=", input.assetId)
         .executeTakeFirst();
@@ -726,6 +718,7 @@ export function createPostgresContentProvider(
     async getPublishedBySlug(slug) {
       const row = await database
         .selectFrom("content_items")
+    .where("content_items.kind", "in", ContentKindSchema.options)
         .select(contentColumns)
         .where("slug", "=", slug)
         .where("status", "=", "published")
@@ -755,6 +748,7 @@ export function createPostgresContentProvider(
       if (!capabilities.canCreate && !capabilities.canEditAll) return [];
       const rows = await database
         .selectFrom("content_items")
+    .where("content_items.kind", "in", ContentKindSchema.options)
         .select(contentColumns)
         .$if(!capabilities.canEditAll, (query) =>
           query.where("author_user_id", "=", input.actorUserId),
@@ -768,6 +762,7 @@ export function createPostgresContentProvider(
     async listPublished(input) {
       const rows = await database
         .selectFrom("content_items")
+    .where("content_items.kind", "in", ContentKindSchema.options)
         .$if(Boolean(input.subjectId), (query) =>
           query
             .innerJoin(
@@ -786,17 +781,6 @@ export function createPostgresContentProvider(
         .where("content_items.catalog_visibility", "=", "catalog")
         .$if(Boolean(input.kind), (query) =>
           query.where("content_items.kind", "=", input.kind ?? "topic"),
-        )
-        .$if(Boolean(input.linkedVideoId), (query) =>
-          query.where(
-            (expression) =>
-              expression.fn("jsonb_extract_path_text", [
-                "content_items.content",
-                expression.val("linkedVideoId"),
-              ]),
-            "=",
-            input.linkedVideoId ?? "",
-          ),
         )
         .orderBy("content_items.published_at", "desc")
         .orderBy("content_items.id", "asc")
@@ -823,6 +807,7 @@ export function createPostgresContentProvider(
     async recordView(input) {
       return database.transaction().execute(async (transaction) => {
         const item = await transaction.selectFrom("content_items")
+    .where("content_items.kind", "in", ContentKindSchema.options)
           .select(["id", "kind"])
           .where("id", "=", input.contentId)
           .where("status", "=", "published")
@@ -871,86 +856,6 @@ export function createPostgresContentProvider(
           retryAfterMs: Number(snapshot.retry_after_ms),
         } };
       });
-    },
-
-    async getReaction(input) {
-      const item = await database.selectFrom("content_items")
-        .leftJoin("content_reactions", (join) => join
-          .onRef("content_reactions.content_item_id", "=", "content_items.id")
-          .on("content_reactions.viewer_key", "=", input.viewerKey))
-        .select("content_reactions.reaction")
-        .where("content_items.id", "=", input.contentId)
-        .where("content_items.kind", "=", "video")
-        .where("content_items.status", "=", "published")
-        .where("content_items.catalog_visibility", "=", "catalog")
-        .executeTakeFirst();
-      return item
-        ? { status: "success", value: { reaction: item.reaction } }
-        : { status: "not_found" };
-    },
-
-    async setReaction(input) {
-      return database.transaction().execute(async (transaction) => {
-        const item = await transaction.selectFrom("content_items")
-          .select("id")
-          .where("id", "=", input.contentId)
-          .where("kind", "=", "video")
-          .where("status", "=", "published")
-          .where("catalog_visibility", "=", "catalog")
-          .forShare()
-          .executeTakeFirst();
-        if (!item) return { status: "not_found" };
-
-        await transaction.insertInto("content_reaction_counts")
-          .values({ content_item_id: item.id, like_count: 0, dislike_count: 0 })
-          .onConflict((conflict) => conflict.column("content_item_id").doNothing())
-          .execute();
-
-        // All writers acquire this row before reading a viewer's old choice.
-        // Retrying, switching tabs or concurrent clicks cannot double-count.
-        await transaction.selectFrom("content_reaction_counts")
-          .select("content_item_id")
-          .where("content_item_id", "=", item.id)
-          .forUpdate()
-          .executeTakeFirstOrThrow();
-        const previous = await transaction.selectFrom("content_reactions")
-          .select("reaction")
-          .where("content_item_id", "=", item.id)
-          .where("viewer_key", "=", input.viewerKey)
-          .executeTakeFirst();
-        const oldReaction = previous?.reaction ?? null;
-        if (oldReaction === input.reaction) {
-          return { status: "success", value: { reaction: oldReaction } };
-        }
-
-        if (input.reaction === null) {
-          await transaction.deleteFrom("content_reactions")
-            .where("content_item_id", "=", item.id)
-            .where("viewer_key", "=", input.viewerKey)
-            .execute();
-        } else {
-          await transaction.insertInto("content_reactions")
-            .values({ content_item_id: item.id, viewer_key: input.viewerKey, reaction: input.reaction })
-            .onConflict((conflict) => conflict.columns(["content_item_id", "viewer_key"])
-              .doUpdateSet({ reaction: input.reaction!, updated_at: sql<Date>`now()` }))
-            .execute();
-        }
-
-        const likesDelta = Number(input.reaction === "liked") - Number(oldReaction === "liked");
-        const dislikesDelta = Number(input.reaction === "disliked") - Number(oldReaction === "disliked");
-        await transaction.updateTable("content_reaction_counts")
-          .set({
-            like_count: sql<string>`like_count + ${likesDelta}`,
-            dislike_count: sql<string>`dislike_count + ${dislikesDelta}`,
-          })
-          .where("content_item_id", "=", item.id)
-          .execute();
-        return { status: "success", value: { reaction: input.reaction } };
-      });
-    },
-
-    listTopics() {
-      return listTopics(database);
     },
 
     async transitionContent(input) {

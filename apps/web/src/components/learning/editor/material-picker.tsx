@@ -30,7 +30,6 @@ export const formatLabels = {
   flashcards: "Tarjetas",
   guide: "Guía",
   quiz: "Cuestionario",
-  video: "Video",
 } as const;
 
 function pickerText(mode: MaterialPickerMode, unitTitle: string, activityTitle?: string) {
@@ -97,9 +96,9 @@ export function MaterialPicker({
     : null;
   const allowedProjections = useMemo(() => selectedResource?.projections
     .map((projection) => projection.projection)
-    .filter((projection) => projection !== "video" && (!allowedFamily || projectionFamily(projection) === allowedFamily)) ?? [], [allowedFamily, selectedResource]);
+    .filter((projection) => (!allowedFamily || projectionFamily(projection) === allowedFamily)) ?? [], [allowedFamily, selectedResource]);
   const visibleResources = catalog.resources.filter((resource) =>
-    resource.projections.some((projection) => projection.projection !== "video" &&
+    resource.projections.some((projection) => 
       (!allowedFamily || projectionFamily(projection.projection) === allowedFamily)),
   );
   const detail = catalog.detail.data;
@@ -115,7 +114,7 @@ export function MaterialPicker({
     const resource = catalog.resources.find((entry) => entry.id === resourceId);
     const projections = resource?.projections
       .map((projection) => projection.projection)
-      .filter((projection) => projection !== "video" && (!allowedFamily || projectionFamily(projection) === allowedFamily)) ?? [];
+      .filter((projection) => (!allowedFamily || projectionFamily(projection) === allowedFamily)) ?? [];
     setSelectedResourceId(resourceId);
     setSelectedProjection(projections.length === 1 ? projections[0]! : "");
   }
@@ -159,7 +158,7 @@ export function MaterialPicker({
                 <span>Formato</span>
                 <select onChange={(event) => catalog.setFilterDraft((filters) => ({ ...filters, projection: event.target.value as typeof filters.projection }))} value={catalog.filterDraft.projection}>
                   <option value="">Todos</option>
-                  {Object.entries(formatLabels).filter(([value]) => value !== "video").map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                  {Object.entries(formatLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                 </select>
               </label>
               <label className={styles.field}>
@@ -191,7 +190,7 @@ export function MaterialPicker({
             ) : (
               <ul className={styles.materialList}>
                 {visibleResources.map((resource) => {
-                  const projections = resource.projections.filter((projection) => projection.projection !== "video" && (!allowedFamily || projectionFamily(projection.projection) === allowedFamily));
+                  const projections = resource.projections.filter((projection) =>  (!allowedFamily || projectionFamily(projection.projection) === allowedFamily));
                   if (projections.length === 0) return null;
                   const selected = resource.id === selectedResourceId;
                   return (

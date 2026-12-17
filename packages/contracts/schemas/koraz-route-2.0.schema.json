@@ -224,10 +224,7 @@
           },
           "mediaType": {
             "type": "string",
-            "enum": [
-              "image",
-              "video"
-            ]
+            "const": "image"
           },
           "originalFileName": {
             "type": "string",
@@ -587,8 +584,7 @@
                   "image",
                   "table",
                   "diagram",
-                  "case",
-                  "video"
+                  "case"
                 ]
               },
               "equivalenceKey": {
@@ -746,37 +742,14 @@
                     ]
                   },
                   "videoRange": {
-                    "anyOf": [
-                      {
-                        "type": "object",
-                        "properties": {
-                          "startSeconds": {
-                            "type": "number",
-                            "minimum": 0
-                          },
-                          "endSeconds": {
-                            "type": "number",
-                            "exclusiveMinimum": 0
-                          }
-                        },
-                        "required": [
-                          "startSeconds",
-                          "endSeconds"
-                        ],
-                        "additionalProperties": false
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
+                    "type": "null"
                   }
                 },
                 "required": [
                   "body",
                   "focusSpans",
                   "assetKey",
-                  "scaffold",
-                  "videoRange"
+                  "scaffold"
                 ],
                 "additionalProperties": false
               }
@@ -860,8 +833,7 @@
                   "image",
                   "table",
                   "diagram",
-                  "case",
-                  "video"
+                  "case"
                 ]
               },
               "equivalenceKey": {
@@ -1103,8 +1075,7 @@
                   "image",
                   "table",
                   "diagram",
-                  "case",
-                  "video"
+                  "case"
                 ]
               },
               "equivalenceKey": {
@@ -1325,8 +1296,7 @@
                   "image",
                   "table",
                   "diagram",
-                  "case",
-                  "video"
+                  "case"
                 ]
               },
               "equivalenceKey": {
@@ -1572,8 +1542,7 @@
                   "image",
                   "table",
                   "diagram",
-                  "case",
-                  "video"
+                  "case"
                 ]
               },
               "equivalenceKey": {
@@ -1878,8 +1847,7 @@
                   "image",
                   "table",
                   "diagram",
-                  "case",
-                  "video"
+                  "case"
                 ]
               },
               "equivalenceKey": {
@@ -2200,8 +2168,7 @@
                   "image",
                   "table",
                   "diagram",
-                  "case",
-                  "video"
+                  "case"
                 ]
               },
               "equivalenceKey": {
@@ -2450,8 +2417,7 @@
                   "image",
                   "table",
                   "diagram",
-                  "case",
-                  "video"
+                  "case"
                 ]
               },
               "equivalenceKey": {

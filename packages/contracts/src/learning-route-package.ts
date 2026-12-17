@@ -24,7 +24,7 @@ export const RouteSourceSchema = z.strictObject({
 
 export const RouteAssetSchema = z.strictObject({
   key: RouteKeySchema,
-  mediaType: z.enum(["image", "video"]),
+  mediaType: z.literal("image"),
   originalFileName: z.string().min(1).max(255).refine((v) => !/[\\/\u0000-\u001f]/.test(v), "Debe ser un nombre de archivo simple"),
   sha256: Sha256.nullable(),
   alt: z.string().max(2000),
@@ -72,7 +72,7 @@ const BaseActivity = z.strictObject({
   phase: z.enum(["activate", "learn", "retrieve", "elaborate", "apply", "remediate"]),
   required: z.boolean(),
   sourceKeys: Keys,
-  representation: z.enum(["text", "image", "table", "diagram", "case", "video"]),
+  representation: z.enum(["text", "image", "table", "diagram", "case"]),
   equivalenceKey: RouteKeySchema,
   hints: z.array(z.string().min(1).max(2000)).max(3),
   use: z.enum(["learning", "diagnostic", "gate", "final", "retention7", "retention30"]),
@@ -87,7 +87,8 @@ const Study = BaseActivity.extend({ kind: z.literal("study"), payload: z.strictO
   focusSpans: z.array(z.strictObject({ start: z.number().int().nonnegative(), end: z.number().int().positive() })),
   assetKey: RouteKeySchema.nullable(),
   scaffold: z.enum(["explanation", "worked_example", "partial_example"]),
-  videoRange: z.strictObject({ startSeconds: z.number().nonnegative(), endSeconds: z.number().positive() }).nullable(),
+  // Published 2.0 packages include this null field in their revision hash.
+  videoRange: z.null().optional(),
 }) }).strict();
 const SingleChoice = BaseActivity.extend({ kind: z.literal("single_choice"), payload: z.strictObject({
   options: z.array(z.strictObject({ key: RouteKeySchema, text: Text(2000) })).min(2).max(6),

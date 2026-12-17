@@ -64,7 +64,6 @@ export function validateRoutePackage(input: unknown): RouteValidationResult {
     if (item.kind === "study") {
       if (item.payload.assetKey && !assets.has(item.payload.assetKey)) add("REFERENCE_MISSING", `/activities/${i}/payload/assetKey`, "Falta el asset.", "Vincula un asset existente.");
       for (const [j, span] of item.payload.focusSpans.entries()) if (span.end <= span.start || span.end > item.payload.body.length) add("SCHEMA_INVALID", `/activities/${i}/payload/focusSpans/${j}`, "Offset fuera del texto.", "Ajusta inicio y fin al cuerpo.");
-      if (item.payload.videoRange && item.payload.videoRange.endSeconds <= item.payload.videoRange.startSeconds) add("SCHEMA_INVALID", `/activities/${i}/payload/videoRange`, "Rango de video inválido.", "El fin debe superar el inicio.");
     }
     if (item.kind === "single_choice") {
       if (hasDuplicateOptionText(item.payload.options.map((option) => option.text))) add("SCHEMA_INVALID", `/activities/${i}/payload/options`, "Las opciones tienen textos indistinguibles.", "Revisa los distractores y redacta opciones distintas antes de publicar.");

@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   getPublicContentStorageOrigin,
   getPublicTurnstileSiteKey,
-  getPublicVideoStorageOrigin,
 } from "./environment";
 
 afterEach(() => vi.unstubAllEnvs());
@@ -36,22 +35,3 @@ describe("public auth environment", () => {
   });
 });
 
-describe("public video storage origin", () => {
-  it("returns only the origin of an HTTPS storage URL", () => {
-    vi.stubEnv(
-      "NEXT_PUBLIC_VIDEO_STORAGE_ORIGIN",
-      "https://example.supabase.co/storage/v1/object",
-    );
-
-    expect(getPublicVideoStorageOrigin()).toBe("https://example.supabase.co");
-  });
-
-  it.each([
-    "http://storage.example.com",
-    "https://user:password@storage.example.com",
-    "javascript:alert(1)",
-  ])("rejects an unsafe storage URL: %s", (value) => {
-    vi.stubEnv("NEXT_PUBLIC_VIDEO_STORAGE_ORIGIN", value);
-    expect(getPublicVideoStorageOrigin()).toBeNull();
-  });
-});

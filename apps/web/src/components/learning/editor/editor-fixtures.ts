@@ -20,7 +20,7 @@ const versionId = fixtureId(3);
 const topicId = fixtureId(4);
 const guideId = fixtureId(10);
 const quizId = fixtureId(11);
-const videoId = fixtureId(12);
+const secondGuideId = fixtureId(12);
 const itemIds = Array.from({ length: 7 }, (_, index) => fixtureId(100 + index));
 
 export const editorFixtureTopics = [{ id: topicId, title: "Anatomía" }];
@@ -34,7 +34,6 @@ export const editorFixtureResources: LearningEditorResource[] = [
     kind: "guide",
     projections: [
       { explanationCoverage: "not_applicable", itemCount: 0, itemIds: [], projection: "guide" },
-      { explanationCoverage: "not_applicable", itemCount: 0, itemIds: [], projection: "video" },
     ],
     title: "Pared torácica: guía visual",
     topic: "Anatomía",
@@ -57,10 +56,10 @@ export const editorFixtureResources: LearningEditorResource[] = [
   {
     catalogVisibility: "guided_only",
     estimatedMinutes: 6,
-    id: videoId,
+    id: secondGuideId,
     issues: [],
-    kind: "video",
-    projections: [{ explanationCoverage: "not_applicable", itemCount: 0, itemIds: [], projection: "video" }],
+    kind: "guide",
+    projections: [{ explanationCoverage: "not_applicable", itemCount: 0, itemIds: [], projection: "guide" }],
     title: "Relaciones del mediastino",
     topic: "Anatomía",
     version: 2,
@@ -69,7 +68,6 @@ export const editorFixtureResources: LearningEditorResource[] = [
 
 function completionRule(projection: LearningProjection): NonNullable<LearningPathOptionDraft["completionRule"]> {
   if (projection === "guide") return { confirmationRequired: true, type: "guide" };
-  if (projection === "video") return { externalDeclarationRequired: true, minimumCoveragePercent: 90, type: "video" };
   if (projection === "quiz") return { completion: "submitted", type: "quiz" };
   return { minimumRated: 5, type: "flashcards" };
 }
@@ -89,12 +87,11 @@ function option(input: {
     config: {
       objectiveMappings: (input.mappings ?? selected).map((itemId) => ({ itemId, objectiveIds: [...input.objectiveIds] })),
       selectedItemIds: selected,
-      ...(input.projection === "video" ? { videoRange: { endSeconds: 320, startSeconds: 20 } } : {}),
     },
-    estimatedMinutes: input.projection === "guide" ? 14 : input.projection === "video" ? 6 : 9,
+    estimatedMinutes: input.projection === "guide" ? 14 : 9,
     id: fixtureId(input.id),
     isDefault: input.isDefault ?? true,
-    label: input.projection === "guide" ? "Leer guía" : input.projection === "video" ? "Ver video" : input.projection === "quiz" ? "Responder cuestionario" : "Repasar tarjetas",
+    label: input.projection === "guide" ? "Leer guía" : input.projection === "quiz" ? "Responder cuestionario" : "Repasar tarjetas",
     projection: input.projection,
     rewardIdentity: fixtureId(input.id + 1_000),
     rewardVersion: 1,
@@ -174,7 +171,7 @@ function legacyRequest() {
   unit.objectives.push(secondObjective);
   unit.steps[0]!.purpose = "integrate";
   unit.steps[0]!.objectiveIds.push(secondObjective.id);
-  unit.steps[0]!.options.push(option({ id: 31, isDefault: false, objectiveIds: unit.steps[0]!.objectiveIds, projection: "video", sourceContentId: videoId }));
+  unit.steps[0]!.options.push(option({ id: 31, isDefault: false, objectiveIds: unit.steps[0]!.objectiveIds, projection: "guide", sourceContentId: secondGuideId }));
   unit.steps[1]!.purpose = "diagnostic";
   unit.steps[1]!.objectiveIds.push(secondObjective.id);
   unit.steps[1]!.options.push(option({ id: 33, isDefault: false, objectiveIds: unit.steps[1]!.objectiveIds, projection: "flashcards", selected: itemIds.slice(0, 5), sourceContentId: quizId }));

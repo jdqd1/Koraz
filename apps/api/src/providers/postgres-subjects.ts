@@ -40,7 +40,7 @@ async function selectSubjects(
         "content_subjects.content_item_id",
       );
       return input.publishedOnly
-        ? contentJoin.on("content_items.status", "=", "published")
+        ? contentJoin.on("content_items.kind", "in", ["guide", "quiz", "flashcards", "topic"]).on("content_items.status", "=", "published")
             .on("content_items.catalog_visibility", "=", "catalog")
         : contentJoin;
     })
