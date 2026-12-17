@@ -9,8 +9,8 @@ overrides:
   zod@4: 4.6.6
   postcss: 8.5.23
   sharp: 0.35.5
-  fast-uri@3: 3.1.8
-  fast-uri@4: 4.1.5
+  fast-uri@3: 3.1.9
+  fast-uri@4: 4.2.3
   'brace-expansion@1': 1.1.21
   'brace-expansion@4': 5.0.12
   'brace-expansion@5': 5.0.12
@@ -35,7 +35,6 @@ minimumReleaseAgeExclude:
   - '@better-auth/prisma-adapter@1.7.2'
   - '@better-auth/telemetry@1.7.2'
   - better-auth@1.7.2
-  - nodemailer@10.1.0
 
 patchedDependencies:
   braces@3.0.3: patches/braces@3.0.3.patch
