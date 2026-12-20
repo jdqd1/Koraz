@@ -117,6 +117,7 @@ async function requestPublicationPage(
 export function useEditorPublicationIndex(input: {
   initialWorkspace: ContentWorkspaceResponse;
   loadAll?: boolean;
+  revision?: number;
   items: ContentItem[];
   kindFilter: "all" | ContentKind;
   query: string;
@@ -129,7 +130,7 @@ export function useEditorPublicationIndex(input: {
     status: input.statusFilter,
     subjectId: input.subjectFilter,
   }), [input.kindFilter, input.query, input.statusFilter, input.subjectFilter]);
-  const key = publicationFilterKey(filters) + (input.loadAll ? ":all" : "");
+  const key = publicationFilterKey(filters) + (input.loadAll ? ":all" : "") + (input.revision ?? 0);
   const localItems = useMemo(
     () => filterLocal(input.items, filters),
     [filters, input.items],

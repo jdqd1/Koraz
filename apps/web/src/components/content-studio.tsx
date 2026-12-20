@@ -4,6 +4,10 @@ import type { FormEvent } from "react";
 import { useMemo, useRef, useState } from "react";
 import {
   Archive,
+  ArrowsDownUp,
+  CheckCircle,
+  DotsThree,
+  Tag,
   CaretDown,
   CaretLeft,
   CaretRight,
@@ -530,7 +534,9 @@ export function ContentStudio({ initialWorkspace }: Props) {
   const [notice, setNotice] = useState<PlatformNotice | null>(null);
   const [quizFocus, setQuizFocus] = useState<QuizFocusRequest | null>(null);
   const [guideEditing, setGuideEditing] = useState(false);
-  const [archiveConfirmationOpen, setArchiveConfirmationOpen] = useState(false);
+  const [archiveTarget, setArchiveTarget] = useState<ContentItem | null>(null);
+  const [quickId, setQuickId] = useState<string | null>(null);
+  const [indexRevision, setIndexRevision] = useState(0);
   const [publicationsCollapsed, setPublicationsCollapsed] = useState(false);
   const guideEntryDraftRef = useRef<ContentDraft | null>(null);
   const capabilities = initialWorkspace.capabilities;
@@ -553,6 +559,7 @@ export function ContentStudio({ initialWorkspace }: Props) {
     publicationIndexError,
     visibleItems: publications,
   } = useEditorPublicationIndex({
+    revision: indexRevision,
     loadAll: order !== "recent",
     initialWorkspace,
     items,
@@ -573,6 +580,10 @@ export function ContentStudio({ initialWorkspace }: Props) {
   const visibleItems = useMemo(() => {
     if (order === "recent") return publications;
     const compare = new Intl.Collator("es", { numeric: true, sensitivity: "base" }).compare;
+    if (order === "asc" || order === "desc") {
+      const direction = order === "asc" ? 1 : -1;
+      return [...publications].sort((a, b) => direction * compare(a.title, b.title));
+    }
     const key = (item: ContentItem) => order === "subject" ? subjectNames.get(item.id) || "" : item.topic;
     return [...publications].sort((a, b) =>
       Number(!key(a)) - Number(!key(b)) || compare(key(a), key(b)) || compare(a.title, b.title)
@@ -628,14 +639,14 @@ export function ContentStudio({ initialWorkspace }: Props) {
   function resetFeedback() {
     setQuizFocus(null);
     setNotice(null);
-    setArchiveConfirmationOpen(false);
+    setArchiveTarget(null);
     setNewSubjectName("");
     setSubjectCreateOpen(false);
     setSubjectRenameTarget(null);
     setSubjectRenameName("");
   }
 
-  async function open(current: ContentItem) {
+  async function open(current: ContentItem, editContent = false) {
     if (busy) return;
     if (!isNew && current.id === editingId) return;
     if (!confirmDiscard()) return;
@@ -644,6 +655,9 @@ export function ContentStudio({ initialWorkspace }: Props) {
     setNotice(null);
     try {
       const loaded = await contentItemJson(`/api/editor/content/${encodeURIComponent(current.id)}`);
+      const direct = editContent && loaded.kind === "guide";
+      if (direct && loaded.status === "published" &&
+        !window.confirm(`Para editar “${loaded.title}” se archivará y dejará de estar visible para los estudiantes. ¿Continuar?`)) return;
       upsert(loaded);
       setDraft(itemDraft(loaded));
       setEditingId(loaded.id);
@@ -656,6 +670,7 @@ export function ContentStudio({ initialWorkspace }: Props) {
         setPublicationsCollapsed(true);
       }
       setGuideEditing(false);
+      if (direct) await openGuideEditor(itemDraft(loaded), loaded);
     } catch (error) {
       setNotice({
         text: error instanceof Error
@@ -682,10 +697,10 @@ export function ContentStudio({ initialWorkspace }: Props) {
     resetFeedback();
   }
 
-  async function openGuideEditor() {
-    if (draft?.kind !== "guide" || busy) return;
+  async function openGuideEditor(source = draft, publication = item) {
+    if (source?.kind !== "guide" || busy) return;
 
-    let guideToEdit = item?.kind === "guide" ? item : undefined;
+    let guideToEdit = publication?.kind === "guide" ? publication : undefined;
     let archivedAutomatically = false;
 
     if (guideToEdit?.status === "published") {
@@ -719,7 +734,7 @@ export function ContentStudio({ initialWorkspace }: Props) {
       }
     }
 
-    guideEntryDraftRef.current = structuredClone(draft);
+    guideEntryDraftRef.current = structuredClone(source);
     setGuideEditing(true);
     setNotice(archivedAutomatically
       ? { text: "Guía archivada automáticamente para editarla.", tone: "success" }
@@ -957,8 +972,8 @@ export function ContentStudio({ initialWorkspace }: Props) {
     return false;
   }
 
-  async function transition(status: TargetStatus) {
-    if (!item || busy) return;
+  async function transition(status: TargetStatus, target: ContentItem | null | undefined = item) {
+    if (!target || busy) return;
     if (["in_review", "approved", "published"].includes(status) && focusInvalidQuestion()) return;
     if (hasUnsavedChanges) {
       if (status === "in_review") {
@@ -973,7 +988,7 @@ export function ContentStudio({ initialWorkspace }: Props) {
       }
     }
     if (
-      item.status === "archived" &&
+      target.status === "archived" &&
       status === "published" &&
       !window.confirm("¿Desarchivar y volver a publicar este contenido?")
     ) return;
@@ -982,14 +997,17 @@ export function ContentStudio({ initialWorkspace }: Props) {
 
     try {
       const current = await contentItemJson(
-        `/api/editor/content/${encodeURIComponent(item.id)}/transition`,
+        `/api/editor/content/${encodeURIComponent(target.id)}/transition`,
         { body: JSON.stringify({ status }), method: "POST" },
       );
       upsert(current);
-      setDraft(itemDraft(current));
-      setEditingId(current.id);
-      setIsNew(false);
-      if (status === "archived") setArchiveConfirmationOpen(false);
+      if (target.id === editingId) {
+        setDraft(itemDraft(current));
+        setEditingId(current.id);
+        setIsNew(false);
+      }
+      setIndexRevision((value) => value + 1);
+      if (status === "archived") setArchiveTarget(null);
       setNotice({
         text: `Estado actualizado a ${labelOf(statuses, current.status)}.`,
         tone: "success",
@@ -1046,10 +1064,10 @@ export function ContentStudio({ initialWorkspace }: Props) {
   }
 }
 
-  async function removeContent() {
-    if (!item || item.kind !== "guide" || !capabilities.canDeleteContent || busy) return;
+  async function removeContent(target = item) {
+    if (!target || target.kind !== "guide" || !capabilities.canDeleteContent || busy) return;
     const confirmed = window.confirm(
-      `¿Eliminar permanentemente la guía “${item.title}”?\n\nSe borrarán su contenido y sus archivos asociados. Esta acción no se puede deshacer.`,
+      `¿Eliminar permanentemente la guía “${target.title}”?\n\nSe borrarán su contenido y sus archivos asociados. Esta acción no se puede deshacer.`,
     );
     if (!confirmed) return;
 
@@ -1057,13 +1075,14 @@ export function ContentStudio({ initialWorkspace }: Props) {
     setNotice(null);
     try {
       const deleted = await json<{ id: string }>(
-        `/api/editor/content/${encodeURIComponent(item.id)}`,
+        `/api/editor/content/${encodeURIComponent(target.id)}`,
         { method: "DELETE" },
       );
-      if (deleted.id !== item.id) throw new Error(errors.content_unavailable);
+      if (deleted.id !== target.id) throw new Error(errors.content_unavailable);
 
-      const remaining = items.filter((current) => current.id !== item.id);
+      const remaining = items.filter((current) => current.id !== target.id);
       setItems(remaining);
+      setIndexRevision((value) => value + 1);
       setDraft(null);
       setEditingId(null);
       setIsNew(false);
@@ -1183,7 +1202,7 @@ export function ContentStudio({ initialWorkspace }: Props) {
         )}
         {order !== "recent" && (
           <button type="button" onClick={() => setOrder("recent")}>
-            {order === "subject" ? "Materia A–Z" : "Tema A–Z"} <X size={13} />
+            {order === "subject" ? "Materia A–Z" : order === "topic" ? "Tema A–Z" : order === "asc" ? "Título A–Z" : "Título Z–A"} <X size={13} />
           </button>
         )}
       </div>
@@ -1191,10 +1210,11 @@ export function ContentStudio({ initialWorkspace }: Props) {
       <div className={`studio-workspace ${!draft ? "is-list" : publicationsCollapsed ? "publications-collapsed" : ""}`}>
         <aside className="studio-items" aria-label="Publicaciones" id="studio-publications">
           <header className="studio-publications-heading">
-            {draft && publicationsCollapsed && <strong>Publicaciones</strong>}
+
             <div className="studio-columns">
-              <label className="studio-column" data-active={kindFilter !== "all"}>
-                Tipo <CaretDown size={13} aria-hidden="true" />
+              <label className="studio-column" title="Filtrar por tipo" data-active={kindFilter !== "all"}>
+                <Notebook size={16} aria-hidden="true" />
+                <span>Tipo</span> <CaretDown size={13} aria-hidden="true" />
                 <select
                   aria-label="Filtrar por tipo"
                   value={kindFilter}
@@ -1207,9 +1227,19 @@ export function ContentStudio({ initialWorkspace }: Props) {
                   <option value="topic">Temas</option>
                 </select>
               </label>
-              <span>Título</span>
-              <label className="studio-column" data-active={statusFilter !== "all"}>
-                Estado <CaretDown size={13} aria-hidden="true" />
+              <label className="studio-column" data-active={order === "asc" || order === "desc"} title="Ordenar por título">
+                <ArrowsDownUp size={15} aria-hidden="true" />
+                <span>Título</span>
+                <select aria-label="Ordenar por título" value={order === "asc" || order === "desc" ? order : "recent"}
+                  onChange={(event) => setOrder(event.target.value)}>
+                  <option value="recent">Más recientes</option>
+                  <option value="asc">Título A–Z</option>
+                  <option value="desc">Título Z–A</option>
+                </select>
+              </label>
+              <label className="studio-column" title="Filtrar por estado" data-active={statusFilter !== "all"}>
+                <CheckCircle size={16} aria-hidden="true" />
+                <span>Estado</span> <CaretDown size={13} aria-hidden="true" />
                 <select
                   aria-label="Filtrar por estado"
                   value={statusFilter}
@@ -1221,11 +1251,12 @@ export function ContentStudio({ initialWorkspace }: Props) {
                   ))}
                 </select>
               </label>
-              <label className="studio-column" data-active={Boolean(subjectFilter) || order !== "recent"}>
-                Tema <CaretDown size={13} aria-hidden="true" />
+              <label className="studio-column" title="Ordenar por tema o materia y filtrar por materia" data-active={Boolean(subjectFilter) || order === "topic" || order === "subject"}>
+                <Tag size={16} aria-hidden="true" />
+                <span>Tema</span> <CaretDown size={13} aria-hidden="true" />
                 <select
                   aria-label="Filtrar por materia"
-                  value={subjectFilter || (order === "recent" ? "" : order)}
+                  value={subjectFilter || (order === "topic" || order === "subject" ? order : "")}
                   onChange={(event) => {
                     const value = event.target.value;
                     if (["recent", "topic", "subject"].includes(value)) setOrder(value);
@@ -1257,29 +1288,62 @@ export function ContentStudio({ initialWorkspace }: Props) {
           </header>
           {visibleItems.map((current) => {
             const ItemIcon = kindIcons[current.kind];
+            const canEdit = (current.kind !== "topic" || capabilities.canManageTaxonomy) &&
+              (capabilities.canEditAll || (capabilities.canCreate && ["draft", "changes_requested"].includes(current.status))) &&
+              (current.kind !== "guide" || !["published", "archived"].includes(current.status) || capabilities.canPublish);
+            const canArchive = current.status === "published" && capabilities.canPublish;
+            const canDelete = current.kind === "guide" && capabilities.canDeleteContent;
             return (
-              <button
-                aria-label={`${labelOf(kinds, current.kind)}: ${current.title}. ${labelOf(statuses, current.status)}`}
-                aria-pressed={item?.id === current.id}
-                className={`studio-item ${item?.id === current.id ? "studio-item-active" : ""}`}
-                disabled={busy !== null}
-                key={current.id}
-                title={current.title}
-                type="button"
-                onClick={() => void open(current)}
+              <div className="studio-publication-row" key={current.id}
+                onBlur={(event) => {
+                  if (!event.currentTarget.contains(event.relatedTarget)) setQuickId(null);
+                }}
+                onKeyDown={(event) => { if (event.key === "Escape") setQuickId(null); }}
               >
-                <span className={`studio-kind studio-kind-${current.kind}`} title={labelOf(kinds, current.kind)}>
-                  <ItemIcon aria-hidden="true" size={18} />
-                </span>
-                <strong>{current.title}</strong>
-                <span className={`studio-badge studio-badge-${current.status}`}>
-                  {labelOf(statuses, current.status)}
-                </span>
-                <small>
-                  {order === "subject" && <b>{subjectNames.get(current.id) || "Sin materia"}</b>}
-                  {(order !== "subject" || subjectNames.get(current.id) !== current.topic) && current.topic}
-                </small>
-              </button>
+                <button
+                  aria-label={`${labelOf(kinds, current.kind)}: ${current.title}. ${labelOf(statuses, current.status)}`}
+                  aria-pressed={item?.id === current.id}
+                  className={`studio-item ${item?.id === current.id ? "studio-item-active" : ""}`}
+                  disabled={busy !== null}
+                  title={current.title}
+                  type="button"
+                  onClick={() => void open(current)}
+                >
+                  <span className={`studio-kind studio-kind-${current.kind}`} title={labelOf(kinds, current.kind)}>
+                    <ItemIcon aria-hidden="true" size={18} />
+                  </span>
+                  <strong>{current.title}</strong>
+                  <span className={`studio-badge studio-badge-${current.status}`}>
+                    {labelOf(statuses, current.status)}
+                  </span>
+                  <small>
+                    {order === "subject" && <b>{subjectNames.get(current.id) || "Sin materia"}</b>}
+                    {(order !== "subject" || subjectNames.get(current.id) !== current.topic) && current.topic}
+                  </small>
+                </button>
+                {!draft && (canEdit || canArchive || canDelete) && (
+                  <div className="studio-quick" data-open={quickId === current.id}>
+                    <button type="button" className="studio-quick-toggle" aria-label={`Acciones de ${current.title}`}
+                      aria-expanded={quickId === current.id} onClick={() => setQuickId(quickId === current.id ? null : current.id)}>
+                      <DotsThree weight="bold" size={21} />
+                    </button>
+                    <div className="studio-quick-buttons">
+                      {canEdit && <button type="button" disabled={!!busy} title="Editar contenido"
+                        aria-label={`Editar contenido de ${current.title}`} onClick={() => void open(current, true)}>
+                        <NotePencil size={18} />
+                      </button>}
+                      {canArchive && <button type="button" disabled={!!busy} title="Archivar"
+                        aria-label={`Archivar ${current.title}`} onClick={() => setArchiveTarget(current)}>
+                        <Archive size={18} />
+                      </button>}
+                      {canDelete && <button type="button" disabled={!!busy} title="Eliminar guía" className="studio-quick-delete"
+                        aria-label={`Eliminar guía ${current.title}`} onClick={() => void removeContent(current)}>
+                        <Trash size={18} />
+                      </button>}
+                    </div>
+                  </div>
+                )}
+              </div>
             );
           })}
           {publicationIndexBusy && visibleItems.length === 0 && (
@@ -1325,7 +1389,7 @@ export function ContentStudio({ initialWorkspace }: Props) {
                     title={action.label}
                     type="button"
                     onClick={() => action.status === "archived"
-                      ? setArchiveConfirmationOpen(true)
+                      ? setArchiveTarget(item ?? null)
                       : void transition(action.status)}
                   >
                     {action.status === "archived"
@@ -1381,7 +1445,7 @@ export function ContentStudio({ initialWorkspace }: Props) {
                       />
                     </label>
                     {draft.kind === "guide" && (
-                      <button className="studio-guide-launch studio-field-wide" type="button" onClick={openGuideEditor}>
+                      <button className="studio-guide-launch studio-field-wide" type="button" onClick={() => void openGuideEditor()}>
                         <NotePencil aria-hidden="true" size={19} />
                         {item?.status === "published" ? "Archivar y abrir editor de guía" : "Abrir editor de guía"}
                         <CaretRight aria-hidden="true" size={16} />
@@ -1581,12 +1645,12 @@ export function ContentStudio({ initialWorkspace }: Props) {
       <StudioConfirmDialog
         busy={busy === "transition"}
         confirmLabel="Archivar"
-        description={`“${item?.title ?? "Esta publicación"}” dejará de estar visible para los estudiantes. Podrás volver a publicarla más adelante.`}
+        description={`“${archiveTarget?.title ?? "Esta publicación"}” dejará de estar visible para los estudiantes. Podrás volver a publicarla más adelante.`}
         icon={<Archive size={24} />}
-        open={archiveConfirmationOpen && Boolean(item)}
+        open={Boolean(archiveTarget)}
         title="¿Archivar esta publicación?"
-        onClose={() => setArchiveConfirmationOpen(false)}
-        onConfirm={() => transition("archived")}
+        onClose={() => setArchiveTarget(null)}
+        onConfirm={() => transition("archived", archiveTarget)}
       />
 
     </AppShell>

@@ -616,7 +616,7 @@ export function TopicSelector({
       topics={options}
     >
       <div className="topic-selector-field studio-field-wide">
-        <span className="topic-selector-label">Tema (opcional)</span>
+        <span className={`topic-selector-label ${styles.topicGridTitle}`}>Tema (opcional)</span>
         <div className="topic-selector-controls">
           {subjectSelected && options.length > 3 && (
             <div className={styles.topicSearch} role="search">
@@ -647,7 +647,7 @@ export function TopicSelector({
           <div
             aria-label="Seleccionar tema opcional"
             aria-disabled={!interactive}
-            className="topic-selector-options"
+            className={`topic-selector-options ${styles.topicGrid}`}
             role="group"
           >
             {subjectSelected && filteredOptions.length > 0 ? filteredOptions.map((topic) => {
@@ -658,6 +658,7 @@ export function TopicSelector({
               const expanded = expandedTopics.has(topicKey);
               return (
                 <div
+                  data-expanded={expanded}
                   className={`${styles.topicBlock} ${draggingTopicKey === topicKey ? styles.topicDragging : ""} ${dragOverTopicKey === topicKey && draggingTopicKey !== topicKey ? styles.topicDropTarget : ""}`}
                   key={topicKey}
                   onDragEnter={() => {
@@ -685,8 +686,7 @@ export function TopicSelector({
                       <span className={styles.topicCheck} aria-hidden="true">
                         {selected && <Check size={14} weight="bold" />}
                       </span>
-                      <Tag aria-hidden="true" size={16} />
-                      <span>{topic}</span>
+                      <span title={topic}>{topic}</span>
                     </button>
                     {allowCreate && (
                       <div className={styles.topicActions}>
