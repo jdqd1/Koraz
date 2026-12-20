@@ -186,19 +186,17 @@ export function toPublicAttemptManifest(value: StoredAttemptManifest): LearningA
       projection: "flashcards",
     });
   }
-  {
-    const payload = guideAdapter.parse(value.content);
-    const indexes = value.config.guideSectionIndexes ?? [];
-    return LearningAttemptManifestSchema.parse({
-      ...base,
-      document: payload.document,
-      projection: "guide",
-      sections: indexes.length > 0
-        ? payload.sections.filter((_, index) => indexes.includes(index))
-        : payload.sections,
-      selectedSectionIndexes: indexes,
-    });
-  }
+  const payload = guideAdapter.parse(value.content);
+  const indexes = value.config.guideSectionIndexes ?? [];
+  return LearningAttemptManifestSchema.parse({
+    ...base,
+    document: payload.document,
+    projection: "guide",
+    sections: indexes.length > 0
+      ? payload.sections.filter((_, index) => indexes.includes(index))
+      : payload.sections,
+    selectedSectionIndexes: indexes,
+  });
 }
 
 export function initialAttemptResume(): LearningAttemptResume {

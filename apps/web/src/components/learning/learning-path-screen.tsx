@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { learningOptionUnderReview, type LearningEnrollmentProgress, type LearningEnrollmentUpgradePreviewResponse, type LearningPathDetail } from "@cediah/contracts";
-import { BookOpen, CardsThree, CaretDown, CheckCircle, Exam, PlayCircle } from "@phosphor-icons/react/dist/ssr";
+import { BookOpen, CardsThree, CaretDown, CheckCircle, Exam } from "@phosphor-icons/react/dist/ssr";
 import { learningRouteHref, learningSessionHref, type LearningRouteContext } from "@/lib/learning-navigation";
 import { LearningEnrollmentActions } from "./learning-enrollment-actions";
 import { LearningPathUpgrade, type LearningPathUpgradeNotice } from "./learning-path-upgrade";

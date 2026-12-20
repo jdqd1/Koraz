@@ -84,15 +84,15 @@ describe.skipIf(process.env.KORAZ_TEST_DATABASE !== "true")("H26 practice librar
       const all = [...a.items, ...b.items];
       expect(new Set(all.map(item => item.id)).size).toBe(all.length);
       expect(all.find(item => item.id === guide)).toMatchObject({ hasQuiz: true, hasFlashcards: true });
-    expect(all.map(item => item.id)).not.toEqual(expect.arrayContaining([loneVideo, linkedVideo]));
+      expect(all.some(item => item.id === loneVideo || item.id === linkedVideo)).toBe(false);
       expect(all.length).toBe(1014);
       expect(all.every(item => !("content" in item) && !("questions" in item))).toBe(true);
       const subject = await app.inject({ url: "/v1/study/subjects/cirugia" });
       expect(subject.statusCode, subject.body).toBe(200);
-    expect(subject.json().items.map((item: { id: string }) => item.id)).not.toContain(guide);
-    const guides = await app.inject({ url: "/v1/study/catalog?kind=guide" });
-    expect(guides.statusCode).toBe(200);
-    expect(guides.json().items.every((item: {kind: string}) => item.kind === "guide")).toBe(true);
+      expect(subject.json().items.map((item: { id: string }) => item.id)).not.toContain(guide);
+      const guides = await app.inject({ url: "/v1/study/catalog?kind=guide" });
+      expect(guides.statusCode).toBe(200);
+      expect(guides.json().items.every((item: {kind: string}) => item.kind === "guide")).toBe(true);
     } finally { await app.close(); }
   });
 });

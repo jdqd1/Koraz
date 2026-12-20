@@ -98,7 +98,7 @@ export function MaterialPicker({
     .map((projection) => projection.projection)
     .filter((projection) => (!allowedFamily || projectionFamily(projection) === allowedFamily)) ?? [], [allowedFamily, selectedResource]);
   const visibleResources = catalog.resources.filter((resource) =>
-    resource.projections.some((projection) => 
+    resource.projections.some((projection) =>
       (!allowedFamily || projectionFamily(projection.projection) === allowedFamily)),
   );
   const detail = catalog.detail.data;

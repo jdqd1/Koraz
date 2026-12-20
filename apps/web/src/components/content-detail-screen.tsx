@@ -26,8 +26,6 @@ import {
   Sparkle,
   Star,
   TextAa,
-  ThumbsDown,
-  ThumbsUp,
   Trophy,
   X,
 } from "@phosphor-icons/react";
@@ -36,13 +34,11 @@ import { hasDuplicateOptionText } from "@cediah/contracts";
 import { createPortal } from "react-dom";
 import {
   type CSSProperties,
-  type KeyboardEvent,
   type ReactNode,
   useEffect,
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
 } from "react";
 import { extractGuideOutline, numberGuideOutline, sectionsToRichTextDocument, type NumberedGuideOutlineItem } from "@/lib/guide-document";
 import {
@@ -56,7 +52,7 @@ import { useDialogFocus } from "@/lib/use-dialog-focus";
 import { quizPerformance, studyProgress } from "@/lib/study-progress";
 import { useContentView } from "@/lib/use-content-view";
 import { contentKindLabel } from "@/lib/content-navigation";
-import { AppShell } from "./app-shell";
+import { AppShell, useReaderSidebar } from "./app-shell";
 import { IconBackLink } from "./compact-navigation";
 import { RichTextRenderer } from "./rich-text-renderer";
 
@@ -129,6 +125,7 @@ function ContentBody({
 }: {
   item: ContentItem;
 }) {
+  useReaderSidebar(item.kind === "guide" ? item.id : null);
   if (item.kind === "guide") {
     return <PublishedGuideReader asset={item.asset} content={item.content} title={item.title} />;
   }
@@ -176,18 +173,6 @@ function buildOutlineTree(items: readonly NumberedGuideOutlineItem[]): OutlineNo
     parents.push(node);
   }
   return roots;
-}
-
-const subscribeToClientEnvironment = () => () => undefined;
-const getClientEnvironmentSnapshot = () => true;
-const getServerEnvironmentSnapshot = () => false;
-
-function useClientEnvironment() {
-  return useSyncExternalStore(
-    subscribeToClientEnvironment,
-    getClientEnvironmentSnapshot,
-    getServerEnvironmentSnapshot,
-  );
 }
 
 export function PublishedGuideReader({

@@ -143,7 +143,7 @@ function toSearchResult(row: SearchRow, query: string): RankedSearchResult | nul
       ? searchExcerpt(contentText, query)
       : compactText(row.summary || row.topic || row.title).slice(0, 180),
     excerptType: contentMatch ? "content" : "metadata",
-    href: row.kind === "guide" ? `/guias/${row.slug}` : `/contenido/${row.slug}`,
+    href: `/guias/${row.slug}`,
     id: row.id,
     kind: row.kind,
     score: Number(row.score),

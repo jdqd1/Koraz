@@ -20,8 +20,8 @@ export function QuizPanel({
 }) {
   const [collapsed, setCollapsed] = useState(false);
   const [openQuestion, setOpenQuestion] = useState(focusIssue?.questionIndex ?? 0);
-  const focusRef = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
-  function captureFocusField(node: HTMLInputElement | HTMLTextAreaElement | null) { focusRef.current = node; }
+  const focusRef = useRef<HTMLTextAreaElement | null>(null);
+  function captureFocusField(node: HTMLTextAreaElement | null) { focusRef.current = node; }
   useEffect(() => { if (focusIssue && !disabled) focusRef.current?.focus(); }, [focusIssue, disabled]);
   const emptyQuestion = () => ensureQuestionIdentity(
     { correctOptionIndex: 0, explanation: "", options: ["", ""], prompt: "" },
@@ -121,13 +121,13 @@ export function QuizPanel({
                             <span aria-hidden="true" className="guide-option-letter">
                               {String.fromCharCode(65 + optionIndex)}
                             </span>
-                            <input
+                            <textarea
                               aria-label={`Opción ${optionIndex + 1} de la pregunta ${questionIndex + 1}`}
                               maxLength={500}
                               aria-invalid={issue?.field === optionIndex || undefined}
                               ref={focusField === optionIndex ? captureFocusField : undefined}
                               placeholder={`Opción ${String.fromCharCode(65 + optionIndex)}`}
-                              type="text"
+                              rows={1}
                               value={option}
                               onChange={(event) => updateOption(questionIndex, optionIndex, event.target.value)}
                             />

@@ -11,14 +11,14 @@ const visualSubjects: Subject[] = ["Fisiología", "Anatomía", "Histología", "C
 
 const dashboardGuides: ContentItem[] = [
   ["Ventilación alveolar", "Fisiología", "Comprende el intercambio de gases y los factores que modifican la ventilación."],
-  ["Músculos del compartimento anterior", "Anatomía", "Origen, inserción y relaciones anatómicas para un repaso claro."],
+  ["Columna vertebral", "Anatomía", "Organización general de la columna vertebral."],
   ["Potenciales de acción", "Fisiología", "Repasa las fases y los canales que sostienen la excitabilidad celular."],
   ["Tejido epitelial", "Histología", "Reconoce sus tipos, funciones y características microscópicas."],
   ["Ciclo cardíaco", "Cardiología", "Relaciona presiones, válvulas y eventos eléctricos durante cada fase."],
 ].map(([title, topic, summary], index) => ({
   asset: null,
   authorUserId: "a1000000-0000-4000-8000-000000000001",
-  content: { document: null, keyPoints: [], linkedLecturaId: null, quiz: { questions: [] }, regions: [], sections: [] },
+  content: { document: null, keyPoints: [], quiz: { questions: [] }, regions: [], sections: [] },
   createdAt: `2026-09-${String(20 + index).padStart(2, "0")}T12:00:00.000Z`,
   estimatedMinutes: 8 + index * 2,
   featured: false,
@@ -75,13 +75,37 @@ const readerDocument = {
 } as RichTextDocument;
 
 
-export default async function LocalPage({searchParams}: {searchParams:Promise<{reader?:string}>}) {
- if(process.env.NODE_ENV!=="development")notFound();
- const guide = dashboardGuides[1] as Extract<ContentItem,{kind:"guide"}>;
- guide.content.document = readerDocument;
- guide.content.keyPoints = ["Las vértebras libres presentan caracteres regionales muy marcados", "El foramen vertebral está delimitado por el cuerpo y el arco vertebral", ...Array.from({length:16},(_,i)=>"Ejemplo "+(i+1)+" de un punto clave añadido manualmente para repasar durante el estudio de esta guía.")];
- guide.content.quiz.questions = Array.from({length:8},(_,i)=>({prompt:"¿Qué elemento de la vértebra se muestra en la ilustración "+(i+1)+"?", options:["Cuerpo vertebral","Pedículo de la vértebra y otras estructuras relacionadas"],correctOptionIndex:0, explanation:"Ejemplo de explicación de la respuesta."}));
- guide.status="draft";
- if ((await searchParams).reader) return <ContentDetailScreen item={guide} trackView={false}/>;
- return <><script id="mock-data" type="application/json" dangerouslySetInnerHTML={{__html:JSON.stringify(guide)}}/><ContentStudio initialWorkspace={{subjects:visualSubjects,roles:["administrator"],items:dashboardGuides,topics:[],capabilities:{canCreate:true,canEditAll:true,canManageTaxonomy:true,canDeleteContent:true,canPublish:true,canReview:true,canUpload:true}}}/></>
+export default async function LocalPage({ searchParams }: { searchParams: Promise<{ reader?: string }> }) {
+  if (process.env.NODE_ENV !== "development") notFound();
+  const items = structuredClone(dashboardGuides);
+  const guide = items[1] as Extract<ContentItem, { kind: "guide" }>;
+  guide.content.document = readerDocument;
+  guide.content.keyPoints = [
+    "Las vértebras libres presentan caracteres regionales muy marcados",
+    "El foramen vertebral está delimitado por el cuerpo y el arco vertebral",
+    ...Array.from({ length: 16 }, (_, i) => `Punto manual ${i + 1}. Ejemplo de una tarjeta con contenido extenso para comprobar el desplazamiento del panel.`),
+  ];
+  guide.content.quiz.questions = Array.from({ length: 8 }, (_, i) => ({
+    prompt: `¿Qué elemento de la vértebra se muestra en la ilustración ${i + 1}?`,
+    options: ["Cuerpo vertebral", "Pedículo de la vértebra y otras estructuras relacionadas"],
+    correctOptionIndex: 0,
+    explanation: "Ejemplo de explicación de la respuesta.",
+  }));
+  guide.status = "draft";
+  if ((await searchParams).reader) return <ContentDetailScreen item={guide} trackView={false} />;
+  return (
+    <>
+      <script id="mock-data" type="application/json">{JSON.stringify(guide)}</script>
+      <ContentStudio initialWorkspace={{
+        subjects: visualSubjects,
+        roles: ["administrator"],
+        items,
+        topics: [],
+        capabilities: {
+          canCreate: true, canEditAll: true, canManageTaxonomy: true, canDeleteContent: true,
+          canPublish: true, canReview: true, canUpload: true,
+        },
+      }} />
+    </>
+  );
 }

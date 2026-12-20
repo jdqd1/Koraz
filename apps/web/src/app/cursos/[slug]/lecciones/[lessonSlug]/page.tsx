@@ -64,12 +64,6 @@ export default async function LessonPage({ params }: LessonPageProps) {
             </div>
           </div>
 
-          <aside className="lesson-status" role="status" aria-label="Estado del reproductor">
-            <span className="lesson-status-dot" aria-hidden="true" />
-            <div>
-              <strong>Reproductor de demostración</strong>
-            </div>
-          </aside>
         </section>
       </div>
 

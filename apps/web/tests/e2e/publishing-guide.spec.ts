@@ -1,0 +1,131 @@
+import { expect, test, type Page } from "@playwright/test";
+
+const fixture = "/visual-fixtures/publicar-local";
+
+async function openEditor(page: Page) {
+  await page.goto(fixture);
+  const guide = JSON.parse(await page.locator("#mock-data").textContent() || "");
+  await page.route("**/api/editor/content-index?*", (route) => route.fulfill({
+    json: { items: [guide], index: { nextCursor: null, totalItems: 1, totalPublications: 1 } },
+  }));
+  await page.route(`**/api/editor/content/${guide.id}`, (route) => route.fulfill({ json: guide }));
+  const response = page.waitForResponse((r) => new URL(r.url()).searchParams.get("subjectId") === guide.subjectIds[0]);
+  await page.getByLabel("Filtrar por materia").selectOption({ label: "Anatomía" });
+  await response;
+  await expect(page.locator(".studio-item")).toHaveCount(1);
+  await page.locator(".studio-item").click();
+  await page.getByRole("button", { name: "Abrir editor de guía" }).click();
+  await expect(page.locator(".guide-editor-workspace")).toBeVisible();
+  await expect(page.locator(".app-sidebar")).toBeHidden();
+  await expect(page.locator(".app-topbar")).toBeHidden();
+}
+
+test("filtra por materia y abre los complementos sin recortar respuestas", async ({ page, isMobile }) => {
+  await openEditor(page);
+  if (isMobile) await page.getByRole("button", { name: /^Complementos/ }).click();
+  await page.getByRole("button", { name: /^Puntos clave/ }).click();
+  const option = page.getByLabel("Opción 2 de la pregunta 1", { exact: true });
+  await expect(option).toBeVisible();
+  await expect.poll(() => option.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+});
+
+test("unifica el índice, muestra tarjetas sin enlaces y abre la práctica en un toque", async ({ page, isMobile }) => {
+  await page.goto(`${fixture}?reader=1`);
+  // The Next development indicator overlaps the first control on small screens.
+  if (isMobile) await page.addStyleTag({ content: "nextjs-portal { display: none }" });
+  if (isMobile) await page.getByLabel("Abrir índice").click();
+  const parent = page.getByRole("link", { name: /Organización general/ });
+  await expect(parent).toHaveAttribute("aria-expanded", "false");
+  await parent.press("Enter");
+  if (isMobile) await page.getByLabel("Abrir índice").click();
+  await expect(parent).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByRole("link", { name: "Partes de la vértebra" })).toBeVisible();
+  await expect(page.locator(".outline-node-row button")).toHaveCount(0);
+  if (isMobile) await page.getByLabel("Abrir recursos de estudio").click();
+  await page.getByRole("button", { name: /^Puntos clave/ }).click();
+  const cards = page.locator(".published-rich-guide-key-points li");
+  await expect(cards).toHaveCount(18);
+  await expect(cards.locator("button, a")).toHaveCount(0);
+  await cards.last().scrollIntoViewIfNeeded();
+  await expect(cards.last()).toBeInViewport();
+  for (const name of [/^Cuestionario/, /^Flashcards/]) {
+    await page.getByRole("button", { name }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    if (isMobile) await page.getByLabel("Abrir recursos de estudio").click();
+  }
+});
+
+test("resalta selecciones sucesivas y alterna una sola desde la barra flotante", async ({ page, isMobile }) => {
+  await openEditor(page);
+  await page.getByLabel("Editar la guía", { exact: true }).click();
+  const editor = page.locator(".guide-editor-canvas .tiptap");
+  const mode = page.locator(".guide-format-toolbar").getByLabel("Resaltar");
+  const once = page.locator(".guide-selection-toolbar").getByLabel("Resaltar");
+  async function selectWord(text: string) {
+    const word = editor.getByText(text, { exact: true });
+    await word.scrollIntoViewIfNeeded();
+    await word.evaluate((node) => {
+      node.closest<HTMLElement>("[contenteditable]")?.focus();
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      window.getSelection()?.removeAllRanges();
+      window.getSelection()?.addRange(range);
+    });
+  }
+  await mode.click();
+  await expect(mode).toHaveAttribute("aria-pressed", "true");
+  await selectWord("resistencia");
+  await expect(editor.locator("mark")).toHaveText(["resistencia"]);
+  await selectWord("movilidad");
+  await expect(editor.locator("mark")).toHaveText(["resistencia", "movilidad"]);
+  await page.keyboard.press("Escape");
+  await expect(mode).toHaveAttribute("aria-pressed", "false");
+  await selectWord("conducto vertebral");
+  await expect(once).toBeVisible();
+  await once.click();
+  await expect(editor.locator("mark")).toHaveCount(3);
+  await once.click();
+  await expect(editor.locator("mark")).toHaveCount(2);
+  if (!isMobile) {
+    await page.getByLabel("Contraer índice de la guía").click();
+    await page.getByLabel("Contraer complementos de la guía").click();
+    await expect.poll(() => page.locator(".guide-editor-canvas").evaluate((el) => Math.round(el.getBoundingClientRect().width))).toBe(794);
+  }
+  await page.getByLabel("Vista previa de lector").click();
+  await expect(page.locator(".published-rich-guide-article")).toBeVisible();
+  await expect(page.locator(".app-topbar")).toBeHidden();
+  await page.getByLabel("Volver al editor", { exact: true }).getByRole("link").click();
+  await expect(editor.locator("mark")).toHaveCount(2);
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await expect(mode).toBeInViewport();
+  await page.getByRole("button", { name: "Volver a Publicar contenido" }).click();
+  await page.getByRole("button", { name: "Volver sin guardar" }).click();
+  await expect(page.locator(".studio-main")).toBeVisible();
+  await expect(page.locator(".app-topbar")).toBeVisible();
+});
+
+test("conserva la navegación del lector y centra la hoja con los paneles contraídos", async ({ page, isMobile }) => {
+  await page.addInitScript(() => localStorage.setItem("cediah:sidebar-collapsed", "false"));
+  await page.goto(`${fixture}?reader=1`);
+  await expect(page.locator(".app-topbar")).toBeVisible();
+  if (isMobile) {
+    await expect(page.locator(".published-reader-mobile-toolbar")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+    return;
+  }
+  await expect(page.locator(".app-sidebar")).toBeVisible();
+  await expect(page.locator(".app-shell")).toHaveClass(/sidebar-collapsed/);
+  await page.locator(".menu-trigger").click();
+  await expect(page.locator(".app-shell")).not.toHaveClass(/sidebar-collapsed/);
+  await page.locator(".sidebar-menu-trigger").click();
+  expect(await page.evaluate(() => localStorage.getItem("cediah:sidebar-collapsed"))).toBe("false");
+  await page.locator(".published-rich-guide-outline-toggle").click();
+  await page.locator(".published-rich-guide-support-toggle").click();
+  await expect.poll(() => page.locator(".published-rich-guide-article").evaluate((el) => {
+    const sheet = el.getBoundingClientRect();
+    const layout = el.parentElement!.getBoundingClientRect();
+    return Math.round(sheet.width) === 794 && Math.abs(sheet.x + sheet.width / 2 - layout.x - layout.width / 2) < 1;
+  })).toBe(true);
+});

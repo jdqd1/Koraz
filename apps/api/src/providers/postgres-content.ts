@@ -190,7 +190,7 @@ export async function createContentAssetDownloadUrl(
     });
   } catch {
     // A storage outage must not hide the publication itself. The caller can
-    // still render its text metadata while playback remains unavailable.
+    // still render its text metadata while the attachment is unavailable.
     return null;
   }
 }
@@ -249,7 +249,7 @@ async function hydrateRows(
   const [assets, subjects, views] = await Promise.all([
     database
       .selectFrom("content_assets")
-    .where("kind", "in", ["document", "image"])
+      .where("kind", "in", ["document", "image"])
       .selectAll()
       .where("content_item_id", "in", ids)
       .execute(),
@@ -539,7 +539,7 @@ export function createPostgresContentProvider(
       ) {
         return { status: "not_found" };
       }
-      // Dynamic document/image uploads stay disabled until an independent
+      // Dynamic document/image uploads remain disabled.
       return { status: "conflict" };
     },
 
@@ -660,7 +660,7 @@ export function createPostgresContentProvider(
       return database.transaction().execute(async (transaction) => {
         const asset = await transaction
           .selectFrom("content_assets")
-    .where("kind", "in", ["document", "image"])
+          .where("kind", "in", ["document", "image"])
           .selectAll()
           .where("id", "=", input.assetId)
           .forUpdate()
@@ -708,7 +708,7 @@ export function createPostgresContentProvider(
     async finalizeAsset(input) {
       const asset = await database
         .selectFrom("content_assets")
-    .where("kind", "in", ["document", "image"])
+        .where("kind", "in", ["document", "image"])
         .select("id")
         .where("id", "=", input.assetId)
         .executeTakeFirst();
@@ -718,7 +718,7 @@ export function createPostgresContentProvider(
     async getPublishedBySlug(slug) {
       const row = await database
         .selectFrom("content_items")
-    .where("content_items.kind", "in", ContentKindSchema.options)
+        .where("content_items.kind", "in", ContentKindSchema.options)
         .select(contentColumns)
         .where("slug", "=", slug)
         .where("status", "=", "published")
@@ -748,7 +748,7 @@ export function createPostgresContentProvider(
       if (!capabilities.canCreate && !capabilities.canEditAll) return [];
       const rows = await database
         .selectFrom("content_items")
-    .where("content_items.kind", "in", ContentKindSchema.options)
+        .where("content_items.kind", "in", ContentKindSchema.options)
         .select(contentColumns)
         .$if(!capabilities.canEditAll, (query) =>
           query.where("author_user_id", "=", input.actorUserId),
@@ -762,7 +762,7 @@ export function createPostgresContentProvider(
     async listPublished(input) {
       const rows = await database
         .selectFrom("content_items")
-    .where("content_items.kind", "in", ContentKindSchema.options)
+        .where("content_items.kind", "in", ContentKindSchema.options)
         .$if(Boolean(input.subjectId), (query) =>
           query
             .innerJoin(
@@ -807,7 +807,7 @@ export function createPostgresContentProvider(
     async recordView(input) {
       return database.transaction().execute(async (transaction) => {
         const item = await transaction.selectFrom("content_items")
-    .where("content_items.kind", "in", ContentKindSchema.options)
+          .where("content_items.kind", "in", ContentKindSchema.options)
           .select(["id", "kind"])
           .where("id", "=", input.contentId)
           .where("status", "=", "published")

@@ -1,0 +1,320 @@
+/* Shared paper and margins for reading, editing and preview. */
+.guide-editor-main, .content-detail-main:has(.published-rich-guide-reader) {
+  --guide-paper-width: 210mm;
+  --guide-desk: #f8fafd;
+  --guide-rule: #dce2ea;
+  --guide-accent: #155ac7;
+}
+
+/* The editor shares the persistent shell with the list, but owns the viewport. */
+.app-shell:has(.guide-editor-main) {
+  display: block;
+  --guide-editor-topbar-height: 64px;
+  --guide-editor-formatbar-height: 48px;
+  --guide-editor-sticky-gap: 1rem;
+  --guide-topbar-height: 0px;
+}
+
+.app-shell:has(.guide-editor-main) :is(.app-sidebar, .sidebar-backdrop, .app-topbar.app-topbar-simplified, .mobile-primary-nav) {
+  display: none !important;
+}
+
+.app-shell .app-body > .app-main.guide-editor-main {
+  min-height: 100svh;
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  background: var(--guide-desk);
+}
+
+.guide-editor-workspace, .published-rich-guide-layout {
+  max-width: 100rem;
+  margin-inline: auto;
+}
+
+.guide-editor-workspace .guide-editor-canvas,
+.published-rich-guide-layout .published-rich-guide-article {
+  width: min(100%, var(--guide-paper-width));
+  min-width: 0;
+  justify-self: center;
+  margin-inline: auto;
+  background: var(--guide-desk);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+@media (min-width: 761px) {
+  .app-shell:has(.published-rich-guide-reader) :is(.published-rich-guide-reader, .published-rich-guide-layout, .published-rich-guide-article) {
+    background: var(--guide-desk);
+  }
+
+  .guide-editor-workspace .guide-editor-canvas,
+  .published-rich-guide-layout .published-rich-guide-article {
+    border: 1px solid #d4d9e0;
+  }
+
+  .guide-editor-canvas .tiptap, .published-rich-guide-layout .published-rich-guide-article {
+    padding: clamp(2rem, 7%, 4rem) clamp(1.5rem, 6%, 3.75rem);
+  }
+
+  .app-shell:has(.published-rich-guide-reader) .published-content-header.published-rich-guide-header {
+    min-height: 64px;
+    padding-block: .6rem;
+    background: #f8fafd;
+    border: 0;
+  }
+  .published-content-header.published-rich-guide-header .published-guide-title-row h2 { font-size: 1.32rem; font-weight: 600; }
+  .published-rich-guide-reader .published-reader-actionbar {
+    border: 0;
+    margin-inline: clamp(.5rem, 1.2vw, 1.25rem);
+    border-radius: 28px;
+    background: #eaf1fb;
+    box-shadow: none;
+  }
+  .published-reader-actionbar .published-reader-text-size button,
+  .published-reader-actionbar button:not([role="switch"]) { border: 0; border-radius: 12px; }
+}
+
+/* Flat, continuous outlines. Only the current heading gets a blue rule. */
+.guide-editor-workspace :is(.guide-editor-outline, .guide-companions-container),
+.published-rich-guide-layout :is(.published-rich-guide-outline, .published-rich-guide-support) {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.guide-editor-outline > header, .guide-companions-container > header,
+.published-rich-guide-layout :is(.published-rich-guide-outline-heading, .published-rich-guide-support-heading) {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.guide-editor-outline > header > button, .guide-companions-container > header > button,
+.published-rich-guide-layout :is(.published-rich-guide-outline-heading, .published-rich-guide-support-heading) {
+  min-height: 48px;
+  gap: .6rem;
+  padding: .45rem .6rem;
+  color: #273349;
+  font-size: .875rem;
+  font-weight: 600;
+}
+.guide-editor-workspace header strong,
+.published-rich-guide-layout :is(.published-rich-guide-outline-heading, .published-rich-guide-support-heading) strong {
+  color: #273349;
+  font-weight: 600;
+  font-size: .875rem;
+}
+
+.guide-editor-outline ol { margin-inline: .6rem; }
+.guide-editor-outline ol li button,
+.published-rich-guide-outline-links .outline-node > .outline-node-row > a {
+  border-radius: 0;
+  border-left: 1px solid var(--guide-rule);
+  font-weight: 500;
+  font-size: .82rem;
+  line-height: 1.45;
+}
+.guide-outline-number { min-width: 1.8rem; font-weight: 500; }
+.published-rich-guide-outline-links .outline-node-children { border: 0; padding-left: 0; }
+.guide-editor-outline ol li.is-active button,
+.published-rich-guide-outline .published-rich-guide-outline-links .outline-node > .outline-node-row > a.is-active {
+  background: transparent;
+  color: var(--guide-accent);
+  border-color: currentColor;
+  box-shadow: inset 1px 0 currentColor;
+  font-weight: 600;
+}
+
+.guide-editor-outline .guide-outline-add {
+  justify-content: flex-start;
+  padding-inline: .6rem;
+  border: 0;
+  color: var(--guide-accent);
+  font-size: .8rem;
+}
+.guide-editor-outline .guide-outline-add:disabled { display: none; }
+.guide-editor-page :is(textarea, input, select, .guide-editor-status, .guide-count, .guide-quiz-option),
+.guide-editor-workspace :is(.guide-editor-outline, .guide-companions-container, .guide-companion-panel) > header > button,
+.published-rich-guide-layout :is(.published-rich-guide-outline, .published-rich-guide-support) button,
+.published-rich-guide-article .rich-guide-table-wrap,
+.guide-editor-canvas .tiptap :is(table, .tableWrapper) { border-radius: 0; }
+
+/* A single frame around the study tools, with dividers between sections. */
+.guide-editor-companions:not(.is-collapsed) .guide-companions-container,
+.published-rich-guide-layout .published-rich-guide-support:not(.is-collapsed) {
+  border: 1px solid #d5dce7;
+  border-radius: 14px;
+  background: white;
+}
+.guide-companions-container > header,
+.guide-editor-companions-content .guide-companion-panel > header {
+  border-bottom: 1px solid var(--guide-rule);
+}
+.guide-editor-companions-content .guide-companion-panel,
+.guide-editor-companions-content .guide-companion-body { border: 0; }
+@media (min-width: 1041px) {
+  .guide-editor-workspace > .guide-editor-companions:not(.is-collapsed) {
+    height: fit-content;
+    max-height: calc(100svh - var(--guide-editor-topbar-height) - var(--guide-editor-formatbar-height) - 2rem);
+  }
+  .guide-editor-workspace.is-view-mode { --guide-editor-formatbar-height: 0px; }
+  .guide-editor-companions .guide-companions-container { height: auto; max-height: inherit; }
+}
+
+.published-rich-guide-support-grid .published-rich-guide-resource,
+.published-rich-guide-support-grid .published-rich-guide-resource-icon {
+  background: transparent;
+  border-radius: 0;
+  box-shadow: none;
+}
+.published-rich-guide-support-grid > * + * { border-top: 1px solid var(--guide-rule); }
+.published-rich-guide-support-grid .published-rich-guide-resource-trigger { padding-inline: .5rem; }
+.published-rich-guide-support-grid .published-rich-guide-resource-icon { width: 22px; }
+/* Study categories use the same accents in editing and reading. */
+.guide-companion-panel:has(.guide-count-key-points),
+.published-rich-guide-resource-key-points {
+  --resource-tint: #fff8e9;
+  --resource-hover: #ffefcd;
+  --resource-ink: #875506;
+}
+.guide-companion-panel:has(.guide-count-quiz),
+.published-rich-guide-resource-quiz {
+  --resource-tint: #f5f1fd;
+  --resource-hover: #ebe3fb;
+  --resource-ink: #684698;
+}
+.published-rich-guide-resource-flashcards {
+  --resource-tint: #eff5ff;
+  --resource-hover: #e1edff;
+  --resource-ink: #315da5;
+}
+.guide-editor-companions-content .guide-companion-panel > header > button,
+.published-rich-guide-support-grid .published-rich-guide-resource-trigger {
+  background: var(--resource-tint);
+  color: var(--resource-ink);
+}
+.guide-editor-companions-content .guide-companion-panel > header > button:hover,
+.published-rich-guide-support-grid .published-rich-guide-resource-trigger:hover:not(:disabled) {
+  background: var(--resource-hover);
+}
+.guide-companion-panel > header > button svg,
+.published-rich-guide-support-grid .published-rich-guide-resource-trigger :is(strong, svg) {
+  color: var(--resource-ink);
+}
+.guide-quiz-builder .guide-question-answer-card > header { background: #fbfaff; }
+.guide-quiz-builder .guide-question-answer-card.is-open > header { background: var(--resource-tint); }
+.published-rich-guide-key-points { padding: 0 .6rem; gap: 0; }
+.guide-companion-panel:has(.guide-count-key-points) .guide-companion-body,
+.published-rich-guide-key-points { background: #fffdf8; }
+.published-rich-guide-key-points li {
+  background: transparent;
+  padding: .9rem .25rem;
+  border-radius: 0;
+}
+.published-rich-guide-key-points li + li, .guide-key-point-row + .guide-key-point-row {
+  border-top: 1px solid var(--guide-rule);
+}
+.guide-companion-panel .guide-companion-body { gap: 0; padding: 0 .4rem .8rem; }
+.guide-companion-panel > header > button > span { font-size: .83rem; font-weight: 600; }
+.guide-companion-panel header small.guide-count, .guide-editor-title-block .guide-editor-status {
+  border-radius: 0;
+  background: transparent !important;
+  color: #51627d !important;
+  font-size: .73rem;
+  padding: 0;
+}
+.guide-key-point-row { padding-block: .3rem; }
+.guide-key-point-row > span { color: var(--resource-ink); font-weight: 600; }
+.guide-key-point-row textarea {
+  border: 0;
+  background: transparent;
+  padding: .5rem;
+  color: #2c3b52;
+  font-size: .83rem;
+  line-height: 1.55;
+}
+.guide-key-point-row textarea:enabled:is(:hover, :focus) { background: white; }
+.guide-key-point-row textarea:focus { outline: 1px solid var(--guide-accent); }
+.guide-key-point-row > button { margin-top: .25rem; color: #62738a; }
+.guide-key-point-row > button:disabled { display: none; }
+.guide-key-point-row:has(textarea:disabled) { grid-template-columns: 1.2rem minmax(0, 1fr); }
+
+/* Document commands and formatting strip. */
+.guide-editor-title-block :is(input, .guide-editor-title-trigger) {
+  color: #202937;
+  font-size: 1.12rem;
+  font-weight: 550;
+}
+.guide-editor-title-block small { font-size: .73rem; }
+.guide-editor-heading :is(.guide-editor-back, .guide-editor-heading-actions button) {
+  border: 0;
+  border-radius: 18px;
+  min-height: 36px;
+  font-size: .82rem;
+  font-weight: 600;
+}
+.guide-editor-heading-actions button:not(.guide-editor-save):hover,
+.guide-editor-heading .guide-editor-back:hover { background: #e7eef9; }
+.guide-editor-heading-actions button.is-active { background: transparent; color: #455870; }
+.guide-editor-heading-actions .guide-editor-save:not(:disabled) { background: #155ac7; color: white; }
+.guide-format-toolbar .guide-style-select {
+  border: 0;
+  padding-right: .7rem;
+}
+.guide-format-toolbar .guide-style-select select { font-size: .82rem; }
+.guide-format-toolbar :is(.guide-toolbar-group button, .guide-style-select) { color: #283548; }
+.guide-selection-toolbar button:hover,
+.guide-format-toolbar .guide-toolbar-group button:hover:not(:disabled) { background: #d7e5f8; }
+.guide-selection-toolbar button.is-active,
+.guide-format-toolbar .guide-toolbar-group button.is-active,
+.guide-format-toolbar .guide-toolbar-group button.is-active:hover {
+  background: #c5dcff;
+  color: #114b9c;
+}
+.guide-format-toolbar button[aria-label="Resaltar"].is-active,
+.guide-selection-toolbar button[aria-label="Resaltar"].is-active {
+  box-shadow: inset 0 -4px #ffce33;
+}
+.guide-editor-canvas .tiptap { color: #242b36; font-size: .97rem; line-height: 1.62; }
+.guide-editor-canvas .tiptap mark { color: inherit; background: #ffed92; }
+
+@media (max-width: 760px) {
+  .guide-editor-main, .published-rich-guide-reader { --guide-desk: white; }
+  .app-shell:has(.published-rich-guide-reader) .published-rich-guide-layout .published-rich-guide-support.is-mobile-open,
+  .guide-editor-workspace .guide-editor-companions.is-mobile-open .guide-companions-container {
+    border: 1px solid #d5dce7;
+    border-radius: 14px 0 0 14px;
+  }
+  .guide-editor-workspace .guide-editor-companions.is-mobile-open { background: transparent; }
+  .guide-editor-heading .guide-editor-heading-actions button { font-size: 0; padding: 0; gap: 0; }
+  .guide-editor-heading :is(.guide-editor-back, button:not(.guide-editor-save)) { background: transparent; }
+  .guide-format-toolbar { gap: .2rem; padding-inline: .4rem; }
+  .guide-format-toolbar .guide-style-select { padding-inline: .2rem; }
+  .guide-format-toolbar .guide-style-select select { min-width: 5rem; }
+  .guide-format-toolbar .guide-style-select svg { display: none; }
+  .guide-editor-title-block :is(input, .guide-editor-title-trigger) { font-size: 1rem; }
+  .guide-editor-workspace .guide-editor-canvas { border: 0; }
+  .guide-editor-mobile-sidebar-controls > button > small { border-radius: 0; background: transparent; }
+  .guide-editor-workspace :is(.guide-editor-companions, .guide-editor-outline),
+  .app-shell:has(.published-rich-guide-reader) .published-rich-guide-layout :is(.published-rich-guide-outline, .published-rich-guide-support) {
+    background: white;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .guide-editor-page .guide-editor-mobile-sidebar-controls,
+  .app-shell:has(.published-rich-guide-reader) .published-reader-mobile-toolbar-row {
+    border-radius: 0;
+    border: 0;
+    border-top: 1px solid #dce2ea;
+    width: 100%;
+    bottom: 0;
+    background: white;
+    box-shadow: none;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .app-shell:has(.published-rich-guide-reader) .published-reader-mobile-toolbar { inset: auto 0 0; }
+  .app-shell:has(.published-rich-guide-reader) .published-reader-mobile-toolbar-row button { border-radius: 0; }
+}

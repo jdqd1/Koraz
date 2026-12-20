@@ -241,44 +241,38 @@
 .published-rich-guide-outline-links .outline-node-row > a > span { text-align: left; }
 .published-rich-guide-outline-links .outline-node-row > a { justify-items: start; }
 
-.published-rich-guide-outline,
-.published-rich-guide-support,
-.published-rich-guide-outline-heading,
-.published-rich-guide-support-heading { background: #fff; }
-.published-rich-guide-outline-heading:hover,
-.published-rich-guide-support-heading:hover { background: #fff; }
-.published-rich-guide-outline-heading :is(button, button:hover, button:focus:not(:focus-visible)),
-.published-rich-guide-support-heading :is(button, button:hover, button:focus:not(:focus-visible)) { box-shadow: none; }
-
-.published-rich-guide-key-points { margin-top: 12px; background: #fff; }
-.published-rich-guide-key-points li,
-.published-rich-guide-key-points li:nth-child(even) { background: #fff; }
-.published-rich-guide-key-points li {
-  grid-template-columns: 18px minmax(0, 1fr) 34px;
-  gap: 10px;
-  padding: 13px 10px;
-}
-.published-rich-guide-key-points li > button,
-.published-rich-guide-key-points li > button:hover {
-  position: static;
-  grid-column: 3;
-  width: 34px;
-  height: 34px;
-  border-color: #dce5f3;
-  background: #f7f9fd;
-  transform: none !important;
-  transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
+@media (min-width: 761px) and (max-width: 980px) {
+  .app-shell:has(.published-rich-guide-reader) .published-rich-guide-layout { padding: 1rem 1rem 5rem; }
+  .published-rich-guide-layout .published-rich-guide-article { padding-inline: 0; }
 }
 
-.published-rich-guide-article .rich-guide-blockquote.is-key-point {
-  margin: 1.35rem 0;
-  border: 1px solid #e0e7f2;
-  border-radius: 14px;
-  background: #f1f5fb;
-  padding: 1rem 1.15rem;
-  color: #273651;
-  box-shadow: none;
+@media (min-width: 761px) {
+  .published-rich-guide-outline-heading button,
+  .published-rich-guide-support-heading button,
+  .guide-editor-heading-actions button:not(.guide-editor-save, .is-active),
+  .guide-editor-back { border-color: transparent; background: transparent; color: #3a5075; }
+  .published-rich-guide-outline.is-collapsed, .published-rich-guide-support.is-collapsed,
+  .guide-editor-outline.is-collapsed, .guide-editor-companions.is-collapsed .guide-companions-container {
+    border: 0;
+    background: transparent;
+  }
+  .is-collapsed .published-rich-guide-outline-toggle,
+  .is-collapsed .published-rich-guide-support-toggle,
+  .guide-editor-outline.is-collapsed > header > button,
+  .guide-editor-companions.is-collapsed .guide-companions-container > header > button {
+    margin-inline: auto;
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+    border-radius: 0;
+    background: #eaf1ff;
+    color: #284886;
+  }
+  .published-rich-guide-outline-heading button:hover, .published-rich-guide-support-heading button:hover,
+  .guide-editor-outline > header > button:hover, .guide-companions-container > header > button:hover,
+  .guide-companion-panel > header > button:hover { background: #dce9ff; }
 }
+
 .published-rich-guide-article .rich-guide-blockquote.is-key-point .rich-guide-paragraph { line-height: 1.62; }
 
 /* Tables keep whole words, distribute space by content, and scroll when needed. */
@@ -300,7 +294,7 @@
 }
 .published-rich-guide-article .rich-guide-table tr > :first-child { min-width: 7rem; width: 1%; }
 
-@media (max-width: 760px) {
+@media (max-width: 960px) {
   .app-shell:has(.published-rich-guide-reader) .app-topbar.app-topbar-simplified {
     grid-template-columns: 40px minmax(0, 1fr) 40px 40px;
     gap: 10px;
@@ -309,6 +303,9 @@
   .app-shell:has(.published-rich-guide-reader) .topbar-guide-home { grid-column: 3; grid-row: 1; width: 40px; height: 40px; }
   .app-shell:has(.published-rich-guide-reader) .topbar-notification-wrap { grid-column: 4; grid-row: 1; }
   .app-shell:has(.published-rich-guide-reader) .app-topbar-simplified .profile-avatar { width: 34px; height: 34px; }
+}
+
+@media (max-width: 760px) {
   .app-shell:has(.published-rich-guide-reader) .published-reader-mobile-toolbar-row {
     min-height: 74px;
     gap: 0;

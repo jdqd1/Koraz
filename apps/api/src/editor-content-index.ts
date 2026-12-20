@@ -400,7 +400,8 @@ export async function listEditorSubjects(database: DatabaseClient): Promise<Subj
   const rows = await database
     .selectFrom("subjects")
     .leftJoin("content_subjects", "content_subjects.subject_id", "subjects.id")
-    .leftJoin("content_items", "content_items.id", "content_subjects.content_item_id")
+    .leftJoin("content_items", join => join.onRef("content_items.id", "=", "content_subjects.content_item_id")
+      .on("content_items.kind", "in", ["guide", "quiz", "flashcards", "topic"]))
     .select([
       "subjects.id as id",
       "subjects.name as name",

@@ -1,0 +1,70 @@
+diff --git a/apps/api/src/guided-learning/adapters/video.ts b/apps/api/src/guided-learning/adapters/video.ts
+deleted file mode 100644
+--- a/apps/api/src/guided-learning/adapters/video.ts
++++ /dev/null
+@@ -1,1 +0,0 @@
+-export {};
+diff --git a/apps/api/src/providers/cloudflare-stream.ts b/apps/api/src/providers/cloudflare-stream.ts
+deleted file mode 100644
+--- a/apps/api/src/providers/cloudflare-stream.ts
++++ /dev/null
+@@ -1,1 +0,0 @@
+-export {};
+diff --git a/apps/web/src/app/api/video-tests/[videoId]/route.ts b/apps/web/src/app/api/video-tests/[videoId]/route.ts
+deleted file mode 100644
+--- a/apps/web/src/app/api/video-tests/[videoId]/route.ts
++++ /dev/null
+@@ -1,1 +0,0 @@
+-export function GET() { return new Response(null, { status: 404 }); }
+diff --git a/apps/web/src/app/api/video-tests/uploads/route.ts b/apps/web/src/app/api/video-tests/uploads/route.ts
+deleted file mode 100644
+--- a/apps/web/src/app/api/video-tests/uploads/route.ts
++++ /dev/null
+@@ -1,1 +0,0 @@
+-export function GET() { return new Response(null, { status: 404 }); }
+diff --git a/apps/web/src/app/clases/reproductor/page.tsx b/apps/web/src/app/clases/reproductor/page.tsx
+deleted file mode 100644
+--- a/apps/web/src/app/clases/reproductor/page.tsx
++++ /dev/null
+@@ -1,3 +0,0 @@
+-import { notFound } from "next/navigation";
+-
+-export default function Page() { notFound(); }
+diff --git a/apps/web/src/app/pruebas/video/page.tsx b/apps/web/src/app/pruebas/video/page.tsx
+deleted file mode 100644
+--- a/apps/web/src/app/pruebas/video/page.tsx
++++ /dev/null
+@@ -1,3 +0,0 @@
+-import { notFound } from "next/navigation";
+-
+-export default function Page() { notFound(); }
+diff --git a/apps/web/src/components/learning/activities/video-activity.tsx b/apps/web/src/components/learning/activities/video-activity.tsx
+deleted file mode 100644
+--- a/apps/web/src/components/learning/activities/video-activity.tsx
++++ /dev/null
+@@ -1,1 +0,0 @@
+-export {};
+diff --git a/apps/web/src/components/learning/activities/video-observation.ts b/apps/web/src/components/learning/activities/video-observation.ts
+deleted file mode 100644
+--- a/apps/web/src/components/learning/activities/video-observation.ts
++++ /dev/null
+@@ -1,1 +0,0 @@
+-export {};
+diff --git a/apps/web/src/components/player-screen.tsx b/apps/web/src/components/player-screen.tsx
+deleted file mode 100644
+--- a/apps/web/src/components/player-screen.tsx
++++ /dev/null
+@@ -1,1 +0,0 @@
+-export {};
+diff --git a/apps/web/src/components/video-test-uploader.tsx b/apps/web/src/components/video-test-uploader.tsx
+deleted file mode 100644
+--- a/apps/web/src/components/video-test-uploader.tsx
++++ /dev/null
+@@ -1,1 +0,0 @@
+-export {};
+diff --git a/apps/web/src/lib/server/video-test-api.ts b/apps/web/src/lib/server/video-test-api.ts
+deleted file mode 100644
+--- a/apps/web/src/lib/server/video-test-api.ts
++++ /dev/null
+@@ -1,1 +0,0 @@
+-export {};

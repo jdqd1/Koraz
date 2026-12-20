@@ -574,14 +574,7 @@
     font-weight: 750;
   }
   .published-rich-guide-outline-links a.is-active > span { color: #294b9d; }
-  .published-rich-guide-support-grid { gap: 0; }
-  .published-rich-guide-support-grid > .published-rich-guide-resource {
-    border: 0;
-    border-bottom: 1px solid #dfe6f1;
-    border-radius: 0;
-    background: transparent;
-    box-shadow: none;
-  }
+  .app-shell:has(.published-rich-guide-reader) .published-rich-guide-support-content { padding: 0 0 calc(5rem + env(safe-area-inset-bottom)); }
   .published-rich-guide-resource-trigger { min-height: 64px; }
 
   /* Touch layouts do not animate hover states or lift interactive rows. */
@@ -709,7 +702,6 @@
   letter-spacing: -0.025em;
 }
 .published-rich-guide-outline-heading strong { font-size: 1rem; font-weight: 750; }
-.published-rich-guide-support-content { padding-top: 20px; }
 
 /* Nested lists keep the hierarchy clear while every parent starts closed. */
 .published-rich-guide-outline-links .outline-tree {
@@ -727,9 +719,9 @@
   min-width: 0;
   min-height: 42px;
   flex: 1;
-  grid-template-columns: 2rem minmax(0, 1fr);
+  grid-template-columns: minmax(1.45rem, auto) minmax(0, 1fr) auto;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
   margin: 0;
   border: 0;
   border-radius: 9px;
@@ -750,23 +742,14 @@
 }
 .published-rich-guide-outline-links .outline-node-row > a > span:first-child { color: #8190a8; font-size: .7rem; text-align: left; }
 .published-rich-guide-outline-links .outline-node-row > a.is-active > span:first-child { color: #4363a7; }
-.published-rich-guide-outline-links .outline-node-toggle {
-  display: grid;
-  width: 34px;
-  height: 34px;
-  flex: 0 0 auto;
-  place-items: center;
-  border: 0;
-  border-radius: 9px;
-  background: transparent;
-  color: #71819a;
-}
-.published-rich-guide-outline-links .outline-node-toggle:hover { background: #e8edf6; color: #344d86; }
-.published-rich-guide-outline-links .outline-node-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+.published-rich-guide-outline-links .outline-node-row > a > span { color: inherit; font-size: inherit; overflow-wrap: anywhere; }
+.published-rich-guide-outline-links .outline-node-row > a > svg { color: #596e92; }
+.published-rich-guide-outline-links .outline-node-row > a[aria-expanded="true"] svg { transform: rotate(180deg); }
+.published-rich-guide-outline-links .outline-node-row > a:focus-visible { outline: 2px solid var(--wine); outline-offset: -2px; }
 .published-rich-guide-outline-links .outline-node-children {
-  margin-left: 16px;
+  margin-left: 12px;
   border-left: 1px solid #d7e0ee;
-  padding-left: 10px;
+  padding-left: 3px;
 }
 .published-rich-guide-outline-links .outline-node-children[hidden] { display: none; }
 
@@ -799,7 +782,6 @@
   }
   .published-content-header.published-rich-guide-header .published-guide-title-row h2 { font-size: 1.25rem; }
   .published-rich-guide-outline-heading strong { font-size: 1.08rem; }
-  .app-shell:has(.published-rich-guide-reader) .published-rich-guide-support-content { padding-top: 20px; }
   .published-rich-guide-outline-links { display: block; overflow-x: visible; }
   .dashboard-recent-control { display: none !important; }
 }

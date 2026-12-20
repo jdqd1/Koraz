@@ -136,7 +136,6 @@ const ContentListQuerySchema = z.object({
   sort: z.enum(["recent", "views"]).optional(),
 });
 
-const directUploadLifetimeMilliseconds = 15 * 60 * 1_000;
 
 function toIdentityRequest(headers: FastifyRequest["headers"]): IdentityRequest {
   const forwardedFor = headers["x-forwarded-for"];

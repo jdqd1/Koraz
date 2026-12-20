@@ -14,14 +14,14 @@ describe("essential activity visibility (H03)", () => {
     const unit = path.version.units[0]!;
     const step = unit.steps[0]!;
     step.title = "Guía esencial visible";
-    step.options = [{ ...step.options[0]!, projection: "guide", label: "Leer guía" }];
+    step.options = [{ ...step.options[0]!, projection: "guide", label: "Consultar lectura esencial" }];
     const mixed = { ...step, id: "a1000000-0000-4000-8000-000000009998", title: "Guía o cuestionario",
       options: [step.options[0]!, { ...step.options[0]!, id: "a1000000-0000-4000-8000-000000009997", projection: "quiz" as const, label: "Resolver cuestionario" }] };
     unit.steps = [step, mixed, { ...step, id: "a1000000-0000-4000-8000-000000009999", title: "Paso sin material", options: [] }];
     path.version.units = [unit];
     const html = renderToString(<LearningPathScreen path={path} progress={null} upgrade={null} />);
     expect(html).toContain("Guía esencial visible");
-    expect(html.match(/Leer guía/g)).toHaveLength(2);
+    expect(html.match(/<strong>Consultar lectura esencial<\/strong>/g)).toHaveLength(2);
     expect(html).toContain("Resolver cuestionario");
     expect(html).toContain("Paso sin material");
     expect(html).toContain("Material no disponible");

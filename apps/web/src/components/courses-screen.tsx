@@ -1,7 +1,6 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
 import { ArrowRight, BookOpenText, Clock, Funnel, GraduationCap, MagnifyingGlass, PlayCircle, SortAscending, Tag } from "@phosphor-icons/react";
 import { useMemo, useState } from "react";
 import { AppShell } from "./app-shell";

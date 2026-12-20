@@ -1,6 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
 import { writeFile } from "node:fs/promises";
-import type { LearningAttempt, LearningEnrollmentProgress } from "@cediah/contracts";
 const api = "http://127.0.0.1:41035";
 async function actor(page: Page, token: string) {
   await page.context().addCookies([{ name: "t035", value: token, domain: "127.0.0.1", path: "/" }]);

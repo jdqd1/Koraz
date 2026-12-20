@@ -19,7 +19,7 @@ import { CaretDown } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useSearchParams } from "next/navigation";
-import { createContext, useContext, type ReactNode, useEffect, useRef, useState } from "react";
+import { createContext, useContext, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { authClient } from "@/lib/auth/client";
 import { useBodyScrollLock } from "@/lib/use-body-scroll-lock";
 import { useAccessRoles } from "./access-context";
@@ -50,6 +50,16 @@ type AppShellProps = {
 
 type NavIcon = typeof House;
 const PersistentShellContext = createContext(false);
+const SidebarOverride = createContext<((collapsed: boolean | null) => void) | null>(null);
+
+export function useReaderSidebar(guideId: string | null) {
+  const setOverride = useContext(SidebarOverride);
+  useLayoutEffect(() => {
+    if (!guideId || !setOverride) return;
+    setOverride(true);
+    return () => setOverride(null);
+  }, [guideId, setOverride]);
+}
 
 export function PersistentAppShell({ children, guidedLearningEnabled = false, viewer, profilePending }: { children: ReactNode; guidedLearningEnabled?: boolean; viewer?: { email: string }; profilePending?: boolean }) {
   const pathname = usePathname();
@@ -229,7 +239,10 @@ function ShellChrome({
   const [mobileMaterialsOpen, setMobileMaterialsOpen] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
   const accessRoles = useAccessRoles();
-  const sidebarCollapsed = useSidebarCollapsedPreference();
+  const savedCollapsed = useSidebarCollapsedPreference();
+  const [readerCollapsed, setReaderCollapsed] = useState<boolean | null>(null);
+  const sidebarCollapsed = readerCollapsed ?? savedCollapsed;
+  const setSidebarCollapsed = readerCollapsed === null ? setSidebarCollapsedPreference : setReaderCollapsed;
   const session = authClient.useSession();
   const viewer = session.isPending || session.error
     ? initialViewer ?? null
@@ -292,7 +305,7 @@ function ShellChrome({
     setOpen: (updater: (current: boolean) => boolean) => void,
   ) {
     if (window.matchMedia("(min-width: 961px)").matches && sidebarCollapsed) {
-      setSidebarCollapsedPreference(false);
+      setSidebarCollapsed(false);
       setOpen(() => true);
       return;
     }
@@ -304,7 +317,7 @@ function ShellChrome({
     setNotificationsOpen(false);
     if (window.matchMedia("(min-width: 961px)").matches) {
       const nextCollapsed = !sidebarCollapsed;
-      setSidebarCollapsedPreference(nextCollapsed);
+      setSidebarCollapsed(nextCollapsed);
       window.requestAnimationFrame(() => {
         (nextCollapsed ? menuTriggerRef : sidebarMenuTriggerRef).current?.focus();
       });
@@ -601,7 +614,7 @@ function ShellChrome({
             </div>
           </div>
         </header>
-        {children}
+        <SidebarOverride.Provider value={setReaderCollapsed}>{children}</SidebarOverride.Provider>
         <nav className="mobile-primary-nav" aria-label="Navegación móvil">
           <Link className={activeKey === "dashboard" ? "is-active" : ""} href="/dashboard" prefetch={prefetch} aria-current={activeKey === "dashboard" ? "page" : undefined} onClick={() => setMobileMaterialsOpen(false)}>
             <House aria-hidden="true" size={24} weight={activeKey === "dashboard" ? "fill" : "regular"} /><span>Inicio</span>

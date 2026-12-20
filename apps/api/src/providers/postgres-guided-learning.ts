@@ -375,7 +375,9 @@ async function readPathDetail(
       .innerJoin("learning_resource_revisions as revision", "revision.id", "learning_step_options.resource_revision_id")
       .innerJoin("learning_resources as resource", "resource.id", "revision.resource_id")
       .innerJoin("content_items as source", "source.id", "learning_step_options.source_content_id")
-      .where("resource.retired_at", "is", null).where("source.status", "=", "published").where("learning_step_options.projection", "in", ["guide", "quiz", "flashcards"]))
+      .where("resource.retired_at", "is", null).where("source.status", "=", "published")
+      .where("source.kind", "in", ["guide", "quiz", "flashcards"]))
+    .where("learning_step_options.projection", "in", ["guide", "quiz", "flashcards"])
     .where("learning_step_options.path_version_id", "=", version.id)
     .orderBy("learning_step_options.position", "asc")
     .execute();

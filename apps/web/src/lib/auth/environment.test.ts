@@ -34,4 +34,3 @@ describe("public auth environment", () => {
     expect(getPublicTurnstileSiteKey()).toBeNull();
   });
 });
-

@@ -2,8 +2,8 @@ import { ContentViewResponseSchema, type ContentViewResponse } from "@cediah/con
 
 const retryDelays = [1_000, 3_000, 10_000, 30_000, 60_000];
 
-/** One mounted reader/player owns its pending view; only the server deduplicates users. */
-export function createContentViewTracker(contentId: string, onRecorded: (result: ContentViewResponse) => void) {
+/** One mounted reader owns its pending view; only the server deduplicates users. */
+export function createContentViewTracker(contentId: string, onRecorded?: (result: ContentViewResponse) => void) {
   let eligible = false;
   let disposed = false;
   let terminal = false;
@@ -30,7 +30,7 @@ export function createContentViewTracker(contentId: string, onRecorded: (result:
       eligible = false;
       failures = 0;
       nextAttemptAt = Date.now() + result.retryAfterMs;
-      onRecorded(result);
+      onRecorded?.(result);
     } catch {
       if (disposed) return;
       const delay = retryDelays[failures++];

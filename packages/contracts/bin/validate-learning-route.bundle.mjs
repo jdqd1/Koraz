@@ -19755,7 +19755,7 @@ var TimeZoneSchema = external_exports.string().trim().min(1).max(80).refine((val
 
 // dist/learning-content.js
 var CatalogVisibilitySchema = external_exports.enum(["catalog", "guided_only"]);
-var LearningProjectionSchema = external_exports.enum(["video", "guide", "quiz", "flashcards"]);
+var LearningProjectionSchema = external_exports.enum(["guide", "quiz", "flashcards"]);
 var LearningResourceRefSchema = external_exports.object({
   projection: LearningProjectionSchema,
   resourceRevisionId: external_exports.string().uuid()
@@ -19866,20 +19866,9 @@ var LearningObjectiveMappingSchema = external_exports.strictObject({
 var LearningOptionConfigSchema = external_exports.strictObject({
   guideSectionIndexes: external_exports.array(external_exports.number().int().nonnegative()).max(100).optional(),
   objectiveMappings: external_exports.array(LearningObjectiveMappingSchema).max(500).default([]),
-  selectedItemIds: external_exports.array(external_exports.string().uuid()).max(500).default([]),
-  videoRange: external_exports.strictObject({
-    endSeconds: external_exports.number().int().positive(),
-    startSeconds: external_exports.number().int().nonnegative()
-  }).refine((range) => range.endSeconds > range.startSeconds, {
-    message: "endSeconds must be greater than startSeconds"
-  }).optional()
+  selectedItemIds: external_exports.array(external_exports.string().uuid()).max(500).default([])
 });
 var LearningCompletionRuleSchema = external_exports.discriminatedUnion("type", [
-  external_exports.strictObject({
-    externalDeclarationRequired: external_exports.boolean().default(true),
-    minimumCoveragePercent: external_exports.number().int().min(1).max(100).default(90),
-    type: external_exports.literal("video")
-  }),
   external_exports.strictObject({ confirmationRequired: external_exports.literal(true).default(true), type: external_exports.literal("guide") }),
   external_exports.strictObject({ completion: external_exports.literal("submitted").default("submitted"), type: external_exports.literal("quiz") }),
   external_exports.strictObject({ minimumRated: external_exports.number().int().min(1).max(500), type: external_exports.literal("flashcards") })
@@ -20094,7 +20083,7 @@ var LearningEditorResourceSchema = external_exports.strictObject({
   estimatedMinutes: external_exports.number().int().nonnegative().nullable(),
   id: external_exports.string().uuid(),
   issues: external_exports.array(external_exports.string().trim().min(1).max(240)).max(20),
-  kind: external_exports.enum(["video", "guide", "quiz", "flashcards"]),
+  kind: external_exports.enum(["guide", "quiz", "flashcards"]),
   projections: external_exports.array(LearningEditorResourceProjectionSchema).max(4),
   title: external_exports.string().trim().min(1).max(200),
   topic: external_exports.string().trim().max(120),
@@ -20247,39 +20236,20 @@ var LearningAttemptManifestSchema = external_exports.discriminatedUnion("project
     selectedSectionIndexes: external_exports.array(external_exports.number().int().nonnegative()).max(100)
   }),
   external_exports.strictObject({
-    ...LearningAttemptManifestBase,
-    durationSeconds: external_exports.number().int().positive().nullable(),
-    externalUrl: external_exports.string().url().nullable(),
-    projection: external_exports.literal("video"),
-    range: external_exports.strictObject({
-      endSeconds: external_exports.number().int().positive(),
-      startSeconds: external_exports.number().int().nonnegative()
-    }).nullable()
-  }),
-  external_exports.strictObject({
     items: external_exports.array(LearningReviewItemSchema).min(1).max(10),
     projection: external_exports.literal("review"),
     title: external_exports.string().trim().min(1).max(500)
   })
 ]);
-var LearningObservedRangeSchema = external_exports.strictObject({
-  endSeconds: external_exports.number().nonnegative(),
-  startSeconds: external_exports.number().nonnegative()
-}).refine((range) => range.endSeconds > range.startSeconds, {
-  message: "endSeconds must be greater than startSeconds"
-});
-var LearningAttemptResumeSchema = external_exports.strictObject({
+var LearningAttemptResumeSchema = external_exports.object({
   answeredItemIds: external_exports.array(external_exports.string().uuid()).max(500),
   currentIndex: external_exports.number().int().nonnegative(),
   guidePosition: external_exports.strictObject({
     offsetPercent: external_exports.number().min(0).max(100),
     sectionIndex: external_exports.number().int().nonnegative()
   }).nullable(),
-  observedRanges: external_exports.array(LearningObservedRangeSchema).max(500),
   ratedItemIds: external_exports.array(external_exports.string().uuid()).max(500),
-  revealedItemIds: external_exports.array(external_exports.string().uuid()).max(500),
-  videoDurationSeconds: external_exports.number().int().positive().max(86400).nullable().default(null),
-  videoPositionSeconds: external_exports.number().nonnegative().nullable()
+  revealedItemIds: external_exports.array(external_exports.string().uuid()).max(500)
 });
 var LearningReviewStateSummarySchema = external_exports.strictObject({
   lapses: external_exports.number().int().nonnegative(),
@@ -20313,6 +20283,8 @@ var LearningAttemptScoreSchema = external_exports.strictObject({
   total: external_exports.number().int().nonnegative()
 });
 var LearningAttemptSchema = external_exports.strictObject({
+  // Optional while older API deployments and saved receipts are still readable.
+  awards: external_exports.array(LearningRewardSchema).optional(),
   clientAttemptId: external_exports.string().uuid(),
   enrollmentId: external_exports.string().uuid().nullable(),
   id: external_exports.string().uuid(),
@@ -20331,9 +20303,10 @@ var LearningAttemptSchema = external_exports.strictObject({
   submittedAt: external_exports.string().datetime({ offset: true }).nullable()
 });
 var LearningStepProgressSchema = external_exports.strictObject({
+  openAttempts: external_exports.array(external_exports.strictObject({ optionId: external_exports.string().uuid(), attemptId: external_exports.string().uuid() })).optional(),
   attemptId: external_exports.string().uuid().nullable(),
   completedAt: external_exports.string().datetime({ offset: true }).nullable(),
-  completionMethod: external_exports.enum(["graded", "observed", "rated", "self_reported"]).nullable(),
+  completionMethod: external_exports.enum(["graded", "rated", "self_reported"]).nullable(),
   isEssential: external_exports.boolean(),
   rowVersion: external_exports.number().int().nonnegative(),
   state: LearningStepProgressStateSchema,
@@ -20370,21 +20343,12 @@ var LearningAttemptCreateRequestSchema = external_exports.strictObject({
   clientAttemptId: external_exports.string().uuid(),
   stepOptionId: external_exports.string().uuid()
 });
-var LearningAttemptResumeRequestSchema = external_exports.discriminatedUnion("kind", [
-  external_exports.strictObject({
-    durationSeconds: external_exports.number().int().positive().max(86400).optional(),
-    expectedVersion: external_exports.number().int().positive(),
-    kind: external_exports.literal("video"),
-    observedRanges: external_exports.array(LearningObservedRangeSchema).max(8),
-    positionSeconds: external_exports.number().nonnegative()
-  }),
-  external_exports.strictObject({
-    expectedVersion: external_exports.number().int().positive(),
-    kind: external_exports.literal("guide"),
-    offsetPercent: external_exports.number().min(0).max(100),
-    sectionIndex: external_exports.number().int().nonnegative()
-  })
-]);
+var LearningAttemptResumeRequestSchema = external_exports.strictObject({
+  expectedVersion: external_exports.number().int().positive(),
+  kind: external_exports.literal("guide"),
+  offsetPercent: external_exports.number().min(0).max(100),
+  sectionIndex: external_exports.number().int().nonnegative()
+});
 var LearningAttemptResponseRequestSchema = external_exports.discriminatedUnion("kind", [
   external_exports.strictObject({
     expectedVersion: external_exports.number().int().positive(),
@@ -20416,10 +20380,6 @@ var LearningAttemptMutationResponseSchema = external_exports.strictObject({
   feedback: LearningAttemptResponseRecordSchema.nullable(),
   progress: LearningEnrollmentProgressSchema.nullable(),
   saved: external_exports.literal(true)
-});
-var LearningAttemptMediaResponseSchema = external_exports.strictObject({
-  downloadUrl: external_exports.string().url(),
-  expiresAt: external_exports.string().datetime({ offset: true })
 });
 var LearningEnrollmentUpgradeRequestSchema = external_exports.strictObject({
   expectedVersion: external_exports.number().int().positive(),
@@ -20547,6 +20507,12 @@ var LearningHomeTaskSchema = external_exports.strictObject({
 });
 var LearningHomeSchema = external_exports.strictObject({
   activePath: external_exports.strictObject({
+    pathHref: InternalHrefSchema.optional(),
+    steps: external_exports.array(external_exports.strictObject({
+      id: external_exports.string().uuid(),
+      title: external_exports.string(),
+      state: LearningStepProgressStateSchema
+    })).optional(),
     completedSteps: external_exports.number().int().nonnegative(),
     continueHref: InternalHrefSchema,
     enrollmentId: external_exports.string().uuid(),
@@ -20593,7 +20559,7 @@ var RouteSourceSchema = external_exports.strictObject({
 });
 var RouteAssetSchema = external_exports.strictObject({
   key: RouteKeySchema,
-  mediaType: external_exports.enum(["image", "video"]),
+  mediaType: external_exports.literal("image"),
   originalFileName: external_exports.string().min(1).max(255).refine((v) => !/[\\/\u0000-\u001f]/.test(v), "Debe ser un nombre de archivo simple"),
   sha256: Sha256.nullable(),
   alt: external_exports.string().max(2e3),
@@ -20638,7 +20604,7 @@ var BaseActivity = external_exports.strictObject({
   phase: external_exports.enum(["activate", "learn", "retrieve", "elaborate", "apply", "remediate"]),
   required: external_exports.boolean(),
   sourceKeys: Keys,
-  representation: external_exports.enum(["text", "image", "table", "diagram", "case", "video"]),
+  representation: external_exports.enum(["text", "image", "table", "diagram", "case"]),
   equivalenceKey: RouteKeySchema,
   hints: external_exports.array(external_exports.string().min(1).max(2e3)).max(3),
   use: external_exports.enum(["learning", "diagnostic", "gate", "final", "retention7", "retention30"]),
@@ -20652,7 +20618,8 @@ var Study = BaseActivity.extend({ kind: external_exports.literal("study"), paylo
   focusSpans: external_exports.array(external_exports.strictObject({ start: external_exports.number().int().nonnegative(), end: external_exports.number().int().positive() })),
   assetKey: RouteKeySchema.nullable(),
   scaffold: external_exports.enum(["explanation", "worked_example", "partial_example"]),
-  videoRange: external_exports.strictObject({ startSeconds: external_exports.number().nonnegative(), endSeconds: external_exports.number().positive() }).nullable()
+  // Published 2.0 packages include this null field in their revision hash.
+  videoRange: external_exports.null().optional()
 }) }).strict();
 var SingleChoice = BaseActivity.extend({ kind: external_exports.literal("single_choice"), payload: external_exports.strictObject({
   options: external_exports.array(external_exports.strictObject({ key: RouteKeySchema, text: Text(2e3) })).min(2).max(6),
@@ -20798,8 +20765,6 @@ function validateRoutePackage(input2) {
       for (const [j, span] of item.payload.focusSpans.entries())
         if (span.end <= span.start || span.end > item.payload.body.length)
           add("SCHEMA_INVALID", `/activities/${i}/payload/focusSpans/${j}`, "Offset fuera del texto.", "Ajusta inicio y fin al cuerpo.");
-      if (item.payload.videoRange && item.payload.videoRange.endSeconds <= item.payload.videoRange.startSeconds)
-        add("SCHEMA_INVALID", `/activities/${i}/payload/videoRange`, "Rango de video inv\xE1lido.", "El fin debe superar el inicio.");
     }
     if (item.kind === "single_choice") {
       if (hasDuplicateOptionText(item.payload.options.map((option) => option.text)))

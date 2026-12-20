@@ -9,10 +9,15 @@ import {
   ArrowLeft,
   ArrowUDownLeft,
   ArrowUUpLeft,
+  BookOpen,
+  CaretLeft,
+  CaretRight,
+  Lightbulb,
   CaretDown,
   CaretUp,
   Check,
   Eye,
+  Highlighter,
   HighlighterCircle,
   ImageSquare,
   LinkSimple,
@@ -171,6 +176,8 @@ function summaryFromText(value: string) {
   const compact = value.replace(/\s+/g, " ").trim();
   return compact.length > 280 ? compact.slice(0, 277).trimEnd() + "…" : compact;
 }
+
+const selectionToolbarOptions = { shift: { padding: 8 } };
 
 // Keep this callback stable. BubbleMenu updates its plugin whenever this prop
 // changes; recreating it on every editor transaction can otherwise create an
@@ -487,25 +494,27 @@ export function pastedContent(text: string, html: string): JSONContent[] {
 }
 
 function ToolbarButton({
-  active = false,
+  active,
   disabled = false,
   label,
+  title = label,
   onClick,
   children,
 }: {
   active?: boolean;
   disabled?: boolean;
   label: string;
+  title?: string;
   onClick: () => void;
   children: React.ReactNode;
 }) {
   return (
     <button
       aria-label={label}
-      aria-pressed={active || undefined}
+      aria-pressed={active}
       className={active ? "is-active" : ""}
       disabled={disabled}
-      title={label}
+      title={title}
       type="button"
       onClick={onClick}
     >
@@ -555,7 +564,7 @@ function KeyPointsPanel({
     <section className={`guide-companion-panel ${collapsed ? "is-collapsed" : ""}`}>
       <header>
         <button aria-expanded={!collapsed} type="button" onClick={() => setCollapsed((value) => !value)}>
-          <span><HighlighterCircle size={19} /> Puntos clave <small className="guide-count guide-count-key-points">{values.length}</small></span>
+          <span><Lightbulb size={19} /> Puntos clave <small className="guide-count guide-count-key-points">{values.length}</small></span>
           {collapsed ? <CaretDown size={16} /> : <CaretUp size={16} />}
         </button>
       </header>
@@ -683,6 +692,7 @@ export function GuideEditorScreen({
   const [documentState, setDocumentState] = useState<RichTextDocument>(initialDocument);
   const [interactionNotice, setInteractionNotice] = useState<PlatformNotice | null>(null);
   const [exitPrompt, setExitPrompt] = useState(false);
+  const [highlightMode, setHighlightMode] = useState(false);
   const [preview, setPreview] = useState(false);
   const canEditDocument = editable && status !== "published";
   // Published guides are archived by the parent flow before edit mode is enabled; keep this guard in sync.
@@ -836,6 +846,50 @@ export function GuideEditorScreen({
   useEffect(() => {
     editor?.setEditable(isEditing && !preview);
   }, [editor, isEditing, preview]);
+
+  useEffect(() => {
+    if (!highlightMode || !editor || !isEditing || preview || busy) return;
+    const dom = editor.view.dom;
+    let dragging = false;
+    let timer: number | undefined;
+
+    // Wait for the final range so dragging backwards never leaves extra marks.
+    function scheduleHighlight() {
+      window.clearTimeout(timer);
+      if (dragging) return;
+      timer = window.setTimeout(() => {
+        if (!editor?.isFocused || editor.isDestroyed) return;
+        const { selection } = editor.state;
+        if (!selection.empty && !(selection instanceof CellSelection)) editor.commands.setHighlight();
+      }, 120);
+    }
+    function startSelection() {
+      window.clearTimeout(timer);
+      dragging = true;
+    }
+    function finishSelection() {
+      if (!dragging) return;
+      dragging = false;
+      scheduleHighlight();
+    }
+    function escape(event: KeyboardEvent) {
+      if (event.key === "Escape") setHighlightMode(false);
+    }
+
+    editor.on("selectionUpdate", scheduleHighlight);
+    dom.addEventListener("pointerdown", startSelection);
+    window.addEventListener("pointerup", finishSelection);
+    window.addEventListener("pointercancel", finishSelection);
+    window.addEventListener("keydown", escape);
+    return () => {
+      window.clearTimeout(timer);
+      editor.off("selectionUpdate", scheduleHighlight);
+      dom.removeEventListener("pointerdown", startSelection);
+      window.removeEventListener("pointerup", finishSelection);
+      window.removeEventListener("pointercancel", finishSelection);
+      window.removeEventListener("keydown", escape);
+    };
+  }, [editor, highlightMode, isEditing, preview, busy]);
 
   useEffect(() => {
     if (!tableContextMenu) return;
@@ -1271,7 +1325,7 @@ export function GuideEditorScreen({
   return (
     <div className="guide-editor-page">
       {!preview && <header className="guide-editor-heading">
-        <button aria-label="Volver a publicaciones" className="guide-editor-back" title="Volver a publicaciones" type="button" onClick={requestLeave}>
+        <button aria-label="Volver a Publicar contenido" className="guide-editor-back" title="Volver a Publicar contenido" type="button" onClick={requestLeave}>
           <ArrowLeft size={18} />
         </button>
         <div className="guide-editor-title-block">
@@ -1341,7 +1395,7 @@ export function GuideEditorScreen({
         setInteractionNotice(null);
         setEditMode(true);
         editor?.setEditable(true);
-        window.requestAnimationFrame(() => editor?.commands.focus("end"));
+        window.requestAnimationFrame(() => editor?.commands.focus(undefined, { scrollIntoView: false }));
       })();
     }}
             >
@@ -1369,6 +1423,7 @@ export function GuideEditorScreen({
             onClick={() => {
               setMobileDrawer(null);
               setTableContextMenu(null);
+              setHighlightMode(false);
               setPreview((value) => !value);
             }}
           >
@@ -1402,10 +1457,21 @@ export function GuideEditorScreen({
         </label>
         <div className="guide-toolbar-group">
           <ToolbarButton active={Boolean(editor?.isActive("bold"))} disabled={disabled} label="Negrita" onClick={() => editor?.chain().focus().toggleBold().run()}><TextB size={18} weight="bold" /></ToolbarButton>
+          <ToolbarButton
+            active={highlightMode}
+            disabled={disabled}
+            label="Resaltar"
+            title={highlightMode ? "Desactivar resaltador (Esc)" : "Resaltar al seleccionar texto"}
+            onClick={() => {
+              if (!highlightMode && editor && !editor.state.selection.empty) editor.commands.setHighlight();
+              setHighlightMode(!highlightMode);
+            }}
+          >
+            <Highlighter size={18} />
+          </ToolbarButton>
           <ToolbarButton active={Boolean(editor?.isActive("italic"))} disabled={disabled} label="Cursiva" onClick={() => editor?.chain().focus().toggleItalic().run()}><TextItalic size={18} /></ToolbarButton>
           <ToolbarButton active={Boolean(editor?.isActive("underline"))} disabled={disabled} label="Subrayado" onClick={() => editor?.chain().focus().toggleUnderline().run()}><TextUnderline size={18} /></ToolbarButton>
           <ToolbarButton active={Boolean(editor?.isActive("strike"))} disabled={disabled} label="Tachado" onClick={() => editor?.chain().focus().toggleStrike().run()}><TextStrikethrough size={18} /></ToolbarButton>
-          <ToolbarButton active={Boolean(editor?.isActive("highlight"))} disabled={disabled} label="Resaltar" onClick={() => editor?.chain().focus().toggleHighlight().run()}><HighlighterCircle size={18} /></ToolbarButton>
         </div>
         <div className="guide-toolbar-group">
           <ToolbarButton active={Boolean(editor?.isActive("bulletList"))} disabled={disabled} label="Lista con viñetas" onClick={() => editor?.chain().focus().toggleBulletList().run()}><ListBullets size={18} /></ToolbarButton>
@@ -1437,10 +1503,12 @@ export function GuideEditorScreen({
         <BubbleMenu
           className="guide-selection-toolbar"
           editor={editor}
+          options={selectionToolbarOptions}
           shouldShow={showBubbleMenuForSelection}
         >
           <ToolbarButton active={editor.isActive("bold")} label="Negrita" onClick={() => editor.chain().focus().toggleBold().run()}><TextB size={17} weight="bold" /></ToolbarButton>
           <ToolbarButton active={editor.isActive("italic")} label="Cursiva" onClick={() => editor.chain().focus().toggleItalic().run()}><TextItalic size={17} /></ToolbarButton>
+          <ToolbarButton active={editor.isActive("highlight")} label="Resaltar" onClick={() => editor.chain().focus().toggleHighlight().run()}><Highlighter size={17} /></ToolbarButton>
           <span aria-hidden="true" />
           <ToolbarButton active={editor.isActive("bulletList")} label="Lista con viñetas" onClick={() => editor.chain().focus().toggleBulletList().run()}><ListBullets size={17} /></ToolbarButton>
           <ToolbarButton active={editor.isActive("orderedList")} label="Lista numerada" onClick={() => editor.chain().focus().toggleOrderedList().run()}><ListNumbers size={17} /></ToolbarButton>
@@ -1487,7 +1555,7 @@ export function GuideEditorScreen({
               type="button"
               onClick={() => setMobileDrawer((current) => current === "companions" ? null : "companions")}
             >
-              <HighlighterCircle aria-hidden="true" size={18} />
+              <BookOpen aria-hidden="true" size={18} />
               <span>Complementos</span>
               <small>{guideKeyPoints(draft).length + guideQuestions(draft).length}</small>
             </button>
@@ -1518,7 +1586,7 @@ export function GuideEditorScreen({
               >
                 <ListBullets aria-hidden="true" size={17} />
                 <strong>Índice de la guía</strong>
-                <small>{outline.length}</small>
+                {(!outlineCollapsed || mobileDrawer === "outline") && <CaretLeft aria-hidden="true" size={16} />}
               </button>
             </header>
             {(!outlineCollapsed || mobileDrawer === "outline") && (
@@ -1558,7 +1626,7 @@ export function GuideEditorScreen({
             )}
           </aside>
 
-          <main
+          <div
             className="guide-editor-canvas"
             ref={canvasRef}
             onMouseLeave={() => {
@@ -1568,9 +1636,6 @@ export function GuideEditorScreen({
             onContextMenu={handleTableContextMenu}
             onMouseMove={handleTablePointerMove}
           >
-            {isEditing && <div className="guide-editor-canvas-label">
-              <span><TableIcon aria-hidden="true" size={15} /> Pega una tabla o escribe Markdown: usa ==texto== para importar resaltados automáticamente.</span>
-            </div>}
             <div onPasteCapture={handlePlainPaste}>
               <EditorContent editor={editor} />
             </div>
@@ -1677,7 +1742,7 @@ export function GuideEditorScreen({
                 </div>
               </div>
             )}
-          </main>
+          </div>
 
           <aside className={`guide-editor-companions${companionsCollapsed && mobileDrawer !== "companions" ? " is-collapsed" : ""}${mobileDrawer === "companions" ? " is-mobile-open" : ""}`} aria-label="Complementos de la guía">
             <section className={`guide-companions-container${companionsCollapsed && mobileDrawer !== "companions" ? " is-collapsed" : ""}`}>
@@ -1693,8 +1758,9 @@ export function GuideEditorScreen({
                     else setCompanionsCollapsed((value) => !value);
                   }}
                 >
-                  <HighlighterCircle aria-hidden="true" size={17} />
-                  <span>Complementos de la guía</span>
+                  <BookOpen aria-hidden="true" size={18} />
+                  <span>Complementos</span>
+                  {(!companionsCollapsed || mobileDrawer === "companions") && <CaretRight aria-hidden="true" size={16} />}
                 </button>
               </header>
               {(!companionsCollapsed || mobileDrawer === "companions") && (

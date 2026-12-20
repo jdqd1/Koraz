@@ -24,7 +24,7 @@ type SearchField = {
   weight: number;
 };
 
-type SearchableContentItem = Extract<ContentItem, { kind: "guide" }>; 
+type SearchableContentItem = Extract<ContentItem, { kind: "guide" }>;
 
 type RankedContentItem = {
   contentText: string;

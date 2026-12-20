@@ -1,22 +1,14 @@
 "use client";
 
-import type { ChangeEvent, FormEvent, KeyboardEvent as ReactKeyboardEvent } from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
-import Image from "next/image";
+import type { FormEvent } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   Archive,
-  ArrowLeft,
   CaretLeft,
   CaretRight,
   CardsThree,
-  Check,
-  CheckCircle,
-  CloudArrowUp,
   Compass,
-  FileArchive,
-  FilePdf,
   GraduationCap,
-  ImageSquare,
   MagnifyingGlass,
   NotePencil,
   Notebook,
@@ -33,7 +25,6 @@ import {
   ensureQuestionIdentity,
   normalizeContentLearningIdentity,
   SubjectSchema,
-  type ContentAssetUploadResponse,
   type ContentDraft,
   type ContentItem,
   type ContentKind,
@@ -1070,6 +1061,8 @@ export function ContentStudio({ initialWorkspace }: Props) {
       setBusy(null);
     }
   }
+
+  const actions = item ? workflow(item, capabilities) : [];
 
   if (guideEditing && draft && draft.kind === "guide") {
     return (

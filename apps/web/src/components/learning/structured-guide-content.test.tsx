@@ -4,8 +4,6 @@ import { RichTextDocumentSchema } from "@cediah/contracts";
 import { StructuredGuideContent } from "./structured-guide-content";
 import { guideDocumentPages, richTextDocumentToSections } from "@/lib/guide-document";
 import { StudyRenderer } from "./v2/renderers/study";
-import { legacyActivityFixture } from "./activities/activity-player-fixtures";
-import type { LearningAttempt } from "@cediah/contracts";
 
 const text = (value: string) => [{ type: "text", text: value }];
 const document = RichTextDocumentSchema.parse({ type: "doc", content: [

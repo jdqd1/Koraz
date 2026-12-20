@@ -63,6 +63,7 @@ export function createPostgresLearningProvider(database: DatabaseClient): Learni
           "lesson_progress.status as status",
           "lesson_progress.watched_seconds as watchedSeconds",
         ])
+        .where("lessons.kind", "in", ["document", "interactive"])
         .where("course_modules.course_id", "in", courseIds)
         .execute();
 
@@ -107,6 +108,7 @@ export function createPostgresLearningProvider(database: DatabaseClient): Learni
             "lessons.duration_seconds as durationSeconds",
             "course_modules.course_id as courseId",
           ])
+          .where("lessons.kind", "in", ["document", "interactive"])
           .where("lessons.id", "=", input.lessonId)
           .executeTakeFirst();
         if (!lesson) return null;

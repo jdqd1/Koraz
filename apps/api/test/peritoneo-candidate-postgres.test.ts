@@ -64,11 +64,11 @@ it.skipIf(process.env.KORAZ_TEST_DATABASE !== "true")("repairs four inherited Pe
       sections: [...unit.sections, { heading: "Fuente anatómica", body: material.fuente }],
       quiz: { questions: unit.questions }, regions: ["Abdomen"],
     });
-    // Reconstruct only the six audited relationships. Historical content and users are synthetic.
+    // Preserve all six historical option IDs, using synthetic readings for retired media.
     await insertContent(oldGuideId, "guide", "Peritoneo", guide(material.fundamentos));
     for (const row of audit.peritoneo.filter((row, i, rows) => row.kind === "video" && rows.findIndex(r => r.content_id === row.content_id) === i)) {
-      await insertContent(row.content_id, "video", row.content_title, {
-        description: "Material histórico simulado", externalUrl: "https://example.test/video", durationSeconds: 60,
+      await insertContent(row.content_id, "guide", row.content_title, {
+        sections: [{ heading: row.content_title, body: "Material histórico simulado." }],
         keyPoints: ["Referencia histórica"], quiz: { questions: [{ prompt: "¿Qué tema anuncia este recurso?", options: [row.content_title, "Peritoneo"], correctOptionIndex: 0, explanation: "El título identifica el tema." }] },
       });
     }
@@ -80,7 +80,7 @@ it.skipIf(process.env.KORAZ_TEST_DATABASE !== "true")("repairs four inherited Pe
         id: row.step_id, stableKey: row.step, title: row.step_title, isEssential: true, pedagogyVersion: 1,
         objectiveIds: unit.objectives_json.map(objective => objective.id), recommendedAfter: [],
         purpose: row.projection === "quiz" ? "check" : row.projection === "flashcards" ? "recall" : "understand",
-        options: [{ id: row.option_id, isDefault: true, projection: row.projection, label: row.label, sourceContentId: row.content_id,
+        options: [{ id: row.option_id, isDefault: true, projection: row.projection === "video" ? "guide" : row.projection, label: row.label, sourceContentId: row.content_id,
           rewardIdentity: randomUUID(), rewardVersion: 1, estimatedMinutes: 5, config: { selectedItemIds: [], objectiveMappings: [] } }],
       })),
     }));

@@ -6,7 +6,6 @@ import {
   getSubjectStudyCatalog,
   projectPracticeContent,
 } from "./content-practice-links";
-import { publishedContentHref } from "./content-navigation";
 
 const question = {
   correctOptionIndex: 1,

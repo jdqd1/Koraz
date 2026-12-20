@@ -3,7 +3,6 @@ import {
   CardsThree,
   ClipboardText,
   Compass,
-  PlayCircle,
 } from "@phosphor-icons/react/dist/ssr";
 import type { ContentKind } from "@cediah/contracts";
 

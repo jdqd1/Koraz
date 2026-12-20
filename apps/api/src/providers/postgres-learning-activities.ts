@@ -208,6 +208,7 @@ export async function readLearningEnrollmentProgress(
       .where("enrollment_id", "=", enrollment.id)
       .where("path_version_id", "=", enrollment.path_version_id).execute(),
     database.selectFrom("learning_attempts").select(["id", "step_id", "step_option_id", "updated_at"])
+      .where("projection", "in", ["guide", "quiz", "flashcards"])
       .where("enrollment_id", "=", enrollment.id)
       .where("path_version_id", "=", enrollment.path_version_id)
       .where("status", "=", "in_progress").orderBy("updated_at", "desc").orderBy("id", "desc").execute(),
@@ -609,6 +610,7 @@ async function lockedAttempt(
   expectedVersion: number,
 ): Promise<GuidedLearningResult<AttemptRow>> {
   const row = await transaction.selectFrom("learning_attempts").selectAll()
+    .where("projection", "in", ["guide", "quiz", "flashcards", "review"])
     .where("id", "=", attemptId).where("user_id", "=", userId).forUpdate().executeTakeFirst();
   if (!row) return { status: "not_found" };
   if (row.status !== "in_progress") return { status: "invalid_state" };
@@ -692,6 +694,7 @@ export function createPostgresLearningActivityMethods(
           .returningAll().executeTakeFirst();
         if (!row) {
           row = await transaction.selectFrom("learning_attempts").selectAll()
+            .where("projection", "in", ["guide", "quiz", "flashcards", "review"])
             .where("user_id", "=", input.userId)
             .where("client_attempt_id", "=", input.request.clientAttemptId)
             .executeTakeFirstOrThrow();
@@ -738,6 +741,7 @@ export function createPostgresLearningActivityMethods(
             "learning_resource_revisions.payload_hash", "learning_resource_revisions.payload_json",
             "learning_resources.retired_at", "content_items.status as source_status",
           ]).where("learning_step_options.projection", "in", ["guide", "quiz", "flashcards"])
+          .where("content_items.kind", "in", ["guide", "quiz", "flashcards"])
           .where("learning_step_options.id", "=", input.request.stepOptionId)
           .where("learning_path_versions.status", "=", LearningPathStatusSchema.enum.published)
           .where("learning_paths.archived_at", "is", null)
@@ -785,6 +789,7 @@ export function createPostgresLearningActivityMethods(
           .returningAll().executeTakeFirst();
         if (!row) {
           row = await transaction.selectFrom("learning_attempts").selectAll()
+            .where("projection", "in", ["guide", "quiz", "flashcards", "review"])
             .where("user_id", "=", input.userId)
             .where("client_attempt_id", "=", input.request.clientAttemptId).executeTakeFirstOrThrow();
           if (row.step_option_id !== option.id) return { status: "conflict" };
@@ -803,6 +808,7 @@ export function createPostgresLearningActivityMethods(
 
     async getAttempt(input) {
       const row = await database.selectFrom("learning_attempts").selectAll()
+        .where("projection", "in", ["guide", "quiz", "flashcards", "review"])
         .where("id", "=", input.attemptId).where("user_id", "=", input.userId).executeTakeFirst();
       return row ? { status: "success", value: await readAttempt(database, row) } : { status: "not_found" };
     },
@@ -819,21 +825,20 @@ export function createPostgresLearningActivityMethods(
         request: { attemptId: input.attemptId, operation: "resume", ...input.request },
         userId: input.userId,
       }, async () => {
-        const acceptedAt = clock();
         const locked = await lockedAttempt(transaction, input.attemptId, input.userId, input.request.expectedVersion);
         if (locked.status !== "success") return locked;
         const row = locked.value;
         const manifest = parseStoredAttemptManifest(row.manifest_json);
         const resume = LearningAttemptResumeSchema.parse(row.resume_json);
-          if (manifest.projection !== "guide") return { status: "invalid_state" };
-          const publicManifest = toPublicAttemptManifest(manifest);
-          if (publicManifest.projection !== "guide" || input.request.sectionIndex >= publicManifest.sections.length) {
-            return { status: "invalid_state" };
-          }
-          resume.guidePosition = {
-            offsetPercent: input.request.offsetPercent,
-            sectionIndex: input.request.sectionIndex,
-          };
+        if (manifest.projection !== "guide") return { status: "invalid_state" };
+        const publicManifest = toPublicAttemptManifest(manifest);
+        if (publicManifest.projection !== "guide" || input.request.sectionIndex >= publicManifest.sections.length) {
+          return { status: "invalid_state" };
+        }
+        resume.guidePosition = {
+          offsetPercent: input.request.offsetPercent,
+          sectionIndex: input.request.sectionIndex,
+        };
         const updated = await transaction.updateTable("learning_attempts").set({
           resume_json: resume as unknown as JsonValue,
           row_version: row.row_version + 1,

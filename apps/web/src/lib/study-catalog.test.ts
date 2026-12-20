@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import type { StudyCatalogItem } from "@cediah/contracts";
 import { getStudySummaryCatalog, getSubjectStudySummaryCatalog } from "./study-catalog";
 const item = (id: string, kind: StudyCatalogItem["kind"], extra: Partial<StudyCatalogItem> = {}): StudyCatalogItem => ({

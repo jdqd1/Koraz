@@ -1,58 +1,29 @@
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
-import type { ContentViewResponse } from "@cediah/contracts";
+import { useEffect } from "react";
 import { createContentViewTracker } from "./content-view-tracker";
 
-export function useContentView(contentId: string | null, {
-  automatic = true,
-  delayMs = 4_000,
-  onRecorded,
-}: { automatic?: boolean; delayMs?: number; onRecorded?: (result: ContentViewResponse) => void } = {}) {
-  const trackerRef = useRef<ReturnType<typeof createContentViewTracker> | null>(null);
-  const trackerContentIdRef = useRef<string | null>(null);
-  const pendingContentIdRef = useRef<string | null>(null);
-  const onRecordedRef = useRef(onRecorded);
-  useEffect(() => { onRecordedRef.current = onRecorded; }, [onRecorded]);
-
+export function useContentView(contentId: string | null, { delayMs = 4_000 } = {}) {
   useEffect(() => {
-    if (!contentId) {
-      pendingContentIdRef.current = null;
-      return;
-    }
-    const tracker = createContentViewTracker(contentId, (result) => onRecordedRef.current?.(result));
-    trackerRef.current = tracker;
-    trackerContentIdRef.current = contentId;
+    if (!contentId) return;
+    const tracker = createContentViewTracker(contentId);
     let timer: ReturnType<typeof setTimeout> | undefined;
     function schedule() {
       clearTimeout(timer);
       tracker.resume();
-      if (automatic && document.visibilityState === "visible") {
+      if (document.visibilityState === "visible") {
         if (delayMs <= 0) tracker.record();
         else timer = setTimeout(tracker.record, delayMs);
       }
     }
     schedule();
-    if (pendingContentIdRef.current === contentId) {
-      pendingContentIdRef.current = null;
-      tracker.record();
-    }
     document.addEventListener("visibilitychange", schedule);
     window.addEventListener("online", schedule);
     return () => {
       clearTimeout(timer);
       tracker.dispose();
-      if (trackerRef.current === tracker) {
-        trackerRef.current = null;
-        trackerContentIdRef.current = null;
-      }
       document.removeEventListener("visibilitychange", schedule);
       window.removeEventListener("online", schedule);
     };
-  }, [contentId, automatic, delayMs]);
-  return useCallback(() => {
-    if (!contentId) return;
-    if (trackerContentIdRef.current === contentId) trackerRef.current?.record();
-    else pendingContentIdRef.current = contentId;
-  }, [contentId]);
+  }, [contentId, delayMs]);
 }
