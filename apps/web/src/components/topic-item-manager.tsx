@@ -25,6 +25,7 @@ import { applyContentIdOrder } from "@/lib/content-order";
 import { normalizeRegion, uniqueRegions } from "@/lib/content-regions";
 import { StudioConfirmDialog } from "./studio-confirm-dialog";
 import { StudioNameDialog } from "./studio-name-dialog";
+import { reorderHandle } from "@/lib/reorder-handle";
 import styles from "./topic-item-manager.module.css";
 
 const orderResponseSchema = z.object({
@@ -146,6 +147,7 @@ type TopicItemManagementContextValue = {
   deleteError: string | null;
   draggingItemId: string | null;
   enabled: boolean;
+  indexStatus: "loading" | "ready" | "error";
   items: TopicItemSummary[];
   localOrders: Record<string, string[]>;
   mutationBusyId: string | null;
@@ -171,12 +173,14 @@ const TopicItemManagementContext = createContext<TopicItemManagementContextValue
 export function TopicItemManagementProvider({
   children,
   enabled,
+  partialIndex = false,
   items = [],
   subjectIds = [],
   topics = [],
 }: {
   children: ReactNode;
   enabled: boolean;
+  partialIndex?: boolean;
   items?: readonly ContentItem[];
   subjectIds?: readonly string[];
   topics?: readonly string[];
@@ -194,12 +198,25 @@ export function TopicItemManagementProvider({
     () => new Set(requestedTopicKey ? requestedTopicKey.split("|") : []),
     [requestedTopicKey],
   );
+  const [fullIndex, setFullIndex] = useState<TopicItemSummary[] | null>();
+  useEffect(() => {
+    if (!enabled || !partialIndex) return;
+    const controller = new AbortController();
+    void fetch("/api/editor/topic-items", { cache: "no-store", signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error();
+        const data: { items: TopicItemSummary[] } = await response.json();
+        if (!controller.signal.aborted) setFullIndex(data.items);
+      })
+      .catch(() => { if (!controller.signal.aborted) setFullIndex(null); });
+    return () => controller.abort();
+  }, [enabled, partialIndex]);
   const baseItems = useMemo(
-    () => items.flatMap((item) => {
+    () => fullIndex ?? items.flatMap((item) => {
       const summary = toTopicItemSummary(item);
       return summary ? [summary] : [];
     }),
-    [items],
+    [fullIndex, items],
   );
   const [itemOverrides, setItemOverrides] = useState<Record<string, TopicItemSummary | null>>({});
   const managedItems = useMemo(
@@ -265,7 +282,7 @@ export function TopicItemManagementProvider({
           const storedOrder = readStoredItemOrder(result.subjectId, topicKey);
           if (storedOrder.length > 0) {
             subjectOrders[topicKey] = storedOrder;
-            setLocalOrders((current) => ({ ...current, [topicKey]: storedOrder }));
+            setLocalOrders((current) => ({ ...current, [topicKey]: current[topicKey] ?? storedOrder }));
             fallbackDirtyKeys.add(topicKey);
           }
         }
@@ -538,6 +555,7 @@ export function TopicItemManagementProvider({
     deleteError,
     draggingItemId,
     enabled,
+    indexStatus: !partialIndex || fullIndex ? "ready" : fullIndex === null ? "error" : "loading",
     items: managedItems,
     hasPendingOrderChanges: dirtyTopicKeys.size > 0,
     localOrders,
@@ -647,12 +665,19 @@ export function TopicItemManager({
   const canReorder = !busy && topicItems.length > 1;
 
   function dropOn(targetId: string, event: DragEvent<HTMLDivElement>) {
+    if (!management.draggingItemId) return;
     event.preventDefault();
-    const sourceId = management.draggingItemId || event.dataTransfer.getData("text/plain");
+    event.stopPropagation();
+    const sourceId = management.draggingItemId;
     management.setDraggingItemId(null);
     setDragOverItemId(null);
+    moveItem(sourceId, targetId);
+  }
+
+  const itemIds = topicItems.map((item) => item.id);
+  function moveItem(sourceId: string, targetId: string) {
     if (!sourceId || sourceId === targetId || !canReorder) return;
-    const ids = topicItems.map((item) => item.id);
+    const ids = [...itemIds];
     const sourceIndex = ids.indexOf(sourceId);
     const targetIndex = ids.indexOf(targetId);
     if (sourceIndex < 0 || targetIndex < 0) return;
@@ -663,6 +688,10 @@ export function TopicItemManager({
   }
 
   if (!management.enabled) return null;
+  if (management.indexStatus === "loading") return <p className={styles.empty}>Cargando guías…</p>;
+  if (management.indexStatus === "error") {
+    return <p className={styles.error} role="alert">No se pudo cargar la lista completa de guías. Vuelve a abrir el editor.</p>;
+  }
 
   return (
     <section className={styles.container} aria-label={`Elementos de ${topic}`}>
@@ -671,7 +700,6 @@ export function TopicItemManager({
           <strong>Elementos del tema</strong>
           <span>{topicItems.length === 1 ? "1 elemento" : `${topicItems.length} elementos`}</span>
         </div>
-        {topicItems.length > 1 && <small>Arrastra el icono de puntos para reorganizar.</small>}
       </header>
       {topicItems.length === 0 ? (
         <p className={styles.empty}>Todavía no hay guías asociadas a este tema.</p>
@@ -680,14 +708,16 @@ export function TopicItemManager({
           {topicItems.map((item) => (
             <div
               className={`${styles.item} ${management.draggingItemId === item.id ? styles.itemDragging : ""} ${dragOverItemId === item.id && management.draggingItemId !== item.id ? styles.itemDropTarget : ""}`}
+              data-order-key={item.id}
               data-topic-item-drag-preview="true"
               key={item.id}
               onDragEnter={() => {
-                if (canReorder && management.draggingItemId !== item.id) setDragOverItemId(item.id);
+                if (canReorder && management.draggingItemId && management.draggingItemId !== item.id) setDragOverItemId(item.id);
               }}
               onDragOver={(event) => {
-                if (!canReorder) return;
+                if (!canReorder || !management.draggingItemId) return;
                 event.preventDefault();
+                event.stopPropagation();
                 event.dataTransfer.dropEffect = "move";
                 if (management.draggingItemId !== item.id) setDragOverItemId(item.id);
               }}
@@ -698,6 +728,7 @@ export function TopicItemManager({
                 className={styles.moveButton}
                 disabled={!canReorder}
                 draggable={canReorder}
+                {...reorderHandle(itemIds, item.id, moveItem, setDragOverItemId)}
                 title={canReorder ? "Arrastra para cambiar el orden" : "Se necesitan al menos dos elementos para reordenar"}
                 type="button"
                 onDragEnd={() => {

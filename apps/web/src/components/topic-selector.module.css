@@ -1,7 +1,7 @@
 .topicGrid:global(.topic-selector-options) {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
-  gap: .25rem .65rem;
+  gap: 2px;
   padding: 0 .35rem 0 0;
   border: 0;
   border-radius: 0;
@@ -100,7 +100,7 @@
 .topicRow {
   display: grid;
   min-height: 38px;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: stretch;
   gap: 0.08rem;
   border: 1px solid transparent;
@@ -118,7 +118,7 @@
   background: #f8fafc;
 }
 
-.topicRow:has(.topicToggleSelected) {
+.topicRow:has(.topicCheck:checked) {
   background: #eaf1ff;
 }
 
@@ -138,8 +138,7 @@
   text-align: left;
 }
 
-.topicToggle:hover,
-.topicToggleSelected {
+.topicToggle:hover {
   background: transparent;
   box-shadow: none;
 }
@@ -150,22 +149,17 @@
 }
 
 .topicCheck {
-  display: grid;
-  width: 14px;
-  height: 14px;
-  flex: 0 0 14px;
-  place-items: center;
-  border: 1px solid #9ba8bd;
-  border-radius: 3px;
-  color: var(--wine);
+  align-self: center;
+  margin-left: .65rem;
+  accent-color: var(--wine);
+  cursor: pointer;
 }
-
-.topicToggleSelected .topicCheck {
-  border-color: var(--wine);
-  background: var(--wine);
-  color: white;
+@media (hover: hover) and (pointer: fine) {
+  .topicRow:not(:hover, :focus-within) .topicAction:not([aria-expanded]) {
+    opacity: 0;
+    pointer-events: none;
+  }
 }
-
 .topicActions {
   display: flex;
   align-items: center;
@@ -182,6 +176,7 @@
   border-radius: 50%;
   background: transparent;
   color: #7b8494;
+  touch-action: none;
   cursor: grab;
   transition: background 160ms ease, color 160ms ease, opacity 160ms ease;
 }

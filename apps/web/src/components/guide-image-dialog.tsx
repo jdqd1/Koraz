@@ -21,11 +21,13 @@ const errors: Record<number, string> = {
 export function GuideImageDialog({ initial, close, insert }: {
   initial: File | null;
   close: () => void;
-  insert: (attrs: { src: string; alt: string; width?: number; height?: number }) => boolean;
+  insert: (attrs: { src: string; alt: string; title: string; caption: string; width?: number; height?: number }) => boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [file, setFile] = useState(initial);
   const preview = useRef<HTMLImageElement>(null);
+  const [title, setTitle] = useState("");
+  const [caption, setCaption] = useState("");
   const [alt, setAlt] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -56,7 +58,7 @@ export function GuideImageDialog({ initial, close, insert }: {
         return;
       }
       const attrs = uploaded.parse(await response.json());
-      if (!insert({ ...attrs, alt: alt.trim() })) return setError("No se puede insertar aquí. Prueba en otro párrafo.");
+      if (!insert({ ...attrs, title: title.trim(), caption: caption.trim(), alt: alt.trim() })) return setError("No se puede insertar aquí. Prueba en otro párrafo.");
       close();
     } catch {
       setError("No se pudo insertar la imagen. Revisa la conexión e inténtalo de nuevo.");
@@ -77,6 +79,12 @@ export function GuideImageDialog({ initial, close, insert }: {
         <label>{file ? "Cambiar archivo" : "JPG, PNG o WebP · hasta 8 MB"}
           <input type="file" disabled={busy} accept="image/jpeg,image/png,image/webp"
             onChange={(event) => { setFile(event.target.files?.[0] ?? null); setError(""); }} />
+        </label>
+        <label>Título
+          <input value={title} placeholder="Cara endocraneal del hueso frontal" maxLength={500} disabled={busy} onChange={(e) => setTitle(e.target.value)} />
+        </label>
+        <label>Pie de foto
+          <input value={caption} placeholder="Opcional" maxLength={1000} disabled={busy} onChange={(e) => setCaption(e.target.value)} />
         </label>
         <label>Descripción alternativa
           <input value={alt} maxLength={500} disabled={busy} onChange={(event) => setAlt(event.target.value)} />

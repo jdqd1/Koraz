@@ -1,4 +1,5 @@
 "use client";
+import { GuideStorage } from "./guide-storage";
 
 import type { FormEvent } from "react";
 import { useMemo, useRef, useState } from "react";
@@ -21,6 +22,7 @@ import {
   Plus,
   Question,
   Trash,
+  TrayArrowUp,
   X,
 } from "@phosphor-icons/react";
 import dynamic from "next/dynamic";
@@ -40,7 +42,7 @@ import {
   type ContentTopic,
   type ContentWorkspaceResponse,
 } from "@cediah/contracts";
-import { AppShell } from "./app-shell";
+import { AppShell, useCollapsedSidebar } from "./app-shell";
 import { isPublishedPermittedDraftUpdate } from "@/lib/content-editing";
 import { uniqueRegions } from "@/lib/content-regions";
 import { useEditorPublicationIndex } from "@/lib/use-editor-publication-index";
@@ -515,6 +517,11 @@ function TypeEditor({
   );
 }
 
+function StudioSidebarPreference() {
+  useCollapsedSidebar("publishing");
+  return null;
+}
+
 export function ContentStudio({ initialWorkspace }: Props) {
   const [items, setItems] = useState(initialWorkspace.items);
   const [subjects, setSubjects] = useState(initialWorkspace.subjects);
@@ -651,26 +658,29 @@ export function ContentStudio({ initialWorkspace }: Props) {
     if (!isNew && current.id === editingId) return;
     if (!confirmDiscard()) return;
 
-    setBusy("open");
+    setBusy(editContent ? `edit-${current.id}` : "open");
     setNotice(null);
     try {
       const loaded = await contentItemJson(`/api/editor/content/${encodeURIComponent(current.id)}`);
+      if (loaded.id !== current.id) throw new Error(errors.content_unavailable);
       const direct = editContent && loaded.kind === "guide";
-      if (direct && loaded.status === "published" &&
-        !window.confirm(`Para editar “${loaded.title}” se archivará y dejará de estar visible para los estudiantes. ¿Continuar?`)) return;
-      upsert(loaded);
-      setDraft(itemDraft(loaded));
+      const ready = direct ? await archiveForEditing(loaded) : loaded;
+      const next = itemDraft(ready);
+      upsert(ready);
+      setDraft(next);
       setEditingId(loaded.id);
       setIsNew(false);
       resetFeedback();
       if (loaded.kind === "guide") {
-        guideEntryDraftRef.current = itemDraft(loaded);
+        guideEntryDraftRef.current = structuredClone(next);
       }
       if (window.matchMedia("(max-width: 760px)").matches) {
         setPublicationsCollapsed(true);
       }
-      setGuideEditing(false);
-      if (direct) await openGuideEditor(itemDraft(loaded), loaded);
+      setGuideEditing(direct);
+      if (direct && loaded.status === "published") {
+        setNotice({ text: "Guía archivada automáticamente para editarla.", tone: "success" });
+      }
     } catch (error) {
       setNotice({
         text: error instanceof Error
@@ -697,48 +707,27 @@ export function ContentStudio({ initialWorkspace }: Props) {
     resetFeedback();
   }
 
-  async function openGuideEditor(source = draft, publication = item) {
-    if (source?.kind !== "guide" || busy) return;
-
-    let guideToEdit = publication?.kind === "guide" ? publication : undefined;
-    let archivedAutomatically = false;
-
-    if (guideToEdit?.status === "published") {
-      if (!capabilities.canPublish) {
-        setNotice({
-          text: "No puedes editar esta guía publicada porque tu cuenta no tiene permiso para archivarla.",
-          tone: "error",
-        });
-        return;
-      }
-
-      setBusy("transition");
-      setNotice(null);
-      try {
-        guideToEdit = await contentItemJson(
-          `/api/editor/content/${encodeURIComponent(guideToEdit.id)}/transition`,
-          { body: JSON.stringify({ status: "archived" }), method: "POST" },
-        ) as GuideItem;
-        upsert(guideToEdit);
-        archivedAutomatically = true;
-      } catch (error) {
-        setNotice({
-          text: error instanceof Error
-            ? error.message
-            : "No se pudo archivar la guía automáticamente antes de editarla.",
-          tone: "error",
-        });
-        return;
-      } finally {
-        setBusy(null);
-      }
+  async function archiveForEditing(guide: GuideItem): Promise<GuideItem> {
+    if (guide.status !== "published") return guide;
+    if (!capabilities.canPublish) {
+      throw new Error("No puedes editar esta guía publicada porque tu cuenta no tiene permiso para archivarla.");
     }
+    const archived = await contentItemJson(
+      `/api/editor/content/${encodeURIComponent(guide.id)}/transition`,
+      { body: JSON.stringify({ status: "archived" }), method: "POST" },
+    );
+    if (archived.id !== guide.id || archived.kind !== "guide" || archived.status !== "archived") {
+      throw new Error(errors.content_unavailable);
+    }
+    return archived;
+  }
 
-    guideEntryDraftRef.current = structuredClone(source);
+  async function openGuideEditor() {
+    if (draft?.kind !== "guide" || busy) return;
+    setNotice(null);
+    if (item?.status === "published" && !(await prepareGuideEdit())) return;
+    guideEntryDraftRef.current = structuredClone(draft);
     setGuideEditing(true);
-    setNotice(archivedAutomatically
-      ? { text: "Guía archivada automáticamente para editarla.", tone: "success" }
-      : null);
   }
 
   function leaveGuideEditor(discard: boolean) {
@@ -1025,44 +1014,24 @@ export function ContentStudio({ initialWorkspace }: Props) {
   }
 
   async function prepareGuideEdit(): Promise<boolean> {
-  if (!item || item.kind !== "guide") return false;
-  if (item.status !== "published") return true;
-  if (!capabilities.canPublish || busy) {
-    setNotice({
-      text: "No puedes editar esta guía publicada porque tu cuenta no tiene permiso para archivarla.",
-      tone: "error",
-    });
-    return false;
-  }
-
-  setBusy("transition");
-  setNotice(null);
-  try {
-    const current = await contentItemJson(
-      `/api/editor/content/${encodeURIComponent(item.id)}/transition`,
-      { body: JSON.stringify({ status: "archived" }), method: "POST" },
-    );
-    if (current.kind !== "guide" || current.status !== "archived") {
-      throw new Error(errors.content_unavailable);
+    if (!item || item.kind !== "guide" || busy) return false;
+    if (item.status !== "published") return true;
+    setBusy("transition");
+    setNotice(null);
+    try {
+      upsert(await archiveForEditing(item));
+      setNotice({ text: "Guía archivada automáticamente para editarla.", tone: "success" });
+      return true;
+    } catch (error) {
+      setNotice({
+        text: error instanceof Error ? error.message : "No se pudo archivar la guía antes de editarla.",
+        tone: "error",
+      });
+      return false;
+    } finally {
+      setBusy(null);
     }
-    upsert(current);
-    setNotice({
-      text: "Guía archivada automáticamente para editarla.",
-      tone: "success",
-    });
-    return true;
-  } catch (error) {
-    setNotice({
-      text: error instanceof Error
-        ? error.message
-        : "No se pudo archivar la guía automáticamente antes de editarla.",
-      tone: "error",
-    });
-    return false;
-  } finally {
-    setBusy(null);
   }
-}
 
   async function removeContent(target = item) {
     if (!target || target.kind !== "guide" || !capabilities.canDeleteContent || busy) return;
@@ -1142,11 +1111,13 @@ export function ContentStudio({ initialWorkspace }: Props) {
       headerTitle="Contenido"
       mainClassName="studio-main"
     >
+      <StudioSidebarPreference />
       <PlatformToast notice={notice} onDismiss={() => setNotice(null)} />
       <header className="studio-heading">
         <div>
           <h2>Publicar contenido</h2>
         </div>
+        {capabilities.canEditAll && capabilities.canUpload && <GuideStorage />}
         {capabilities.canCreate && (
           <div className="studio-create-actions" aria-label="Crear contenido">
             {kinds.map((option) => {
@@ -1288,13 +1259,14 @@ export function ContentStudio({ initialWorkspace }: Props) {
           </header>
           {visibleItems.map((current) => {
             const ItemIcon = kindIcons[current.kind];
+            const opening = busy === `edit-${current.id}`;
             const canEdit = (current.kind !== "topic" || capabilities.canManageTaxonomy) &&
               (capabilities.canEditAll || (capabilities.canCreate && ["draft", "changes_requested"].includes(current.status))) &&
               (current.kind !== "guide" || !["published", "archived"].includes(current.status) || capabilities.canPublish);
             const canArchive = current.status === "published" && capabilities.canPublish;
             const canDelete = current.kind === "guide" && capabilities.canDeleteContent;
             return (
-              <div className="studio-publication-row" key={current.id}
+              <div className="studio-publication-row" key={current.id} aria-busy={opening}
                 onBlur={(event) => {
                   if (!event.currentTarget.contains(event.relatedTarget)) setQuickId(null);
                 }}
@@ -1310,7 +1282,9 @@ export function ContentStudio({ initialWorkspace }: Props) {
                   onClick={() => void open(current)}
                 >
                   <span className={`studio-kind studio-kind-${current.kind}`} title={labelOf(kinds, current.kind)}>
-                    <ItemIcon aria-hidden="true" size={18} />
+                    {opening
+                      ? <span className="route-loading-indicator" role="status" aria-label="Abriendo editor" />
+                      : <ItemIcon aria-hidden="true" size={18} />}
                   </span>
                   <strong>{current.title}</strong>
                   <span className={`studio-badge studio-badge-${current.status}`}>
@@ -1373,17 +1347,27 @@ export function ContentStudio({ initialWorkspace }: Props) {
             <header className="studio-editor-heading">
               <div className="studio-editor-title-block">
                 <h3>{draft.title || `${labelOf(kinds, draft.kind)} sin título`}</h3>
-              </div>
-              <div className="studio-editor-heading-actions">
                 {item && (
                   <span className={`studio-badge studio-editor-status studio-badge-${item.status}`}>
                     {labelOf(statuses, item.status)}
                   </span>
                 )}
+              </div>
+              <div className="studio-editor-heading-actions">
+                {draft.kind === "guide" && (
+                  <button className="studio-guide-launch" type="button" disabled={!!busy}
+                    title={item?.status === "published" ? "Editar guía (se archivará automáticamente)" : "Editar guía"}
+                    onClick={() => void openGuideEditor()}>
+                    <NotePencil aria-hidden="true" size={17} />
+                    Editar
+                  </button>
+                )}
                 {actions.map((action) => (
                   <button
                     aria-label={action.label}
-                    className={`studio-button studio-editor-action studio-button-${action.tone}${action.status === "archived" ? " is-icon-only" : ""}`}
+                    className={item?.status === "archived" && action.status === "published"
+                      ? "studio-button studio-editor-action studio-restore is-icon-only"
+                      : `studio-button studio-editor-action studio-button-${action.tone}${action.status === "archived" ? " is-icon-only" : ""}`}
                     disabled={busy !== null}
                     key={action.status}
                     title={action.label}
@@ -1394,7 +1378,9 @@ export function ContentStudio({ initialWorkspace }: Props) {
                   >
                     {action.status === "archived"
                       ? <Archive aria-hidden="true" size={17} />
-                      : action.label}
+                      : item?.status === "archived" && action.status === "published"
+                        ? <TrayArrowUp aria-hidden="true" size={18} />
+                        : action.label}
                   </button>
                 ))}
                 {item && item.kind === "guide" && capabilities.canDeleteContent && (
@@ -1444,13 +1430,6 @@ export function ContentStudio({ initialWorkspace }: Props) {
                         }}
                       />
                     </label>
-                    {draft.kind === "guide" && (
-                      <button className="studio-guide-launch studio-field-wide" type="button" onClick={() => void openGuideEditor()}>
-                        <NotePencil aria-hidden="true" size={19} />
-                        {item?.status === "published" ? "Archivar y abrir editor de guía" : "Abrir editor de guía"}
-                        <CaretRight aria-hidden="true" size={16} />
-                      </button>
-                    )}
                     <section className="studio-subject-assignment studio-field-wide" aria-labelledby="studio-subject-title">
                       <div className="studio-subject-heading">
                         <div>
@@ -1561,6 +1540,8 @@ export function ContentStudio({ initialWorkspace }: Props) {
                       )}
                     </section>
                     <TopicSelector
+                      partialIndex={Boolean(initialWorkspace.index?.nextCursor) || (!initialWorkspace.index && initialWorkspace.items.length >= 200)}
+                      taxonomy={initialWorkspace.topics}
                       allowCreate={capabilities.canManageTaxonomy}
                       disabled={!editable || busy !== null}
                       items={items}

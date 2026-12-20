@@ -52,14 +52,16 @@ type NavIcon = typeof House;
 const PersistentShellContext = createContext(false);
 const SidebarOverride = createContext<((collapsed: boolean | null) => void) | null>(null);
 
-export function useReaderSidebar(guideId: string | null) {
+export function useCollapsedSidebar(scope: string | null) {
   const setOverride = useContext(SidebarOverride);
   useLayoutEffect(() => {
-    if (!guideId || !setOverride) return;
+    if (!scope || !setOverride) return;
     setOverride(true);
     return () => setOverride(null);
-  }, [guideId, setOverride]);
+  }, [scope, setOverride]);
 }
+
+export const useReaderSidebar = useCollapsedSidebar;
 
 export function PersistentAppShell({ children, guidedLearningEnabled = false, viewer, profilePending }: { children: ReactNode; guidedLearningEnabled?: boolean; viewer?: { email: string }; profilePending?: boolean }) {
   const pathname = usePathname();

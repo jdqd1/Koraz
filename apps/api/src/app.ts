@@ -1,4 +1,5 @@
 import { createHmac, randomUUID } from "node:crypto";
+import { imageReferences } from "./guide-image-inventory.js";
 import { guideImages, publishedImage } from "./guide-images.js";
 import cors from "@fastify/cors";
 import helmet from "@fastify/helmet";
@@ -370,6 +371,7 @@ export async function buildApp(
 
   await app.register(guideImages, {
     root: process.env.GUIDE_IMAGE_DIR,
+    references: pool ? () => imageReferences(pool) : undefined,
     async editor(request) {
       const actor = await resolveEditorUser(toIdentityRequest(request.headers), identityProvider, contentProvider);
       return actor.kind === "authenticated" && actor.capabilities.canUpload

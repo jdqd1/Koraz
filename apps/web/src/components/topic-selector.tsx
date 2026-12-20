@@ -3,7 +3,6 @@
 import {
   CaretDown,
   CaretRight,
-  Check,
   DotsSixVertical,
   FloppyDisk,
   MagnifyingGlass,
@@ -13,7 +12,7 @@ import {
   Trash,
   X,
 } from "@phosphor-icons/react";
-import { type DragEvent, useDeferredValue, useEffect, useMemo, useState } from "react";
+import { type DragEvent, useDeferredValue, useEffect, useEffectEvent, useMemo, useState } from "react";
 import { ContentTopicSchema, type ContentItem, type ContentTopic } from "@cediah/contracts";
 import { cleanRegion, normalizeRegion, uniqueRegions } from "@/lib/content-regions";
 import { StudioConfirmDialog } from "./studio-confirm-dialog";
@@ -23,6 +22,7 @@ import {
   TopicItemManager,
   useTopicItemManagement,
 } from "./topic-item-manager";
+import { reorderHandle } from "@/lib/reorder-handle";
 import styles from "./topic-selector.module.css";
 
 const contentUnavailableMessage =
@@ -107,6 +107,8 @@ export function TopicSelector({
   subjectIds = [],
   subjectSelected,
   suggestions = [],
+  taxonomy = [],
+  partialIndex = false,
   values,
 }: {
   allowCreate?: boolean;
@@ -116,6 +118,8 @@ export function TopicSelector({
   subjectIds?: readonly string[];
   subjectSelected: boolean;
   suggestions?: readonly string[];
+  taxonomy?: readonly ContentTopic[];
+  partialIndex?: boolean;
   values: readonly string[];
 }) {
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -172,6 +176,8 @@ export function TopicSelector({
     );
   }, [createdTopics, deletedTopics, renamedTopics, subjectIds, suggestions, values]);
 
+  const hasPendingOrder = useEffectEvent(() => topicOrderDirty || topicOrderSaving);
+  const firstSubjectId = subjectIds[0];
   useEffect(() => {
     let cancelled = false;
     let fallbackOrder: string[] = [];
@@ -195,7 +201,7 @@ export function TopicSelector({
       setExpandedTopics(new Set());
     });
 
-    const subjectId = subjectIds[0];
+    const subjectId = firstSubjectId;
     if (subjectId) {
       void fetch(`/api/content-order?subjectId=${encodeURIComponent(subjectId)}`, {
         cache: "no-store",
@@ -209,7 +215,7 @@ export function TopicSelector({
           return order.map(normalizeRegion);
         })
         .then((serverOrder) => {
-          if (cancelled || !serverOrder) return;
+          if (cancelled || hasPendingOrder() || !serverOrder) return;
           if (serverOrder.length > 0) {
             setTopicOrder(serverOrder);
             setTopicOrderDirty(false);
@@ -234,7 +240,7 @@ export function TopicSelector({
     return () => {
       cancelled = true;
     };
-  }, [subjectIds, topicOrderStorageKey]);
+  }, [firstSubjectId, topicOrderStorageKey]);
 
   const orderedOptions = useMemo(() => {
     const order = new Map(topicOrder.map((key, index) => [key, index]));
@@ -253,6 +259,7 @@ export function TopicSelector({
     });
   }, [options, topicOrder]);
 
+  const topicKeys = orderedOptions.map(normalizeRegion);
   const filteredOptions = useMemo(() => {
     const normalizedSearch = normalizeRegion(deferredTopicSearch);
     if (!normalizedSearch) return orderedOptions;
@@ -278,7 +285,7 @@ export function TopicSelector({
   );
   const interactive = !disabled && !busy && subjectSelected;
   const canReorderTopics =
-    allowCreate && interactive && orderedOptions.length > 1 && !deferredTopicSearch.trim();
+    allowCreate && interactive && !topicOrderSaving && orderedOptions.length > 1 && !deferredTopicSearch.trim();
 
   function stageTopicOrder(nextOrder: string[]) {
     const uniqueOrder = [...new Set(nextOrder.filter(Boolean))];
@@ -303,14 +310,32 @@ export function TopicSelector({
       if (!topicOrder.includes(normalizeRegion(topic))) orderedTopics.push(topic);
     }
 
+    const memberships = new Map<string, Set<string>>();
+    for (const entry of [...taxonomy, ...createdTopics]) {
+      const key = normalizeRegion(renamedTopics[normalizeRegion(entry.name)] ?? entry.name);
+      memberships.set(key, new Set(entry.subjectIds));
+    }
+    for (const name of orderedTopics) {
+      if (!memberships.has(normalizeRegion(name)) && taxonomy.length) {
+        throw new Error(`El tema “${name}” no está registrado en la materia. Actualiza la lista antes de guardar.`);
+      }
+    }
+    const orders = subjectIds.map((subjectId) => ({
+      subjectId,
+      topics: orderedTopics.filter((name) => {
+        const members = memberships.get(normalizeRegion(name));
+        return members ? members.has(subjectId) : taxonomy.length === 0;
+      }),
+    })).filter(({ topics }) => topics.length > 0);
+    if (!orders.length) throw new Error("No hay temas registrados para guardar el orden.");
     setTopicOrderSaving(true);
     setTopicOrderError(null);
     try {
-      for (const subjectId of subjectIds) {
+      for (const { subjectId, topics } of orders) {
         let lastError: Error | null = null;
         for (let attempt = 0; attempt < 2; attempt += 1) {
           const response = await fetch("/api/editor/topic-list-order", {
-            body: JSON.stringify({ subjectId, topics: orderedTopics }),
+            body: JSON.stringify({ subjectId, topics }),
             cache: "no-store",
             headers: { "Content-Type": "application/json" },
             method: "PATCH",
@@ -333,8 +358,8 @@ export function TopicSelector({
         if (lastError) throw lastError;
       }
 
-      const expected = orderedTopics.map(normalizeRegion);
-      for (const subjectId of subjectIds) {
+      for (const { subjectId, topics } of orders) {
+        const expected = topics.map(normalizeRegion);
         let confirmed = false;
         for (let attempt = 0; attempt < 3; attempt += 1) {
           const response = await fetch(
@@ -389,11 +414,13 @@ export function TopicSelector({
     event.stopPropagation();
     setDraggingTopicKey(null);
     setDragOverTopicKey(null);
-    if (!canReorderTopics) return;
+    moveTopic(sourceKey, normalizeRegion(targetTopic));
+  }
 
-    const targetKey = normalizeRegion(targetTopic);
+  function moveTopic(sourceKey: string, targetKey: string) {
+    if (!canReorderTopics) return;
     if (!targetKey || sourceKey === targetKey) return;
-    const keys = orderedOptions.map(normalizeRegion);
+    const keys = [...topicKeys];
     const sourceIndex = keys.indexOf(sourceKey);
     const targetIndex = keys.indexOf(targetKey);
     if (sourceIndex < 0 || targetIndex < 0) return;
@@ -610,13 +637,15 @@ export function TopicSelector({
 
   return (
     <TopicItemManagementProvider
+      key={topicOrderStorageKey}
+      partialIndex={partialIndex}
       enabled={allowCreate && subjectSelected}
       items={items}
       subjectIds={subjectIds}
       topics={options}
     >
       <div className="topic-selector-field studio-field-wide">
-        <span className={`topic-selector-label ${styles.topicGridTitle}`}>Tema (opcional)</span>
+        <span className={`topic-selector-label ${styles.topicGridTitle}`}>Tema</span>
         <div className="topic-selector-controls">
           {subjectSelected && options.length > 3 && (
             <div className={styles.topicSearch} role="search">
@@ -645,7 +674,7 @@ export function TopicSelector({
             </div>
           )}
           <div
-            aria-label="Seleccionar tema opcional"
+            aria-label="Seleccionar tema"
             aria-disabled={!interactive}
             className={`topic-selector-options ${styles.topicGrid}`}
             role="group"
@@ -658,11 +687,12 @@ export function TopicSelector({
               const expanded = expandedTopics.has(topicKey);
               return (
                 <div
+                  data-order-key={topicKey}
                   data-expanded={expanded}
                   className={`${styles.topicBlock} ${draggingTopicKey === topicKey ? styles.topicDragging : ""} ${dragOverTopicKey === topicKey && draggingTopicKey !== topicKey ? styles.topicDropTarget : ""}`}
                   key={topicKey}
                   onDragEnter={() => {
-                    if (canReorderTopics && draggingTopicKey !== topicKey) setDragOverTopicKey(topicKey);
+                    if (draggingTopicKey && canReorderTopics && draggingTopicKey !== topicKey) setDragOverTopicKey(topicKey);
                   }}
                   onDragOver={(event) => {
                     if (!canReorderTopics ||
@@ -676,16 +706,22 @@ export function TopicSelector({
                   onDrop={(event) => dropTopicOn(topic, event)}
                 >
                   <div className={styles.topicRow} data-topic-drag-preview="true">
+                    <input
+                      aria-label={`Seleccionar tema ${topic}`}
+                      checked={selected}
+                      className={styles.topicCheck}
+                      disabled={!interactive}
+                      type="checkbox"
+                      onChange={() => toggleTopic(topic)}
+                    />
                     <button
-                      aria-pressed={selected}
-                      className={`${styles.topicToggle} ${selected ? styles.topicToggleSelected : ""}`}
+                      aria-expanded={allowCreate ? expanded : undefined}
+                      aria-pressed={allowCreate ? undefined : selected}
+                      className={styles.topicToggle}
                       disabled={!interactive}
                       type="button"
-                      onClick={() => toggleTopic(topic)}
+                      onClick={() => allowCreate ? setTopicExpanded(topic, !expanded) : toggleTopic(topic)}
                     >
-                      <span className={styles.topicCheck} aria-hidden="true">
-                        {selected && <Check size={14} weight="bold" />}
-                      </span>
                       <span title={topic}>{topic}</span>
                     </button>
                     {allowCreate && (
@@ -695,6 +731,7 @@ export function TopicSelector({
                           className={styles.topicDragHandle}
                           disabled={!canReorderTopics}
                           draggable={canReorderTopics}
+                          {...reorderHandle(topicKeys, topicKey, moveTopic, setDragOverTopicKey)}
                           title={canReorderTopics
                             ? "Arrastra para cambiar el orden de los temas"
                             : deferredTopicSearch.trim()
@@ -777,7 +814,7 @@ export function TopicSelector({
                   ? options.length > 0 && deferredTopicSearch.trim()
                     ? "No hay temas que coincidan con la búsqueda."
                     : allowCreate
-                      ? "El tema es opcional. Puedes publicar directamente en la materia o añadir uno para organizar el contenido."
+                      ? "Esta materia todavía no tiene temas."
                       : "Esta materia no tiene temas. El contenido puede publicarse directamente en ella."
                   : "Selecciona primero una materia."}
               </p>

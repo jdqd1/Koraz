@@ -98,6 +98,7 @@
   background: transparent;
   padding: 0;
   color: #7b8494;
+  touch-action: none;
   cursor: grab;
   transition: background 150ms ease, color 150ms ease;
 }
@@ -229,4 +230,8 @@
   .moveButton {
     width: 30px;
   }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .item:not(:hover, :focus-within) .actions { opacity: 0; pointer-events: none; }
 }

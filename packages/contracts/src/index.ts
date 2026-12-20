@@ -322,6 +322,9 @@ export type RichTextNode =
     }
   | {
       attrs: {
+        figure?: number;
+        gallery?: string;
+        caption?: string;
         alt?: string | null;
         height?: number | null;
         src: string;
@@ -435,6 +438,9 @@ export const RichTextNodeSchema: z.ZodType<RichTextNode> = z.lazy(() =>
       .object({
         attrs: z
           .object({
+            figure: z.number().int().positive().max(999999).optional(),
+            gallery: z.uuid().optional(),
+            caption: z.string().trim().max(1000).optional(),
             alt: z.string().trim().max(500).nullable().optional(),
             height: z.number().int().positive().max(10_000).nullable().optional(),
             src: z.union([HttpsUrlSchema.max(2_048), z.string().regex(/^\/api\/guide-images\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/)]),

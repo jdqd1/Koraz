@@ -1,0 +1,42 @@
+import { z } from "zod";
+
+const coord = z.number().min(-100000).max(100000);
+const size = z.number().nonnegative().max(20000);
+const color = z.string().regex(/^(?:#[0-9a-f]{6}|transparent|)$/i);
+const shape = z.object({
+  left: coord, top: coord, width: size, height: size,
+  scaleX: coord.positive(), scaleY: coord.positive(), angle: coord,
+  flipX: z.boolean(), flipY: z.boolean(), opacity: z.number().min(0).max(1),
+  fill: color, backgroundColor: color, stroke: color.nullable(), strokeWidth: size,
+  strokeLineCap: z.enum(["round", "butt"]), strokeUniform: z.boolean(),
+  strokeDashArray: z.array(size).max(8).nullable(),
+});
+
+// Persist only the primitives the editor can create. Never revive remote images,
+// arbitrary Fabric classes, filters or nested objects from a submitted scene.
+const drawing = z.discriminatedUnion("type", [
+  shape.extend({ type: z.literal("Rect"), rx: size, ry: size }),
+  shape.extend({ type: z.literal("Ellipse"), rx: size, ry: size }),
+  shape.extend({ type: z.literal("Path"), path: z.array(z.union([
+    z.tuple([z.enum(["M", "L"]), coord, coord]),
+    z.tuple([z.literal("Q"), coord, coord, coord, coord]),
+  ])).min(2).max(16) }),
+  shape.extend({
+    type: z.literal("IText"), text: z.string().max(4000),
+    fontSize: size.positive().max(600),
+    fontFamily: z.enum(["Arial", "Verdana", "Georgia", "Courier New", "Times New Roman"]),
+    fontStyle: z.enum(["italic", "normal"]), fontWeight: z.enum(["bold", "normal"]),
+    textAlign: z.enum(["left", "center", "right"]),
+  }),
+]);
+
+export const composition = z.object({
+  base: z.string().startsWith("/api/guide-images/").refine(s => z.uuid().safeParse(s.slice("/api/guide-images/".length)).success),
+  scene: z.object({
+    crop: z.object({ left: size, top: size, width: size.positive(), height: size.positive() }).nullable(),
+    objects: z.array(drawing).max(300),
+  }),
+});
+export const editedImage = composition.extend({
+  image: z.string().startsWith("data:image/webp;base64,").max(11200000),
+});

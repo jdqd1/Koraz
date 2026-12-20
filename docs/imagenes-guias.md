@@ -14,3 +14,19 @@ El editor acepta una imagen JPG, PNG o WebP por operación, desde el botón de i
 La API admite 8 MiB y 16 megapíxeles por imagen estática. Procesa una conversión por proceso. Reserva el mayor de 2 GiB y el 10 % del volumen. Se genera WebP orientado de hasta 2400 píxeles por lado y, si el ancho supera 800 píxeles, otra versión de 800 píxeles. No se conserva el original. Usar figuras educativas desidentificadas y guardar por separado los originales que requieran fidelidad diagnóstica.
 
 Un archivo privado es accesible para quien lo subió con permisos de edición o para quien puede editar todo. Una imagen de una guía publicada en el catálogo se puede almacenar en caché durante 60 segundos. Eliminar la imagen del texto no borra el archivo del volumen. Revisar archivos sin referencia antes de eliminarlos para no romper borradores o versiones previas.
+
+## Figuras y referencias
+
+El número se asigna al insertar. En el título basta escribir el nombre de la estructura. El lector añade «Figura 1» y muestra debajo el pie opcional. El texto alternativo sigue siendo independiente. En una guía antigua, las figuras sin número reciben uno al abrir el documento y se conserva en la siguiente modificación guardada. Mover una figura conserva su número y duplicarla asigna otro.
+
+Escribir «figura 1» en el cuerpo de un párrafo activa el enlace en la vista previa y en el lector si existe la figura. Mantener la expresión en un mismo tramo de formato. Los enlaces existentes, el código en línea y las referencias bibliográficas se respetan. Al quitar una imagen conviene revisar sus menciones.
+
+Arrastrar al borde lateral de otra foto para agruparlas o soltar encima o debajo para mover. También se puede seleccionar la imagen y usar Agrupar, Separar y las flechas. El lector reúne únicamente las imágenes contiguas con el mismo identificador de carrusel. La vista ampliada conserva la navegación por gestos y teclado.
+
+## Edición y almacenamiento
+
+Editar abre Fabric.js bajo demanda para imágenes alojadas por Koraz. Texto permite modificar el título, el pie y la descripción. La base es la versión WebP completa de la primera subida. El editor guarda una versión nueva al aplicar cambios y la guía se guarda por separado. Los pasos de deshacer y rehacer permanecen en el navegador. Una composición tiene hasta 300 objetos y se almacena en composition.json con una referencia a la base. Solo quien subió el archivo con permisos de edición o quien tiene edición global puede recuperar la composición. El lector recibe el WebP final.
+
+En Publicar contenido, Almacenamiento de imágenes requiere poder subir y editar todo. El inventario suma los tamaños de archivos en carpetas de imagen válidas, incluye metadatos y composiciones, y compara por SHA-256 las versiones completas. Clasifica como copias las coincidencias adicionales. Las referencias incluyen guías actuales de todos los estados y las bases de composiciones. Un archivo sin referencia actual puede pertenecer a una versión anterior o a cambios pendientes. El panel es de solo lectura.
+
+Para publicar esta versión, desplegar primero la API con los contratos actualizados y después la web. No requiere migración de tablas. Conservar el volumen completo y verificar la restauración de las composiciones junto a sus imágenes base.

@@ -5,9 +5,9 @@ export async function POST(request: Request) {
   const session = await getApiRequestCookie();
   if (session.status !== "ready") return new Response(null, { status: 401 });
   const type = request.headers.get("content-type") ?? "";
-  if (!/^image\/(jpeg|webp|png)$/.test(type)) return new Response(null, { status: 415 });
+  if (type !== "application/json" && !/^image\/(jpeg|webp|png)$/.test(type)) return new Response(null, { status: 415 });
   const length = Number(request.headers.get("content-length"));
-  if (!length || length > 8 * 1024 ** 2) return new Response(null, { status: 413 });
+  if (!length || length > (type === "application/json" ? 12 : 8) * 1024 ** 2) return new Response(null, { status: 413 });
   if (request.headers.get("sec-fetch-site") === "cross-site") return new Response(null, { status: 403 });
   const result = await fetch(new URL("/v1/guide-images", getServerEnvironment().API_BASE_URL), {
     method: "POST",

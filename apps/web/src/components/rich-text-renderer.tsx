@@ -1,7 +1,8 @@
 "use client";
 
 import type { CSSProperties, ReactNode } from "react";
-import { Fragment } from "react";
+import { Fragment, useState } from "react";
+import { FigureStrip, FigureViewer, indexFigures, type Gallery } from "./guide-figures";
 import type { RichTextDocument } from "@cediah/contracts";
 import type { GuideTermOccurrence } from "@/lib/guide-terms";
 import {
@@ -260,6 +261,8 @@ function manifestPath(renderPath: string) {
 }
 
 export function RichTextRenderer({ className, document }: RichTextRendererProps) {
+  const [viewer, setViewer] = useState<Gallery | null>(null);
+  const figures = indexFigures(document, safeImageSource);
   const nextHeadingId = createStableHeadingIdGenerator();
   const citationIndex = buildGuideCitationIndex(document);
   const termContext = useGuideTermContext();
@@ -272,6 +275,31 @@ export function RichTextRenderer({ className, document }: RichTextRendererProps)
     if (node.type === "text") {
       const sourcePath = manifestPath(path);
       const occurrences = termContext.occurrencesForPath(sourcePath);
+      if (!inBibliography && figures.numbers.size && typeof node.text === "string" &&
+          !(Array.isArray(node.marks) && node.marks.some((m) => ["link", "code"].includes(m.type)))) {
+        const pieces: ReactNode[] = [];
+        const value = node.text;
+        let cursor = 0;
+        const part = (end: number) => {
+          if (cursor === end) return;
+          const terms = occurrences.filter((t) => t.s >= cursor && t.e <= end)
+            .map((t) => ({ ...t, s: t.s - cursor, e: t.e - cursor }));
+          pieces.push(<Fragment key={"p" + cursor}>{renderInteractiveText(
+            textNodeWithValue(node, value.slice(cursor, end)), terms, citationIndex.references, true)}</Fragment>);
+        };
+        for (const match of value.matchAll(/\bfigura\s+(\d+)\b/gi)) {
+          const entry = figures.numbers.get(Number(match[1]));
+          if (!entry) continue;
+          part(match.index);
+          pieces.push(<button type="button" className="figure-ref" key={match.index}
+            onClick={() => setViewer(entry)}>{applyMarks(match[0], Array.isArray(node.marks) ? node.marks : [])}</button>);
+          cursor = match.index + match[0].length;
+        }
+        if (cursor) {
+          part(value.length);
+          return <span data-guide-term-path={sourcePath} key={path}>{pieces}</span>;
+        }
+      }
       return (
         <span data-guide-term-path={sourcePath} key={path}>
           {renderInteractiveText(node, occurrences, citationIndex.references, !inBibliography)}
@@ -393,31 +421,8 @@ export function RichTextRenderer({ className, document }: RichTextRendererProps)
       case "hardBreak":
         return <br key={path} />;
       case "image": {
-        const src = safeImageSource(attributesOf(node)?.src);
-        if (!src) return null;
-        const attrs = attributesOf(node);
-        const width = typeof attrs?.width === "number" ? attrs.width : undefined;
-        const height = typeof attrs?.height === "number" ? attrs.height : undefined;
-        const responsive = src.startsWith("/api/guide-images/") && width && width > 800;
-        const alt = stringAttribute(node, "alt") ?? "";
-        const title = stringAttribute(node, "title") ?? undefined;
-        return (
-          // Rich guide images may use user-uploaded HTTPS hosts unknown at build time.
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            alt={alt}
-            className="rich-guide-image"
-            width={width}
-            height={height}
-            srcSet={responsive ? src + "?size=small 800w, " + src + " " + width + "w" : undefined}
-            sizes={responsive ? "(max-width: 800px) 100vw, 800px" : undefined}
-            decoding="async"
-            key={path}
-            loading="lazy"
-            src={src}
-            title={title}
-          />
-        );
+        const entry = figures.paths.get(path);
+        return entry?.index === 0 ? <FigureStrip key={path} photos={entry.photos} open={setViewer} /> : null;
       }
       default:
         // Unsupported wrappers never become DOM elements, but their supported
@@ -427,5 +432,5 @@ export function RichTextRenderer({ className, document }: RichTextRendererProps)
   };
 
   const rootClassName = ["rich-guide-document", className].filter(Boolean).join(" ");
-  return <div className={rootClassName}>{renderNode(document, "root", 0)}</div>;
+  return <div className={rootClassName}>{renderNode(document, "root", 0)}{viewer && <FigureViewer entry={viewer} close={() => setViewer(null)} />}</div>;
 }

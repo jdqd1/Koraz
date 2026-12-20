@@ -13,7 +13,7 @@ import {
   X,
 } from "@phosphor-icons/react";
 import type { StudyCatalogItem, Subject } from "@cediah/contracts";
-import { type MouseEvent, useEffect, useMemo, useState } from "react";
+import { type MouseEvent, useMemo, useState } from "react";
 import {
   isStudyContentKind,
   publishedContentHref,
@@ -27,6 +27,7 @@ import {
   studyItemSearchText,
   studyItemTopics,
 } from "@/lib/study-catalog";
+import { orderTopicGroups, useSubjectContentOrder } from "@/lib/use-subject-content-order";
 import { AppShell } from "./app-shell";
 import { IconBackLink } from "./compact-navigation";
 import { ContentResourceList } from "./content-resource-list";
@@ -98,15 +99,7 @@ export function SubjectDetailScreen({
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [search, setSearch] = useState("");
-  const [topicOrders, setTopicOrders] = useState<Record<string, string[]>>(() =>
-    Object.fromEntries((initialContentOrder?.topics ?? []).map((entry) => [
-      normalize(entry.topic),
-      entry.contentIds,
-    ])),
-  );
-  const [topicDisplayOrder, setTopicDisplayOrder] = useState<string[]>(
-    initialContentOrder?.topicOrder ?? [],
-  );
+  const order = useSubjectContentOrder(subject.id, initialContentOrder);
   const requestedKind = searchParams.get("tipo");
   const kind = isStudyContentKind(requestedKind) ? requestedKind : undefined;
   const topic = searchParams.get("tema")?.trim() ?? "";
@@ -129,9 +122,9 @@ export function SubjectDetailScreen({
   }, [kindItems, search, searching, topic]);
   const orderedTopicItems = useMemo(
     () => topic
-      ? applyContentIdOrder(filteredItems, topicOrders[normalize(topic)] ?? [])
+      ? applyContentIdOrder(filteredItems, order?.topics.find((entry) => normalize(entry.topic) === normalize(topic))?.contentIds ?? [])
       : filteredItems,
-    [filteredItems, topic, topicOrders],
+    [filteredItems, topic, order],
   );
   const topicGroups = useMemo(() => {
     const groups = new Map<string, { name: string; items: StudyCatalogItem[] }>();
@@ -143,51 +136,12 @@ export function SubjectDetailScreen({
         else groups.set(key, { name, items: [item] });
       }
     }
-    const order = new Map(topicDisplayOrder.map((name, index) => [normalize(name), index]));
-    return [...groups.values()].sort((left, right) => {
-      const leftOrder = order.get(normalize(left.name));
-      const rightOrder = order.get(normalize(right.name));
-      if (leftOrder !== undefined && rightOrder !== undefined) return leftOrder - rightOrder;
-      if (leftOrder !== undefined) return -1;
-      if (rightOrder !== undefined) return 1;
-      return left.name.localeCompare(right.name, "es");
-    });
-  }, [filteredItems, topicDisplayOrder]);
+    return orderTopicGroups([...groups.values()], order?.topicOrder);
+  }, [filteredItems, order]);
   const ungroupedItems = useMemo(
     () => filteredItems.filter((item) => studyItemTopics(item).length === 0),
     [filteredItems],
   );
-
-  useEffect(() => {
-    let cancelled = false;
-    void fetch(`/api/content-order?subjectId=${encodeURIComponent(subject.id)}`, { cache: "no-store" })
-      .then(async (response) => ({
-        body: await response.json().catch(() => null) as unknown,
-        ok: response.ok,
-      }))
-      .then(({ body, ok }) => {
-        if (cancelled || !ok || !body || typeof body !== "object" || !("topics" in body)) return;
-        const topics = Array.isArray(body.topics) ? body.topics : [];
-        const next: Record<string, string[]> = {};
-        for (const entry of topics) {
-          if (!entry || typeof entry !== "object" || !("topic" in entry) || !("contentIds" in entry)) continue;
-          if (typeof entry.topic !== "string" || !Array.isArray(entry.contentIds)) continue;
-          next[normalize(entry.topic)] = entry.contentIds.filter(
-            (id: unknown): id is string => typeof id === "string",
-          );
-        }
-        const displayOrder = "topicOrder" in body && Array.isArray(body.topicOrder)
-          ? body.topicOrder.filter((name: unknown): name is string => typeof name === "string")
-          : [];
-        setTopicOrders(next);
-        setTopicDisplayOrder(displayOrder);
-      })
-      .catch(() => undefined);
-
-    return () => {
-      cancelled = true;
-    };
-  }, [subject.id]);
 
   function navigate(event: MouseEvent<HTMLAnchorElement>, href: string) {
     const targetKind = new URL(href, window.location.origin).searchParams.get("tipo");

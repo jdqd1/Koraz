@@ -1,0 +1,186 @@
+import dynamic from "next/dynamic";
+import { createPortal } from "react-dom";
+import Image from "@tiptap/extension-image";
+import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps, type Editor } from "@tiptap/react";
+import { NodeSelection } from "@tiptap/pm/state";
+import type { EditorView } from "@tiptap/pm/view";
+import { useState, useEffect, useRef } from "react";
+import { ArrowDown, ArrowUp, Copy, DotsSixVertical, Trash } from "@phosphor-icons/react";
+
+const FigureEditor = dynamic(() => import("./figure-editor"), { ssr: false });
+
+function nextNumber(editor: Editor) {
+  let number = 1;
+  editor.state.doc.descendants((node) => {
+    if (node.type.name === "image") number = Math.max(number, (node.attrs.figure ?? 0) + 1);
+  });
+  return number;
+}
+
+export function insertFigure(editor: Editor, attrs: Record<string, unknown>) {
+  return editor.chain().focus().insertContent({ type: "image", attrs: { ...attrs, figure: nextNumber(editor) } }).run();
+}
+
+function move(view: EditorView, from: number, destination: number, group: string | null, target?: number) {
+  const { state } = view;
+  const node = state.doc.nodeAt(from);
+  if (node?.type.name !== "image") return;
+  const tr = state.tr;
+  if (target !== undefined) {
+    const other = state.doc.nodeAt(target);
+    if (other?.type.name !== "image" || from === target) return;
+    tr.setNodeMarkup(target, undefined, { ...other.attrs, gallery: group });
+  }
+  tr.delete(from, from + 1);
+  const pos = tr.mapping.map(destination);
+  tr.insert(pos, node.type.create({ ...node.attrs, gallery: group }));
+  tr.setSelection(NodeSelection.create(tr.doc, pos));
+  view.dispatch(tr.scrollIntoView());
+}
+
+function startMove(event: React.PointerEvent<HTMLDivElement>, editor: Editor, from: number) {
+  if (event.button !== 0 || !editor.isEditable) return;
+  if (event.pointerType === "touch" && !(event.target as Element).closest("svg")) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const handle = event.currentTarget;
+  const view = editor.view;
+  const doc = view.state.doc;
+  const start = { x: event.clientX, y: event.clientY };
+  const abort = new AbortController();
+  let hint: HTMLElement | null = null;
+  let dragged = false;
+  function clear() {
+    hint?.removeAttribute("data-side");
+    hint = null;
+  }
+  function destination(e: PointerEvent) {
+    clear();
+    if (editor.isDestroyed || doc !== view.state.doc) return;
+    if (!dragged && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 5) return;
+    dragged = true;
+    const hit = document.elementFromPoint(e.clientX, e.clientY);
+    if (!hit || !view.dom.contains(hit)) return;
+    const block = hit.closest<HTMLElement>(".figure-drag, p, h1, h2, h3, h4, h5, h6, blockquote, li, table");
+    if (!block) return;
+    const rect = block.getBoundingClientRect();
+    const x = (e.clientX - rect.left) / rect.width;
+    const y = (e.clientY - rect.top) / rect.height;
+    let target = -1;
+    doc.descendants((node, pos) => {
+      if (node.isBlock && view.nodeDOM(pos)?.contains(block)) target = pos;
+    });
+    if (target < 0 || target === from) return;
+    const other = doc.nodeAt(target)!;
+    const lateral = other.type.name === "image" && (x < .28 || x > .72);
+    const after = lateral ? x >= .5 : y >= .5;
+    const pos = target + (after ? other.nodeSize : 0);
+    const resolved = doc.resolve(pos);
+    if (!resolved.parent.canReplaceWith(resolved.index(), resolved.index(), doc.nodeAt(from)!.type)) return;
+    hint = block;
+    hint.dataset.side = lateral ? (after ? "right" : "left") : (after ? "bottom" : "top");
+    return { pos, group: lateral ? other.attrs.gallery || crypto.randomUUID() : null, target: lateral ? target : undefined };
+  }
+  function cancel() {
+    abort.abort();
+    clear();
+    handle.removeAttribute("data-moving");
+  }
+  const options = { signal: abort.signal };
+  window.addEventListener("pointermove", e => {
+    destination(e);
+    if (dragged) handle.dataset.moving = "true";
+  }, options);
+  window.addEventListener("pointercancel", cancel, options);
+  window.addEventListener("blur", cancel, options);
+  window.addEventListener("keydown", e => { if (e.key === "Escape") cancel(); }, options);
+  window.addEventListener("pointerup", e => {
+    const drop = destination(e);
+    cancel();
+    if (drop) move(view, from, drop.pos, drop.group, drop.target);
+    else if (!dragged && !editor.isDestroyed) editor.chain().focus().setNodeSelection(from).run();
+  }, options);
+}
+
+function FigureNode({ node, editor, getPos, updateAttributes, deleteNode }: NodeViewProps) {
+  const container = useRef<HTMLDivElement>(null);
+  const [active, setActive] = useState(false);
+  useEffect(() => {
+    if (!active) return;
+    const hide = (e: PointerEvent) => {
+      if (!container.current?.contains(e.target as Node)) setActive(false);
+    };
+    document.addEventListener("pointerdown", hide, true);
+    return () => document.removeEventListener("pointerdown", hide, true);
+  }, [active]);
+  const [editing, setEditing] = useState(false);
+  const [details, setDetails] = useState(false);
+  const attrs = node.attrs;
+  const pos = getPos();
+  if (pos === undefined) return <NodeViewWrapper />;
+  const at = editor.state.doc.resolve(pos);
+  const before = at.nodeBefore;
+  const after = editor.state.doc.resolve(pos + 1).nodeAfter;
+  const previous = before?.type.name === "image" ? before : null;
+  const next = after?.type.name === "image" ? after : null;
+  const grouped = attrs.gallery && (previous?.attrs.gallery === attrs.gallery || next?.attrs.gallery === attrs.gallery);
+  function shift(direction: -1 | 1) {
+    const sibling = direction < 0 ? before : after;
+    if (!sibling || pos === undefined) return;
+    move(editor.view, pos, direction < 0 ? pos - sibling.nodeSize : pos + 1 + sibling.nodeSize,
+      sibling.attrs.gallery === attrs.gallery ? attrs.gallery : null);
+  }
+  return <NodeViewWrapper ref={container} className="figure-node" data-group={attrs.gallery || undefined} contentEditable={false}>
+    <div className="figure-drag" tabIndex={0} role="button" aria-label={"Opciones de figura " + attrs.figure}
+      onKeyDown={e => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); setActive(true); }
+        if (e.key === "Escape") setActive(false);
+      }}
+      onPointerDown={e => startMove(e, editor, pos)} onClick={(event) => {
+      setActive(true);
+      event.stopPropagation();
+      editor.chain().focus().setNodeSelection(pos).run();
+    }}>
+      <DotsSixVertical aria-hidden />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={attrs.src} alt={attrs.alt || ""} draggable={false} />
+      <div>Figura {attrs.figure}{attrs.title && ": " + attrs.title}{grouped && <small> · Carrusel</small>}</div>
+      {attrs.caption && <small>{attrs.caption}</small>}
+    </div>
+    {editing && createPortal(<FigureEditor src={attrs.src} close={() => setEditing(false)}
+      save={result => updateAttributes(result)} />, document.body)}
+    {active && editor.isEditable && <div className="figure-actions" onMouseDown={(e) => {
+      if ((e.target as Element).closest("button")) e.preventDefault();
+    }}>
+      {attrs.src.startsWith("/api/guide-images/") && <button type="button" onClick={() => setEditing(true)}>Editar</button>}
+      <button type="button" onClick={() => setDetails(!details)}>Texto</button>
+      <button type="button" disabled={!before} aria-label="Mover arriba" onClick={() => shift(-1)}><ArrowUp /></button>
+      <button type="button" disabled={!after} aria-label="Mover abajo" onClick={() => shift(1)}><ArrowDown /></button>
+      {grouped ? <button type="button" onClick={() => {
+        let end = pos + 1;
+        while (editor.state.doc.resolve(end).nodeAfter?.attrs.gallery === attrs.gallery) end++;
+        move(editor.view, pos, end, null);
+      }}>Separar</button> : (previous || next) && <button type="button" onClick={() =>
+        move(editor.view, pos, pos, (previous ?? next)?.attrs.gallery || crypto.randomUUID(), previous ? pos - 1 : pos + 1)
+      }>Agrupar</button>}
+      <button type="button" aria-label="Duplicar imagen" onClick={() => editor.commands.insertContentAt(pos + 1, {
+        type: "image", attrs: { ...attrs, figure: nextNumber(editor) },
+      })}><Copy /></button>
+      <button type="button" aria-label="Eliminar imagen" onClick={deleteNode}><Trash /></button>
+      {details && <div className="figure-fields">
+        {Object.entries({ title: "Título", caption: "Pie de foto", alt: "Descripción alternativa" }).map(([field, label]) =>
+          <label key={field}>{label}<input value={attrs[field] ?? ""} maxLength={field === "caption" ? 1000 : 500}
+            onChange={(e) => updateAttributes({ [field]: e.target.value })} /></label>)}
+      </div>}
+    </div>}
+  </NodeViewWrapper>;
+}
+
+export const GuideImage = Image.extend({
+  addAttributes() {
+    return { ...this.parent?.(), figure: { default: null, rendered: false },
+      gallery: { default: null, rendered: false }, caption: { default: null, rendered: false } };
+  },
+  addNodeView() { return ReactNodeViewRenderer(FigureNode); },
+  draggable: false,
+});

@@ -16,8 +16,9 @@ it("converts only permitted images, protects drafts and serves published variant
   try {
     await app.register(guideImages, {
       root,
-      editor: async ({ headers }) => headers.authorization ? { id: headers.authorization, all: false } : null,
+      editor: async ({ headers }) => headers.authorization ? { id: headers.authorization, all: headers.authorization === "admin" } : null,
       published: async () => published,
+      references: async () => [],
     });
     const payload = await sharp({ create: { width: 1200, height: 900, channels: 3, background: "red" } })
       .jpeg().withMetadata({ orientation: 6 }).toBuffer();
@@ -39,7 +40,26 @@ it("converts only permitted images, protects drafts and serves published variant
     const metadata = await sharp(image.rawPayload).metadata();
     expect(metadata).toMatchObject({ format: "webp", width: 900, height: 1200 });
     expect(metadata.exif).toBeUndefined();
+    expect((await app.inject({ url: url + "/composition", headers: { authorization: "other" } })).statusCode).toBe(404);
+    expect((await app.inject({ url: url + "/composition", headers })).json()).toEqual({ base: attrs.src, scene: null });
+    const drawing = { base: attrs.src, scene: { crop: null, objects: [] },
+      image: "data:image/webp;base64," + image.rawPayload.toString("base64") };
+    const post = { method: "POST" as const, url: "/v1/guide-images", headers: { authorization: "owner" }, payload: drawing };
+    expect((await app.inject({ ...post, headers: { authorization: "other" } })).statusCode).toBe(403);
+    expect((await app.inject({ ...post, payload: { ...drawing, scene: { crop: null, objects: [{ type: "Image" }] } } })).statusCode).toBe(422);
+    const result = await app.inject(post);
+    expect(result.statusCode).toBe(201);
+    const edited = result.json().src.replace("/api/", "/v1/");
+    expect(edited).not.toBe(url);
+    expect((await app.inject({ url: edited + "/composition", headers })).json()).toEqual({ base: attrs.src, scene: drawing.scene });
+    const storage = "/v1/guide-images/storage";
+    expect((await app.inject({ url: storage, headers })).statusCode).toBe(403);
+    const report = await app.inject({ url: storage, headers: { authorization: "admin" } });
+    expect(report.json().images).toHaveLength(2);
+    expect(report.json().images).toContainEqual(expect.objectContaining({ src: attrs.src, derivatives: 1,
+      full: image.rawPayload.length, bytes: expect.any(Number) }));
     published = true;
+    expect((await app.inject({ url: edited + "/composition" })).statusCode).toBe(404);
     const small = await app.inject({ url: url + "?size=small" });
     expect(small.headers["content-type"]).toBe("image/webp");
     expect((await sharp(small.rawPayload).metadata()).width).toBe(800);

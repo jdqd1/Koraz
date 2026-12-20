@@ -40,7 +40,7 @@ import {
 } from "@phosphor-icons/react";
 import Highlight from "@tiptap/extension-highlight";
 import { GuideImageDialog } from "./guide-image-dialog";
-import Image from "@tiptap/extension-image";
+import { GuideImage, insertFigure } from "./guide-image-node";
 import Link from "@tiptap/extension-link";
 import Placeholder from "@tiptap/extension-placeholder";
 import TextAlign from "@tiptap/extension-text-align";
@@ -184,8 +184,8 @@ const selectionToolbarOptions = { shift: { padding: 8 } };
 // Keep this callback stable. BubbleMenu updates its plugin whenever this prop
 // changes; recreating it on every editor transaction can otherwise create an
 // update/render loop when edit mode is enabled.
-function showBubbleMenuForSelection({ from, to }: { from: number; to: number }) {
-  return from !== to;
+function showBubbleMenuForSelection({ from, to, editor }: { from: number; to: number; editor: Editor }) {
+  return from !== to && !editor.isActive("image");
 }
 
 function guideDocument(draft: GuideDraft) {
@@ -263,6 +263,9 @@ function sanitizeEditorJson(content: JSONContent): JSONContent {
   } else if (content.type === "image") {
     node.attrs = {
       src: content.attrs?.src,
+      ...(content.attrs?.figure ? { figure: content.attrs.figure } : {}),
+      ...(content.attrs?.gallery ? { gallery: content.attrs.gallery } : {}),
+      ...(content.attrs?.caption ? { caption: content.attrs.caption } : {}),
       ...(content.attrs?.width ? { width: content.attrs.width } : {}),
       ...(content.attrs?.height ? { height: content.attrs.height } : {}),
       ...(content.attrs?.alt ? { alt: content.attrs.alt } : {}),
@@ -756,7 +759,7 @@ export function GuideEditorScreen({
   const [preview, setPreview] = useState(false);
   const canEditDocument = editable && status !== "published";
   // Published guides are archived by the parent flow before edit mode is enabled; keep this guard in sync.
-  const [editMode, setEditMode] = useState(() => isNew || !!focusIssue);
+  const [editMode, setEditMode] = useState(() => canEditDocument || isNew || !!focusIssue);
   const [editingTitle, setEditingTitle] = useState(false);
   const [outlineCollapsed, setOutlineCollapsed] = useState(false);
   const [companionsCollapsed, setCompanionsCollapsed] = useState(false);
@@ -833,12 +836,27 @@ export function GuideEditorScreen({
       Link.configure({ autolink: false, defaultProtocol: "https", openOnClick: false }),
       TextAlign.configure({ types: ["heading", "paragraph"] }),
       TableKit.configure({ table: { resizable: true, cellMinWidth: 64, View: GuideTableView } }),
-      Image.configure({ allowBase64: false }),
+      GuideImage.configure({ allowBase64: false }),
       Placeholder.configure({
         placeholder: "Pega aquí el contenido de tu guía en texto plano o comienza a escribir…",
       }),
     ],
     content: initialDocument as JSONContent,
+    onCreate({ editor }) {
+      const tr = editor.state.tr;
+      let number = 1;
+      editor.state.doc.descendants((node) => {
+        if (node.type.name === "image") number = Math.max(number, (node.attrs.figure ?? 0) + 1);
+      });
+      const seen = new Set<number>();
+      editor.state.doc.descendants((node, pos) => {
+        if (node.type.name !== "image") return;
+        if (!node.attrs.figure || seen.has(node.attrs.figure)) {
+          tr.setNodeMarkup(pos, undefined, { ...node.attrs, figure: number++ });
+        } else seen.add(node.attrs.figure);
+      });
+      if (tr.docChanged) editor.view.dispatch(tr.setMeta("addToHistory", false).setMeta("preventUpdate", true));
+    },
     editorProps: {
       attributes: {
         "aria-label": "Contenido de la guía",
@@ -1598,7 +1616,7 @@ export function GuideEditorScreen({
       {imageFile !== undefined && editor && (
         <GuideImageDialog initial={imageFile} close={() => setImageFile(undefined)}
           insert={(attrs) => !editor.isDestroyed && editor.isEditable &&
-            editor.chain().focus().setImage(attrs).run()} />
+            insertFigure(editor, attrs)} />
       )}
       <PlatformToast
         notice={interactionNotice ?? notice}
@@ -1714,9 +1732,12 @@ export function GuideEditorScreen({
           >
             <div onPasteCapture={handlePlainPaste}
               onDragOverCapture={(event) => {
-                if (event.dataTransfer.types.includes("Files")) event.preventDefault();
+                if (editor?.view.dragging || event.dataTransfer.types.includes("Files")) event.preventDefault();
               }}
               onDropCapture={(event) => {
+                // Browsers can expose local files even for a ProseMirror drag.
+                // Leave internal moves to the editor transaction, never to the upload dialog.
+                if (editor?.view.dragging || event.dataTransfer.getData("text/html").includes("data-pm-slice")) return;
                 const file = event.dataTransfer.files[0];
                 if (!file) return;
                 event.preventDefault();

@@ -1,3 +1,5 @@
+import { GuideDashboardScreen } from "@/components/guide-dashboard-screen";
+import { summarizeContentItem } from "@/lib/study-catalog";
 import { ContentStudio } from "@/components/content-studio";
 import { ContentDetailScreen } from "@/components/content-detail-screen";
 import { notFound } from "next/navigation";
@@ -75,7 +77,7 @@ const readerDocument = {
 } as RichTextDocument;
 
 
-export default async function LocalPage({ searchParams }: { searchParams: Promise<{ reader?: string }> }) {
+export default async function LocalPage({ searchParams }: { searchParams: Promise<{ reader?: string; ordering?: string }> }) {
   if (process.env.NODE_ENV !== "development") notFound();
   const items = structuredClone(dashboardGuides);
   const guide = items[1] as Extract<ContentItem, { kind: "guide" }>;
@@ -91,6 +93,16 @@ export default async function LocalPage({ searchParams }: { searchParams: Promis
     correctOptionIndex: 0,
     explanation: "Ejemplo de explicación de la respuesta.",
   }));
+  const { ordering } = await searchParams;
+  if (ordering) {
+    for (const [index, entry] of items.entries()) {
+      entry.subjectIds = guide.subjectIds;
+      entry.topic = ["Tórax", "Columna", "Tórax", "Cabeza", "Tórax"][index]!;
+    }
+    if (ordering === "student") {
+      return <GuideDashboardScreen available subjects={visualSubjects} guides={items.map(summarizeContentItem)} />;
+    }
+  }
   guide.status = "draft";
   if ((await searchParams).reader) return <ContentDetailScreen item={guide} trackView={false} />;
   return (

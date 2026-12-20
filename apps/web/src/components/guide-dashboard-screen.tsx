@@ -11,8 +11,10 @@ import {
 } from "@phosphor-icons/react";
 import type { StudyCatalogItem, Subject } from "@cediah/contracts";
 import { type MouseEvent, useMemo, useState } from "react";
+import { applyContentIdOrder } from "@/lib/content-order";
 import { publishedContentHref } from "@/lib/content-navigation";
 import { studyItemSearchText, studyItemTopics } from "@/lib/study-catalog";
+import { orderTopicGroups, useSubjectContentOrder } from "@/lib/use-subject-content-order";
 import { AppShell } from "./app-shell";
 import { IconBackLink } from "./compact-navigation";
 import { ContentResourceList } from "./content-resource-list";
@@ -88,6 +90,7 @@ export function GuideDashboardScreen({
   const selectedSlug = searchParams.get("asignatura")?.trim() ?? "";
   const selectedTopic = searchParams.get("tema")?.trim() ?? "";
   const selectedSubject = subjects.find((subject) => subject.slug === selectedSlug);
+  const order = useSubjectContentOrder(selectedSubject?.id);
   const isUnassigned = selectedSlug === UNASSIGNED;
   const hasSelection = Boolean(selectedSubject || isUnassigned);
   const buckets = useMemo(() => {
@@ -118,18 +121,20 @@ export function GuideDashboardScreen({
         else groups.set(key, { guides: [guide], name });
       }
     }
-    return [...groups.values()].sort((left, right) => left.name.localeCompare(right.name, "es"));
-  }, [selectedGuides]);
+    return orderTopicGroups([...groups.values()], order?.topicOrder);
+  }, [selectedGuides, order]);
   const ungroupedGuides = useMemo(
     () => selectedGuides.filter((guide) => guideTopics(guide).length === 0),
     [selectedGuides],
   );
   const topicGuides = useMemo(() => {
     if (!selectedTopic) return selectedGuides;
-    return selectedGuides.filter((guide) => (
+    const matching = selectedGuides.filter((guide) => (
       guideTopics(guide).some((topic) => normalize(topic) === normalize(selectedTopic))
     ));
-  }, [selectedGuides, selectedTopic]);
+    const ids = order?.topics.find((entry) => normalize(entry.topic) === normalize(selectedTopic))?.contentIds;
+    return applyContentIdOrder(matching, ids ?? []);
+  }, [selectedGuides, selectedTopic, order]);
   const visibleGuides = useMemo(() => {
     const search = normalize(query.trim());
     return topicGuides.filter((guide) => {

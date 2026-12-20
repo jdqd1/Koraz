@@ -1,3 +1,5 @@
+import { imageInventory } from "./guide-image-inventory.js";
+import { composition, editedImage } from "./guide-composition.js";
 import { randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { mkdir, readFile, rm, statfs, writeFile } from "node:fs/promises";
@@ -12,6 +14,7 @@ const formats = ["image/jpeg", "image/png", "image/webp"];
 type Editor = { id: string; all: boolean };
 type Options = {
   root?: string;
+  references?: () => Promise<{ title: string; src: string }[]>;
   editor: (request: FastifyRequest) => Promise<Editor | null>;
   published: (src: string) => Promise<boolean>;
 };
@@ -49,11 +52,37 @@ export async function guideImages(app: FastifyInstance, options: Options) {
   app.addContentTypeParser(formats, { parseAs: "buffer", bodyLimit: limit },
     (_request, body, done) => done(null, body));
 
-  app.post<{ Body: Buffer }>("/v1/guide-images", {
-    bodyLimit: limit,
+  let pending: ReturnType<typeof imageInventory> | undefined;
+  app.get("/v1/guide-images/storage", async (request, reply) => {
+    reply.header("Cache-Control", "private, no-store");
+    if (!(await options.editor(request))?.all) return reply.code(403).send();
+    if (!root || !options.references) return reply.code(503).send();
+    pending ??= options.references().then(refs => imageInventory(root, refs))
+      .finally(() => { pending = undefined; });
+    return pending;
+  });
+
+  async function canEdit(id: string, actor: Editor) {
+    if (!root || !z.uuid().safeParse(id).success) return false;
+    const metadata = await readFile(join(root, id, "meta.json"), "utf8").catch(() => null);
+    return metadata && (actor.all || JSON.parse(metadata).owner === actor.id);
+  }
+
+  app.get<{ Params: { id: string } }>("/v1/guide-images/:id/composition", async (request, reply) => {
+    reply.header("Cache-Control", "private, no-store");
+    const actor = await options.editor(request);
+    const { id } = request.params;
+    if (!root || !actor || !await canEdit(id, actor)) return reply.code(404).send();
+    const meta = JSON.parse(await readFile(join(root, id, "meta.json"), "utf8"));
+    if (!meta.editable) return { base: "/api/guide-images/" + id, scene: null };
+    return composition.parse(JSON.parse(await readFile(join(root, id, "composition.json"), "utf8")));
+  });
+
+  app.post<{ Body: unknown }>("/v1/guide-images", {
+    bodyLimit: 12 * 1024 ** 2,
     async onRequest(request, reply) {
       reply.header("Cache-Control", "no-store");
-      if (!formats.includes(request.headers["content-type"] ?? "")) return reply.code(415).send();
+      if (![...formats, "application/json"].includes(request.headers["content-type"] ?? "")) return reply.code(415).send();
       const actor = await options.editor(request);
       if (!actor) return reply.code(403).send();
       owners.set(request, actor.id);
@@ -68,7 +97,21 @@ export async function guideImages(app: FastifyInstance, options: Options) {
       if (disk.bavail * disk.bsize < 2 * 1024 ** 3 || disk.bavail < disk.blocks * 0.1) {
         return reply.code(507).send();
       }
-      const output = await convert(request.body, request.headers["content-type"]!).catch(() => null);
+      let input = request.body;
+      let type = request.headers["content-type"]!;
+      let drawing;
+      if (type === "application/json") {
+        const parsed = editedImage.safeParse(input);
+        if (!parsed.success) return reply.code(422).send();
+        const { base, scene, image } = parsed.data;
+        const actor = await options.editor(request);
+        if (!actor || !await canEdit(base.split("/").pop()!, actor)) return reply.code(403).send();
+        drawing = { base, scene };
+        input = Buffer.from(image.slice("data:image/webp;base64,".length), "base64");
+        type = "image/webp";
+      }
+      if (!Buffer.isBuffer(input) || input.length > limit) return reply.code(413).send();
+      const output = await convert(input, type).catch(() => null);
       if (!output) return reply.code(422).send();
       const { full, small } = output;
       const id = randomUUID();
@@ -77,7 +120,8 @@ export async function guideImages(app: FastifyInstance, options: Options) {
       try {
         await writeFile(join(folder, "full.webp"), full.data);
         if (small) await writeFile(join(folder, "small.webp"), small);
-        await writeFile(join(folder, "meta.json"), JSON.stringify({ owner: owners.get(request), small: !!small }));
+        if (drawing) await writeFile(join(folder, "composition.json"), JSON.stringify(drawing));
+        await writeFile(join(folder, "meta.json"), JSON.stringify({ editable: !!drawing, owner: owners.get(request), small: !!small }));
       } catch (error) {
         await rm(folder, { recursive: true, force: true });
         throw error;
