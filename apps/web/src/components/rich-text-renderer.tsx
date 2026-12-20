@@ -395,6 +395,10 @@ export function RichTextRenderer({ className, document }: RichTextRendererProps)
       case "image": {
         const src = safeImageSource(attributesOf(node)?.src);
         if (!src) return null;
+        const attrs = attributesOf(node);
+        const width = typeof attrs?.width === "number" ? attrs.width : undefined;
+        const height = typeof attrs?.height === "number" ? attrs.height : undefined;
+        const responsive = src.startsWith("/api/guide-images/") && width && width > 800;
         const alt = stringAttribute(node, "alt") ?? "";
         const title = stringAttribute(node, "title") ?? undefined;
         return (
@@ -403,6 +407,10 @@ export function RichTextRenderer({ className, document }: RichTextRendererProps)
           <img
             alt={alt}
             className="rich-guide-image"
+            width={width}
+            height={height}
+            srcSet={responsive ? src + "?size=small 800w, " + src + " " + width + "w" : undefined}
+            sizes={responsive ? "(max-width: 800px) 100vw, 800px" : undefined}
             decoding="async"
             key={path}
             loading="lazy"

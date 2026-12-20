@@ -31,6 +31,7 @@ COPY --from=build --chown=cediah:cediah /app/packages/contracts/package.json ./p
 COPY --from=build --chown=cediah:cediah /app/packages/contracts/node_modules ./packages/contracts/node_modules
 COPY --from=build --chown=cediah:cediah /app/packages/contracts/dist ./packages/contracts/dist
 
+RUN mkdir -p /var/lib/koraz/guide-images && chown cediah:cediah /var/lib/koraz/guide-images
 USER cediah
 WORKDIR /app/apps/api
 EXPOSE 4000

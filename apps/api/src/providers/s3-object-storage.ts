@@ -2,7 +2,6 @@ import {
   DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
-  PutObjectCommand,
   S3Client,
   type HeadObjectCommandOutput,
   type GetObjectCommandOutput,
@@ -16,8 +15,7 @@ const maximumObjectKeyBytes = 1_024;
 type S3ObjectCommand =
   | DeleteObjectCommand
   | GetObjectCommand
-  | HeadObjectCommand
-  | PutObjectCommand;
+  | HeadObjectCommand;
 
 export type S3CommandClient = {
   send(command: S3ObjectCommand, options?: { abortSignal?: AbortSignal }): Promise<unknown>;
@@ -25,7 +23,7 @@ export type S3CommandClient = {
 
 type PresignRequest = (
   client: S3CommandClient,
-  command: GetObjectCommand | PutObjectCommand,
+  command: GetObjectCommand,
   expiresInSeconds: number,
 ) => Promise<string>;
 
@@ -50,12 +48,6 @@ export type StoredObject = {
 export type S3ObjectStorage = {
   bucket: string;
   createDownloadUrl(input: { expiresInSeconds: number; key: string }): Promise<string>;
-  createUploadUrl(input: {
-    contentType?: string;
-    expiresInSeconds: number;
-    key: string;
-    metadata?: Readonly<Record<string, string>>;
-  }): Promise<string>;
   headObject(key: string): Promise<StoredObject | null>;
   hashObject(input: { key: string; maxBytes: number }): Promise<{ sha256: string; sizeBytes: number; contentType?: string } | null>;
   removeObject(key: string): Promise<void>;
@@ -89,20 +81,6 @@ function assertLifetime(expiresInSeconds: number): void {
     expiresInSeconds > maximumPresignedUrlLifetimeSeconds
   ) {
     throw new Error("Invalid presigned URL lifetime");
-  }
-}
-
-function assertContentType(contentType: string): void {
-  if (!/^[\w!#$&^_.+-]+\/[\w!#$&^_.+-]+$/i.test(contentType)) {
-    throw new Error("Invalid object content type");
-  }
-}
-
-function assertMetadata(metadata: Readonly<Record<string, string>>): void {
-  for (const [key, value] of Object.entries(metadata)) {
-    if (!/^[a-z0-9][a-z0-9_-]{0,127}$/i.test(key) || value.length > 1_024 || /[\r\n\0]/.test(value)) {
-      throw new Error("Invalid object metadata");
-    }
   }
 }
 
@@ -164,24 +142,6 @@ export function createS3ObjectStorage(
       return presign(
         client,
         new GetObjectCommand({ Bucket: configuration.bucket, Key: input.key }),
-        input.expiresInSeconds,
-      );
-    },
-
-    async createUploadUrl(input) {
-      assertObjectKey(input.key);
-      assertLifetime(input.expiresInSeconds);
-      if (input.contentType) assertContentType(input.contentType);
-      if (input.metadata) assertMetadata(input.metadata);
-
-      return presign(
-        client,
-        new PutObjectCommand({
-          Bucket: configuration.bucket,
-          Key: input.key,
-          ...(input.contentType ? { ContentType: input.contentType } : {}),
-          ...(input.metadata ? { Metadata: input.metadata } : {}),
-        }),
         input.expiresInSeconds,
       );
     },

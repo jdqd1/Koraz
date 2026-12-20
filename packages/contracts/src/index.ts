@@ -202,7 +202,7 @@ export type SubjectCreateRequest = z.infer<typeof SubjectCreateRequestSchema>;
 const HttpsUrlSchema = z
   .string()
   .url()
-  .refine((value) => new URL(value).protocol === "https:", {
+  .refine((value) => URL.canParse(value) && new URL(value).protocol === "https:", {
     message: "Only HTTPS URLs are accepted",
   });
 
@@ -437,7 +437,7 @@ export const RichTextNodeSchema: z.ZodType<RichTextNode> = z.lazy(() =>
           .object({
             alt: z.string().trim().max(500).nullable().optional(),
             height: z.number().int().positive().max(10_000).nullable().optional(),
-            src: HttpsUrlSchema.max(2_048),
+            src: z.union([HttpsUrlSchema.max(2_048), z.string().regex(/^\/api\/guide-images\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/)]),
             title: z.string().trim().max(500).nullable().optional(),
             width: z.number().int().positive().max(10_000).nullable().optional(),
           })
@@ -864,21 +864,8 @@ export const ContentAssetUploadRequestSchema = z
         message: "fileName must be a file basename",
       }),
     fileSizeBytes: z.number().int().positive().max(500_000_000),
-    kind: ContentAssetKindSchema,
-    mimeType: ContentAssetMimeTypeSchema,
-  })
-  .superRefine((file, context) => {
-    const matchesKind =
-      (file.kind === "document" && file.mimeType === "application/pdf") ||
-      (file.kind === "image" && file.mimeType.startsWith("image/"));
-
-    if (!matchesKind) {
-      context.addIssue({
-        code: "custom",
-        message: "mimeType must match the asset kind",
-        path: ["mimeType"],
-      });
-    }
+    kind: z.literal("document"),
+    mimeType: z.literal("application/pdf"),
   });
 
 export const ContentAssetUploadResponseSchema = z.object({

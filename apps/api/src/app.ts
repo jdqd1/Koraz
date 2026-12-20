@@ -1,4 +1,5 @@
 import { createHmac, randomUUID } from "node:crypto";
+import { guideImages, publishedImage } from "./guide-images.js";
 import cors from "@fastify/cors";
 import helmet from "@fastify/helmet";
 import Fastify, {
@@ -365,6 +366,17 @@ export async function buildApp(
       }
       callback(new Error("Origin not allowed"), false);
     },
+  });
+
+  await app.register(guideImages, {
+    root: process.env.GUIDE_IMAGE_DIR,
+    async editor(request) {
+      const actor = await resolveEditorUser(toIdentityRequest(request.headers), identityProvider, contentProvider);
+      return actor.kind === "authenticated" && actor.capabilities.canUpload
+        ? { id: actor.user.id, all: actor.capabilities.canEditAll }
+        : null;
+    },
+    published: (src) => pool ? publishedImage(pool, src) : Promise.resolve(false),
   });
 
   await registerContentTopicEditorRoutes(app, {

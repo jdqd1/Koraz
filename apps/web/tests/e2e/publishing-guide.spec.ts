@@ -255,3 +255,52 @@ test("edita tablas con arrastre de columnas y de la tabla completa", async ({ pa
   await page.getByLabel("Vista previa de lector").click();
   await expect(page.locator(".rich-guide-table col").first()).toHaveAttribute("style", /width/);
 });
+
+test("inserta una imagen local y conserva su descripción en el lector", async ({ page }) => {
+  await openEditor(page);
+  await page.addStyleTag({ content: "nextjs-portal { display: none }" });
+  await page.getByLabel("Editar la guía", { exact: true }).click();
+  const src = "/api/guide-images/7927c987-fd60-427b-826e-2ff05571b91e";
+  const buffer = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
+  await page.route("**/api/guide-images", (route) => {
+    expect(route.request().postDataBuffer()).toEqual(buffer);
+    return route.fulfill({ status: 201, json: { src, width: 1200, height: 900 } });
+  });
+  await page.route("**/api/guide-images/*", (route) => route.fulfill({ body: buffer, contentType: "image/png" }));
+  await page.getByLabel("Insertar imagen", { exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Insertar imagen" });
+  await dialog.locator("input[type=file]").setInputFiles({ name: "figura.png", mimeType: "image/png", buffer });
+  await dialog.getByLabel("Descripción alternativa").fill("Vértebra cervical");
+  await dialog.getByRole("button", { name: "Insertar", exact: true }).click();
+  await expect(page.locator(".tiptap img").first()).toHaveAttribute("src", src);
+  await page.getByLabel("Vista previa de lector").click();
+  const img = page.locator(".rich-guide-image[alt='Vértebra cervical']");
+  await expect(img).toHaveAttribute("src", src);
+  await expect(img).toHaveAttribute("srcset", /800w/);
+  await expect(img).toHaveAttribute("height", "900");
+  await page.getByLabel("Volver al editor", { exact: true }).first().click();
+  const save = page.waitForRequest((request) => request.method() === "PATCH" && request.url().includes("/api/editor/content/"));
+  await page.getByLabel("Guardar guía", { exact: true }).click();
+  expect((await save).postDataJSON().content.document.content).toContainEqual({
+    type: "image", attrs: { src, alt: "Vértebra cervical", width: 1200, height: 900 },
+  });
+});
+
+test("pegar y soltar imágenes permite cancelar sin modificar la guía", async ({ page }) => {
+  await openEditor(page);
+  await page.addStyleTag({ content: "nextjs-portal { display: none }" });
+  await page.getByLabel("Editar la guía", { exact: true }).click();
+  const editor = page.locator(".guide-editor-canvas .tiptap");
+  for (const type of ["paste", "drop"]) {
+    await editor.evaluate((element, type) => {
+      const data = new DataTransfer();
+      data.items.add(new File(["test"], "test.png", { type: "image/png" }));
+      const options = { bubbles: true, cancelable: true };
+      element.dispatchEvent(type === "paste"
+        ? new ClipboardEvent(type, { ...options, clipboardData: data })
+        : new DragEvent(type, { ...options, dataTransfer: data }));
+    }, type);
+    await page.getByRole("dialog", { name: "Insertar imagen" }).getByText("Cancelar").click();
+    await expect(editor.locator("img")).toHaveCount(0);
+  }
+});

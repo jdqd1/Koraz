@@ -539,7 +539,7 @@ export function createPostgresContentProvider(
       ) {
         return { status: "not_found" };
       }
-      // Dynamic document/image uploads remain disabled.
+      // Dynamic PDF uploads remain disabled.
       return { status: "conflict" };
     },
 
@@ -708,7 +708,7 @@ export function createPostgresContentProvider(
     async finalizeAsset(input) {
       const asset = await database
         .selectFrom("content_assets")
-        .where("kind", "in", ["document", "image"])
+        .where("kind", "=", "document")
         .select("id")
         .where("id", "=", input.assetId)
         .executeTakeFirst();

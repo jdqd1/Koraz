@@ -39,6 +39,7 @@ import {
   Trash,
 } from "@phosphor-icons/react";
 import Highlight from "@tiptap/extension-highlight";
+import { GuideImageDialog } from "./guide-image-dialog";
 import Image from "@tiptap/extension-image";
 import Link from "@tiptap/extension-link";
 import Placeholder from "@tiptap/extension-placeholder";
@@ -262,6 +263,8 @@ function sanitizeEditorJson(content: JSONContent): JSONContent {
   } else if (content.type === "image") {
     node.attrs = {
       src: content.attrs?.src,
+      ...(content.attrs?.width ? { width: content.attrs.width } : {}),
+      ...(content.attrs?.height ? { height: content.attrs.height } : {}),
       ...(content.attrs?.alt ? { alt: content.attrs.alt } : {}),
       ...(content.attrs?.title ? { title: content.attrs.title } : {}),
     };
@@ -749,6 +752,7 @@ export function GuideEditorScreen({
   const [interactionNotice, setInteractionNotice] = useState<PlatformNotice | null>(null);
   const [exitPrompt, setExitPrompt] = useState(false);
   const [highlightMode, setHighlightMode] = useState(false);
+  const [imageFile, setImageFile] = useState<File | null | undefined>(undefined);
   const [preview, setPreview] = useState(false);
   const canEditDocument = editable && status !== "published";
   // Published guides are archived by the parent flow before edit mode is enabled; keep this guard in sync.
@@ -1228,20 +1232,6 @@ export function GuideEditorScreen({
     }
   }
 
-  function addImage() {
-    if (!editor) return;
-    const requested = window.prompt("Dirección HTTPS de la imagen", "https://");
-    if (!requested) return;
-    try {
-      const value = new URL(requested);
-      if (value.protocol !== "https:") throw new Error("invalid");
-      const alt = window.prompt("Descripción breve de la imagen para accesibilidad", "") ?? "";
-      editor.chain().focus().setImage({ src: value.toString(), alt }).run();
-    } catch {
-      window.alert("Usa una dirección de imagen segura que comience por https://");
-    }
-  }
-
   function addCallout(kind: "key" | "clinical") {
     if (!editor) return;
     const label = kind === "key" ? "PUNTO CLAVE — " : "RELACIÓN CLÍNICA — ";
@@ -1256,6 +1246,13 @@ export function GuideEditorScreen({
     if (!editor || !isEditing || preview) return;
     const text = event.clipboardData.getData("text/plain");
     const html = event.clipboardData.getData("text/html");
+    const file = event.clipboardData.files[0];
+    if (file && file.type.startsWith("image/") && !text && !busy) {
+      event.preventDefault();
+      event.stopPropagation();
+      setImageFile(file);
+      return;
+    }
     if (!text && !html) return;
     event.preventDefault();
     event.stopPropagation();
@@ -1562,7 +1559,7 @@ export function GuideEditorScreen({
         )}
         <div className="guide-toolbar-group">
           <ToolbarButton active={Boolean(editor?.isActive("link"))} disabled={disabled} label="Añadir enlace" onClick={setLink}><LinkSimple size={18} /></ToolbarButton>
-          <ToolbarButton disabled={disabled} label="Insertar imagen mediante URL" onClick={addImage}><ImageSquare size={18} /></ToolbarButton>
+          <ToolbarButton disabled={disabled} label="Insertar imagen" onClick={() => setImageFile(null)}><ImageSquare size={18} /></ToolbarButton>
           <ToolbarButton disabled={disabled} label="Añadir separador" onClick={() => editor?.chain().focus().setHorizontalRule().run()}><Minus size={18} /></ToolbarButton>
           <ToolbarButton disabled={disabled} label="Insertar punto clave" onClick={() => addCallout("key")}><HighlighterCircle size={18} /></ToolbarButton>
           <ToolbarButton disabled={disabled} label="Insertar relación clínica" onClick={() => addCallout("clinical")}><Quotes size={18} /></ToolbarButton>
@@ -1598,6 +1595,11 @@ export function GuideEditorScreen({
         </BubbleMenu>
       )}
 
+      {imageFile !== undefined && editor && (
+        <GuideImageDialog initial={imageFile} close={() => setImageFile(undefined)}
+          insert={(attrs) => !editor.isDestroyed && editor.isEditable &&
+            editor.chain().focus().setImage(attrs).run()} />
+      )}
       <PlatformToast
         notice={interactionNotice ?? notice}
         onDismiss={() => {
@@ -1710,7 +1712,20 @@ export function GuideEditorScreen({
             onContextMenu={handleTableContextMenu}
             onMouseMove={handleTablePointerMove}
           >
-            <div onPasteCapture={handlePlainPaste}>
+            <div onPasteCapture={handlePlainPaste}
+              onDragOverCapture={(event) => {
+                if (event.dataTransfer.types.includes("Files")) event.preventDefault();
+              }}
+              onDropCapture={(event) => {
+                const file = event.dataTransfer.files[0];
+                if (!file) return;
+                event.preventDefault();
+                event.stopPropagation();
+                if (!editor || disabled) return;
+                const point = editor.view.posAtCoords({ left: event.clientX, top: event.clientY });
+                if (point) editor.commands.setTextSelection(point.pos);
+                setImageFile(file);
+              }}>
               <EditorContent editor={editor} />
             </div>
             {tableControlsPosition && isEditing && (
