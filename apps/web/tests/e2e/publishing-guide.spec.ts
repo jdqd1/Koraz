@@ -129,3 +129,129 @@ test("conserva la navegación del lector y centra la hoja con los paneles contra
     return Math.round(sheet.width) === 794 && Math.abs(sheet.x + sheet.width / 2 - layout.x - layout.width / 2) < 1;
   })).toBe(true);
 });
+
+for (const view of ["editor", "lector"] as const) {
+  test(`el índice del ${view} sigue los saltos y el desplazamiento manual`, async ({ page, isMobile }) => {
+    const editing = view === "editor";
+    if (editing) {
+      await openEditor(page);
+      await page.getByLabel("Editar la guía", { exact: true }).click();
+    } else {
+      await page.goto(`${fixture}?reader=1`);
+    }
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.addStyleTag({ content: `
+      nextjs-portal { display: none }
+      :is(.guide-editor-canvas .tiptap, .published-rich-guide-article) h2 { margin-bottom: 110vh !important }
+    ` });
+    const list = page.locator(editing ? ".guide-editor-outline ol" : ".published-rich-guide-outline-links");
+    const toggle = editing
+      ? page.locator(".guide-editor-mobile-sidebar-controls button").first()
+      : page.getByLabel("Abrir índice");
+    if (isMobile) await toggle.click();
+    await list.getByText("Referencias", { exact: false }).last().click();
+    const heading = page.locator(editing ? ".tiptap h2" : ".published-rich-guide-article h2").last();
+    await expect(heading).toBeInViewport();
+    const current = list.locator('[aria-current="location"]');
+    await expect(current).toContainText("Referencias");
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+    await expect(current).toContainText("Organización general");
+    if (isMobile) await toggle.click();
+    await expect(current).toBeInViewport();
+  });
+}
+
+test("ordena todas las páginas por materia y conserva los filtros", async ({ page }) => {
+  await page.goto(fixture);
+  const guide = JSON.parse(await page.locator("#mock-data").textContent() || "");
+  const rows = page.locator(".studio-item");
+  const topic = page.getByLabel("Filtrar por materia");
+  await expect(rows.first()).toContainText("Ciclo cardíaco");
+  await topic.selectOption("subject");
+  await expect(rows.first()).toContainText("Columna vertebral");
+  await expect(rows.first().locator("b")).toHaveText("Anatomía");
+  const physiology = await topic.locator("option", { hasText: "Fisiología" }).getAttribute("value");
+  await page.route("**/api/editor/content-index?*", (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const second = params.has("cursor");
+    const other = { ...guide, id: "a1000000-0000-4000-8000-000000000123", title: "Aorta", subjectIds: [physiology] };
+    return route.fulfill({ json: {
+      items: [second ? guide : other],
+      index: { nextCursor: second ? null : "next", totalItems: 2, totalPublications: 2 },
+    } });
+  });
+  await page.getByLabel("Filtrar por tipo").selectOption("guide");
+  await page.getByLabel("Filtrar por estado").selectOption("draft");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.locator("strong")).toHaveText(["Columna vertebral", "Aorta"]);
+  await expect(page.locator(".studio-active-filters button")).toHaveCount(3);
+  await expect(page.locator(".studio-items").evaluate((el) => el.scrollWidth <= el.clientWidth)).resolves.toBe(true);
+});
+
+async function insertGuideTable(page: Page) {
+  await openEditor(page);
+  await page.addStyleTag({ content: "nextjs-portal { display: none }" });
+  await page.getByLabel("Editar la guía", { exact: true }).click();
+  const editor = page.locator(".guide-editor-canvas .tiptap");
+  await editor.getByText("resistencia", { exact: true }).click();
+  await page.keyboard.press("End");
+  const count = await editor.locator("table").count();
+  await page.getByLabel("Insertar tabla", { exact: true }).click();
+  await page.getByLabel("3 filas por 3 columnas").click();
+  await expect(editor.locator("table")).toHaveCount(count + 1);
+  const table = editor.locator("table").first();
+  await expect(table.locator("th")).toHaveCount(3);
+  await table.evaluate(el => el.scrollIntoView({ block: "center" }));
+  return { editor, table };
+}
+
+test("edita tablas, limita la selección a las celdas y conserva el formato", async ({ page }) => {
+  const { editor, table } = await insertGuideTable(page);
+  const cells = table.locator("td");
+  await cells.first().click();
+  await page.keyboard.type("Uno");
+  await cells.nth(1).click();
+  await page.keyboard.type("Dos");
+  await cells.first().dragTo(cells.nth(1));
+  await expect(editor.locator(".selectedCell")).toHaveCount(2);
+  expect(await cells.first().evaluate(el => getComputedStyle(el).position)).toBe("relative");
+  const bar = page.locator(".guide-selection-toolbar");
+  await bar.getByLabel("Centrar").click();
+  await expect(cells.locator("p").first()).toHaveCSS("text-align", "center");
+  await expect(cells.locator("p").nth(1)).toHaveCSS("text-align", "center");
+  await bar.getByLabel("Combinar celdas").click();
+  await expect(cells.first()).toHaveAttribute("colspan", "2");
+  await expect(cells.first()).toContainText("Dos");
+  await page.locator(".guide-format-toolbar").getByLabel("Dividir celda").click();
+  await expect(cells).toHaveCount(6);
+  await page.getByLabel("Deshacer", { exact: true }).click();
+  await expect(cells.first()).toHaveAttribute("colspan", "2");
+  await page.getByLabel("Vista previa de lector").click();
+  await expect(page.locator(".rich-guide-table td").first()).toHaveAttribute("colspan", "2");
+});
+
+test("edita tablas con arrastre de columnas y de la tabla completa", async ({ page }) => {
+  const { editor, table } = await insertGuideTable(page);
+  const count = await editor.locator("table").count();
+  const cell = table.locator("th").first();
+  const rect = (await cell.boundingBox())!;
+  await page.mouse.move(rect.x + rect.width - 2, rect.y + 12);
+  await expect(editor.locator(".column-resize-handle").first()).toBeAttached();
+  await page.mouse.down();
+  await page.mouse.move(rect.x + rect.width + 28, rect.y + 12, { steps: 5 });
+  await page.mouse.up();
+  expect((await cell.boundingBox())!.width).toBeGreaterThan(rect.width + 15);
+  const grip = editor.getByLabel("Mover tabla").first();
+  const order = () => grip.evaluate(el => Array.from(el.parentElement!.parentElement!.children).indexOf(el.parentElement!));
+  const before = await order();
+  const target = await grip.evaluate(el => el.parentElement!.previousElementSibling!.getBoundingClientRect().top);
+  const box = (await grip.boundingBox())!;
+  await page.mouse.move(box.x + 10, box.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 15, target + 2, { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(order).toBe(before - 1);
+  await expect(editor.locator("table")).toHaveCount(count);
+  await page.getByLabel("Vista previa de lector").click();
+  await expect(page.locator(".rich-guide-table col").first()).toHaveAttribute("style", /width/);
+});

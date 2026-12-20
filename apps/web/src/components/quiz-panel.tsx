@@ -72,6 +72,7 @@ export function QuizPanel({
               <article className={`guide-question-answer-card${open ? " is-open" : ""}`} key={question.id ?? questionIndex}>
                 <header>
                   <button aria-expanded={open} type="button" onClick={() => setOpenQuestion(open ? -1 : questionIndex)}>
+                    <Question className="guide-question-icon" aria-hidden="true" size={16} />
                     {complete ? <CheckCircle size={16} weight="fill" /> : <span>{questionIndex + 1}</span>}
                     <span className="guide-question-answer-title">
                       <strong>{question.prompt || `Pregunta ${questionIndex + 1}`}</strong>

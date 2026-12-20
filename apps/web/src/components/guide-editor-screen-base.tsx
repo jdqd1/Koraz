@@ -43,6 +43,7 @@ import Image from "@tiptap/extension-image";
 import Link from "@tiptap/extension-link";
 import Placeholder from "@tiptap/extension-placeholder";
 import TextAlign from "@tiptap/extension-text-align";
+import { GuideTableView } from "./guide-table-view";
 import { TableKit } from "@tiptap/extension-table";
 import Underline from "@tiptap/extension-underline";
 import { EditorContent, useEditor, type Editor, type JSONContent } from "@tiptap/react";
@@ -80,6 +81,7 @@ import {
   markdownInlineContent,
   normalizeMarkdownHighlights,
 } from "@/lib/guide-markdown";
+import { useGuideOutline, useRevealOutlineEntry } from "@/lib/use-guide-outline";
 import { useBodyScrollLock } from "@/lib/use-body-scroll-lock";
 import { IconBackLink } from "./compact-navigation";
 import { KeyPointsImportDropzone } from "./key-points-import-dropzone";
@@ -125,7 +127,6 @@ type TableControlsPosition = {
 
 type TableContextMenuState = {
   left: number;
-  position: number;
   top: number;
 };
 
@@ -255,7 +256,8 @@ function sanitizeEditorJson(content: JSONContent): JSONContent {
     node.attrs = {
       ...(Number.isInteger(colspan) ? { colspan } : {}),
       ...(Number.isInteger(rowspan) ? { rowspan } : {}),
-      colwidth,
+      // ProseMirror uses zero for an unset width in a partially resized span.
+      colwidth: colwidth?.map((width) => width || 64) ?? null,
     };
   } else if (content.type === "image") {
     node.attrs = {
@@ -493,6 +495,59 @@ export function pastedContent(text: string, html: string): JSONContent[] {
   return table ? [table] : markdownPasteContent(text);
 }
 
+function TablePicker({ editor }: { editor: Editor }) {
+  const id = useId();
+  const panel = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ rows: 2, cols: 3 });
+  const [header, setHeader] = useState(true);
+  return (
+    <>
+      <button
+        type="button" aria-label="Insertar tabla" title="Insertar tabla" popoverTarget={id}
+        onClick={({ currentTarget }) => {
+          const rect = currentTarget.getBoundingClientRect();
+          if (!panel.current) return;
+          panel.current.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - 260)) + "px";
+          panel.current.style.top = Math.max(8, Math.min(rect.bottom + 6, window.innerHeight - 290)) + "px";
+        }}
+      ><TableIcon size={18} /></button>
+      <div ref={panel} id={id} popover="auto" className="guide-table-picker">
+        <strong>{size.rows} filas × {size.cols} columnas</strong>
+        <div>
+          {Array.from({ length: 48 }, (_, index) => {
+            const rows = Math.floor(index / 8) + 1;
+            const cols = index % 8 + 1;
+            const select = () => setSize({ rows, cols });
+            return (
+              <button
+                key={index} type="button" aria-label={`${rows} filas por ${cols} columnas`}
+                className={rows <= size.rows && cols <= size.cols ? "is-active" : ""}
+                onPointerEnter={select} onFocus={select}
+                onClick={() => {
+                  panel.current?.hidePopover();
+                  editor.chain().focus().insertTable({ rows, cols, withHeaderRow: header }).run();
+                }}
+              />
+            );
+          })}
+        </div>
+        <label><input type="checkbox" checked={header} onChange={(event) => setHeader(event.target.checked)} /> Primera fila de encabezado</label>
+      </div>
+    </>
+  );
+}
+
+function CellActions({ editor }: { editor: Editor }) {
+  const merge = editor.can().mergeCells();
+  if (!merge && !editor.can().splitCell()) return null;
+  return (
+    <ToolbarButton label={merge ? "Combinar celdas" : "Dividir celda"}
+      onClick={() => editor.chain().focus().mergeOrSplit().run()}>
+      <span>{merge ? "Combinar" : "Dividir"}</span>
+    </ToolbarButton>
+  );
+}
+
 function ToolbarButton({
   active,
   disabled = false,
@@ -516,6 +571,7 @@ function ToolbarButton({
       disabled={disabled}
       title={title}
       type="button"
+      onMouseDown={(event) => event.preventDefault()}
       onClick={onClick}
     >
       {children}
@@ -572,7 +628,7 @@ function KeyPointsPanel({
         <div className="guide-companion-body">
           {values.map((value, index) => (
             <div className="guide-key-point-row" key={index}>
-              <span>{index + 1}</span>
+              <span><Lightbulb aria-hidden="true" size={15} />{index + 1}</span>
               <textarea
                 aria-label={`Punto clave ${index + 1}`}
                 disabled={disabled}
@@ -701,7 +757,7 @@ export function GuideEditorScreen({
   const [outlineCollapsed, setOutlineCollapsed] = useState(false);
   const [companionsCollapsed, setCompanionsCollapsed] = useState(false);
   const [savingToLeave, setSavingToLeave] = useState(false);
-  const [activeOutline, setActiveOutline] = useState(0);
+  const outlineListRef = useRef<HTMLOListElement>(null);
   const [tableControlsPosition, setTableControlsPosition] = useState<TableControlsPosition | null>(null);
   const [tableContextMenu, setTableContextMenu] = useState<TableContextMenuState | null>(null);
   const [mobileDrawer, setMobileDrawer] = useState<MobileEditorDrawer>(() => focusIssue && window.matchMedia("(max-width: 760px)").matches ? "companions" : null);
@@ -772,7 +828,7 @@ export function GuideEditorScreen({
       Highlight.configure({ multicolor: false }),
       Link.configure({ autolink: false, defaultProtocol: "https", openOnClick: false }),
       TextAlign.configure({ types: ["heading", "paragraph"] }),
-      TableKit,
+      TableKit.configure({ table: { resizable: true, cellMinWidth: 64, View: GuideTableView } }),
       Image.configure({ allowBase64: false }),
       Placeholder.configure({
         placeholder: "Pega aquí el contenido de tu guía en texto plano o comienza a escribir…",
@@ -842,6 +898,9 @@ export function GuideEditorScreen({
       onChange(next);
     },
   });
+
+  const { active: activeOutline, jump } = useGuideOutline(canvasRef, outline, !!editor && !preview);
+  useRevealOutlineEntry(outlineListRef, activeOutline, !outlineCollapsed || mobileDrawer === "outline", mobileDrawer === "outline");
 
   useEffect(() => {
     editor?.setEditable(isEditing && !preview);
@@ -1215,12 +1274,11 @@ export function GuideEditorScreen({
     event.stopPropagation();
     try {
       const position = editor.view.posAtDOM(cell, 0) + 1;
-      editor.chain().focus().setTextSelection(position).run();
+      if (!cell.classList.contains("selectedCell")) editor.chain().focus().setTextSelection(position).run();
       hoveredTableRef.current = table;
       setTableControlsPosition(null);
       setTableContextMenu({
         left: Math.max(12, Math.min(event.clientX, window.innerWidth - 252)),
-        position,
         top: Math.max(12, Math.min(event.clientY, window.innerHeight - 390)),
       });
     } catch {
@@ -1230,7 +1288,7 @@ export function GuideEditorScreen({
 
   function runTableContextAction(action: TableContextAction) {
     if (!editor || !tableContextMenu) return;
-    const chain = editor.chain().focus().setTextSelection(tableContextMenu.position);
+    const chain = editor.chain().focus();
     if (action === "add-column-after") chain.addColumnAfter().run();
     else if (action === "add-column-before") chain.addColumnBefore().run();
     else if (action === "add-row-after") chain.addRowAfter().run();
@@ -1259,7 +1317,7 @@ export function GuideEditorScreen({
     hoveredTableRef.current = table;
     const tableRect = table.getBoundingClientRect();
     const canvasRect = canvasRef.current.getBoundingClientRect();
-    const showColumn = tableRect.right - event.clientX <= 52;
+    const showColumn = !pointerTarget.closest(".column-resize-handle") && tableRect.right - event.clientX <= 52;
     const showRow = tableRect.bottom - event.clientY <= 44;
     if (!showColumn && !showRow) {
       setTableControlsPosition(null);
@@ -1268,7 +1326,7 @@ export function GuideEditorScreen({
     const next = {
       bottom: Math.round(tableRect.bottom - canvasRect.top),
       left: Math.round(tableRect.left - canvasRect.left + tableRect.width / 2),
-      right: Math.round(tableRect.right - canvasRect.left),
+      right: Math.round(tableRect.right - canvasRect.left + 14),
       showColumn,
       showRow,
       top: Math.round(tableRect.top - canvasRect.top + tableRect.height / 2),
@@ -1320,6 +1378,7 @@ export function GuideEditorScreen({
     }, 80);
   }
 
+  const cellsSelected = editor?.state.selection instanceof CellSelection;
   const disabled = !isEditing || busy || preview || !editor;
 
   return (
@@ -1395,7 +1454,11 @@ export function GuideEditorScreen({
         setInteractionNotice(null);
         setEditMode(true);
         editor?.setEditable(true);
-        window.requestAnimationFrame(() => editor?.commands.focus(undefined, { scrollIntoView: false }));
+        window.requestAnimationFrame(() => {
+          if (editor && !editor.isDestroyed && editor.isEditable) {
+            editor.view.dom.focus({ preventScroll: true });
+          }
+        });
       })();
     }}
             >
@@ -1476,13 +1539,20 @@ export function GuideEditorScreen({
         <div className="guide-toolbar-group">
           <ToolbarButton active={Boolean(editor?.isActive("bulletList"))} disabled={disabled} label="Lista con viñetas" onClick={() => editor?.chain().focus().toggleBulletList().run()}><ListBullets size={18} /></ToolbarButton>
           <ToolbarButton active={Boolean(editor?.isActive("orderedList"))} disabled={disabled} label="Lista numerada" onClick={() => editor?.chain().focus().toggleOrderedList().run()}><ListNumbers size={18} /></ToolbarButton>
-          <ToolbarButton active={Boolean(editor?.isActive("table"))} disabled={disabled} label="Insertar tabla" onClick={() => editor?.chain().focus().insertTable({ cols: 3, rows: 2, withHeaderRow: true }).run()}><TableIcon size={18} /></ToolbarButton>
+          {editor?.isActive("table") ? (
+            <button type="button" className="is-active" title="Opciones de tabla" aria-label="Opciones de tabla"
+              disabled={disabled} onClick={({ currentTarget }) => {
+                const rect = currentTarget.getBoundingClientRect();
+                setTableContextMenu({ left: Math.max(8, Math.min(rect.left, window.innerWidth - 252)), top: rect.bottom + 6 });
+              }}><TableIcon size={18} /></button>
+          ) : editor && !disabled && <TablePicker editor={editor} />}
           <ToolbarButton active={Boolean(editor?.isActive({ textAlign: "left" }))} disabled={disabled} label="Alinear a la izquierda" onClick={() => editor?.chain().focus().setTextAlign("left").run()}><TextAlignLeft size={18} /></ToolbarButton>
           <ToolbarButton active={Boolean(editor?.isActive({ textAlign: "center" }))} disabled={disabled} label="Centrar" onClick={() => editor?.chain().focus().setTextAlign("center").run()}><TextAlignCenter size={18} /></ToolbarButton>
           <ToolbarButton active={Boolean(editor?.isActive({ textAlign: "right" }))} disabled={disabled} label="Alinear a la derecha" onClick={() => editor?.chain().focus().setTextAlign("right").run()}><TextAlignRight size={18} /></ToolbarButton>
         </div>
         {editor?.isActive("table") && (
           <div className="guide-toolbar-group guide-table-toolbar-group" aria-label="Editar tabla">
+            <CellActions editor={editor} />
             <ToolbarButton disabled={disabled || !editor.can().addRowAfter()} label="Añadir fila" onClick={() => editor.chain().focus().addRowAfter().run()}><Plus size={17} /><span>Fila</span></ToolbarButton>
             <ToolbarButton disabled={disabled || !editor.can().deleteRow()} label="Eliminar fila" onClick={() => editor.chain().focus().deleteRow().run()}><Trash size={16} /><span>Fila</span></ToolbarButton>
             <ToolbarButton disabled={disabled || !editor.can().addColumnAfter()} label="Añadir columna" onClick={() => editor.chain().focus().addColumnAfter().run()}><Plus size={17} /><span>Col.</span></ToolbarButton>
@@ -1501,17 +1571,26 @@ export function GuideEditorScreen({
 
       {editor && isEditing && !preview && (
         <BubbleMenu
-          className="guide-selection-toolbar"
+          className={cellsSelected ? "guide-selection-toolbar has-cells" : "guide-selection-toolbar"}
           editor={editor}
           options={selectionToolbarOptions}
           shouldShow={showBubbleMenuForSelection}
         >
           <ToolbarButton active={editor.isActive("bold")} label="Negrita" onClick={() => editor.chain().focus().toggleBold().run()}><TextB size={17} weight="bold" /></ToolbarButton>
-          <ToolbarButton active={editor.isActive("italic")} label="Cursiva" onClick={() => editor.chain().focus().toggleItalic().run()}><TextItalic size={17} /></ToolbarButton>
-          <ToolbarButton active={editor.isActive("highlight")} label="Resaltar" onClick={() => editor.chain().focus().toggleHighlight().run()}><Highlighter size={17} /></ToolbarButton>
-          <span aria-hidden="true" />
-          <ToolbarButton active={editor.isActive("bulletList")} label="Lista con viñetas" onClick={() => editor.chain().focus().toggleBulletList().run()}><ListBullets size={17} /></ToolbarButton>
-          <ToolbarButton active={editor.isActive("orderedList")} label="Lista numerada" onClick={() => editor.chain().focus().toggleOrderedList().run()}><ListNumbers size={17} /></ToolbarButton>
+          {cellsSelected ? (
+            <>
+              <CellActions editor={editor} />
+              <ToolbarButton label="Alternar encabezado de celdas" onClick={() => editor.chain().focus().toggleHeaderCell().run()}><TableIcon size={17} /></ToolbarButton>
+            </>
+          ) : (
+            <>
+              <ToolbarButton active={editor.isActive("italic")} label="Cursiva" onClick={() => editor.chain().focus().toggleItalic().run()}><TextItalic size={17} /></ToolbarButton>
+              <ToolbarButton active={editor.isActive("highlight")} label="Resaltar" onClick={() => editor.chain().focus().toggleHighlight().run()}><Highlighter size={17} /></ToolbarButton>
+              <span aria-hidden="true" />
+              <ToolbarButton active={editor.isActive("bulletList")} label="Lista con viñetas" onClick={() => editor.chain().focus().toggleBulletList().run()}><ListBullets size={17} /></ToolbarButton>
+              <ToolbarButton active={editor.isActive("orderedList")} label="Lista numerada" onClick={() => editor.chain().focus().toggleOrderedList().run()}><ListNumbers size={17} /></ToolbarButton>
+            </>
+          )}
           <span aria-hidden="true" />
           <ToolbarButton active={editor.isActive({ textAlign: "left" })} label="Alinear a la izquierda" onClick={() => editor.chain().focus().setTextAlign("left").run()}><TextAlignLeft size={17} /></ToolbarButton>
           <ToolbarButton active={editor.isActive({ textAlign: "center" })} label="Centrar" onClick={() => editor.chain().focus().setTextAlign("center").run()}><TextAlignCenter size={17} /></ToolbarButton>
@@ -1591,18 +1670,13 @@ export function GuideEditorScreen({
             </header>
             {(!outlineCollapsed || mobileDrawer === "outline") && (
               <div className="guide-editor-outline-content" id="guide-editor-outline-content">
-                <ol>
+                <ol ref={outlineListRef}>
                   {numberedOutline.map((entry, index) => (
                     <li className={`level-${entry.displayLevel} ${activeOutline === index ? "is-active" : ""}`} key={`${entry.id}-${index}`}>
                       <button
                         type="button"
-                        onClick={() => {
-                          setActiveOutline(index);
-                          runAfterClosingMobileDrawer(() => {
-                            const headings = canvasRef.current?.querySelectorAll(".ProseMirror h1, .ProseMirror h2, .ProseMirror h3");
-                            headings?.[index]?.scrollIntoView({ behavior: "smooth", block: "center" });
-                          });
-                        }}
+                        aria-current={activeOutline === index ? "location" : undefined}
+                        onClick={() => runAfterClosingMobileDrawer(() => jump(index))}
                       >
                         <span className="guide-outline-number">{entry.number}</span>
                         {entry.label}

@@ -19,6 +19,7 @@ import {
   DownloadSimple,
   Highlighter,
   Lightbulb,
+  Question,
   ListBullets,
   Minus,
   PlayCircle,
@@ -47,6 +48,7 @@ import {
 } from "@/lib/guide-key-points";
 import { normalizeMarkdownHighlights } from "@/lib/guide-markdown";
 import { questionAnswer } from "@/lib/question-answer";
+import { useGuideOutline, useRevealOutlineEntry } from "@/lib/use-guide-outline";
 import { useBodyScrollLock } from "@/lib/use-body-scroll-lock";
 import { useDialogFocus } from "@/lib/use-dialog-focus";
 import { quizPerformance, studyProgress } from "@/lib/study-progress";
@@ -195,7 +197,7 @@ export function PublishedGuideReader({
     () => mergeGuideKeyPoints(content.keyPoints, extractGuideKeyPoints(guideDocument)),
     [content.keyPoints, guideDocument],
   );
-  const [activeHeadingId, setActiveHeadingId] = useState("");
+  const articleRef = useRef<HTMLElement>(null);
   const [fontScale, setFontScale] = useState(100);
   const [highlightImportant, setHighlightImportant] = useState(false);
   const [outlineExpanded, setOutlineExpanded] = useState(true);
@@ -211,13 +213,19 @@ export function PublishedGuideReader({
   const mobileSupportButtonRef = useRef<HTMLButtonElement>(null);
   const drawerActionTimerRef = useRef<number | null>(null);
   useBodyScrollLock(mobileDrawer !== null || studyModal !== null);
-  const manualNavigationRef = useRef(false);
-  const navigationFrameRef = useRef<number | null>(null);
+  const { active, jump } = useGuideOutline(articleRef, outline);
   const headingHighlightTimerRef = useRef<number | null>(null);
   const highlightedHeadingRef = useRef<HTMLElement | null>(null);
-  const visibleActiveHeadingId = outline.some(({ id }) => id === activeHeadingId)
-    ? activeHeadingId
-    : outline[0]?.id;
+  // Keep the closest visible ancestor shaded when a branch is folded.
+  let ancestor = numberedOutline[active];
+  let visibleActiveHeadingId = ancestor?.id;
+  for (let i = active - 1; ancestor && ancestor.displayLevel > 1 && i >= 0; i--) {
+    const candidate = numberedOutline[i];
+    if (!candidate || candidate.displayLevel >= ancestor.displayLevel) continue;
+    ancestor = candidate;
+    if (!expandedHeadingIds.has(ancestor.id)) visibleActiveHeadingId = ancestor.id;
+  }
+  useRevealOutlineEntry(outlineLinksRef, visibleActiveHeadingId, outlineExpanded, mobileDrawer === "outline");
   const hasGuideContent = content.document !== null || content.sections.length > 0;
   const readerStyle = {
     "--reader-font-size": `${(0.91 * fontScale / 100).toFixed(3)}rem`,
@@ -230,52 +238,8 @@ export function PublishedGuideReader({
     setStudyModal(mode);
   }
 
-  useEffect(() => {
-    if (typeof IntersectionObserver === "undefined" || outline.length === 0) return;
-
-    const headings = outline
-      .map(({ id }) => document.getElementById(id))
-      .filter((heading): heading is HTMLElement => heading !== null);
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (manualNavigationRef.current) return;
-        const nearestVisibleHeading = entries
-          .filter((entry) => entry.isIntersecting)
-          .sort((first, second) => first.boundingClientRect.top - second.boundingClientRect.top)[0];
-
-        if (nearestVisibleHeading?.target.id) {
-          setActiveHeadingId(nearestVisibleHeading.target.id);
-        }
-      },
-      { rootMargin: "-18% 0px -70% 0px", threshold: 0 },
-    );
-
-    headings.forEach((heading) => observer.observe(heading));
-    return () => observer.disconnect();
-  }, [outline]);
-
-  useEffect(() => {
-    if (!outlineExpanded || !visibleActiveHeadingId) return;
-    const container = outlineLinksRef.current;
-    const activeLink = container?.querySelector<HTMLElement>("a.is-active");
-    if (!container || !activeLink) return;
-
-    const linkTop = activeLink.offsetTop;
-    const linkBottom = linkTop + activeLink.offsetHeight;
-    const visibleTop = container.scrollTop;
-    const visibleBottom = visibleTop + container.clientHeight;
-    if (linkTop >= visibleTop + 8 && linkBottom <= visibleBottom - 8) return;
-
-    const targetTop = linkTop - (container.clientHeight - activeLink.offsetHeight) / 2;
-    container.scrollTo({
-      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
-      top: Math.max(0, targetTop),
-    });
-  }, [outlineExpanded, visibleActiveHeadingId]);
-
   useEffect(
     () => () => {
-      if (navigationFrameRef.current !== null) window.cancelAnimationFrame(navigationFrameRef.current);
       if (drawerActionTimerRef.current !== null) window.clearTimeout(drawerActionTimerRef.current);
       if (headingHighlightTimerRef.current !== null) window.clearTimeout(headingHighlightTimerRef.current);
       highlightedHeadingRef.current?.classList.remove("is-navigation-target");
@@ -294,59 +258,18 @@ export function PublishedGuideReader({
     }, 80);
   }
 
-  function goToHeading(id: string) {
-    const target = document.getElementById(id);
-    if (!target) return;
+  function goToHeading(index: number) {
     const beginNavigation = () => {
-      manualNavigationRef.current = true;
-      if (navigationFrameRef.current !== null) window.cancelAnimationFrame(navigationFrameRef.current);
+      const target = jump(index);
+      if (!target) return;
       if (headingHighlightTimerRef.current !== null) window.clearTimeout(headingHighlightTimerRef.current);
       highlightedHeadingRef.current?.classList.remove("is-navigation-target");
-      setActiveHeadingId(id);
-      target.scrollIntoView({ behavior: "smooth", block: "start" });
-
-      let previousScrollY = window.scrollY;
-      let stableFrames = 0;
-      let frameCount = 0;
-      let observedMovement = false;
-
-      const monitorArrival = () => {
-        frameCount += 1;
-        const currentScrollY = window.scrollY;
-        if (Math.abs(currentScrollY - previousScrollY) > 0.5) {
-          observedMovement = true;
-          stableFrames = 0;
-        } else {
-          stableFrames += 1;
-        }
-        previousScrollY = currentScrollY;
-
-        const scrollMarginTop = Number.parseFloat(window.getComputedStyle(target).scrollMarginTop) || 0;
-        const targetTop = target.getBoundingClientRect().top;
-        const reachedRequestedOffset = Math.abs(targetTop - scrollMarginTop) <= 24;
-        const targetIsVisible = targetTop >= scrollMarginTop - 24 && targetTop <= window.innerHeight * 0.82;
-        const scrollingFinished = observedMovement && stableFrames >= 4 && targetIsVisible;
-        const alreadyAtSection = !observedMovement && frameCount > 6 && stableFrames >= 4 && targetIsVisible;
-
-        if ((reachedRequestedOffset && stableFrames >= 2) || scrollingFinished || alreadyAtSection || frameCount > 160) {
-          navigationFrameRef.current = null;
-          manualNavigationRef.current = false;
-          target.classList.remove("is-navigation-target");
-          void target.offsetWidth;
-          target.classList.add("is-navigation-target");
-          highlightedHeadingRef.current = target;
-          headingHighlightTimerRef.current = window.setTimeout(() => {
-            target.classList.remove("is-navigation-target");
-            if (highlightedHeadingRef.current === target) highlightedHeadingRef.current = null;
-            headingHighlightTimerRef.current = null;
-          }, 1_500);
-          return;
-        }
-
-        navigationFrameRef.current = window.requestAnimationFrame(monitorArrival);
-      };
-
-      navigationFrameRef.current = window.requestAnimationFrame(monitorArrival);
+      highlightedHeadingRef.current = target;
+      target.classList.add("is-navigation-target");
+      headingHighlightTimerRef.current = window.setTimeout(() => {
+        target.classList.remove("is-navigation-target");
+        highlightedHeadingRef.current = null;
+      }, 1500);
     };
 
     if (window.matchMedia("(max-width: 760px)").matches && mobileDrawer) {
@@ -392,7 +315,7 @@ export function PublishedGuideReader({
               onClick={(event) => {
                 event.preventDefault();
                 if (hasChildren) toggleHeading(item.id);
-                goToHeading(item.id);
+                goToHeading(item.index);
               }}
             >
               <span aria-hidden="true">{item.number}</span>
@@ -622,7 +545,7 @@ export function PublishedGuideReader({
           </div>
         </nav>
 
-        <section className="published-rich-guide-article" aria-label="Contenido de la guía">
+        <section ref={articleRef} className="published-rich-guide-article" aria-label="Contenido de la guía">
         {hasGuideContent ? (
           <RichTextRenderer document={guideDocument} />
         ) : asset?.downloadUrl ? (
@@ -697,7 +620,7 @@ export function PublishedGuideReader({
                 <div hidden={!pointsExpanded} id="published-guide-key-points">
                   {studyKeyPoints.length > 0 ? (
                     <ul className="published-rich-guide-key-points">
-                      {studyKeyPoints.map((point) => <li key={point}>{point}</li>)}
+                      {studyKeyPoints.map((point) => <li key={point}><Lightbulb aria-hidden="true" size={16} />{point}</li>)}
                     </ul>
                   ) : (
                     <p className="published-rich-guide-resource-empty">Esta guía no incluye puntos clave.</p>
@@ -828,7 +751,7 @@ function GuideQuizModal({
               <strong>{score} {score === 1 ? "acierto" : "aciertos"}</strong>
             </div>
             <div className="guide-quiz-question">
-              <h3>{question.prompt}</h3>
+              <h3 className="guide-quiz-prompt"><Question aria-hidden="true" size={18} />{question.prompt}</h3>
               <div className="guide-quiz-options" role="group" aria-label="Opciones de respuesta">
                 {question.options.map((option, optionIndex) => {
                   const isSelected = selectedOption === optionIndex;

@@ -116,6 +116,7 @@ async function requestPublicationPage(
 
 export function useEditorPublicationIndex(input: {
   initialWorkspace: ContentWorkspaceResponse;
+  loadAll?: boolean;
   items: ContentItem[];
   kindFilter: "all" | ContentKind;
   query: string;
@@ -128,7 +129,7 @@ export function useEditorPublicationIndex(input: {
     status: input.statusFilter,
     subjectId: input.subjectFilter,
   }), [input.kindFilter, input.query, input.statusFilter, input.subjectFilter]);
-  const key = publicationFilterKey(filters);
+  const key = publicationFilterKey(filters) + (input.loadAll ? ":all" : "");
   const localItems = useMemo(
     () => filterLocal(input.items, filters),
     [filters, input.items],
@@ -155,7 +156,15 @@ export function useEditorPublicationIndex(input: {
       setLoadingKey(key);
       setError(null);
       void requestPublicationPage(filters, null, controller.signal)
-        .then((page) => {
+        .then(async (page) => {
+          if (input.loadAll && page.index.nextCursor) {
+            const items = new Map(page.items.map((item) => [item.id, item]));
+            while (page.index.nextCursor && !controller.signal.aborted) {
+              page = await requestPublicationPage(filters, page.index.nextCursor, controller.signal);
+              for (const item of page.items) items.set(item.id, item);
+            }
+            page = { ...page, items: [...items.values()] };
+          }
           if (controller.signal.aborted) return;
           setRemote({ index: page.index, items: page.items, key });
         })
@@ -176,7 +185,7 @@ export function useEditorPublicationIndex(input: {
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [filters, filtersActive, key, remoteRequired, version]);
+  }, [filters, filtersActive, input.loadAll, key, remoteRequired, version]);
 
   const remoteReady = remoteRequired && remote?.key === key;
   const visibleItems = remoteReady ? remote.items : localItems;

@@ -121,7 +121,7 @@
 .published-rich-guide-outline-links .outline-node-children { border: 0; padding-left: 0; }
 .guide-editor-outline ol li.is-active button,
 .published-rich-guide-outline .published-rich-guide-outline-links .outline-node > .outline-node-row > a.is-active {
-  background: transparent;
+  background: #e6efff;
   color: var(--guide-accent);
   border-color: currentColor;
   box-shadow: inset 1px 0 currentColor;
@@ -176,48 +176,86 @@
 /* Study categories use the same accents in editing and reading. */
 .guide-companion-panel:has(.guide-count-key-points),
 .published-rich-guide-resource-key-points {
-  --resource-tint: #fff8e9;
-  --resource-hover: #ffefcd;
-  --resource-ink: #875506;
+  --resource-tint: #fffbf2;
+  --resource-line: #f2e4c8;
+  --resource-ink: #a3680c;
 }
 .guide-companion-panel:has(.guide-count-quiz),
-.published-rich-guide-resource-quiz {
-  --resource-tint: #f5f1fd;
-  --resource-hover: #ebe3fb;
-  --resource-ink: #684698;
+.published-rich-guide-resource-quiz,
+.guide-quiz-modal {
+  --resource-tint: #faf8ff;
+  --resource-line: #e7def7;
+  --resource-ink: #7652ac;
 }
-.published-rich-guide-resource-flashcards {
-  --resource-tint: #eff5ff;
-  --resource-hover: #e1edff;
-  --resource-ink: #315da5;
-}
-.guide-editor-companions-content .guide-companion-panel > header > button,
+.published-rich-guide-resource-flashcards { --resource-ink: #315da5; }
+.guide-companion-panel > header > button,
 .published-rich-guide-support-grid .published-rich-guide-resource-trigger {
-  background: var(--resource-tint);
-  color: var(--resource-ink);
+  background: white;
+  color: var(--koraz-ink);
 }
-.guide-editor-companions-content .guide-companion-panel > header > button:hover,
+.guide-companion-panel > header > button:hover,
 .published-rich-guide-support-grid .published-rich-guide-resource-trigger:hover:not(:disabled) {
-  background: var(--resource-hover);
+  background: #f7f9fc;
 }
-.guide-companion-panel > header > button svg,
-.published-rich-guide-support-grid .published-rich-guide-resource-trigger :is(strong, svg) {
+.guide-companion-panel > header > button > svg,
+.published-rich-guide-support-grid .published-rich-guide-resource-trigger > svg {
+  color: #62738a;
+}
+.guide-companion-panel > header > button > span svg,
+.published-rich-guide-support-grid .published-rich-guide-resource-icon svg,
+.guide-quiz-builder .guide-question-answer-card .guide-question-icon,
+.published-rich-guide-key-points li > svg,
+.guide-quiz-prompt > svg {
   color: var(--resource-ink);
 }
-.guide-quiz-builder .guide-question-answer-card > header { background: #fbfaff; }
-.guide-quiz-builder .guide-question-answer-card.is-open > header { background: var(--resource-tint); }
-.published-rich-guide-key-points { padding: 0 .6rem; gap: 0; }
-.guide-companion-panel:has(.guide-count-key-points) .guide-companion-body,
-.published-rich-guide-key-points { background: #fffdf8; }
-.published-rich-guide-key-points li {
+.guide-companion-panel .guide-companion-body,
+.published-rich-guide-key-points {
+  gap: .5rem;
+  padding: .6rem;
+}
+.guide-key-point-row,
+.guide-quiz-builder .guide-question-answer-card,
+.published-rich-guide-key-points li,
+.guide-quiz-question .guide-quiz-prompt {
+  background: var(--resource-tint);
+  border: 1px solid var(--resource-line);
+  border-radius: 10px;
+  min-width: 0;
+}
+.published-rich-guide-key-points li,
+.guide-quiz-question .guide-quiz-prompt {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: .5rem;
+  padding: .75rem;
+  overflow-wrap: anywhere;
+}
+.published-rich-guide-key-points li > svg,
+.guide-quiz-prompt > svg { align-self: center; }
+.guide-quiz-modal .guide-quiz-question { align-content: start; }
+.guide-quiz-modal .guide-study-modal-heading { background: white; border-color: #e2e8f0; }
+.guide-quiz-modal .guide-study-modal-mark {
   background: transparent;
-  padding: .9rem .25rem;
-  border-radius: 0;
+  border: 0;
+  color: var(--resource-ink);
 }
-.published-rich-guide-key-points li + li, .guide-key-point-row + .guide-key-point-row {
-  border-top: 1px solid var(--guide-rule);
+.guide-quiz-builder .guide-question-answer-card > header { background: transparent; }
+.guide-quiz-builder .guide-question-answer-card > header > button:first-child {
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
 }
-.guide-companion-panel .guide-companion-body { gap: 0; padding: 0 .4rem .8rem; }
+.guide-quiz-builder .guide-question-answer-card > header > button:first-child > svg:last-child {
+  color: #62738a;
+}
+.guide-quiz-builder .guide-question-answer-fields {
+  background: transparent;
+  border-top-color: var(--resource-line);
+}
+.guide-key-point-row textarea,
+.guide-question-answer-fields textarea {
+  resize: none;
+  max-height: none;
+  min-height: calc(1lh + 1rem + 2px);
+}
 .guide-companion-panel > header > button > span { font-size: .83rem; font-weight: 600; }
 .guide-companion-panel header small.guide-count, .guide-editor-title-block .guide-editor-status {
   border-radius: 0;
@@ -226,8 +264,16 @@
   font-size: .73rem;
   padding: 0;
 }
-.guide-key-point-row { padding-block: .3rem; }
-.guide-key-point-row > span { color: var(--resource-ink); font-weight: 600; }
+.guide-key-point-row { padding: .25rem .35rem; }
+.guide-key-point-row > span {
+  display: grid;
+  align-self: center;
+  justify-items: center;
+  padding: 0;
+  gap: .15rem;
+  color: var(--resource-ink);
+  font-size: .65rem;
+}
 .guide-key-point-row textarea {
   border: 0;
   background: transparent;

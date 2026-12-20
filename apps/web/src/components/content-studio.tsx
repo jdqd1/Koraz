@@ -4,6 +4,7 @@ import type { FormEvent } from "react";
 import { useMemo, useRef, useState } from "react";
 import {
   Archive,
+  CaretDown,
   CaretLeft,
   CaretRight,
   CardsThree,
@@ -522,6 +523,7 @@ export function ContentStudio({ initialWorkspace }: Props) {
   const [isNew, setIsNew] = useState(false);
   const [query, setQuery] = useState("");
   const [kindFilter, setKindFilter] = useState<"all" | ContentKind>("all");
+  const [order, setOrder] = useState("recent");
   const [subjectFilter, setSubjectFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | ContentStatus>("all");
   const [busy, setBusy] = useState<string | null>(null);
@@ -549,8 +551,9 @@ export function ContentStudio({ initialWorkspace }: Props) {
     publicationCount,
     publicationIndexBusy,
     publicationIndexError,
-    visibleItems,
+    visibleItems: publications,
   } = useEditorPublicationIndex({
+    loadAll: order !== "recent",
     initialWorkspace,
     items,
     kindFilter,
@@ -558,6 +561,23 @@ export function ContentStudio({ initialWorkspace }: Props) {
     statusFilter,
     subjectFilter,
   });
+
+  const subjectNames = useMemo(() => {
+    const names = new Map(subjects.map(({ id, name }) => [id, name]));
+    return new Map(publications.map(({ id, subjectIds }) => [
+      id,
+      subjectIds.map((key) => names.get(key) ?? "").filter(Boolean).sort((a, b) => a.localeCompare(b, "es")).join(", "),
+    ]));
+  }, [publications, subjects]);
+
+  const visibleItems = useMemo(() => {
+    if (order === "recent") return publications;
+    const compare = new Intl.Collator("es", { numeric: true, sensitivity: "base" }).compare;
+    const key = (item: ContentItem) => order === "subject" ? subjectNames.get(item.id) || "" : item.topic;
+    return [...publications].sort((a, b) =>
+      Number(!key(a)) - Number(!key(b)) || compare(key(a), key(b)) || compare(a.title, b.title)
+    );
+  }, [publications, order, subjectNames]);
 
   const editable =
     Boolean(draft) &&
@@ -1142,43 +1162,87 @@ export function ContentStudio({ initialWorkspace }: Props) {
             onChange={(event) => setQuery(event.target.value)}
           />
         </label>
-        <select
-          aria-label="Filtrar por materia"
-          value={subjectFilter}
-          onChange={(event) => setSubjectFilter(event.target.value)}
-        >
-          <option value="">Todas las materias</option>
-          {subjects.map((subject) => <option key={subject.id} value={subject.id}>{subject.name}</option>)}
-        </select>
-        <select
-          aria-label="Filtrar por tipo"
-          value={kindFilter}
-          onChange={(event) => setKindFilter(event.target.value as "all" | ContentKind)}
-        >
-          <option value="all">Todos los tipos</option>
-          <option value="guide">Guías</option>
-          <option value="quiz">Cuestionarios</option>
-          <option value="flashcards">Flashcards</option>
-          <option value="topic">Temas</option>
-        </select>
-        <select
-          aria-label="Filtrar por estado"
-          value={statusFilter}
-          onChange={(event) => setStatusFilter(event.target.value as "all" | ContentStatus)}
-        >
-          <option value="all">Todos los estados</option>
-          {statuses.map((option) => (
-            <option key={option.value} value={option.value}>{option.label}</option>
-          ))}
-        </select>
+        <small>{publicationCount} {publicationCount === 1 ? "publicación" : "publicaciones"}</small>
+      </div>
+
+      <div className="studio-active-filters">
+        {kindFilter !== "all" && (
+          <button type="button" onClick={() => setKindFilter("all")}>
+            {labelOf(kinds, kindFilter)} <X size={13} />
+          </button>
+        )}
+        {statusFilter !== "all" && (
+          <button type="button" onClick={() => setStatusFilter("all")}>
+            {labelOf(statuses, statusFilter)} <X size={13} />
+          </button>
+        )}
+        {subjectFilter && (
+          <button type="button" onClick={() => setSubjectFilter("")}>
+            {subjects.find((subject) => subject.id === subjectFilter)?.name} <X size={13} />
+          </button>
+        )}
+        {order !== "recent" && (
+          <button type="button" onClick={() => setOrder("recent")}>
+            {order === "subject" ? "Materia A–Z" : "Tema A–Z"} <X size={13} />
+          </button>
+        )}
       </div>
 
       <div className={`studio-workspace ${!draft ? "is-list" : publicationsCollapsed ? "publications-collapsed" : ""}`}>
         <aside className="studio-items" aria-label="Publicaciones" id="studio-publications">
           <header className="studio-publications-heading">
-            <div>
-              <strong>Publicaciones</strong>
-              <small>{publicationCount}</small>
+            {draft && publicationsCollapsed && <strong>Publicaciones</strong>}
+            <div className="studio-columns">
+              <label className="studio-column" data-active={kindFilter !== "all"}>
+                Tipo <CaretDown size={13} aria-hidden="true" />
+                <select
+                  aria-label="Filtrar por tipo"
+                  value={kindFilter}
+                  onChange={(event) => setKindFilter(event.target.value as "all" | ContentKind)}
+                >
+                  <option value="all">Todos los tipos</option>
+                  <option value="guide">Guías</option>
+                  <option value="quiz">Cuestionarios</option>
+                  <option value="flashcards">Flashcards</option>
+                  <option value="topic">Temas</option>
+                </select>
+              </label>
+              <span>Título</span>
+              <label className="studio-column" data-active={statusFilter !== "all"}>
+                Estado <CaretDown size={13} aria-hidden="true" />
+                <select
+                  aria-label="Filtrar por estado"
+                  value={statusFilter}
+                  onChange={(event) => setStatusFilter(event.target.value as "all" | ContentStatus)}
+                >
+                  <option value="all">Todos los estados</option>
+                  {statuses.map((option) => (
+                    <option key={option.value} value={option.value}>{option.label}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="studio-column" data-active={Boolean(subjectFilter) || order !== "recent"}>
+                Tema <CaretDown size={13} aria-hidden="true" />
+                <select
+                  aria-label="Filtrar por materia"
+                  value={subjectFilter || (order === "recent" ? "" : order)}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    if (["recent", "topic", "subject"].includes(value)) setOrder(value);
+                    else setSubjectFilter(value);
+                  }}
+                >
+                  <optgroup label="Ordenar por">
+                    <option value="recent">Más recientes</option>
+                    <option value="topic">Tema (A–Z)</option>
+                    <option value="subject">Materia (A–Z)</option>
+                  </optgroup>
+                  <optgroup label="Filtrar por materia">
+                    <option value="">Todas las materias</option>
+                    {subjects.map((subject) => <option key={subject.id} value={subject.id}>{subject.name}</option>)}
+                  </optgroup>
+                </select>
+              </label>
             </div>
             {draft && <button
               aria-controls="studio-publications"
@@ -1204,15 +1268,17 @@ export function ContentStudio({ initialWorkspace }: Props) {
                 type="button"
                 onClick={() => void open(current)}
               >
-                <span className={`studio-kind studio-kind-${current.kind}`}>
-                  <ItemIcon aria-hidden="true" size={15} />
-                  <span>{labelOf(kinds, current.kind)}</span>
+                <span className={`studio-kind studio-kind-${current.kind}`} title={labelOf(kinds, current.kind)}>
+                  <ItemIcon aria-hidden="true" size={18} />
                 </span>
                 <strong>{current.title}</strong>
-                <small>{current.topic}</small>
                 <span className={`studio-badge studio-badge-${current.status}`}>
                   {labelOf(statuses, current.status)}
                 </span>
+                <small>
+                  {order === "subject" && <b>{subjectNames.get(current.id) || "Sin materia"}</b>}
+                  {(order !== "subject" || subjectNames.get(current.id) !== current.topic) && current.topic}
+                </small>
               </button>
             );
           })}

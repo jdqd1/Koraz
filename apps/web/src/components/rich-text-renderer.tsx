@@ -43,6 +43,19 @@ function stringAttribute(node: JsonObject, name: string): string | null {
   return typeof value === "string" ? value : null;
 }
 
+function tableWidths(table: JsonObject) {
+  const first = asObject(childrenOf(table)[0]);
+  if (!first) return [];
+  return childrenOf(first).flatMap((value) => {
+    const cell = asObject(value);
+    if (!cell) return [];
+    const widths = attributesOf(cell)?.colwidth;
+    return Array.from({ length: positiveIntegerAttribute(cell, "colspan") ?? 1 }, (_, index) =>
+      Array.isArray(widths) && typeof widths[index] === "number" ? widths[index] as number : 0,
+    );
+  });
+}
+
 function positiveIntegerAttribute(node: JsonObject, name: string): number | undefined {
   const value = attributesOf(node)?.[name];
   return typeof value === "number" && Number.isInteger(value) && value > 0 ? value : undefined;
@@ -313,14 +326,23 @@ export function RichTextRenderer({ className, document }: RichTextRendererProps)
         if (level === 5) return <Fragment key={path}>{anchor}<h5 className={headingClass}>{content}</h5></Fragment>;
         return <Fragment key={path}>{anchor}<h6 className={headingClass}>{content}</h6></Fragment>;
       }
-      case "table":
+      case "table": {
+        const widths = tableWidths(node);
+        const resized = widths.some(Boolean);
+        const width = widths.reduce((sum, size) => sum + (size || 64), 0);
         return (
           <div className="rich-guide-table-wrap" key={path}>
-            <table className="rich-guide-table">
+            <table className="rich-guide-table" style={resized ? {
+              tableLayout: "fixed", minWidth: width, width: widths.every(Boolean) ? width : "100%",
+            } : undefined}>
+              {resized && <colgroup>{widths.map((size, index) =>
+                <col key={index} style={{ width: size || undefined }} />
+              )}</colgroup>}
               <tbody>{renderChildren()}</tbody>
             </table>
           </div>
         );
+      }
       case "tableRow":
         return <tr className="rich-guide-table-row" key={path}>{renderChildren()}</tr>;
       case "tableHeader": {
