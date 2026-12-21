@@ -68,9 +68,18 @@
 .drawing-properties input[type=number] { cursor:text; }
 .drawing-colors { display:flex; align-items:center; }
 .drawing .drawing-colors button,.drawing .drawing-colors input { padding:.19rem; min-width:0; width:1.8rem; min-height:2rem; }
-.drawing-colors span { display:block; width:1.15rem; height:1.15rem; border-radius:50%; box-shadow:0 0 0 1px #84899466; }
+.drawing-swatch,.drawing-colors span { display:block; width:1.15rem; height:1.15rem; border-radius:50%; box-shadow:0 0 0 1px #84899466; }
 .drawing-colors button[aria-pressed=true] span { outline:2px solid var(--wine); outline-offset:2px; }
-.drawing .drawing-zoom { margin:0 auto; border-top:1px solid #8883; font-variant-numeric:tabular-nums; }
+.drawing .drawing-zoom { margin:0 0 0 .25rem; padding-left:.25rem; border-left:1px solid #8884; font-variant-numeric:tabular-nums; }
+.drawing-menu { position:fixed; inset:auto; margin:0; padding:.35rem; border:1px solid #8496af55; border-radius:.85rem; box-shadow:0 5px 22px #26395424; color:inherit; background:Canvas; max-width:calc(100vw - 1rem); }
+.drawing-menu:popover-open { display:flex; justify-content:center; align-items:center; flex-wrap:wrap; gap:.2rem; }
+.drawing-menu output { font-size:.8rem; min-width:3.2rem; text-align:center; }
+.drawing .drawing-menu input[type=range] { width:10rem; }
+.drawing .drawing-menu .drawing-colors { flex-wrap:wrap; justify-content:center; }
+.drawing .drawing-main .drawing-zoom button:nth-child(2) { width:3.8rem; }
+@media(max-width:620px) {
+  .drawing .drawing-main .drawing-zoom { flex-basis:100%; margin:0; padding:0; border-left:0; }
+}
 .drawing .drawing-save:hover { background:var(--wine); filter:brightness(.9); }
 .react-renderer:has(> .figure-node[hidden]), .figure-node[hidden] { display:none; }
 .figure-slides,.figure-slides > div { display:flex; align-items:center; gap:.4rem; }
@@ -83,7 +92,7 @@
 .guide-editor-prosemirror .figure-slides button img { display:block; margin:0; width:100%; height:2.35rem; object-fit:contain; border-radius:.4rem; }
 @media(max-width:600px) {
   .drawing .drawing-main { gap:0; }
-  .drawing .drawing-main button { min-width:0; width:min(10.5vw,2.6rem); padding:.2rem; }
+  .drawing .drawing-main button { min-width:0; width:min(9.1vw,2.6rem); padding:.2rem; }
   .drawing header strong { font-size:.8rem; }
   .drawing header .drawing-save { padding-inline:.55rem; }
   .drawing .drawing-properties { gap:.1rem; }

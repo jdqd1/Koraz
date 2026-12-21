@@ -50,7 +50,7 @@ it("converts only permitted images, protects drafts and serves published variant
     expect(metadata.exif).toBeUndefined();
     expect((await app.inject({ url: url + "/composition", headers: { authorization: "other" } })).statusCode).toBe(404);
     expect((await app.inject({ url: url + "/composition", headers })).json()).toEqual({ base: attrs.src, scene: null });
-    const drawing = { base: attrs.src, scene: { image: { angle: 90, scale: .8 }, crop: null, objects: [] },
+    const drawing = { base: attrs.src, scene: { image: { angle: 90, scale: .8, x: -12, y: 36 }, anchors: [], crop: null, objects: [] },
       image: "data:image/webp;base64," + image.rawPayload.toString("base64") };
     const post = { method: "POST" as const, url: "/v1/guide-images", headers: { authorization: "owner" }, payload: drawing };
     expect((await app.inject({ ...post, headers: { authorization: "other" } })).statusCode).toBe(403);

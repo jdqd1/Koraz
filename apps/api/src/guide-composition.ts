@@ -34,10 +34,18 @@ const drawing = z.discriminatedUnion("type", [
 export const composition = z.object({
   base: z.string().startsWith("/api/guide-images/").refine(s => z.uuid().safeParse(s.slice("/api/guide-images/".length)).success),
   scene: z.object({
-    image: z.object({ angle: z.number().int().min(0).max(270).multipleOf(90), scale: z.number().min(.1).max(4) }).optional(),
+    image: z.object({ angle: z.number().int().min(0).max(270).multipleOf(90), scale: z.number().min(.1).max(4), x: coord.optional(), y: coord.optional() }).optional(),
     crop: z.object({ left: size, top: size, width: size.positive(), height: size.positive() }).nullable(),
+    anchors: z.array(z.object({
+      line: z.number().int().min(0).max(299), end: z.union([z.literal(0), z.literal(1)]),
+      target: z.number().int().min(0).max(299), point: z.number().int().min(0).max(16),
+    })).max(600).optional(),
+    groups: z.array(z.array(z.number().int().min(0).max(299)).min(2).max(300)).max(150).optional(),
     objects: z.array(drawing).max(300),
-  }),
+  }).refine(({ objects, groups }) => {
+    const members = groups?.flat() ?? [];
+    return members.every(i => i < objects.length) && new Set(members).size === members.length;
+  }, "Invalid figure group"),
 });
 export const editedImage = composition.extend({
   image: z.string().startsWith("data:image/webp;base64,").max(11200000),

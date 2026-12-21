@@ -489,7 +489,7 @@ test("arrastra temas y guías, guarda y respeta el orden en Guías", async ({ pa
 });
 
 test("edita anotaciones y abre la figura citada dentro del carrusel", async ({ page, isMobile }) => {
-  test.setTimeout(60000);
+  test.setTimeout(90000);
   page.setDefaultTimeout(12000);
   await page.goto(fixture);
   await page.addStyleTag({ content: "nextjs-portal { display:none }" });
@@ -571,15 +571,52 @@ test("edita anotaciones y abre la figura citada dentro del carrusel", async ({ p
     await page.mouse.move(box.x + box.width * endX, box.y + box.height * endY, { steps: 8 });
     await page.mouse.up();
   };
+  await button("Negrita").click();
+  await button("Alineación").click();
+  await button("Centro").click();
+  await button("Texto").click();
+  await expect(button("Negrita")).toHaveAttribute("aria-pressed", "true");
+  await button("Eliminar elemento").click();
   await button("Flecha").click();
   await drag(.2, .25, .75, .25);
   await drag(.75, .25, .8, .5);
   await modal.getByLabel("Grosor").fill("5");
-  await modal.getByLabel("Grosor").press("Enter");
+  await expect(modal.getByLabel("Grosor")).toBeFocused();
+  await button("Color").click();
+  await button("Color #175cca").click();
+  await button("Extremos rectos").click();
   await button("Curva").click();
-  await drag(.2, .7, .8, .7);
-  await drag(.4, .475, .35, .3);
+  await drag(.2, .82, .8, .82);
+  await drag(.4, .595, .35, .42);
   await button("Óvalo").click();
+  await drag(.1, .12, .3, .2);
+  await button("Deshacer").click();
+  await button("Rehacer").click();
+  if (!isMobile) {
+    await button("Rectángulo").click();
+    await page.keyboard.down("Shift");
+    await drag(.65, .1, .85, .2);
+    await page.keyboard.up("Shift");
+    await button("Relleno").click();
+    await button("Relleno #175cca").click();
+    await button("Eliminar elemento").click();
+  }
+  await button("Mover imagen").click();
+  await drag(.55, .6, .65, .65);
+  await button("Seleccionar").click();
+  await drag(.02, .02, .93, .92);
+  await expect(button("Eliminar selección")).toBeVisible();
+  await button("Seleccionar").click();
+  if (!isMobile) {
+    await modal.locator(".upper-canvas").hover();
+    await page.keyboard.down("Control");
+    await page.mouse.wheel(0, -120);
+    await page.keyboard.up("Control");
+    await expect(modal.getByTitle("Ajustar vista")).not.toHaveText("100%");
+    await modal.getByTitle("Ajustar vista").click();
+  }
+  await button("Línea").click();
+  await drag(.514, .5, .2, .25);
   await button("Deshacer").click();
   await button("Rehacer").click();
   await button("Recortar").click();
@@ -594,14 +631,23 @@ test("edita anotaciones y abre la figura citada dentro del carrusel", async ({ p
   expect(arrow[0]).toEqual(["M", near(120), near(100)]);
   expect(arrow[1]).toEqual(["L", near(480), near(200)]);
   expect(arrow[3]).toEqual(arrow[1]);
-  expect(curve[1]).toEqual(["C", near(210), near(120), near(360), near(190), near(480), near(280)]);
-  expect(scene).toMatchObject({ image: { angle: 90, scale: .8 }, crop: { width: expect.any(Number) },
-    objects: [{ type: "IText", text: "Frontal" }, { type: "Path", strokeWidth: 5 }, { type: "Path" }, { type: "Ellipse" }] });
+  expect(curve[1]).toEqual(["C", near(210), near(168), near(360), near(238), near(480), near(328)]);
+  expect(scene).toMatchObject({ image: { angle: 90, scale: .8, x: near(60), y: near(20) }, crop: { width: expect.any(Number) },
+    anchors: [{ line: 4, end: 0, target: 0, point: 0 }, { line: 4, end: 1, target: 1, point: 0 }],
+    objects: [{ type: "IText", text: "Frontal" }, { type: "Path", strokeWidth: 5 }, { type: "Path", strokeWidth: 5, stroke: "#175cca", strokeLineCap: "butt" }, { type: "Ellipse", rx: near(60), ry: near(16) }, { type: "Path" }] });
   await photos.first().click();
   await page.locator(".figure-actions").getByText("Editar", { exact: true }).click();
   await expect(button("Texto")).toBeEnabled();
   await expect(modal.getByLabel("Escala de imagen")).toHaveValue("80");
-  await button("Cerrar editor").click();
+  await drag(.55, .51, .65, .66);
+  await expect(button("Negrita")).toBeVisible();
+  await button("Guardar").click();
+  await expect(modal).toHaveCount(0);
+  const updated = scene as { objects: { left: number; top: number; path: [string, ...number[]][] }[] };
+  const moved = updated.objects[0]!;
+  expect(moved.left).toBeGreaterThan(340);
+  expect(updated.objects[4]!.path[0]).toEqual(["M", near(moved.left), near(moved.top)]);
+  expect(updated.objects[4]!.path[1]).toEqual(["L", near(120), near(100)]);
   await photos.first().click();
   await page.locator(".figure-actions").getByText("Texto", { exact: true }).click();
   await page.getByLabel("Pie de foto", { exact: true }).fill("Fuente propia");

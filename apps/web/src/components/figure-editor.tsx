@@ -1,13 +1,16 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Canvas, Ellipse, FabricImage, FabricObject, IText, Path, Rect, Point } from "fabric";
+import { useEffect, useId, useRef, useState } from "react";
+import { FigureGroups, selectItems } from "./figure-groups";
+import { Anchors, type Anchor } from "./figure-anchors";
+import { ActiveSelection, Canvas, Ellipse, FabricImage, FabricObject, IText, Path, Rect, Point } from "fabric";
 import { resizeArrow, strokeControls, strokeData, strokes, updateStroke, type Stroke } from "./figure-strokes";
-import { ArrowClockwise, ArrowCounterClockwise, SelectionBackground, SelectionForeground, TextAlignLeft, TextAlignCenter, TextAlignRight, Cursor, ImageSquare, LineSegments, PaintBucket, TextB, TextItalic, ArrowsHorizontal, ArrowBendUpLeft, ArrowBendUpRight, ArrowRight, Circle, Copy, Crop, LineSegment, Minus, Plus, Rectangle, TextT, Trash, X, BezierCurve, Eyedropper } from "@phosphor-icons/react";
+import { UniteSquare, ExcludeSquare, Prohibit, FrameCorners, Stack, DropHalf, ArrowClockwise, ArrowCounterClockwise, SelectionBackground, SelectionForeground, TextAlignLeft, TextAlignCenter, TextAlignRight, Cursor, ImageSquare, LineSegments, PaintBucket, TextB, TextItalic, ArrowsHorizontal, ArrowBendUpLeft, ArrowBendUpRight, ArrowRight, Circle, Copy, Crop, LineSegment, Minus, Plus, Rectangle, TextT, Trash, X, BezierCurve, Eyedropper } from "@phosphor-icons/react";
 
 type CropBox = { left: number; top: number; width: number; height: number };
-const original = { angle: 0, scale: 1 };
-type Scene = { image?: typeof original; objects: Record<string, unknown>[]; crop: CropBox | null };
+const original = { angle: 0, scale: 1, x: 0, y: 0 };
+type Tool = Stroke | "Óvalo" | "Rectángulo";
+type Scene = { groups?: number[][]; anchors?: Anchor[]; image?: typeof original; objects: Record<string, unknown>[]; crop: CropBox | null };
 type Result = { src: string; width: number; height: number };
 
 const ink = "#b32044";
@@ -18,9 +21,9 @@ const tools = [
   ["Óvalo", Circle], ["Rectángulo", Rectangle], ["Recortar", Crop],
 ] as const;
 
-function setup(obj: FabricObject) {
+function setup(obj: FabricObject, anchors: Anchors) {
   if (obj instanceof Path) {
-    obj.controls = strokeControls(obj);
+    obj.controls = strokeControls(obj, (end, p) => anchors.snap(obj.canvas as Canvas, p, obj, end));
     obj.set({ hasBorders: false, perPixelTargetFind: true });
   }
   if (obj instanceof IText) obj.hiddenTextareaContainer = document.querySelector<HTMLDialogElement>("dialog.drawing");
@@ -35,13 +38,51 @@ function NumberField({ label, value, min, max, onChange }: {
   label: string; value: number; min: number; max: number; onChange: (n: number) => void;
 }) {
   return <input aria-label={label} title={label} type="number" min={min} max={max} step={min < 1 ? .5 : 1}
-    key={value} defaultValue={value}
+    defaultValue={value}
+    ref={el => { if (el && document.activeElement !== el) el.value = String(value); }}
+    onChange={e => {
+      const n = e.target.valueAsNumber;
+      if (n >= min && n <= max && n !== value) onChange(n);
+    }}
     onKeyDown={e => { if (e.key === "Enter") e.currentTarget.blur(); }}
     onBlur={e => {
       const next = Math.min(max, Math.max(min, e.target.value === "" ? value : +e.target.value));
       e.target.value = String(next);
       if (value !== next) onChange(next);
     }} />;
+}
+
+function Menu({ label, icon, children }: { label: string; icon: React.ReactNode; children: React.ReactNode }) {
+  const id = useId();
+  return <>
+    <button type="button" aria-label={label} title={label} popoverTarget={id}>{icon}</button>
+    <div popover="auto" id={id} className="drawing-menu" onToggle={event => {
+      const panel = event.currentTarget;
+      if (!panel.matches(":popover-open")) return;
+      const rect = panel.previousElementSibling!.getBoundingClientRect();
+      panel.style.left = Math.max(8, Math.min(innerWidth - panel.offsetWidth - 8, rect.left + (rect.width - panel.offsetWidth) / 2)) + "px";
+      panel.style.top = Math.max(8, rect.top - panel.offsetHeight - 8) + "px";
+    }} onClick={event => {
+      if ((event.target as Element).closest("button")) event.currentTarget.hidePopover();
+    }}>{children}</div>
+  </>;
+}
+
+function ColorMenu({ value, apply }: { value: string; apply: (color: string) => void }) {
+  return (
+      <Menu label="Color" icon={<span className="drawing-swatch" style={{ background: String(value) }} />}>
+      <div className="drawing-colors">
+        {palette.map(hex => <button type="button" key={hex} aria-label={"Color " + hex} title={hex}
+          aria-pressed={value === hex} onClick={() => apply(hex)}><span style={{ background: hex }} /></button>)}
+        <input aria-label="Color personalizado" type="color" value={String(value)} onChange={e => apply(e.target.value)} />
+      </div>
+      {"EyeDropper" in window && <button type="button" title="Cuentagotas" aria-label="Cuentagotas" onClick={async () => {
+        const Picker = Reflect.get(window, "EyeDropper") as new () => { open(): Promise<{ sRGBHex: string }> };
+        const result = await new Picker().open().catch(() => null);
+        if (result) apply(result.sRGBHex);
+      }}><Eyedropper /></button>}
+      </Menu>
+  );
 }
 
 export default function FigureEditor({ src, close, save }: {
@@ -51,6 +92,11 @@ export default function FigureEditor({ src, close, save }: {
   const element = useRef<HTMLCanvasElement>(null);
   const area = useRef<HTMLDivElement>(null);
   const canvas = useRef<Canvas | null>(null);
+  const photo = useRef<FabricImage | null>(null);
+  const groups = useRef(new FigureGroups());
+  const anchors = useRef(new Anchors());
+  const styles = useRef({ text: {}, stroke: {}, shape: {}, corners: {} });
+  const [movingImage, setMovingImage] = useState(false);
   const base = useRef(src);
   const initial = useRef("");
   const history = useRef<Scene[]>([]);
@@ -66,28 +112,45 @@ export default function FigureEditor({ src, close, save }: {
   const [object, select] = useState<FabricObject>();
   const [image, setImage] = useState(original);
   const imageState = useRef(original);
-  const draftRef = useRef<{ start: Point; path: Path; kind: Stroke } | null>(null);
-  const drawing = useRef<Stroke | null>(null);
-  const [tool, setTool] = useState<Stroke | null>(null);
+  const draftRef = useRef<{ start: Point; path: Path | Rect | Ellipse; kind: Tool } | null>(null);
+  const drawing = useRef<Tool | null>(null);
+  const [tool, setTool] = useState<Tool | null>(null);
   const zoomRef = useRef(1);
-  function mode(next: Stroke | null) {
+  function mode(next: Tool | null) {
     const c = canvas.current!;
     c.discardActiveObject();
     if (draftRef.current) {
       c.remove(draftRef.current.path);
       draftRef.current = null;
     }
+    anchors.current.clearHints();
+    photo.current?.set({ selectable: false, evented: false });
+    if (!trimming.current) c.getObjects().slice(1).forEach(item => item.set({ selectable: true, evented: true }));
+    setMovingImage(false);
+    c.selection = !next;
     c.skipTargetFind = !!next;
     c.defaultCursor = next ? "crosshair" : "default";
     drawing.current = next;
     setTool(next);
     c.requestRenderAll();
   }
+  function movePhoto() {
+    mode(null);
+    if (movingImage) return;
+    const c = canvas.current!;
+    const img = photo.current!;
+    c.getObjects().slice(1).forEach(item => item.set({ selectable: false, evented: false }));
+    img.set({ selectable: true, evented: true });
+    c.selection = false;
+    c.setActiveObject(img);
+    c.requestRenderAll();
+    setMovingImage(true);
+  }
   function transformImage(value: typeof original, remember = true) {
-    const bg = canvas.current!.backgroundImage!;
+    const bg = photo.current!;
     const fitScale = value.angle % 180 ? Math.min(bg.width / bg.height, bg.height / bg.width) : 1;
     const scale = value.scale * fitScale;
-    bg.set({ scaleX: scale, scaleY: scale, angle: value.angle });
+    bg.set({ left: bg.width / 2 + value.x, top: bg.height / 2 + value.y, scaleX: scale, scaleY: scale, angle: value.angle });
     bg.setCoords();
     imageState.current = value;
     setImage(value);
@@ -97,9 +160,12 @@ export default function FigureEditor({ src, close, save }: {
 
   function snapshot(): Scene {
     const c = canvas.current!;
-    return { image: imageState.current, objects: c.getObjects().filter(o => o !== trimming.current).map(o => o.toObject()), crop: crop.current };
+    const items = c.getObjects().slice(1);
+    return { image: imageState.current, groups: groups.current.save(items), anchors: anchors.current.save(items),
+      objects: c.toObject().objects.slice(1), crop: crop.current };
   }
   function record() {
+    anchors.current.sync();
     const stack = history.current.slice(0, index.current + 1);
     stack.push(snapshot());
     history.current = stack.slice(-50);
@@ -108,7 +174,7 @@ export default function FigureEditor({ src, close, save }: {
   }
   function fit() {
     const c = canvas.current;
-    const bg = c?.backgroundImage;
+    const bg = photo.current;
     if (!c || !bg || !area.current) return;
     const box = crop.current ?? { width: bg.width, height: bg.height, left: 0, top: 0 };
     const scale = Math.min((area.current.clientWidth - 24) / box.width, (area.current.clientHeight - 24) / box.height) * zoomRef.current;
@@ -127,10 +193,12 @@ export default function FigureEditor({ src, close, save }: {
     }));
     if (canvas.current !== c) return;
     c.discardActiveObject();
-    c.remove(...c.getObjects());
+    c.remove(...c.getObjects().slice(1));
     crop.current = scene.crop;
-    transformImage(scene.image ?? original, false);
-    objects.forEach(o => c.add(setup(o as FabricObject)));
+    transformImage({ ...original, ...scene.image }, false);
+    objects.forEach(o => c.add(setup(o as FabricObject, anchors.current)));
+    groups.current.restore(c.getObjects().slice(1), scene.groups);
+    anchors.current.restore(c.getObjects().slice(1), scene.anchors);
     fit();
     redraw();
   }
@@ -138,57 +206,146 @@ export default function FigureEditor({ src, close, save }: {
   useEffect(() => {
     const el = dialog.current!;
     el.showModal();
-    const c = new Canvas(element.current!, { selection: false, targetFindTolerance: 6, preserveObjectStacking: true, enableRetinaScaling: true });
+    const c = new Canvas(element.current!, { selection: true, targetFindTolerance: 6, preserveObjectStacking: true, enableRetinaScaling: true });
     canvas.current = c;
     const abort = new AbortController();
+    el.addEventListener("wheel", e => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const areaEl = area.current!;
+      const before = c.upperCanvasEl.getBoundingClientRect();
+      const x = (e.clientX - before.left) / before.width;
+      const y = (e.clientY - before.top) / before.height;
+      const delta = Math.sign(e.deltaY) * Math.min(250, Math.abs(e.deltaY) * (e.deltaMode ? 32 : 1));
+      zoomRef.current = Math.min(5, Math.max(.5, zoomRef.current * Math.exp(-delta * .002)));
+      setZoom(zoomRef.current);
+      fit();
+      const after = c.upperCanvasEl.getBoundingClientRect();
+      areaEl.scrollBy(after.left + x * after.width - e.clientX, after.top + y * after.height - e.clientY);
+    }, { passive: false, capture: true, signal: abort.signal });
+    // Select the whole group before Fabric chooses the drag target, including
+    // on the first press after reopening the editor.
+    function pickGroup(e: MouseEvent | TouchEvent) {
+      if (!c.selection || e.shiftKey || ("touches" in e && e.touches.length > 1)) return;
+      const { target } = c.findTarget(e);
+      const members = target && groups.current.members(target);
+      if (members) selectItems(c, members);
+    }
+    const capture = { capture: true, signal: abort.signal };
+    c.upperCanvasEl.addEventListener("mousedown", pickGroup, capture);
+    c.upperCanvasEl.addEventListener("touchstart", pickGroup, capture);
     function changed() {
-      select(c.getActiveObject());
+      const current = c.getActiveObject();
+      c.uniformScaling = !(current instanceof Rect || current instanceof Ellipse);
+      if (current instanceof ActiveSelection) current.set({ lockScalingFlip: true, hasControls: false });
+      if (photo.current?.selectable && current !== photo.current) {
+        photo.current.set({ selectable: false, evented: false });
+        c.getObjects().slice(1).forEach(item => item.set({ selectable: true, evented: true }));
+        setMovingImage(false);
+        c.selection = true;
+      }
+      select(current);
+      if (current instanceof ActiveSelection) redraw();
     }
     c.on("selection:created", changed);
     c.on("selection:updated", changed);
     c.on("selection:cleared", changed);
-    c.on("object:modified", ({ target }) => { if (target !== trimming.current) record(); });
+    function sync(target: FabricObject) {
+      if (target === photo.current) {
+        const img = photo.current;
+        const { angle } = imageState.current;
+        const factor = angle % 180 ? Math.min(img.width / img.height, img.height / img.width) : 1;
+        const scale = Math.max(.1, Math.min(4, img.scaleX / factor));
+        transformImage({ angle, scale, x: img.left - img.width / 2, y: img.top - img.height / 2 }, false);
+      }
+      anchors.current.sync();
+    }
+    c.on("object:modified", ({ target }) => {
+      if (target === trimming.current) return;
+      if (target instanceof ActiveSelection) {
+        const items = target.getObjects();
+        c.discardActiveObject();
+        anchors.current.sync();
+        selectItems(c, items);
+      }
+      sync(target);
+      record();
+    });
+    c.on("object:removed", ({ target }) => {
+      groups.current.ungroup([target]);
+      anchors.current.remove(target);
+    });
+    c.on("object:scaling", ({ target }) => sync(target));
+    c.on("object:rotating", ({ target }) => sync(target));
+    c.on("text:changed", () => anchors.current.sync());
+    c.on("after:render", ({ ctx }) => anchors.current.draw(c, ctx));
     c.on("object:moving", ({ target }) => {
-      const bg = c.backgroundImage!;
+      const bg = photo.current!;
       const gap = 5 / c.getZoom();
       const box = crop.current ?? { left: 0, top: 0, width: bg.width, height: bg.height };
       const x = box.left + box.width / 2, y = box.top + box.height / 2;
       if (Math.abs(target.left - x) < gap) target.left = x;
       if (Math.abs(target.top - y) < gap) target.top = y;
+      sync(target);
       area.current?.classList.toggle("aligned-x", target.left === x);
       area.current?.classList.toggle("aligned-y", target.top === y);
     });
     c.on("mouse:down", ({ scenePoint, e }) => {
       if (!drawing.current || draftRef.current || ("button" in e && e.button !== 0)) return;
-      const box = crop.current ?? c.backgroundImage!;
+      const box = crop.current ?? photo.current!;
       const width = Math.max(1, Math.round(Math.min(box.width, box.height) / 180));
-      const path = new Path(strokeData(drawing.current, scenePoint, scenePoint, width), {
-        fill: clear, stroke: ink, strokeWidth: width, strokeUniform: true, strokeLineCap: "round",
-      });
-      draftRef.current = { path, start: scenePoint, kind: drawing.current };
+      const style = { fill: clear, stroke: ink, strokeWidth: width, strokeUniform: true, strokeLineCap: "round" as const };
+      const kind = drawing.current;
+      const prefs = styles.current;
+      const path = kind === "Óvalo" ? new Ellipse({ ...style, ...prefs.shape })
+        : kind === "Rectángulo" ? new Rect({ ...style, ...prefs.shape, ...prefs.corners })
+        : new Path(strokeData(kind, scenePoint, scenePoint, width), { ...style, ...prefs.stroke });
+      const start = path instanceof Path ? anchors.current.snap(c, scenePoint, path, 0) : scenePoint;
+      draftRef.current = { path, start, kind };
       c.add(path);
     });
-    c.on("mouse:move", ({ scenePoint }) => {
-      const draft = draftRef.current;
-      if (!draft) return;
-      const { path, kind, start } = draft;
-      updateStroke(path, strokeData(kind, start, scenePoint, path.strokeWidth));
+    function preview(point: Point, shift: boolean) {
+      const { path, kind, start } = draftRef.current!;
+      if (path instanceof Path && kind !== "Óvalo" && kind !== "Rectángulo") {
+        const end = anchors.current.snap(c, point, path, 1);
+        updateStroke(path, strokeData(kind, start, end, path.strokeWidth));
+        return start.distanceFrom(end);
+      }
+      const dx = point.x - start.x, dy = point.y - start.y;
+      const side = Math.max(Math.abs(dx), Math.abs(dy));
+      const width = shift ? side : Math.abs(dx), height = shift ? side : Math.abs(dy);
+      path.set({ left: start.x + (dx < 0 ? -width : width) / 2, top: start.y + (dy < 0 ? -height : height) / 2 });
+      if (path instanceof Ellipse) path.set({ rx: width / 2, ry: height / 2 });
+      else path.set({ width, height });
+      path.setCoords();
+      return Math.min(width, height);
+    }
+    c.on("mouse:move", ({ scenePoint, e }) => {
+      if (draftRef.current) preview(scenePoint, e.shiftKey);
+      else if (drawing.current && drawing.current !== "Rectángulo" && drawing.current !== "Óvalo")
+        anchors.current.snap(c, scenePoint);
+      else if (c.getActiveObject() instanceof Path) anchors.current.sync();
+      else return;
       c.requestRenderAll();
     });
-    c.on("mouse:up", ({ scenePoint }) => {
+    c.on("mouse:up", ({ scenePoint, e }) => {
       const draft = draftRef.current;
       if (draft) {
-        const { path, kind, start } = draft;
+        const length = preview(scenePoint, e.shiftKey);
         draftRef.current = null;
-        if (start.distanceFrom(scenePoint) * c.getZoom() < 4) c.remove(path);
+        if (length * c.getZoom() < 4) c.remove(draft.path);
         else {
-          updateStroke(path, strokeData(kind, start, scenePoint, path.strokeWidth));
           mode(null);
-          c.setActiveObject(setup(path));
+          c.setActiveObject(setup(draft.path, anchors.current));
           record();
-          c.requestRenderAll();
         }
       }
+      const selected = c.getActiveObjects();
+      const expanded = groups.current.expand(selected);
+      if (expanded.length > selected.length) selectItems(c, expanded);
+      anchors.current.clearHints();
+      c.requestRenderAll();
       area.current?.classList.remove("aligned-x", "aligned-y");
     });
     async function load() {
@@ -199,8 +356,12 @@ export default function FigureEditor({ src, close, save }: {
       const img = await FabricImage.fromURL(data.base, { signal: abort.signal });
       if (abort.signal.aborted) return;
       img.set({ originX: "center", originY: "center", left: img.width / 2, top: img.height / 2, selectable: false, evented: false });
-      c.backgroundImage = img;
+      photo.current = img;
+      img.set({ lockRotation: true, lockScalingFlip: true, hasBorders: true });
+      img.setControlsVisibility({ mtr: false, mt: false, mb: false, ml: false, mr: false });
+      c.add(setup(img, anchors.current));
       if (data.scene) await restore(data.scene, c);
+      for (const item of c.getObjects().slice(1)) rememberStyle(item);
       if (abort.signal.aborted) return;
       history.current = [snapshot()];
       initial.current = JSON.stringify(history.current[0]);
@@ -228,35 +389,50 @@ export default function FigureEditor({ src, close, save }: {
 
   function add(tool: string) {
     const c = canvas.current!;
-    const kind = strokes.find(name => name === tool);
+    const kind = tool === "Óvalo" || tool === "Rectángulo" ? tool : strokes.find(name => name === tool);
     mode(kind && drawing.current !== kind ? kind : null);
     if (kind) return;
-    const bg = c.backgroundImage!;
+    const bg = photo.current!;
     const box = crop.current ?? { left: 0, top: 0, width: bg.width, height: bg.height };
     const size = Math.max(1, Math.min(box.width, box.height) / 18);
     const style = { left: box.left + box.width / 2, top: box.top + box.height / 2, fill: clear,
       stroke: ink, strokeWidth: size / 10, strokeUniform: true, strokeLineCap: "round" as const };
     let item: FabricObject;
     if (tool === "Texto") {
-      item = new IText("Texto", { ...style, stroke: null, strokeWidth: 0, fill: ink, fontSize: size, fontFamily: fonts[0] });
-    } else if (tool === "Rectángulo") item = new Rect({ ...style, width: size * 4, height: size * 4 });
-    else if (tool === "Óvalo") item = new Ellipse({ ...style, rx: size * 2, ry: size * 2 });
+      item = new IText("Texto", { ...style, stroke: null, strokeWidth: 0, fill: ink, fontSize: size, fontFamily: fonts[0], ...styles.current.text });
+    }
     else if (tool === "Recortar") {
+      c.selection = false;
       item = trimming.current = new Rect({ ...style, width: box.width * .8, height: box.height * .8,
         stroke: "#ffffff", fill: "#77777733", lockRotation: true });
       item.setControlsVisibility({ mtr: false });
       c.getObjects().forEach(o => o.set({ selectable: false, evented: false }));
     } else return;
-    c.add(setup(item));
+    c.add(setup(item, anchors.current));
     c.setActiveObject(item);
     if (item instanceof IText) { item.enterEditing(); item.selectAll(); }
     if (!trimming.current) record(); else redraw();
     c.requestRenderAll();
   }
+  function rememberStyle(item: FabricObject) {
+    const { opacity, fill, stroke, strokeWidth, strokeDashArray, strokeLineCap } = item;
+    if (item instanceof IText) {
+      const { fontSize, fontFamily, fontStyle, fontWeight, textAlign, backgroundColor } = item;
+      styles.current.text = { opacity, fill, fontSize, fontFamily, fontStyle, fontWeight, textAlign, backgroundColor };
+    } else if (item instanceof Path) {
+      styles.current.stroke = { opacity, stroke, strokeWidth, strokeDashArray, strokeLineCap };
+    } else if (item instanceof Rect || item instanceof Ellipse) {
+      styles.current.shape = { opacity, stroke, strokeWidth, fill };
+      if (item instanceof Rect) styles.current.corners = { rx: item.rx, ry: item.ry };
+    }
+  }
   function change(values: Record<string, unknown>) {
-    object?.set(values);
+    if (!object) return;
+    object.set(values);
     if (object instanceof Path && "strokeWidth" in values) resizeArrow(object);
-    object?.setCoords();
+    if (object instanceof IText) object.initDimensions();
+    rememberStyle(object);
+    object.setCoords();
     canvas.current?.requestRenderAll();
     record();
   }
@@ -267,14 +443,15 @@ export default function FigureEditor({ src, close, save }: {
       const b = rect.getBoundingRect();
       const left = Math.max(0, Math.round(b.left));
       const top = Math.max(0, Math.round(b.top));
-      const width = Math.min(c.backgroundImage!.width, Math.round(b.left + b.width)) - left;
-      const height = Math.min(c.backgroundImage!.height, Math.round(b.top + b.height)) - top;
+      const width = Math.min(photo.current!.width, Math.round(b.left + b.width)) - left;
+      const height = Math.min(photo.current!.height, Math.round(b.top + b.height)) - top;
       if (width < 1 || height < 1) return;
       crop.current = { left, top, width, height };
     }
     c.remove(rect);
     trimming.current = null;
-    c.getObjects().forEach(o => o.set({ selectable: true, evented: true }));
+    c.getObjects().slice(1).forEach(o => o.set({ selectable: true, evented: true }));
+    c.selection = true;
     if (apply) record();
     fit();
     redraw();
@@ -292,18 +469,56 @@ export default function FigureEditor({ src, close, save }: {
   }
   function remove() {
     if (!object) return;
-    canvas.current!.remove(object);
+    if (object === photo.current) return;
+    const c = canvas.current!;
+    const items = c.getActiveObjects();
+    c.discardActiveObject();
+    c.remove(...items);
     record();
   }
+  function toggleGroup() {
+    const items = canvas.current!.getActiveObjects();
+    if (items.length < 2) return;
+    if (groups.current.members(items[0]!)?.length === items.length) groups.current.ungroup(items);
+    else groups.current.group(items);
+    record();
+  }
+  function styleSelection(values: { color?: string; width?: number }) {
+    const c = canvas.current!;
+    const items = c.getActiveObjects();
+    c.discardActiveObject();
+    for (const item of items) {
+      if (values.color) item.set(item instanceof IText ? "fill" : "stroke", values.color);
+      if (values.width && !(item instanceof IText)) {
+        const strokeWidth = values.width;
+        item.set({ strokeWidth, strokeDashArray: item.strokeDashArray ? [strokeWidth * 3, strokeWidth * 2] : null });
+        if (item instanceof Path) resizeArrow(item);
+      }
+      item.setCoords();
+      rememberStyle(item);
+    }
+    record();
+    selectItems(c, items);
+  }
   async function duplicate() {
-    if (!object) return;
-    const copy = await object.clone();
     const c = canvas.current;
-    if (!c) return;
+    if (!c || !object || object === photo.current) return;
+    const items = c.getActiveObjects();
+    if (!items.length || items.includes(photo.current!)) return;
+    // Clone in scene coordinates, then reconnect copied endpoints in a second pass.
+    c.discardActiveObject();
+    const copies = await Promise.all(items.map(item => item.clone()));
+    if (canvas.current !== c || items.some(item => !c.contains(item))) return;
     const offset = 16 / c.getZoom();
-    copy.set({ left: copy.left + offset, top: copy.top + offset });
-    c.add(setup(copy));
-    c.setActiveObject(copy);
+    const mapping = new Map<FabricObject, FabricObject>();
+    copies.forEach((copy, i) => {
+      copy.set({ left: copy.left + offset, top: copy.top + offset });
+      c.add(setup(copy, anchors.current));
+      mapping.set(items[i]!, copy);
+    });
+    groups.current.duplicate(mapping);
+    anchors.current.duplicate(mapping);
+    selectItems(c, copies);
     record();
   }
   async function submit() {
@@ -314,7 +529,7 @@ export default function FigureEditor({ src, close, save }: {
     setStatus("Guardando…");
     setError("");
     try {
-      const bg = c.backgroundImage!;
+      const bg = photo.current!;
       const box = scene.crop ?? { width: bg.width, height: bg.height, left: 0, top: 0 };
       const scale = c.getZoom();
       const image = c.toDataURL({ format: "webp", quality: .97, multiplier: 1 / scale,
@@ -331,6 +546,9 @@ export default function FigureEditor({ src, close, save }: {
       setStatus("");
     }
   }
+  const selection = object instanceof ActiveSelection ? object.getObjects() : [];
+  const grouped = selection.length > 1 && groups.current.members(selection[0]!)?.length === selection.length;
+  const strokesSelected = selection.filter(item => !(item instanceof IText));
   const text = object instanceof IText ? object : null;
   const color = text ? "fill" : "stroke";
   const trimmingNow = buttons.crop;
@@ -343,6 +561,10 @@ export default function FigureEditor({ src, close, save }: {
       if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); remove(); }
       if (e.ctrlKey || e.metaKey) {
         if (e.key.toLowerCase() === "z") { e.preventDefault(); void step(e.shiftKey ? 1 : -1); }
+        if (e.key.toLowerCase() === "g" && selection.length > 1) {
+          e.preventDefault();
+          if (e.shiftKey === grouped) toggleGroup();
+        }
         if (e.key.toLowerCase() === "d") { e.preventDefault(); void duplicate(); }
       }
     }}>
@@ -358,10 +580,16 @@ export default function FigureEditor({ src, close, save }: {
         <button type="button" onClick={() => trim(false)}>Cancelar</button>
         <button type="button" onClick={() => trim(true)}>Aplicar recorte</button>
       </> : <>
-        <button type="button" aria-label="Seleccionar" title="Seleccionar" disabled={!available} aria-pressed={!tool} onClick={() => mode(null)}><Cursor /></button>
+        <button type="button" aria-label="Seleccionar" title="Seleccionar" disabled={!available} aria-pressed={!tool && !movingImage} onClick={() => mode(null)}><Cursor /></button>
+        <button type="button" aria-label="Mover imagen" title="Mover y escalar imagen" disabled={!available} aria-pressed={movingImage} onClick={movePhoto}><ImageSquare /></button>
         {tools.map(([label, Icon]) => <button type="button" key={label} disabled={!available}
           aria-pressed={tool === label} aria-label={label} title={label} onClick={() => add(label)}><Icon /></button>)}
       </>}
+    <div className="figure-tools drawing-zoom">
+      <button type="button" aria-label="Alejar" onClick={() => setZoom(Math.max(.5, zoom - .25))}><Minus /></button>
+      <button type="button" onClick={() => setZoom(1)} title="Ajustar vista">{Math.round(zoom * 100)}%</button>
+      <button type="button" aria-label="Acercar" onClick={() => setZoom(Math.min(5, zoom + .25))}><Plus /></button>
+    </div>
     </div>
     <div className="drawing-area" ref={area}
       onTouchMoveCapture={e => {
@@ -379,25 +607,27 @@ export default function FigureEditor({ src, close, save }: {
     </div>
     {status && <div role="status">{status}</div>}
     {error && <div role="alert">{error}</div>}
-    {available && !object && !tool && <div className="figure-tools drawing-properties">
+    {available && (!object || movingImage) && !tool && <div className="figure-tools drawing-properties">
       <button type="button" aria-label="Girar a la izquierda" title="Girar a la izquierda" onClick={() => transformImage({ ...image, angle: (image.angle + 270) % 360 })}><ArrowCounterClockwise /></button>
       <button type="button" aria-label="Girar a la derecha" title="Girar a la derecha" onClick={() => transformImage({ ...image, angle: (image.angle + 90) % 360 })}><ArrowClockwise /></button>
       <label><ImageSquare /> Escala <NumberField label="Escala de imagen" value={Math.round(image.scale * 100)} min={10} max={400}
         onChange={scale => transformImage({ ...image, scale: scale / 100 })} />%</label>
-      <button type="button" disabled={image.angle === 0 && image.scale === 1} onClick={() => transformImage(original)}>Restablecer</button>
+      <button type="button" disabled={image.angle === 0 && image.scale === 1 && image.x === 0 && image.y === 0} onClick={() => transformImage(original)}>Restablecer</button>
     </div>}
     {tool && <div className="drawing-hint">{tool} · Pulsa y arrastra sobre el lienzo</div>}
-    {object && available && <div className="figure-tools drawing-properties">
-      <div className="drawing-colors">
-        {palette.map(hex => <button type="button" key={hex} aria-label={"Color " + hex} title={hex}
-          aria-pressed={object[color] === hex} onClick={() => change({ [color]: hex })}><span style={{ background: hex }} /></button>)}
-        <input aria-label="Color personalizado" type="color" value={String(object[color])} onChange={e => change({ [color]: e.target.value })} />
-      </div>
-      {"EyeDropper" in window && <button type="button" title="Cuentagotas" aria-label="Cuentagotas" onClick={async () => {
-        const Picker = Reflect.get(window, "EyeDropper") as new () => { open(): Promise<{ sRGBHex: string }> };
-        const result = await new Picker().open().catch(() => null);
-        if (result) change({ [color]: result.sRGBHex });
-      }}><Eyedropper /></button>}
+    {object instanceof ActiveSelection && available && <div className="figure-tools drawing-properties">
+      <span>{grouped ? "Grupo" : selection.length + " elementos"}</span>
+      <button type="button" aria-label={grouped ? "Desagrupar" : "Agrupar"} title={grouped ? "Desagrupar (Ctrl+Shift+G)" : "Agrupar (Ctrl+G)"}
+        onClick={toggleGroup}>{grouped ? <ExcludeSquare /> : <UniteSquare />}</button>
+      <ColorMenu value={String(selection[0] instanceof IText ? selection[0].fill : selection[0]?.stroke)}
+        apply={color => styleSelection({ color })} />
+      {strokesSelected.length > 0 && <label>Grosor <NumberField label="Grosor" min={.5} max={100}
+        value={+strokesSelected[0]!.strokeWidth.toFixed(2)} onChange={width => styleSelection({ width })} /></label>}
+      <button type="button" title="Duplicar selección (Ctrl+D)" aria-label="Duplicar selección" onClick={() => void duplicate()}><Copy /></button>
+      <button type="button" aria-label="Eliminar selección" title="Eliminar selección" onClick={remove}><Trash /></button>
+    </div>}
+    {object && !movingImage && !(object instanceof ActiveSelection) && !(object instanceof FabricImage) && available && <div className="figure-tools drawing-properties">
+      <ColorMenu value={String(object[color])} apply={value => change({ [color]: value })} />
       {text ? <>
         <select aria-label="Fuente" value={text.fontFamily} onChange={e => change({ fontFamily: e.target.value })}>
           {fonts.map(f => <option key={f}>{f}</option>)}
@@ -407,37 +637,52 @@ export default function FigureEditor({ src, close, save }: {
           onClick={() => change({ fontWeight: text.fontWeight === "bold" ? "normal" : "bold" })}><TextB /></button>
         <button type="button" title="Cursiva" aria-label="Cursiva" aria-pressed={text.fontStyle === "italic"}
           onClick={() => change({ fontStyle: text.fontStyle === "italic" ? "normal" : "italic" })}><TextItalic /></button>
+        <Menu label="Alineación" icon={text.textAlign === "center" ? <TextAlignCenter /> : text.textAlign === "right" ? <TextAlignRight /> : <TextAlignLeft />}>
         {([["left", "Izquierda", TextAlignLeft], ["center", "Centro", TextAlignCenter], ["right", "Derecha", TextAlignRight]] as const).map(([align, label, Icon]) =>
           <button type="button" key={align} aria-label={label} title={label} aria-pressed={text.textAlign === align} onClick={() => change({ textAlign: align })}><Icon /></button>)}
+        </Menu>
         <button type="button" aria-label="Fondo" title="Fondo" aria-pressed={!!text.backgroundColor} onClick={() => change({ backgroundColor: text.backgroundColor ? "" : "#ffffff" })}><PaintBucket /></button>
       </> : <>
         <label>Grosor <NumberField label="Grosor" value={+object.strokeWidth.toFixed(2)} min={.5} max={100}
           onChange={strokeWidth => change({ strokeWidth, strokeDashArray: object.strokeDashArray ? [strokeWidth * 3, strokeWidth * 2] : null })} /></label>
         {object instanceof Path ? <>
-          <select aria-label="Extremos" value={object.strokeLineCap} onChange={e => change({ strokeLineCap: e.target.value })}>
-            <option value="round">Redondos</option><option value="butt">Rectos</option>
-          </select>
+          {(["round", "butt"] as const).map(cap => {
+            const label = cap === "round" ? "Extremos redondos" : "Extremos rectos";
+            return <button key={cap} type="button" title={label} aria-label={label} aria-pressed={object.strokeLineCap === cap}
+              onClick={() => change({ strokeLineCap: cap })}>
+              <svg viewBox="0 0 24 24"><path d="M5 12H19" stroke="currentColor" strokeWidth={7} strokeLinecap={cap} /></svg>
+            </button>;
+          })}
           <button type="button" aria-label="Discontinua" title="Discontinua" aria-pressed={!!object.strokeDashArray} onClick={() =>
             change({ strokeDashArray: object.strokeDashArray ? null : [object.strokeWidth * 3, object.strokeWidth * 2] })}><LineSegments /></button>
         </> : <>
-          <button type="button" aria-pressed={object.fill !== clear} onClick={() =>
-            change({ fill: object.fill === clear ? object.stroke : clear })}>Relleno</button>
-          {object.fill !== clear && <input aria-label="Color de relleno" type="color" value={String(object.fill)} onChange={e => change({ fill: e.target.value })} />}
-          {object instanceof Rect && <input aria-label="Radio de esquinas" type="range" min="0" max={Math.min(object.width, object.height) / 2}
-            value={object.rx} onChange={e => change({ rx: +e.target.value, ry: +e.target.value })} />}
+          <Menu label="Relleno" icon={<PaintBucket />}>
+            <button type="button" aria-label="Sin relleno" title="Sin relleno" aria-pressed={object.fill === clear}
+              onClick={() => change({ fill: clear })}><Prohibit /></button>
+            <div className="drawing-colors">
+              {palette.map(hex => <button type="button" key={hex} aria-label={"Relleno " + hex} title={hex}
+                aria-pressed={object.fill === hex} onClick={() => change({ fill: hex })}><span style={{ background: hex }} /></button>)}
+              <input aria-label="Color de relleno" type="color" value={String(object.fill === clear ? object.stroke : object.fill)}
+                onChange={e => change({ fill: e.target.value })} />
+            </div>
+          </Menu>
+          {object instanceof Rect && <Menu label="Esquinas" icon={<FrameCorners />}>
+            <input aria-label="Radio de esquinas" type="range" min="0" max={Math.min(object.width, object.height) / 2}
+              value={object.rx} onChange={e => change({ rx: +e.target.value, ry: +e.target.value })} />
+          </Menu>}
         </>}
       </>}
+      <Menu label="Transparencia" icon={<DropHalf />}>
       <input type="range" aria-label="Opacidad" title="Opacidad" min=".05" max="1" step=".05" value={object.opacity}
         onChange={e => change({ opacity: +e.target.value })} />
+      <output>{Math.round(object.opacity * 100)}%</output>
+      </Menu>
+      <Menu label="Posición" icon={<Stack />}>
       <button type="button" aria-label="Al frente" title="Al frente" onClick={() => { canvas.current!.bringObjectToFront(object); record(); }}><SelectionForeground /></button>
-      <button type="button" aria-label="Al fondo" title="Al fondo" onClick={() => { canvas.current!.sendObjectToBack(object); record(); }}><SelectionBackground /></button>
+      <button type="button" aria-label="Al fondo" title="Al fondo" onClick={() => { canvas.current!.moveObjectTo(object, 1); record(); }}><SelectionBackground /></button>
+      </Menu>
       <button type="button" title="Duplicar elemento" aria-label="Duplicar elemento" onClick={() => void duplicate()}><Copy /></button>
       <button type="button" title="Eliminar elemento" aria-label="Eliminar elemento" onClick={remove}><Trash /></button>
     </div>}
-    <div className="figure-tools drawing-zoom">
-      <button type="button" aria-label="Alejar" onClick={() => setZoom(Math.max(.5, zoom - .25))}><Minus /></button>
-      <button type="button" onClick={() => setZoom(1)} title="Ajustar vista">{Math.round(zoom * 100)}%</button>
-      <button type="button" aria-label="Acercar" onClick={() => setZoom(Math.min(5, zoom + .25))}><Plus /></button>
-    </div>
   </dialog>;
 }
