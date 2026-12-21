@@ -13,7 +13,13 @@ El editor acepta una imagen JPG, PNG o WebP por operación, desde el botón de i
 
 La API admite 8 MiB y 16 megapíxeles por imagen estática. Procesa una conversión por proceso. Reserva el mayor de 2 GiB y el 10 % del volumen. Se genera WebP orientado de hasta 2400 píxeles por lado y, si el ancho supera 800 píxeles, otra versión de 800 píxeles. No se conserva el original. Usar figuras educativas desidentificadas y guardar por separado los originales que requieran fidelidad diagnóstica.
 
-Un archivo privado es accesible para quien lo subió con permisos de edición o para quien puede editar todo. Una imagen de una guía publicada en el catálogo se puede almacenar en caché durante 60 segundos. Eliminar la imagen del texto no borra el archivo del volumen. Revisar archivos sin referencia antes de eliminarlos para no romper borradores o versiones previas.
+Un archivo privado es accesible para quien lo subió con permisos de edición o para quien puede editar todo. Una imagen de una guía publicada en el catálogo se puede almacenar en caché durante 60 segundos. Supr, Retroceso y el botón de eliminar quitan la figura del documento. Guardar la guía confirma el cambio. Deshacer permite recuperarla antes de guardar.
+
+## Compresión y borrado
+
+La API convierte PNG, JPG y WebP a WebP con calidad 86. Para PNG también compara la codificación sin pérdida y la prefiere si ocupa como máximo un 10 % más. Genera una variante de 800 px con calidad 82 solo cuando ahorra espacio.
+
+Al guardar la guía o eliminarla, la API borra los archivos de las imágenes retiradas que hayan quedado sin uso, incluidas las variantes y las composiciones. Conserva las imágenes compartidas y las bases que todavía se usan. Si se sube y se retira una imagen antes del primer guardado, el editor solicita su borrado al guardar o salir del editor. Cerrar la pestaña de forma abrupta puede dejar la subida en el volumen. No hay tareas periódicas.
 
 ## Figuras y referencias
 

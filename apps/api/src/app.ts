@@ -313,7 +313,8 @@ export async function buildApp(
   const contentProvider =
     dependencies.contentProvider ??
     (database
-      ? createPostgresContentProvider(database, { assetStorage: contentAssetStorage })
+      ? createPostgresContentProvider(database, { assetStorage: contentAssetStorage, imageRoot: process.env.GUIDE_IMAGE_DIR,
+          onImageError: error => app.log.error({ err: error }, "Guide image removal failed") })
       : undefined);
   const subjectProvider =
     dependencies.subjectProvider ??
@@ -370,6 +371,7 @@ export async function buildApp(
   });
 
   await app.register(guideImages, {
+    database,
     root: process.env.GUIDE_IMAGE_DIR,
     references: pool ? () => imageReferences(pool) : undefined,
     async editor(request) {

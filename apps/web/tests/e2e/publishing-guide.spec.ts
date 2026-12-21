@@ -2,9 +2,12 @@ import { expect, test, type Page } from "@playwright/test";
 
 const fixture = "/visual-fixtures/publicar-local";
 
-async function openEditor(page: Page) {
+async function openEditor(page: Page, imageSrc?: string) {
   await page.goto(fixture);
   const guide = JSON.parse(await page.locator("#mock-data").textContent() || "");
+  if (imageSrc) guide.content.document.content.unshift({
+    type: "image", attrs: { src: imageSrc, alt: "Figura guardada", figure: 1 },
+  });
   await page.route("**/api/editor/content-index?*", (route) => route.fulfill({
     json: { items: [guide], index: { nextCursor: null, totalItems: 1, totalPublications: 1 } },
   }));
@@ -256,7 +259,29 @@ test("edita tablas con arrastre de columnas y de la tabla completa", async ({ pa
   await expect(page.locator(".rich-guide-table col").first()).toHaveAttribute("style", /width/);
 });
 
-test("inserta una imagen local y conserva su descripción en el lector", async ({ page }) => {
+test("borra la imagen con el teclado y guarda la guía sin la referencia", async ({ page }) => {
+  const src = "/api/guide-images/7927c987-fd60-427b-826e-2ff05571b91e";
+  await page.route("**/api/guide-images/*", route => route.fulfill({
+    body: '<svg xmlns="http://www.w3.org/2000/svg" width="150" height="100"></svg>', contentType: "image/svg+xml",
+  }));
+  await openEditor(page, src);
+  await page.addStyleTag({ content: "nextjs-portal { display: none }" });
+  for (const key of ["Delete", "Backspace"]) {
+    await page.locator(".tiptap img").first().click();
+    await page.keyboard.press(key);
+    await expect(page.locator(".tiptap img")).toHaveCount(0);
+    await page.keyboard.press("Control+z");
+    await expect(page.locator(".tiptap img")).toHaveCount(1);
+  }
+  await page.locator(".tiptap img").first().click();
+  await page.keyboard.press("Delete");
+  await expect(page.locator(".tiptap img")).toHaveCount(0);
+  const saved = page.waitForRequest(r => r.method() === "PATCH" && r.url().includes("/api/editor/content/"));
+  await page.getByLabel("Guardar guía", { exact: true }).click();
+  expect(JSON.stringify((await saved).postDataJSON().content.document)).not.toContain(src);
+});
+
+async function insertLocalImage(page: Page) {
   await openEditor(page);
   await page.addStyleTag({ content: "nextjs-portal { display: none }" });
   await expect(page.getByLabel("Editando la guía", { exact: true })).toBeVisible();
@@ -273,6 +298,22 @@ test("inserta una imagen local y conserva su descripción en el lector", async (
   await dialog.getByLabel("Descripción alternativa").fill("Vértebra cervical");
   await dialog.getByRole("button", { name: "Insertar", exact: true }).click();
   await expect(page.locator(".tiptap img").first()).toHaveAttribute("src", src);
+  return src;
+}
+
+test("borra la imagen subida antes de guardar", async ({ page }) => {
+  const src = await insertLocalImage(page);
+  await page.locator(".tiptap img").first().click();
+  await page.keyboard.press("Delete");
+  await expect(page.locator(".tiptap img")).toHaveCount(0);
+  await page.keyboard.insertText("Texto de prueba");
+  const removed = page.waitForRequest(r => r.method() === "DELETE" && r.url().endsWith(src));
+  await page.getByLabel("Guardar guía", { exact: true }).click();
+  await removed;
+});
+
+test("inserta una imagen local y conserva su descripción en el lector", async ({ page }) => {
+  const src = await insertLocalImage(page);
   await page.getByLabel("Vista previa de lector").click();
   const img = page.locator(".rich-guide-image[alt='Vértebra cervical']");
   await expect(img).toHaveAttribute("src", src);

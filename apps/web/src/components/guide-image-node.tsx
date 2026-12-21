@@ -9,6 +9,27 @@ import { ArrowDown, ArrowUp, Copy, DotsSixVertical, Trash } from "@phosphor-icon
 
 const FigureEditor = dynamic(() => import("./figure-editor"), { ssr: false });
 
+const uploads = new WeakMap<Editor, Set<string>>();
+
+function trackUpload(editor: Editor, src: string) {
+  if (!uploads.has(editor)) uploads.set(editor, new Set());
+  uploads.get(editor)!.add(src);
+}
+
+export function discardUnusedUploads(editor: Editor, discardAll = false) {
+  const pending = uploads.get(editor);
+  if (!pending) return;
+  if (!discardAll) editor.state.doc.descendants(node => {
+    if (node.type.name === "image") pending.delete(node.attrs.src);
+  });
+  uploads.delete(editor);
+  for (const src of pending) {
+    if (/^\/api\/guide-images\/[a-f0-9-]{36}$/.test(src)) {
+      void fetch(src, { method: "DELETE", keepalive: true }).catch(console.error);
+    }
+  }
+}
+
 function nextNumber(editor: Editor) {
   let number = 1;
   editor.state.doc.descendants((node) => {
@@ -18,6 +39,7 @@ function nextNumber(editor: Editor) {
 }
 
 export function insertFigure(editor: Editor, attrs: Record<string, unknown>) {
+  if (typeof attrs.src === "string") trackUpload(editor, attrs.src);
   return editor.chain().focus().insertContent({ type: "image", attrs: { ...attrs, figure: nextNumber(editor) } }).run();
 }
 
@@ -148,7 +170,7 @@ function FigureNode({ node, editor, getPos, updateAttributes, deleteNode }: Node
       {attrs.caption && <small>{attrs.caption}</small>}
     </div>
     {editing && createPortal(<FigureEditor src={attrs.src} close={() => setEditing(false)}
-      save={result => updateAttributes(result)} />, document.body)}
+      save={result => { trackUpload(editor, result.src); updateAttributes(result); }} />, document.body)}
     {active && editor.isEditable && <div className="figure-actions" onMouseDown={(e) => {
       if ((e.target as Element).closest("button")) e.preventDefault();
     }}>

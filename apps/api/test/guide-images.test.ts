@@ -6,6 +6,8 @@ import sharp from "sharp";
 import { PGlite } from "@electric-sql/pglite";
 import type { Pool } from "pg";
 import { expect, it } from "vitest";
+import { createPostgresDatabase } from "../src/db/database.js";
+import { deleteRemovedImages, retainImages } from "../src/guide-image-cleanup.js";
 import { guideImages, publishedImage } from "../src/guide-images.js";
 import { ContentAssetUploadRequestSchema, RichTextDocumentSchema } from "@cediah/contracts";
 
@@ -13,9 +15,15 @@ it("converts only permitted images, protects drafts and serves published variant
   const root = await mkdtemp(join(tmpdir(), "koraz-images-"));
   const app = Fastify();
   let published = false;
+  const pg = new PGlite();
+  const db = createPostgresDatabase({
+    connect: async () => ({ query: (query: string, values: unknown[]) => pg.query(query, values), release() {} }),
+    end: async () => pg.close(),
+  } as unknown as Pool);
   try {
+    await pg.exec("create table content_items(content jsonb); create table learning_resource_revisions(payload_json jsonb); create table learning_path_versions(definition_v2_json jsonb); create table content_assets(storage_path text)");
     await app.register(guideImages, {
-      root,
+      root, database: db,
       editor: async ({ headers }) => headers.authorization ? { id: headers.authorization, all: headers.authorization === "admin" } : null,
       published: async () => published,
       references: async () => [],
@@ -63,14 +71,33 @@ it("converts only permitted images, protects drafts and serves published variant
     const small = await app.inject({ url: url + "?size=small" });
     expect(small.headers["content-type"]).toBe("image/webp");
     expect((await sharp(small.rawPayload).metadata()).width).toBe(800);
+    const draftUrl = (await app.inject(upload)).json().src.replace("/api/", "/v1/");
+    expect((await app.inject({ method: "DELETE", url: draftUrl, headers: { authorization: "other" } })).statusCode).toBe(404);
+    expect((await app.inject({ method: "DELETE", url: draftUrl, headers: { authorization: "owner" } })).statusCode).toBe(204);
+    expect((await app.inject({ url: draftUrl })).statusCode).toBe(404);
+    const base = { type: "image", attrs };
+    const version = { type: "image", attrs: result.json() };
+    await pg.query("insert into content_items values ($1)", [JSON.stringify({ document: version })]);
+    await deleteRemovedImages(db, root, [base, version], null);
+    expect((await app.inject({ url })).statusCode).toBe(200);
+    expect((await app.inject({ url: edited })).statusCode).toBe(200);
+    await pg.exec("delete from content_items");
+    await deleteRemovedImages(db, root, [version, version], [version]);
+    expect((await app.inject({ url: edited })).statusCode).toBe(200);
+    await deleteRemovedImages(db, root, [version], []);
+    expect((await app.inject({ url: edited })).statusCode).toBe(404);
+    expect((await app.inject({ url })).statusCode).toBe(404);
+    expect(await db.transaction().execute(tx => retainImages(tx, root, base))).toBe(false);
+
     expect(ContentAssetUploadRequestSchema.safeParse({
       fileName: "old.jpg", kind: "image", mimeType: "image/jpeg", fileSizeBytes: 10,
     }).success).toBe(false);
   } finally {
     await app.close();
+    await db.destroy();
     await rm(root, { recursive: true, force: true });
   }
-});
+}, 30000);
 
 it("indexes only images from public catalog guides, including nested nodes", async () => {
   const db = new PGlite();
@@ -89,5 +116,39 @@ it("indexes only images from public catalog guides, including nested nodes", asy
     expect(await publishedImage(pool, src)).toBe(false);
   } finally {
     await db.close();
+  }
+}, 30000);
+
+it("compresses PNG and JPEG to WebP and preserves transparency", async () => {
+  const root = await mkdtemp(join(tmpdir(), "koraz-webp-"));
+  const app = Fastify();
+  try {
+    await app.register(guideImages, { root, editor: async () => ({ id: "test", all: true }), published: async () => false });
+    const pixels = Buffer.alloc(420 * 300 * 4);
+    let seed = 71;
+    for (let i = 0; i < pixels.length; i += 4) {
+      pixels[i] = (i / 4) % 256;
+      pixels[i + 1] = Math.round(127 + 125 * Math.sin(i / 55));
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      pixels[i + 2] = seed >>> 24;
+      pixels[i + 3] = i < 400 ? 0 : 255;
+    }
+    const source = sharp(pixels, { raw: { width: 420, height: 300, channels: 4 } });
+    for (const type of ["png", "jpeg"] as const) {
+      const payload = await source.clone().toFormat(type).toBuffer();
+      const response = await app.inject({ method: "POST", url: "/v1/guide-images",
+        headers: { "content-type": "image/" + type }, payload });
+      expect(response.statusCode).toBe(201);
+      const { src } = response.json();
+      const data = await readFile(join(root, src.split("/").pop(), "full.webp"));
+      expect(await sharp(data).metadata()).toMatchObject({ format: "webp", width: 420, height: 300, hasAlpha: type === "png" });
+      if (type === "png") {
+        const old = await sharp(payload).webp({ lossless: true, effort: 3 }).toBuffer();
+        expect(data.length).toBeLessThan(old.length);
+      }
+    }
+  } finally {
+    await app.close();
+    await rm(root, { recursive: true, force: true });
   }
 }, 30000);

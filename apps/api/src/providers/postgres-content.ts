@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { deleteRemovedImages, retainImages } from "../guide-image-cleanup.js";
 import { sql, type Selectable, type Transaction, type Updateable } from "kysely";
 import {
   ContentAssetSchema,
@@ -61,6 +62,8 @@ export type PostgresContentProvider = ContentProvider & {
 };
 
 export type PostgresContentProviderConfiguration = {
+  imageRoot?: string;
+  onImageError?: (error: unknown) => void;
   assetStorage?: ContentAssetDownloadStorage;
   signedDownloadLifetimeSeconds?: number;
 };
@@ -525,6 +528,12 @@ export function createPostgresContentProvider(
   database: DatabaseClient,
   configuration: PostgresContentProviderConfiguration = {},
 ): PostgresContentProvider {
+  async function removeImages(before: unknown, after: unknown) {
+    if (configuration.imageRoot) {
+      await deleteRemovedImages(database, configuration.imageRoot, before, after)
+        .catch(error => configuration.onImageError?.(error));
+    }
+  }
   return {
     async createAssetUpload(input) {
       const access = await getStoredAccess(database, input.contentId);
@@ -560,6 +569,9 @@ export function createPostgresContentProvider(
             for (const topic of contentTopics(normalizedDraft.content as JsonValue, normalizedDraft.topic)) {
               await ensurePersistedTopic(transaction, topic, normalizedDraft.subjectIds);
             }
+          }
+          if (!await retainImages(transaction, configuration.imageRoot, normalizedDraft.content)) {
+            return { status: "conflict" };
           }
           const row = await transaction
             .insertInto("content_items")
@@ -630,7 +642,8 @@ export function createPostgresContentProvider(
     },
 
     async deleteContent(input) {
-      return database.transaction().execute(async (transaction) => {
+      let previous;
+      const result = await database.transaction().execute<Awaited<ReturnType<ContentProvider["deleteContent"]>>>(async (transaction) => {
         const access = await getStoredAccess(transaction, input.contentId, true);
         if (!access) return { status: "not_found" };
         if (
@@ -643,8 +656,9 @@ export function createPostgresContentProvider(
           .deleteFrom("content_items")
           .where("id", "=", input.contentId)
           .where("version", "=", access.version)
-          .returning("id")
+          .returning(["id", "content"])
           .executeTakeFirst();
+        previous = deleted?.content;
         if (!deleted) return { status: "conflict" };
         await writeAudit(transaction, {
           action: "content_deleted",
@@ -654,6 +668,8 @@ export function createPostgresContentProvider(
         });
         return { status: "success", value: { id: deleted.id } };
       });
+      if (result.status === "success") await removeImages(previous, null);
+      return result;
     },
 
     async deleteAsset(input) {
@@ -949,7 +965,8 @@ export function createPostgresContentProvider(
 
     async updateContent(input) {
       try {
-        return await database.transaction().execute(async (transaction) => {
+        let previous;
+        const result = await database.transaction().execute<Awaited<ReturnType<ContentProvider["updateContent"]>>>(async (transaction) => {
           const access = await getStoredAccess(transaction, input.contentId, true);
           if (!access) return { status: "not_found" };
           if (
@@ -969,6 +986,7 @@ export function createPostgresContentProvider(
           if (!canEdit && !canUpdatePublishedMetadata) return { status: "not_found" };
           const current = await getItemById(transaction, input.contentId);
           if (!current) return { status: "not_found" };
+          previous = current.content;
           const identity = reconcileContentLearningIdentity(current, input.draft);
           if (identity.status === "unsafe_identity") return { status: "conflict" };
           const normalizedDraft = ContentDraftSchema.parse(identity.value);
@@ -998,6 +1016,9 @@ export function createPostgresContentProvider(
             access.status === "in_review" || access.status === "approved"
               ? "draft"
               : access.status;
+          if (!await retainImages(transaction, configuration.imageRoot, normalizedDraft.content)) {
+            return { status: "conflict" };
+          }
           const row = await transaction
             .updateTable("content_items")
             .set({
@@ -1030,6 +1051,8 @@ export function createPostgresContentProvider(
           const item = await getItemById(transaction, input.contentId);
           return item ? { status: "success", value: item } : { status: "not_found" };
         });
+        if (result.status === "success") await removeImages(previous, result.value.content);
+        return result;
       } catch (error) {
         if (isUniqueConflict(error)) return { status: "conflict" };
         throw error;

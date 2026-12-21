@@ -21,3 +21,15 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
     "Cache-Control": result.headers.get("cache-control") ?? "private, no-store",
   } });
 }
+
+export async function DELETE(request: Request, context: { params: Promise<{ id: string }> }) {
+  if (request.headers.get("sec-fetch-site") === "cross-site") return new Response(null, { status: 403 });
+  const { id } = await context.params;
+  if (!z.uuid().safeParse(id).success) return new Response(null, { status: 404 });
+  const session = await getApiRequestCookie();
+  if (session.status !== "ready") return new Response(null, { status: 401 });
+  const result = await fetch(new URL("/v1/guide-images/" + id, getServerEnvironment().API_BASE_URL), {
+    method: "DELETE", headers: { Cookie: session.cookie }, redirect: "error", signal: AbortSignal.timeout(15000),
+  });
+  return new Response(null, { status: result.status });
+}

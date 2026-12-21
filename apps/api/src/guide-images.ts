@@ -1,3 +1,4 @@
+import { deleteRemovedImages, retainImages } from "./guide-image-cleanup.js";
 import { imageInventory } from "./guide-image-inventory.js";
 import { composition, editedImage } from "./guide-composition.js";
 import { randomUUID } from "node:crypto";
@@ -14,6 +15,7 @@ const formats = ["image/jpeg", "image/png", "image/webp"];
 type Editor = { id: string; all: boolean };
 type Options = {
   root?: string;
+  database?: import("./db/database.js").DatabaseClient;
   references?: () => Promise<{ title: string; src: string }[]>;
   editor: (request: FastifyRequest) => Promise<Editor | null>;
   published: (src: string) => Promise<boolean>;
@@ -33,16 +35,19 @@ async function convert(input: Buffer, type: string) {
   const image = sharp(input, { limitInputPixels: 16_000_000, failOn: "warning" });
   const meta = await image.metadata();
   if ("image/" + meta.format !== type || (meta.pages ?? 1) !== 1) throw new Error("invalid");
-  // Preserve fine lines in diagrams. Never enlarge or crop the source.
-  const full = await image.rotate()
-    .resize(2400, 2400, { fit: "inside", withoutEnlargement: true })
-    .webp({ quality: 91, lossless: meta.format === "png", effort: 3 })
+  const resized = image.clone().rotate().resize(2400, 2400, { fit: "inside", withoutEnlargement: true });
+  let full = await resized.clone().webp({ quality: 86, effort: 5, smartSubsample: true })
     .toBuffer({ resolveWithObject: true });
+  // Prefer exact pixels for diagrams when the lossless encoding is competitive.
+  if (meta.format === "png") {
+    const exact = await resized.clone().webp({ lossless: true, effort: 3 }).toBuffer({ resolveWithObject: true });
+    if (exact.data.length <= Math.min(limit, full.data.length * 1.1)) full = exact;
+  }
   if (full.data.length > limit) throw new Error("too large");
   const small = full.info.width > 800
-    ? await sharp(full.data).resize(800).webp({ quality: 87, effort: 3 }).toBuffer()
+    ? await image.clone().rotate().resize(800).webp({ quality: 82, effort: 4, smartSubsample: true }).toBuffer()
     : null;
-  return { full, small };
+  return { full, small: small && small.length < full.data.length ? small : null };
 }
 
 export async function guideImages(app: FastifyInstance, options: Options) {
@@ -67,6 +72,14 @@ export async function guideImages(app: FastifyInstance, options: Options) {
     const metadata = await readFile(join(root, id, "meta.json"), "utf8").catch(() => null);
     return metadata && (actor.all || JSON.parse(metadata).owner === actor.id);
   }
+
+  app.delete<{ Params: { id: string } }>("/v1/guide-images/:id", async (request, reply) => {
+    const actor = await options.editor(request);
+    const { id } = request.params;
+    if (!root || !options.database || !actor || !await canEdit(id, actor)) return reply.code(404).send();
+    await deleteRemovedImages(options.database, root, { type: "image", attrs: { src: "/api/guide-images/" + id } }, null);
+    return reply.code(204).send();
+  });
 
   app.get<{ Params: { id: string } }>("/v1/guide-images/:id/composition", async (request, reply) => {
     reply.header("Cache-Control", "private, no-store");
@@ -99,7 +112,7 @@ export async function guideImages(app: FastifyInstance, options: Options) {
       }
       let input = request.body;
       let type = request.headers["content-type"]!;
-      let drawing;
+      let drawing: z.infer<typeof composition> | undefined;
       if (type === "application/json") {
         const parsed = editedImage.safeParse(input);
         if (!parsed.success) return reply.code(422).send();
@@ -116,16 +129,25 @@ export async function guideImages(app: FastifyInstance, options: Options) {
       const { full, small } = output;
       const id = randomUUID();
       const folder = join(root, id);
-      await mkdir(folder);
-      try {
-        await writeFile(join(folder, "full.webp"), full.data);
-        if (small) await writeFile(join(folder, "small.webp"), small);
-        if (drawing) await writeFile(join(folder, "composition.json"), JSON.stringify(drawing));
-        await writeFile(join(folder, "meta.json"), JSON.stringify({ editable: !!drawing, owner: owners.get(request), small: !!small }));
-      } catch (error) {
-        await rm(folder, { recursive: true, force: true });
-        throw error;
-      }
+      const save = async () => {
+        await mkdir(folder);
+        try {
+          await writeFile(join(folder, "full.webp"), full.data);
+          if (small) await writeFile(join(folder, "small.webp"), small);
+          if (drawing) await writeFile(join(folder, "composition.json"), JSON.stringify(drawing));
+          await writeFile(join(folder, "meta.json"), JSON.stringify({ editable: !!drawing, owner: owners.get(request), small: !!small }));
+        } catch (error) {
+          await rm(folder, { recursive: true, force: true });
+          throw error;
+        }
+        return true;
+      };
+      if (drawing && options.database) {
+        const base = { type: "image", attrs: { src: drawing.base } };
+        const saved = await options.database.transaction().execute(async tx =>
+          await retainImages(tx, root, base) && await save());
+        if (!saved) return reply.code(409).send();
+      } else await save();
       return reply.code(201).send({ src: "/api/guide-images/" + id, width: full.info.width, height: full.info.height });
     } catch {
       request.log.error("Guide image storage unavailable");

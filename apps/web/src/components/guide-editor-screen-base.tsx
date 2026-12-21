@@ -40,7 +40,7 @@ import {
 } from "@phosphor-icons/react";
 import Highlight from "@tiptap/extension-highlight";
 import { GuideImageDialog } from "./guide-image-dialog";
-import { GuideImage, insertFigure } from "./guide-image-node";
+import { discardUnusedUploads, GuideImage, insertFigure } from "./guide-image-node";
 import Link from "@tiptap/extension-link";
 import Placeholder from "@tiptap/extension-placeholder";
 import TextAlign from "@tiptap/extension-text-align";
@@ -1179,6 +1179,7 @@ export function GuideEditorScreen({
   }
 
   function finishLeaving(discard: boolean) {
+    if (discard && editor) discardUnusedUploads(editor, true);
     const intent = pendingNavigationRef.current ?? { kind: "panel" };
     pendingNavigationRef.current = null;
     exitPromptOpenRef.current = false;
@@ -1221,12 +1222,21 @@ export function GuideEditorScreen({
     if (hasUnsavedChanges) {
       openExitPrompt({ kind: "panel" });
     }
-    else onLeave(isNew);
+    else {
+      if (editor) discardUnusedUploads(editor);
+      onLeave(isNew);
+    }
+  }
+
+  async function saveGuide() {
+    const saved = await onSave();
+    if (saved && editor) discardUnusedUploads(editor);
+    return saved;
   }
 
   async function saveAndLeave() {
     setSavingToLeave(true);
-    const saved = await onSave();
+    const saved = await saveGuide();
     setSavingToLeave(false);
     if (saved) finishLeaving(false);
     else closeExitPrompt();
@@ -1487,7 +1497,7 @@ export function GuideEditorScreen({
               disabled={busy || !hasUnsavedChanges}
               title="Guardar guía"
               type="button"
-              onClick={() => void onSave()}
+              onClick={() => void saveGuide()}
             >
               {busy ? <span className="guide-editor-saving" /> : <Check size={17} weight="bold" />}
               {busy ? "Guardando…" : "Guardar"}
