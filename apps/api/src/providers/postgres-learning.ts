@@ -46,6 +46,16 @@ export function createPostgresLearningProvider(database: DatabaseClient): Learni
         .orderBy("courses.title", "asc")
         .execute();
 
+      if (process.env.VEXPAY_LIVE_CONFIRMED === "true") {
+        const purchased = await sql<{id:string; slug:string; title:string; accessEndsAt:Date}>`
+          select c.id,c.slug,c.title,v.access_ends_at as "accessEndsAt"
+          from public.vex_active_courses v join public.courses c on c.id::text=v.course_id
+          where v.buyer=${userId}
+        `.execute(database);
+        for (const course of purchased.rows) {
+          if (!enrollments.some(row => row.id === course.id)) enrollments.push(course);
+        }
+      }
       if (enrollments.length === 0) return { courses: [] };
 
       const courseIds = enrollments.map((enrollment) => enrollment.id);
@@ -128,7 +138,12 @@ export function createPostgresLearningProvider(database: DatabaseClient): Learni
             ]),
           )
           .executeTakeFirst();
-        if (!enrollment) return null;
+        if (!enrollment) {
+          if (process.env.VEXPAY_LIVE_CONFIRMED !== "true") return null;
+          const paid = await sql`select 1 from public.vex_active_courses
+            where buyer=${input.userId} and course_id=${lesson.courseId}`.execute(transaction);
+          if (!paid.rows.length) return null;
+        }
 
         const requestedWatchedSeconds =
           lesson.durationSeconds === null
