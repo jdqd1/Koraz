@@ -489,7 +489,7 @@ test("arrastra temas y guías, guarda y respeta el orden en Guías", async ({ pa
 });
 
 test("edita anotaciones y abre la figura citada dentro del carrusel", async ({ page, isMobile }) => {
-  test.setTimeout(90000);
+  test.setTimeout(135000);
   page.setDefaultTimeout(12000);
   await page.goto(fixture);
   await page.addStyleTag({ content: "nextjs-portal { display:none }" });
@@ -648,6 +648,48 @@ test("edita anotaciones y abre la figura citada dentro del carrusel", async ({ p
   expect(moved.left).toBeGreaterThan(340);
   expect(updated.objects[4]!.path[0]).toEqual(["M", near(moved.left), near(moved.top)]);
   expect(updated.objects[4]!.path[1]).toEqual(["L", near(120), near(100)]);
+
+  // Isolate the linked text and connector from the overlapping curve.
+  const editorErrors: string[] = [];
+  page.on("pageerror", error => editorErrors.push(error.message));
+  const links = [{ line: 2, end: 0, target: 0, point: 0 }, { line: 2, end: 1, target: 1, point: 0 }];
+  scene = { ...updated, objects: [moved, updated.objects[1], updated.objects[4]], anchors: links };
+  const reopen = async () => {
+    await photos.first().click();
+    await page.locator(".figure-actions").getByText("Editar", { exact: true }).click();
+    await expect(button("Texto")).toBeEnabled();
+  };
+  await reopen();
+  await drag(.77, .81, .48, .56);
+  await button("Agrupar").click();
+  await button("Color").click();
+  await button("Color #16a34a").click();
+  await modal.getByLabel("Grosor").fill("7");
+  await button("Guardar").click();
+  await expect(modal).toHaveCount(0);
+  expect(scene).toMatchObject({ groups: [[0, 2]], anchors: links,
+    objects: [{ fill: "#16a34a" }, { strokeWidth: 5 }, { stroke: "#16a34a", strokeWidth: 7 }] });
+  await reopen();
+  const box = (scene as { crop: { left: number; top: number; width: number; height: number } }).crop;
+  const tx = (moved.left - box.left) / box.width, ty = (moved.top - box.top) / box.height;
+  await drag(tx, ty, tx + .1, ty + .1);
+  await expect(button("Desagrupar")).toBeVisible();
+  await button("Duplicar selección").click();
+  await button("Desagrupar").click();
+  await expect(button("Agrupar")).toBeVisible();
+  await button("Deshacer").click();
+  await button("Guardar").click();
+  await expect(modal).toHaveCount(0);
+  expect(scene).toMatchObject({ groups: [[0, 2], [3, 4]], anchors: [...links,
+    { line: 4, end: 0, target: 3, point: 0 }, { line: 4, end: 1, target: 1, point: 0 }] });
+  expect(editorErrors).toEqual([]);
+  const result = (scene as typeof updated).objects;
+  expect(result[0]!.left).toBeGreaterThan(moved.left + 30);
+  expect(result[3]!.left).toBeGreaterThan(result[0]!.left);
+  for (const [text, line] of [[0, 2], [3, 4]] as const) {
+    expect(result[line]!.path[0]).toEqual(["M", near(result[text]!.left), near(result[text]!.top)]);
+    expect(result[line]!.path[1]).toEqual(["L", near(120), near(100)]);
+  }
   await photos.first().click();
   await page.locator(".figure-actions").getByText("Texto", { exact: true }).click();
   await page.getByLabel("Pie de foto", { exact: true }).fill("Fuente propia");

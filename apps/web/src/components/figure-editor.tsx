@@ -35,18 +35,22 @@ function setup(obj: FabricObject, anchors: Anchors) {
 const palette = ["#b32044", "#ef4444", "#f97316", "#facc15", "#16a34a", "#0891b2", "#175cca", "#7c3aed", "#171923", "#ffffff"];
 
 function NumberField({ label, value, min, max, onChange }: {
-  label: string; value: number; min: number; max: number; onChange: (n: number) => void;
+  label: string; value: number | undefined; min: number; max: number; onChange: (n: number) => void;
 }) {
   return <input aria-label={label} title={label} type="number" min={min} max={max} step={min < 1 ? .5 : 1}
-    defaultValue={value}
-    ref={el => { if (el && document.activeElement !== el) el.value = String(value); }}
+    placeholder={value === undefined ? "—" : undefined} defaultValue={value ?? ""}
+    ref={el => { if (el && document.activeElement !== el) el.value = String(value ?? ""); }}
     onChange={e => {
       const n = e.target.valueAsNumber;
       if (n >= min && n <= max && n !== value) onChange(n);
     }}
     onKeyDown={e => { if (e.key === "Enter") e.currentTarget.blur(); }}
     onBlur={e => {
-      const next = Math.min(max, Math.max(min, e.target.value === "" ? value : +e.target.value));
+      if (e.target.value === "") {
+        e.target.value = String(value ?? "");
+        return;
+      }
+      const next = Math.min(max, Math.max(min, +e.target.value));
       e.target.value = String(next);
       if (value !== next) onChange(next);
     }} />;
@@ -263,13 +267,9 @@ export default function FigureEditor({ src, close, save }: {
     }
     c.on("object:modified", ({ target }) => {
       if (target === trimming.current) return;
-      if (target instanceof ActiveSelection) {
-        const items = target.getObjects();
-        c.discardActiveObject();
-        anchors.current.sync();
-        selectItems(c, items);
-      }
       sync(target);
+      // Discarding a selection here would finalize the same transform again.
+      if (target instanceof ActiveSelection) target.triggerLayout();
       record();
     });
     c.on("object:removed", ({ target }) => {
@@ -622,7 +622,8 @@ export default function FigureEditor({ src, close, save }: {
       <ColorMenu value={String(selection[0] instanceof IText ? selection[0].fill : selection[0]?.stroke)}
         apply={color => styleSelection({ color })} />
       {strokesSelected.length > 0 && <label>Grosor <NumberField label="Grosor" min={.5} max={100}
-        value={+strokesSelected[0]!.strokeWidth.toFixed(2)} onChange={width => styleSelection({ width })} /></label>}
+        value={strokesSelected.every(item => item.strokeWidth === strokesSelected[0]!.strokeWidth)
+          ? +strokesSelected[0]!.strokeWidth.toFixed(2) : undefined} onChange={width => styleSelection({ width })} /></label>}
       <button type="button" title="Duplicar selección (Ctrl+D)" aria-label="Duplicar selección" onClick={() => void duplicate()}><Copy /></button>
       <button type="button" aria-label="Eliminar selección" title="Eliminar selección" onClick={remove}><Trash /></button>
     </div>}
