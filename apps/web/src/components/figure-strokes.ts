@@ -80,7 +80,7 @@ export function editPoint(path: Path, key: string, point: Point) {
   return true;
 }
 
-export function strokeControls(path: Path, snap: (end: 0 | 1, point: Point) => Point) {
+export function strokeControls(path: Path, snap: (end: 0 | 1, point: Point, origin?: Point) => Point) {
   const controls = controlsUtils.createPathControls(path, {
     cursorStyle: "crosshair",
     controlPointStyle: { controlFill: "#ffffff", controlStroke: "#175cca", connectionDashArray: [4, 3] },
@@ -88,12 +88,13 @@ export function strokeControls(path: Path, snap: (end: 0 | 1, point: Point) => P
   for (const [key, control] of Object.entries(controls)) {
     // The remaining subpaths are the wings of an arrow, not independent anchors.
     if (!/^c_[01]_/.test(key)) { delete controls[key]; continue; }
-    control.actionHandler = (_, __, x, y) => {
+    control.actionHandler = (event, __, x, y) => {
       const point = new Point(x, y);
       if (key.includes("_CP_")) return editPoint(path, key, point);
       const end = key === "c_0_M" ? 0 : 1;
-      return editPoint(path, end ? "end" : "start", snap(end, point));
+      const other = event.shiftKey ? ends(path)[1 - end] : undefined;
+      return editPoint(path, end ? "end" : "start", snap(end, point, other));
     };
   }
-  return controls;
+  return { ...controls, mtr: controlsUtils.createObjectDefaultControls().mtr };
 }

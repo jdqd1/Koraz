@@ -62,7 +62,7 @@ test("unifica el índice, muestra tarjetas sin enlaces y abre la práctica en un
 
 test("resalta selecciones sucesivas y alterna una sola desde la barra flotante", async ({ page, isMobile }) => {
   await openEditor(page);
-  await expect(page.getByLabel("Editando la guía", { exact: true })).toBeVisible();
+  await expect(page.locator(".guide-editor-heading").getByRole("button", { name: "Editar", exact: true, pressed: true })).toBeVisible();
   const editor = page.locator(".guide-editor-canvas .tiptap");
   const mode = page.locator(".guide-format-toolbar").getByLabel("Resaltar");
   const once = page.locator(".guide-selection-toolbar").getByLabel("Resaltar");
@@ -138,7 +138,7 @@ for (const view of ["editor", "lector"] as const) {
     const editing = view === "editor";
     if (editing) {
       await openEditor(page);
-      await expect(page.getByLabel("Editando la guía", { exact: true })).toBeVisible();
+      await expect(page.locator(".guide-editor-heading").getByRole("button", { name: "Editar", exact: true, pressed: true })).toBeVisible();
     } else {
       await page.goto(`${fixture}?reader=1`);
     }
@@ -194,7 +194,7 @@ test("ordena todas las páginas por materia y conserva los filtros", async ({ pa
 async function insertGuideTable(page: Page) {
   await openEditor(page);
   await page.addStyleTag({ content: "nextjs-portal { display: none }" });
-  await expect(page.getByLabel("Editando la guía", { exact: true })).toBeVisible();
+  await expect(page.locator(".guide-editor-heading").getByRole("button", { name: "Editar", exact: true, pressed: true })).toBeVisible();
   const editor = page.locator(".guide-editor-canvas .tiptap");
   await editor.getByText("resistencia", { exact: true }).click();
   await page.keyboard.press("End");
@@ -284,7 +284,7 @@ test("borra la imagen con el teclado y guarda la guía sin la referencia", async
 async function insertLocalImage(page: Page) {
   await openEditor(page);
   await page.addStyleTag({ content: "nextjs-portal { display: none }" });
-  await expect(page.getByLabel("Editando la guía", { exact: true })).toBeVisible();
+  await expect(page.locator(".guide-editor-heading").getByRole("button", { name: "Editar", exact: true, pressed: true })).toBeVisible();
   const src = "/api/guide-images/7927c987-fd60-427b-826e-2ff05571b91e";
   const buffer = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
   await page.route("**/api/guide-images", (route) => {
@@ -336,7 +336,7 @@ test("inserta una imagen local y conserva su descripción en el lector", async (
 test("pegar y soltar imágenes permite cancelar sin modificar la guía", async ({ page }) => {
   await openEditor(page);
   await page.addStyleTag({ content: "nextjs-portal { display: none }" });
-  await expect(page.getByLabel("Editando la guía", { exact: true })).toBeVisible();
+  await expect(page.locator(".guide-editor-heading").getByRole("button", { name: "Editar", exact: true, pressed: true })).toBeVisible();
   const editor = page.locator(".guide-editor-canvas .tiptap");
   for (const type of ["paste", "drop"]) {
     await editor.evaluate((element, type) => {
@@ -542,7 +542,7 @@ test("edita anotaciones y abre la figura citada dentro del carrusel", async ({ p
   await page.getByLabel("Filtrar por materia").selectOption({ label: "Anatomía" });
   await page.locator(".studio-item").click();
   await page.getByRole("button", { name: "Editar", exact: true }).click();
-  await expect(page.getByLabel("Editando la guía", { exact: true })).toBeVisible();
+  await expect(page.locator(".guide-editor-heading").getByRole("button", { name: "Editar", exact: true, pressed: true })).toBeVisible();
   await page.addStyleTag({ content: ".figure-drag img { max-height:160px }" });
   const photos = page.locator(".tiptap .figure-drag");
   await expect(photos).toHaveCount(2);
@@ -566,9 +566,27 @@ test("edita anotaciones y abre la figura citada dentro del carrusel", async ({ p
   }
   await expect(photos.first()).toContainText("Carrusel");
   await expect(page.locator(".figure-drag:visible")).toHaveCount(1);
-  const slides = page.locator(".figure-slides");
-  await slides.getByLabel("Imagen siguiente").click();
-  if (!isMobile) await slides.getByLabel("Imagen anterior").click();
+  const navigate = async (root: import("@playwright/test").Locator, next: boolean) => {
+    const arrow = root.getByLabel(next ? "Imagen siguiente" : "Imagen anterior");
+    if (!isMobile) {
+      await arrow.click();
+      return;
+    }
+    await expect(arrow).toBeHidden();
+    const target = root.locator(".figure-track, .figure-drag").first();
+    await target.scrollIntoViewIfNeeded();
+    const box = (await target.boundingBox())!;
+    const client = await page.context().newCDPSession(page);
+    for (let i = 0; i <= 6; i++) {
+      await client.send("Input.dispatchTouchEvent", { type: i ? "touchMove" : "touchStart",
+        touchPoints: [{ x: box.x + box.width * (.5 + (next ? 1 : -1) * (.24 - i * .08)), y: box.y + box.height * .5 }] });
+    }
+    await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await client.detach();
+  };
+  const slides = page.locator(".figure-node:visible");
+  await navigate(slides, true);
+  if (!isMobile) await navigate(slides, false);
   await expect(photos.first()).toBeVisible();
   expect(uploads).toBe(0);
   await photos.first().click();
@@ -602,17 +620,25 @@ test("edita anotaciones y abre la figura citada dentro del carrusel", async ({ p
     const c = el as HTMLCanvasElement;
     return [...c.getContext("2d")!.getImageData(x! * c.width, y! * c.height, 1, 1).data];
   }, [x,y]);
-  await drag(.5, .118 + 28 / initialBox.height, .72, .32);
+  await drag(.5, .118 + 28 / initialBox.height, .65, .154);
   await expect.poll(() => pixel(".lower-canvas", .87, .17)).toEqual([255,255,255,255]);
-  await expect.poll(() => pixel(".lower-canvas", .7, .93)).toEqual([206,219,225,255]);
+  await expect.poll(() => pixel(".lower-canvas", .83, .754)).toEqual([206,219,225,255]);
   await button("Recortar").click();
+  await drag(.872, .787, .76, .7);
   await button("Aplicar recorte").click();
-  await expect.poll(() => pixel(".lower-canvas", .7, .93)).toEqual([255,255,255,255]);
+  await expect.poll(() => pixel(".lower-canvas", .83, .754)).toEqual([255,255,255,255]);
   await expect.poll(() => pixel(".lower-canvas", .5, .5)).toEqual([206,219,225,255]);
   await modal.getByText("Restablecer", { exact: true }).click();
   await drag(.93, .882, .78, .75);
   await expect.poll(() => pixel(".lower-canvas", .88, .83)).toEqual([255,255,255,255]);
   await modal.getByText("Restablecer", { exact: true }).click();
+  if (!isMobile) {
+    await page.keyboard.down("Shift");
+    await drag(.5, .118 + 28 / initialBox.height, .72, .32);
+    await page.keyboard.up("Shift");
+    await expect.poll(() => pixel(".lower-canvas", .16, .5)).toEqual([255,255,255,255]);
+    await modal.getByText("Restablecer", { exact: true }).click();
+  }
   await button("Texto").click();
   await page.keyboard.type("Frontal");
   expect(await modal.evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThan(2);
@@ -625,9 +651,17 @@ test("edita anotaciones y abre la figura citada dentro del carrusel", async ({ p
   await button("Centro").click();
   await button("Texto").click();
   await expect(button("Negrita")).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.type("Uno dos tres cuatro");
+  await expect.poll(() => pixel(".lower-canvas", .44, .64)).not.toEqual([206,219,225,255]);
+  await button("Seleccionar").click();
+  await drag(.5, .57, .5, .57);
+  await drag(.593, .57, .92, .57);
+  await expect.poll(() => pixel(".lower-canvas", .44, .64)).toEqual([206,219,225,255]);
   await button("Eliminar elemento").click();
   await button("Flecha").click();
-  await drag(.2, .25, .75, .25);
+  if (!isMobile) await page.keyboard.down("Shift");
+  await drag(.2, .25, .75, isMobile ? .25 : .29);
+  if (!isMobile) await page.keyboard.up("Shift");
   await drag(.75, .25, .8, .5);
   await modal.getByLabel("Grosor").fill("5");
   await expect(modal.getByLabel("Grosor")).toBeFocused();
@@ -679,10 +713,12 @@ test("edita anotaciones y abre la figura citada dentro del carrusel", async ({ p
     await modal.getByTitle("Ajustar vista").click();
   }
   await button("Línea").click();
-  await drag(.514, .5, .2, .25);
+  await drag(.5, .5, .2, .25);
   await button("Deshacer").click();
   await button("Rehacer").click();
   await button("Recortar").click();
+  await drag(.07, .118, .156, .194);
+  await drag(.93, .882, .844, .806);
   await button("Aplicar recorte").click();
   await expect(surface).toHaveCSS("width", initialBox.width + "px");
   await button("Bloquear imagen").click();
@@ -697,9 +733,9 @@ test("edita anotaciones y abre la figura citada dentro del carrusel", async ({ p
   expect(arrow[1]).toEqual(["L", near(960), near(450)]);
   expect(arrow[3]).toEqual(arrow[1]);
   expect(curve[1]).toEqual(["C", near(420), near(378), near(720), near(558), near(960), near(738)]);
-  expect(scene).toMatchObject({ version: 2, image: { locked: true, angle: 0, scale: 1.72, x: 0, y: 0 }, crop: { width: near(480), height: near(320) },
+  expect(scene).toMatchObject({ version: 2, image: { locked: true, angle: 0, scale: 1.72, x: near(0), y: near(0) }, crop: { width: near(480), height: near(320) },
     anchors: [{ line: 4, end: 0, target: 0, point: 0 }, { line: 4, end: 1, target: 1, point: 0 }],
-    objects: [{ type: "IText", text: "Frontal", fill: "#000000", stroke: "#ffffff", strokeWidth: 3, backgroundColor: "#facc15" }, { type: "Path", strokeWidth: 5 }, { type: "Path", strokeWidth: 5, stroke: "#175cca", strokeLineCap: "butt" }, { type: "Ellipse", rx: near(120), ry: near(36) }, { type: "Path" }] });
+    objects: [{ type: "Textbox", text: "Frontal", fill: "#000000", stroke: "#ffffff", strokeWidth: 3, backgroundColor: "#facc15" }, { type: "Path", strokeWidth: 5 }, { type: "Path", strokeWidth: 5, stroke: "#175cca", strokeLineCap: "butt" }, { type: "Ellipse", rx: near(120), ry: near(36) }, { type: "Path" }] });
   await photos.first().click();
   await page.locator(".figure-actions").getByText("Editar", { exact: true }).click();
   await expect(button("Texto")).toBeEnabled();
@@ -771,22 +807,23 @@ test("edita anotaciones y abre la figura citada dentro del carrusel", async ({ p
   await page.getByLabel("Vista previa de lector").click();
   const strip = page.locator(".guide-figure");
   await expect(strip).toHaveCount(1);
-  const frameHeight = await strip.evaluate(el => el.clientHeight);
-  await strip.getByLabel("Imagen siguiente").click();
-  expect(await strip.evaluate(el => el.clientHeight)).toBe(frameHeight);
-  await strip.getByLabel("Imagen anterior").click();
+  await navigate(strip, true);
+  await expect(strip.locator("figcaption")).toContainText("Figura 2");
+  await expect(page.locator(".figure-viewer")).toHaveCount(0);
+  await navigate(strip, false);
+  await expect(strip.locator("figcaption")).toContainText("Figura 1");
   await expect(page.locator(".figure-ref:visible")).toHaveText("Ver");
   await page.getByRole("button", { name: "Ver", exact: true }).click();
   const viewer = page.getByRole("dialog", { name: "Ver figura" });
   await expect(viewer.locator("figcaption")).toContainText(isMobile ? "Figura 2: Occipital" : "Figura 1: Occipital");
   await expect(viewer.locator("figcaption")).toContainText(isMobile ? "Anatomía 2" : "Fuente propia");
-  const next = viewer.getByLabel("Imagen siguiente");
-  const bounds = await next.boundingBox();
-  await viewer.getByLabel("Aumentar zoom").click();
-  await viewer.locator(".figure-track").evaluate(el => el.scrollTo(180, 80));
+  await expect(viewer.getByLabel("Aumentar zoom")).toHaveCount(0);
+  if (isMobile) {
+    const frame = viewer.locator(".figure-track");
+    await expect.poll(() => frame.evaluate(el => el.clientHeight / el.clientWidth)).toBeCloseTo(2/3, 2);
+  }
   await expect(viewer.locator(".figure-dots i")).toHaveCount(2);
-  expect(await next.boundingBox()).toEqual(bounds);
-  await viewer.getByLabel(isMobile ? "Imagen anterior" : "Imagen siguiente").click();
+  await navigate(viewer, !isMobile);
   await expect(viewer.locator("figcaption")).toContainText(isMobile ? "Figura 1: Frontal" : "Figura 2: Frontal");
   await page.keyboard.press("Escape");
   await expect(viewer).toHaveCount(0);
@@ -832,7 +869,7 @@ test("edita una guía publicada sin confirmación ni panel intermedio", async ({
   await expect(row.getByRole("status", { name: "Abriendo editor" })).toBeVisible();
   await expect(page.locator(".studio-editor")).toHaveCount(0);
   release();
-  await expect(page.getByLabel("Editando la guía", { exact: true })).toBeVisible();
+  await expect(page.locator(".guide-editor-heading").getByRole("button", { name: "Editar", exact: true, pressed: true })).toBeVisible();
   await expect(page.locator(".guide-editor-canvas .tiptap")).toHaveAttribute("contenteditable", "true");
   expect(dialogs).toEqual([]);
 });

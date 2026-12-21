@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { RichTextDocument, RichTextNode } from "@cediah/contracts";
-import { CaretLeft, CaretRight, Minus, Plus, X } from "@phosphor-icons/react";
+import { CaretLeft, CaretRight, X } from "@phosphor-icons/react";
 
 type Photo = Extract<RichTextNode, { type: "image" }>["attrs"] & { figure: number };
 export type Gallery = { photos: Photo[]; index: number };
@@ -39,6 +39,38 @@ export function indexFigures(doc: RichTextDocument, safe: (src: unknown) => stri
   }
   visit(doc.content ?? [], "root");
   return { paths, ids };
+}
+
+export function useFigureSwipe(enabled: boolean, go: (direction: 1 | -1) => void) {
+  const start = useRef<{ x: number; y: number } | null>(null);
+  const swiped = useRef(false);
+  return {
+    onTouchStart(e: React.TouchEvent) {
+      swiped.current = false;
+      const t = e.touches[0];
+      start.current = enabled && t && e.touches.length === 1 && !(e.target as Element).closest(".figure-drag > svg")
+        ? { x: t.clientX, y: t.clientY } : null;
+    },
+    onTouchCancel() { start.current = null; },
+    onTouchEnd(e: React.TouchEvent) {
+      const origin = start.current;
+      start.current = null;
+      const t = e.changedTouches[0];
+      if (!origin || !t || !enabled || e.touches.length) return;
+      const dx = t.clientX - origin.x, dy = t.clientY - origin.y;
+      if (Math.abs(dx) < 32 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+      swiped.current = true;
+      e.preventDefault();
+      go(dx < 0 ? 1 : -1);
+    },
+    onClickCapture(e: React.MouseEvent) {
+      if (swiped.current && e.detail && (e.nativeEvent as PointerEvent).pointerType !== "mouse") {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      swiped.current = false;
+    },
+  };
 }
 
 export function FigureDots({ count, active }: { count: number; active: number }) {
@@ -94,9 +126,16 @@ export function FigureStrip({ photos, initial = 0, open }: {
       el.removeEventListener("touchmove", touch);
     };
   }, [open]);
+  const swipe = useFigureSwipe(multiple && zoom === 1, go);
+  const [natural, setNatural] = useState<{ src: string; ratio: number }>();
+  const ratio = natural?.src === src ? natural.ratio : width && height ? width / height : undefined;
   const image = (
     // eslint-disable-next-line @next/next/no-img-element
     <img key={src} className="rich-guide-image" src={src} alt={alt || current.title || ""}
+      onLoad={e => {
+        const img = e.currentTarget;
+        if (img.naturalHeight) setNatural({ src, ratio: img.naturalWidth / img.naturalHeight });
+      }}
       width={width ?? undefined} height={height ?? undefined}
       srcSet={responsive ? src + "?size=small 800w, " + src + " " + width + "w" : undefined}
       sizes={responsive ? "(max-width: 800px) 100vw, 800px" : undefined}
@@ -109,21 +148,17 @@ export function FigureStrip({ photos, initial = 0, open }: {
       go(e.key === "ArrowRight" ? 1 : -1);
     }}>
     <div className="figure-frame">
-      <div ref={track} className="figure-track" tabIndex={open ? undefined : 0}>
+      <div ref={track} {...swipe} className="figure-track" data-zoomed={zoom > 1}
+        style={open ? undefined : { aspectRatio: ratio }} tabIndex={open ? undefined : 0}>
         {open ? <button type="button" aria-label={"Ampliar " + title(current)}
           onClick={() => open({ photos, index: active })}>{image}</button>
           : <div style={{ width: zoom * 100 + "%", height: zoom * 100 + "%" }}>{image}</div>}
       </div>
       {multiple && <>
-        <button type="button" className="figure-prev" aria-label="Imagen anterior" onClick={() => go(-1)}><CaretLeft weight="bold" /></button>
-        <button type="button" className="figure-next" aria-label="Imagen siguiente" onClick={() => go(1)}><CaretRight weight="bold" /></button>
+        <button type="button" className="figure-prev" aria-label="Imagen anterior" onClick={event => { event.stopPropagation(); go(-1); }}><CaretLeft weight="bold" /></button>
+        <button type="button" className="figure-next" aria-label="Imagen siguiente" onClick={event => { event.stopPropagation(); go(1); }}><CaretRight weight="bold" /></button>
       </>}
     </div>
-    {!open && <div className="figure-zoom">
-      <button type="button" aria-label="Reducir zoom" disabled={zoom <= 1} onClick={() => setZoom(Math.max(1, zoom - .5))}><Minus /></button>
-      <button type="button" aria-label="Restablecer zoom" onClick={() => setZoom(1)}>{Math.round(zoom * 100)}%</button>
-      <button type="button" aria-label="Aumentar zoom" disabled={zoom >= 5} onClick={() => setZoom(Math.min(5, zoom + .5))}><Plus /></button>
-    </div>}
     {multiple && <FigureDots count={photos.length} active={active} />}
     <figcaption aria-live="polite" key={active}>
       {title(current)}

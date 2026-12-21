@@ -1448,13 +1448,13 @@ export function GuideEditorScreen({
         <div className="guide-editor-heading-actions">
           {!preview && (
             <button
-              aria-label={isEditing ? "Editando la guía" : "Editar la guía"}
+              aria-label="Editar" data-guide-edit
               aria-pressed={isEditing}
               className={isEditing ? "is-active" : ""}
               disabled={busy}
               title={
                 canEditDocument
-                  ? "Editar guía"
+                  ? "Editar"
                   : status === "published"
                     ? "Editar guía (se archivará automáticamente)"
                     : "No tienes permisos para editar esta guía"
@@ -1483,7 +1483,7 @@ export function GuideEditorScreen({
       })();
     }}
             >
-              <NotePencil size={17} /> <span>{isEditing ? "Editando" : "Editar"}</span>
+              <NotePencil size={17} />
             </button>
           )}
           {isEditing && (
@@ -1511,7 +1511,7 @@ export function GuideEditorScreen({
               setPreview((value) => !value);
             }}
           >
-            <Eye size={17} /> <span>{preview ? "Seguir editando" : "Vista previa"}</span>
+            <Eye size={17} />
           </button>
         </div>
       </header>}

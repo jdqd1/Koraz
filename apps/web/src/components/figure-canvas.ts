@@ -1,4 +1,4 @@
-import { Canvas, FabricImage, type FabricObject, Path, Point, type Rect, type TPointerEvent, util } from "fabric";
+import { Canvas, controlsUtils, FabricImage, type FabricObject, Path, Point, type Rect, type TPointerEvent, util } from "fabric";
 import type { FigureGroups } from "./figure-groups";
 
 export const board = { width: 1200, height: 900 };
@@ -65,4 +65,42 @@ export function photoCrop(img: FabricImage, frame: Rect) {
   if (width < 1 || height < 1) return;
   const pos = new Point(left + (width - img.width) / 2, top + (height - img.height) / 2).transform(matrix);
   return { left: pos.x, top: pos.y, width, height, cropX: img.cropX + left, cropY: img.cropY + top };
+}
+
+// Keep the initial transform fixed while the visible image shrinks. Each handle
+// changes source pixels directly, so neither the board nor annotations move.
+export function beginCrop(img: FabricImage) {
+  const { left, top, width, height, cropX, cropY, controls, cornerStyle } = img;
+  const matrix = img.calcTransformMatrix();
+  const inverse = util.invertTransform(matrix);
+  const handles = controlsUtils.createObjectDefaultControls();
+  for (const [key, control] of Object.entries(handles)) {
+    if (key === "mtr") continue;
+    control.actionName = "crop";
+    control.actionHandler = (_, __, x, y) => {
+      const point = new Point(x, y).transform(inverse);
+      let l = img.cropX - cropX, t = img.cropY - cropY;
+      let r = l + img.width, b = t + img.height;
+      const px = point.x + width / 2, py = point.y + height / 2;
+      if (control.x < 0) l = Math.max(0, Math.min(r - 1, px));
+      if (control.x > 0) r = Math.min(width, Math.max(l + 1, px));
+      if (control.y < 0) t = Math.max(0, Math.min(b - 1, py));
+      if (control.y > 0) b = Math.min(height, Math.max(t + 1, py));
+      const pos = new Point((l + r - width) / 2, (t + b - height) / 2).transform(matrix);
+      img.set({ left: pos.x, top: pos.y, cropX: cropX + l, cropY: cropY + t, width: r - l, height: b - t });
+      img.setCoords();
+      return true;
+    };
+  }
+  img.controls = handles;
+  img.setControlsVisibility({ mtr: false, mt: true, mb: true, ml: true, mr: true });
+  img.set({ lockMovementX: true, lockMovementY: true, cornerStyle: "rect" });
+  img.setCoords();
+  return (apply: boolean) => {
+    if (!apply) img.set({ left, top, width, height, cropX, cropY });
+    img.controls = controls;
+    img.setControlsVisibility({ mtr: true, mt: false, mb: false, ml: false, mr: false });
+    img.set({ lockMovementX: false, lockMovementY: false, cornerStyle });
+    img.setCoords();
+  };
 }

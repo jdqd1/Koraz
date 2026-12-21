@@ -53,7 +53,7 @@ function QuizImportPortal({
     };
 
     const syncEditing = () => {
-      setIsEditing(Boolean(document.querySelector('button[aria-label="Editando la guía"]')));
+      setIsEditing(Boolean(document.querySelector('button[data-guide-edit][aria-pressed="true"]')));
     };
 
     connect();
@@ -65,7 +65,7 @@ function QuizImportPortal({
     });
     documentObserver.observe(document.body, {
       attributes: true,
-      attributeFilter: ["aria-label"],
+      attributeFilter: ["aria-label", "aria-pressed"],
       childList: true,
       subtree: true,
     });
@@ -80,7 +80,7 @@ function QuizImportPortal({
   const canEdit = editable && status !== "published";
 
   function requestEdit() {
-    document.querySelector<HTMLButtonElement>('button[aria-label="Editar la guía"]')?.click();
+    document.querySelector<HTMLButtonElement>('button[data-guide-edit]')?.click();
   }
 
   function importQuestions(imported: ImportedQuizQuestion[]) {

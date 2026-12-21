@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { board, center, FigureCanvas, photoCrop, type CropBox } from "./figure-canvas";
+import { beginCrop, board, center, FigureCanvas, photoCrop, type CropBox } from "./figure-canvas";
 import { FigureGroups, selectItems } from "./figure-groups";
 import { Anchors, type Anchor } from "./figure-anchors";
-import { ActiveSelection, Canvas, Ellipse, FabricImage, FabricObject, IText, Path, Rect, Point } from "fabric";
+import { ActiveSelection, Canvas, Ellipse, FabricImage, FabricObject, IText, Textbox, Path, Rect, Point } from "fabric";
 import { resizeArrow, strokeControls, strokeData, strokes, updateStroke, type Stroke } from "./figure-strokes";
 import { UniteSquare, ExcludeSquare, Prohibit, FrameCorners, Stack, DropHalf, Lock, LockOpen, Crosshair, SelectionBackground, SelectionForeground, TextAlignLeft, TextAlignCenter, TextAlignRight, Cursor, LineSegments, PaintBucket, TextB, TextItalic, ArrowsHorizontal, ArrowBendUpLeft, ArrowBendUpRight, ArrowRight, Circle, Copy, Crop, LineSegment, Minus, Plus, Rectangle, TextT, Trash, X, BezierCurve, Eyedropper } from "@phosphor-icons/react";
 
@@ -29,7 +29,7 @@ const tools = [
 
 function setup(obj: FabricObject, anchors: Anchors) {
   if (obj instanceof Path) {
-    obj.controls = strokeControls(obj, (end, p) => anchors.snap(obj.canvas as Canvas, p, obj, end));
+    obj.controls = strokeControls(obj, (end, p, origin) => anchors.snap(obj.canvas as Canvas, p, obj, end, origin));
     obj.set({ hasBorders: false, padding: 9, perPixelTargetFind: true });
   }
   obj.set({ strokeLineJoin: "round" });
@@ -117,7 +117,7 @@ export default function FigureEditor({ src, close, save }: {
   const initial = useRef("");
   const history = useRef<Scene[]>([]);
   const index = useRef(0);
-  const trimming = useRef<Rect | null>(null);
+  const trimming = useRef<ReturnType<typeof beginCrop> | null>(null);
   const pinch = useRef<{ distance: number; zoom: number } | null>(null);
   const [zoom, setZoom] = useState(1);
   const [status, setStatus] = useState("Cargando…");
@@ -188,7 +188,9 @@ export default function FigureEditor({ src, close, save }: {
 
   async function restore(scene: Scene, c: Canvas) {
     const objects = await Promise.all(scene.objects.map(async (o) => {
-      if (o.type === "IText") return IText.fromObject(o);
+      if (o.type === "IText" || o.type === "Textbox") return Textbox.fromObject({
+        ...o, width: Number(o.width) + (o.type === "IText" ? .01 : 0),
+      });
       if (o.type === "Rect") return Rect.fromObject(o);
       if (o.type === "Ellipse") return Ellipse.fromObject(o);
       if (o.type === "Path") return Path.fromObject(o);
@@ -292,7 +294,7 @@ export default function FigureEditor({ src, close, save }: {
     c.on("selection:updated", changed);
     c.on("selection:cleared", changed);
     c.on("object:modified", ({ target }) => {
-      if (target === trimming.current) return;
+      if (trimming.current) return;
       anchors.current.sync();
       // Discarding a selection here would finalize the same transform again.
       if (target instanceof ActiveSelection) target.triggerLayout();
@@ -303,7 +305,11 @@ export default function FigureEditor({ src, close, save }: {
       anchors.current.remove(target);
     });
     c.on("object:scaling", () => anchors.current.sync());
-    c.on("object:rotating", () => anchors.current.sync());
+    c.on("object:rotating", ({ target, e }) => {
+      if (e.shiftKey) target.set({ angle: (Math.round(target.angle / 90) * 90) % 360 });
+      anchors.current.sync();
+    });
+    c.on("object:resizing", () => anchors.current.sync());
     c.on("text:changed", () => anchors.current.sync());
     c.on("after:render", ({ ctx }) => anchors.current.draw(c, ctx));
     c.on("object:moving", ({ target }) => {
@@ -332,7 +338,7 @@ export default function FigureEditor({ src, close, save }: {
     function preview(point: Point, shift: boolean) {
       const { path, kind, start } = draftRef.current!;
       if (path instanceof Path && kind !== "Óvalo" && kind !== "Rectángulo") {
-        const end = anchors.current.snap(c, point, path, 1);
+        const end = anchors.current.snap(c, point, path, 1, shift ? start : undefined);
         updateStroke(path, strokeData(kind, start, end, path.strokeWidth));
         return start.distanceFrom(end);
       }
@@ -390,6 +396,7 @@ export default function FigureEditor({ src, close, save }: {
       img.setControlsVisibility({ mt: false, mb: false, ml: false, mr: false });
       const rotate = img.controls.mtr!;
       rotate.offsetY = 28;
+      rotate.withConnection = false;
       rotate.sizeX = rotate.sizeY = 26;
       rotate.render = (ctx, x, y) => {
         ctx.save();
@@ -401,10 +408,11 @@ export default function FigureEditor({ src, close, save }: {
         ctx.strokeStyle = "#fff";
         ctx.lineWidth = 1.8;
         ctx.beginPath();
-        ctx.arc(0, 0, 6, -.55, 4.4);
-        ctx.moveTo(5, -8);
-        ctx.lineTo(5, -3);
-        ctx.lineTo(0, -3);
+        ctx.lineCap = ctx.lineJoin = "round";
+        ctx.arc(0, 0, 6, 0, Math.PI * 1.75);
+        ctx.moveTo(4.25, -8.25);
+        ctx.lineTo(4.25, -4.25);
+        ctx.lineTo(.25, -4.25);
         ctx.stroke();
         ctx.restore();
       };
@@ -442,22 +450,21 @@ export default function FigureEditor({ src, close, save }: {
     if (kind) return;
     const bg = photo.current!;
     const style = { left: center.x, top: center.y, strokeLineCap: "round" as const };
-    let item: FabricObject;
     if (tool === "Texto") {
-      item = new IText("Texto", { ...style, stroke: null, strokeWidth: 0, fill: ink, fontSize: 48, fontFamily: fonts[0], ...styles.current.text });
-    }
-    else if (tool === "Recortar") {
+      const item = new Textbox("Texto", { ...style, width: 220, textAlign: "center", stroke: null,
+        strokeWidth: 0, fill: ink, fontSize: 48, fontFamily: fonts[0], ...styles.current.text });
+      c.add(setup(item, anchors.current));
+      c.setActiveObject(item);
+      item.enterEditing();
+      item.selectAll();
+      record();
+    } else if (tool === "Recortar") {
       c.selection = false;
-      item = trimming.current = new Rect({ ...style, left: bg.left, top: bg.top, angle: bg.angle,
-        width: bg.width * bg.scaleX * .8, height: bg.height * bg.scaleY * .8,
-        stroke: "#175cca", strokeWidth: 2, strokeUniform: true, fill: "#175cca16", lockRotation: true, lockScalingFlip: true });
-      item.setControlsVisibility({ mtr: false });
-      c.getObjects().forEach(o => o.set({ selectable: false, evented: false }));
-    } else return;
-    c.add(setup(item, anchors.current));
-    c.setActiveObject(item);
-    if (item instanceof IText) { item.enterEditing(); item.selectAll(); }
-    if (!trimming.current) record(); else redraw();
+      trimming.current = beginCrop(bg);
+      c.getObjects().slice(1).forEach(o => o.set({ selectable: false, evented: false }));
+      c.setActiveObject(bg);
+      redraw();
+    }
     c.requestRenderAll();
   }
   function rememberStyle(item: FabricObject) {
@@ -484,22 +491,13 @@ export default function FigureEditor({ src, close, save }: {
   }
   function trim(apply: boolean) {
     const c = canvas.current!;
-    const rect = trimming.current!;
     const img = photo.current!;
-    if (apply) {
-      const cropped = photoCrop(img, rect);
-      if (!cropped) return setError("El recorte debe incluir parte de la imagen.");
-      img.set(cropped);
-      img.setCoords();
-    }
-    setError("");
-    c.discardActiveObject();
-    c.remove(rect);
+    trimming.current!(apply);
     trimming.current = null;
     c.getObjects().forEach(o => o.set({ selectable: true, evented: true }));
     c.selection = true;
     c.setActiveObject(img);
-    if (apply) record();
+    if (apply && JSON.stringify(snapshot()) !== JSON.stringify(history.current[index.current])) record();
     c.requestRenderAll();
     redraw();
   }
@@ -733,8 +731,8 @@ export default function FigureEditor({ src, close, save }: {
       <output>{Math.round(object.opacity * 100)}%</output>
       </Menu>
       <Menu label="Posición" icon={<Stack />}>
-      <button type="button" aria-label="Al fondo" title="Al fondo" onClick={() => { canvas.current!.moveObjectTo(object, 1); record(); }}><SelectionBackground /></button>
-      <button type="button" aria-label="Al frente" title="Al frente" onClick={() => { canvas.current!.bringObjectToFront(object); record(); }}><SelectionForeground /></button>
+      <button type="button" aria-label="Al fondo" title="Al fondo" onClick={() => { canvas.current!.moveObjectTo(object, 1); record(); }}><SelectionForeground /></button>
+      <button type="button" aria-label="Al frente" title="Al frente" onClick={() => { canvas.current!.bringObjectToFront(object); record(); }}><SelectionBackground /></button>
       </Menu>
       <button type="button" title="Duplicar elemento" aria-label="Duplicar elemento" onClick={() => void duplicate()}><Copy /></button>
       <button type="button" title="Eliminar elemento" aria-label="Eliminar elemento" onClick={remove}><Trash /></button>

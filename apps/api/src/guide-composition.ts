@@ -23,7 +23,7 @@ const drawing = z.discriminatedUnion("type", [
     z.tuple([z.literal("Q"), coord, coord, coord, coord]),
   ])).min(2).max(16) }),
   shape.extend({
-    type: z.literal("IText"), text: z.string().max(4000),
+    type: z.enum(["IText", "Textbox"]), text: z.string().max(4000),
     fontSize: size.positive().max(600),
     fontFamily: z.enum(["Arial", "Verdana", "Georgia", "Courier New", "Times New Roman"]),
     fontStyle: z.enum(["italic", "normal"]), fontWeight: z.enum(["bold", "normal"]),

@@ -70,7 +70,13 @@ export class Anchors {
     this.hit = undefined;
   }
 
-  snap(c: Canvas, cursor: Point, line?: Path, end: 0 | 1 = 0) {
+  snap(c: Canvas, cursor: Point, line?: Path, end: 0 | 1 = 0, origin?: Point) {
+    // A nearby anchor must not pull a Shift-constrained endpoint off its axis.
+    const axis = origin && (Math.abs(cursor.x - origin.x) >= Math.abs(cursor.y - origin.y) ? "y" : "x");
+    if (axis && origin) {
+      cursor = cursor.clone();
+      cursor[axis] = origin[axis];
+    }
     this.clearHints();
     if (line) this.unlink(line, end);
     let best = 12;
@@ -90,6 +96,7 @@ export class Anchors {
       this.hints.push(...stops.filter((_, i) => visible(i)));
       for (const [point, distance] of distances.entries()) {
         if (!visible(point) || distance > best) continue;
+        if (axis && Math.abs(stops[point]![axis] - cursor[axis]) > .001) continue;
         best = distance;
         this.hit = stops[point];
         if (line) match = { line, end, target, point };

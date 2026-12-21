@@ -4,32 +4,39 @@
 .figure-track > * { display:grid; place-items:center; width:100%; height:100%; border:0; background:none; padding:0; }
 .figure-track > button { cursor:zoom-in; }
 .figure-track img.rich-guide-image { display:block; margin:0 auto; width:auto; height:auto; max-height:65dvh; max-width:100%; object-fit:contain; }
-.guide-figure[data-multiple=true] .figure-track, .figure-node[data-group] .figure-drag img { height:min(58dvh,30rem,82vw); object-fit:contain; width:100%; }
-.guide-figure[data-multiple=true] .figure-track img.rich-guide-image, .figure-viewer .figure-track img.rich-guide-image { width:100%; height:100%; max-height:none; min-height:0; }
+.guide-figure[data-multiple=true] .figure-track:not([data-zoomed=true]), .figure-node[data-group] .figure-drag { touch-action:pan-y pinch-zoom; }
+.guide-figure[data-multiple=true] .figure-track img.rich-guide-image { width:100%; }
+.guide-editor-prosemirror .figure-drag img { margin:0 auto .35rem; max-height:65dvh; object-fit:contain; }
+.figure-node[data-group] .figure-drag img { width:100%; }
 .guide-figure figcaption { margin:.45rem auto 0; }
-.guide-figure[data-multiple=true] figcaption, .figure-viewer figcaption { height:4.8rem; overflow:auto; }
+.guide-figure[data-multiple=true] figcaption, .figure-viewer figcaption { max-height:4.8rem; overflow:auto; }
 .guide-figure figcaption span,.figure-node small { font-size:.82rem; font-weight:400; color:color-mix(in srgb,currentColor 72%,transparent); }
 .guide-figure figcaption span,.figure-drag > small { display:block; white-space:pre-wrap; }
-.figure-node[data-group] .figure-drag > small { height:1.35rem; overflow:auto; }
+.figure-drag > small:empty { display:none; }
 .guide-figure figcaption .figure-source,.figure-node .figure-source { font-size:.74rem; color:color-mix(in srgb,currentColor 61%,transparent); }
-.figure-frame > button,.figure-viewer > button,.figure-zoom button { display:grid; place-items:center; border:1px solid #ffffff40; width:2.65rem; height:2.65rem; border-radius:50%; background:#202531ba; backdrop-filter:blur(12px); color:white; cursor:pointer; box-shadow:0 3px 12px #131d3026; transition:background .16s; }
-.figure-frame > button,.figure-viewer > button { position:absolute; z-index:1; top:50%; transform:translateY(-50%); font-size:1.15rem; }
-.figure-frame > button:hover,.figure-viewer > button:hover,.figure-zoom button:hover { background:#181e29; }
+.figure-frame > button,.figure-viewer > button,.figure-node .figure-slides button {
+  display:grid; place-items:center; border:1px solid #abb8cd66; width:2.5rem; height:2.5rem; border-radius:50%;
+  background:#ffffffc9; backdrop-filter:blur(8px); color:#344969; cursor:pointer; box-shadow:0 2px 8px #19284716;
+  transition:none !important; transform:none !important; animation:none !important; padding:0;
+}
+.figure-frame > button,.figure-viewer > button { position:absolute; z-index:1; top:50%; margin-top:-1.25rem; font-size:1.15rem; }
+.figure-frame > button:hover,.figure-viewer > button:hover,.figure-node .figure-slides button:hover { background:#f2f6fc; }
+@media (pointer:coarse), (hover:none) {
+  .figure-frame > button, .figure-node .figure-slides button { display:none; }
+}
 .figure-prev { left:.4rem; }
 .figure-next { right:.4rem; }
-.figure-viewer { background:Canvas; color:CanvasText; width:min(96vw,88rem); max-width:100vw; max-height:98dvh; overflow:hidden; padding:3.5rem .5rem .5rem; margin:auto; border:0; border-radius:1.2rem; }
+.figure-viewer { background:Canvas; color:CanvasText; width:min(96vw,88rem); max-width:100vw; max-height:98dvh; overflow:hidden; padding:.5rem; margin:auto; border:0; border-radius:1.2rem; }
 .figure-viewer .guide-figure { margin:0; }
-.figure-viewer .guide-figure .figure-frame .figure-track { height:calc(96dvh - 10.5rem); overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; }
-.figure-viewer > button { right:.55rem; top:1.75rem; }
+.figure-viewer .guide-figure .figure-frame .figure-track { width:100%; max-height:calc(96dvh - 8rem); overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; }
+.figure-viewer .figure-track img.rich-guide-image { width:100%; height:100%; max-height:none; min-height:0; }
+.figure-viewer > button { right:.65rem; top:1.9rem; color:#26395c; z-index:2; }
+.figure-viewer .figure-track:focus { outline:none; }
+.figure-viewer .figure-track:focus-visible { outline:2px solid #739ad9; outline-offset:-2px; }
 .figure-viewer::backdrop { background:#100e13c9; }
-.figure-zoom { display:flex; position:absolute; top:.55rem; left:50%; transform:translateX(-50%); gap:.25rem; }
-.figure-zoom button { width:2.35rem; height:2.35rem; }
-.figure-zoom button:nth-child(2) { width:4rem; border-radius:2rem; font-size:.8rem; font-variant-numeric:tabular-nums; }
-.figure-zoom button:disabled { opacity:.45; }
 .figure-dots { display:flex; gap:5px; justify-content:center; align-items:center; height:1.25rem; }
 .figure-dots i { width:6px; height:6px; border-radius:6px; background:currentColor; opacity:.26; }
 .figure-dots i[data-active=true] { width:17px; background:var(--wine); opacity:1; }
-@media(prefers-reduced-motion:no-preference) { .figure-dots i { transition:width .2s,opacity .2s; } }
 .figure-picker { position:fixed; inset:auto; margin:0; width:min(20rem,calc(100vw - 1rem)); padding:.35rem; overflow:auto; border:1px solid #8883; border-radius:1rem; background:Canvas; color:CanvasText; box-shadow:0 8px 26px #19203326; font-size:.9rem; }
 .figure-picker button { display:flex; align-items:center; width:100%; gap:.7rem; padding:.5rem; border:none; border-radius:.65rem; color:inherit; background:transparent; cursor:pointer; text-align:left; overflow-wrap:anywhere; }
 .figure-picker button:hover,.figure-picker button[aria-pressed=true] { background:color-mix(in srgb,var(--wine) 10%,transparent); }
@@ -100,7 +107,6 @@
 .drawing .drawing-save:hover { background:var(--wine); filter:brightness(.9); }
 .react-renderer:has(> .figure-node[hidden]), .figure-node[hidden] { display:none; }
 .figure-slides { display:flex; align-items:center; gap:.6rem; justify-content:center; margin:.4rem auto 0; }
-.figure-slides button { display:grid; place-items:center; width:2.5rem; height:2.5rem; cursor:pointer; color:inherit; background:#8696ae20; border:0; border-radius:50%; }
 @media(max-width:600px) {
   .drawing .drawing-main { gap:0; }
   .drawing .drawing-main button { min-width:0; width:min(9.1vw,2.6rem); padding:.2rem; }

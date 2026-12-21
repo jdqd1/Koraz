@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import Image from "@tiptap/extension-image";
 import { useEditorState, NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps, type Editor } from "@tiptap/react";
 import { Mark } from "@tiptap/react";
-import { FigureDots } from "./guide-figures";
+import { FigureDots, useFigureSwipe } from "./guide-figures";
 import { NodeSelection, Plugin, type EditorState } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { useState, useEffect, useRef } from "react";
@@ -173,6 +173,10 @@ function FigureNode({ node, editor, getPos, updateAttributes, deleteNode }: Node
     const current = selection instanceof NodeSelection && selection.from >= first && selection.from <= last ? selection.from : first;
     return { first, last, current };
   } });
+  const swipe = useFigureSwipe(last > first, direction => {
+    setActive(false);
+    editor.commands.setNodeSelection(first + (current - first + direction + last - first + 1) % (last - first + 1));
+  });
   const pos = getPos();
   if (pos === undefined || pos >= editor.state.doc.content.size) return <NodeViewWrapper />;
   const at = editor.state.doc.resolve(pos);
@@ -181,7 +185,10 @@ function FigureNode({ node, editor, getPos, updateAttributes, deleteNode }: Node
   const previous = before?.type.name === "image" ? before : null;
   const next = after?.type.name === "image" ? after : null;
   const grouped = last > first;
-  const show = (slide: number) => editor.commands.setNodeSelection(slide);
+  const show = (slide: number) => {
+    setActive(false);
+    editor.commands.setNodeSelection(slide);
+  };
   function shift(direction: -1 | 1) {
     const sibling = direction < 0 ? before : after;
     if (!sibling || pos === undefined) return;
@@ -189,7 +196,7 @@ function FigureNode({ node, editor, getPos, updateAttributes, deleteNode }: Node
       sibling.attrs.gallery === attrs.gallery ? attrs.gallery : null);
   }
   return <NodeViewWrapper ref={container} className="figure-node" hidden={grouped && pos !== current} data-group={attrs.gallery || undefined} contentEditable={false}>
-    <div className="figure-drag" tabIndex={0} role="button" aria-label={"Opciones de figura " + attrs.figure}
+    <div className="figure-drag" {...swipe} tabIndex={0} role="button" aria-label={"Opciones de figura " + attrs.figure}
       onKeyDown={e => {
         if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); setActive(true); }
         if (e.key === "Escape") setActive(false);
@@ -205,7 +212,7 @@ function FigureNode({ node, editor, getPos, updateAttributes, deleteNode }: Node
       <div>Figura {attrs.figure}{attrs.title && ": " + attrs.title}{grouped && <small> · Carrusel {pos - first + 1} de {last - first + 1}</small>}</div>
       <small>{attrs.caption}</small><small className="figure-source">{attrs.source}</small>
     </div>
-    {grouped && pos === current && <div className="figure-slides" onMouseDown={e => e.preventDefault()}>
+    {grouped && pos === current && <div className="figure-slides" onMouseDown={e => e.preventDefault()} onClick={e => e.stopPropagation()}>
       <button type="button" aria-label="Imagen anterior" onClick={() => show(pos === first ? last : pos - 1)}><CaretLeft /></button>
       <FigureDots count={last - first + 1} active={pos - first} />
       <button type="button" aria-label="Imagen siguiente" onClick={() => show(pos === last ? first : pos + 1)}><CaretRight /></button>

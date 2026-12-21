@@ -108,7 +108,6 @@ export function GuideEditorCopyAction() {
           onClick={() => void copyGuideContent()}
         >
           <CopySimple aria-hidden="true" size={17} />
-          <span>Copiar contenido</span>
         </button>,
         host,
       )}
