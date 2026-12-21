@@ -226,6 +226,7 @@ const RichTextLinkHrefSchema = z
   });
 
 export const RichTextMarkSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("figureRef"), attrs: z.object({ figureId: z.uuid() }) }),
   z.object({ type: z.literal("bold") }).strict(),
   z.object({ type: z.literal("italic") }).strict(),
   z.object({ type: z.literal("underline") }).strict(),
@@ -322,6 +323,8 @@ export type RichTextNode =
     }
   | {
       attrs: {
+        figureId?: string;
+        source?: string;
         figure?: number;
         gallery?: string;
         caption?: string;
@@ -438,6 +441,8 @@ export const RichTextNodeSchema: z.ZodType<RichTextNode> = z.lazy(() =>
       .object({
         attrs: z
           .object({
+            figureId: z.uuid().optional(),
+            source: z.string().trim().max(1000).optional(),
             figure: z.number().int().positive().max(999999).optional(),
             gallery: z.uuid().optional(),
             caption: z.string().trim().max(1000).optional(),

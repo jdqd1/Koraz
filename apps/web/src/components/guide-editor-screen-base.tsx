@@ -40,7 +40,9 @@ import {
 } from "@phosphor-icons/react";
 import Highlight from "@tiptap/extension-highlight";
 import { GuideImageDialog } from "./guide-image-dialog";
-import { discardUnusedUploads, GuideImage, insertFigure } from "./guide-image-node";
+import { FigurePicker } from "./figure-picker";
+import { useAccessRoles } from "./access-context";
+import { normalizeFigures, FigureReference, discardUnusedUploads, GuideImage, insertFigure } from "./guide-image-node";
 import Link from "@tiptap/extension-link";
 import Placeholder from "@tiptap/extension-placeholder";
 import TextAlign from "@tiptap/extension-text-align";
@@ -223,6 +225,7 @@ function sanitizeEditorJson(content: JSONContent): JSONContent {
   if (content.content) node.content = content.content.map(sanitizeEditorJson);
   if (content.marks) {
     node.marks = content.marks.flatMap((mark) => {
+      if (mark.type === "figureRef") return [mark];
       if (mark.type === "link") {
         try {
           const href = typeof mark.attrs?.href === "string" ? mark.attrs.href : "";
@@ -263,6 +266,8 @@ function sanitizeEditorJson(content: JSONContent): JSONContent {
   } else if (content.type === "image") {
     node.attrs = {
       src: content.attrs?.src,
+      ...(content.attrs?.figureId ? { figureId: content.attrs.figureId } : {}),
+      ...(content.attrs?.source ? { source: content.attrs.source } : {}),
       ...(content.attrs?.figure ? { figure: content.attrs.figure } : {}),
       ...(content.attrs?.gallery ? { gallery: content.attrs.gallery } : {}),
       ...(content.attrs?.caption ? { caption: content.attrs.caption } : {}),
@@ -749,6 +754,7 @@ export function GuideEditorScreen({
   onSave: () => Promise<boolean>;
   status?: ContentStatus;
 }) {
+  const administrator = useAccessRoles().includes("administrator");
   const router = useRouter();
   const [initialDocument] = useState(() => guideDocument(draft)); // Editor remounts for each selected publication.
   const [documentState, setDocumentState] = useState<RichTextDocument>(initialDocument);
@@ -836,6 +842,7 @@ export function GuideEditorScreen({
       Link.configure({ autolink: false, defaultProtocol: "https", openOnClick: false }),
       TextAlign.configure({ types: ["heading", "paragraph"] }),
       TableKit.configure({ table: { resizable: true, cellMinWidth: 64, View: GuideTableView } }),
+      FigureReference,
       GuideImage.configure({ allowBase64: false }),
       Placeholder.configure({
         placeholder: "Pega aquí el contenido de tu guía en texto plano o comienza a escribir…",
@@ -843,18 +850,7 @@ export function GuideEditorScreen({
     ],
     content: initialDocument as JSONContent,
     onCreate({ editor }) {
-      const tr = editor.state.tr;
-      let number = 1;
-      editor.state.doc.descendants((node) => {
-        if (node.type.name === "image") number = Math.max(number, (node.attrs.figure ?? 0) + 1);
-      });
-      const seen = new Set<number>();
-      editor.state.doc.descendants((node, pos) => {
-        if (node.type.name !== "image") return;
-        if (!node.attrs.figure || seen.has(node.attrs.figure)) {
-          tr.setNodeMarkup(pos, undefined, { ...node.attrs, figure: number++ });
-        } else seen.add(node.attrs.figure);
-      });
+      const tr = normalizeFigures(editor.state);
       if (tr.docChanged) editor.view.dispatch(tr.setMeta("addToHistory", false).setMeta("preventUpdate", true));
     },
     editorProps: {
@@ -1612,6 +1608,12 @@ export function GuideEditorScreen({
               <ToolbarButton active={editor.isActive("italic")} label="Cursiva" onClick={() => editor.chain().focus().toggleItalic().run()}><TextItalic size={17} /></ToolbarButton>
               <ToolbarButton active={editor.isActive("highlight")} label="Resaltar" onClick={() => editor.chain().focus().toggleHighlight().run()}><Highlighter size={17} /></ToolbarButton>
               <span aria-hidden="true" />
+              <FigurePicker editor={editor} />
+              {administrator && <ToolbarButton label="Término" onClick={() => {
+                const { from, to } = editor.state.selection;
+                const text = editor.state.doc.textBetween(from, to, " ").replace(/\s+/g, " ").trim();
+                if (text && text.length <= 180) window.dispatchEvent(new CustomEvent("guide-edit-term", { detail: text }));
+              }}><BookOpen size={18} /></ToolbarButton>}
               <ToolbarButton active={editor.isActive("bulletList")} label="Lista con viñetas" onClick={() => editor.chain().focus().toggleBulletList().run()}><ListBullets size={17} /></ToolbarButton>
               <ToolbarButton active={editor.isActive("orderedList")} label="Lista numerada" onClick={() => editor.chain().focus().toggleOrderedList().run()}><ListNumbers size={17} /></ToolbarButton>
             </>
@@ -1624,7 +1626,7 @@ export function GuideEditorScreen({
       )}
 
       {imageFile !== undefined && editor && (
-        <GuideImageDialog initial={imageFile} close={() => setImageFile(undefined)}
+        <GuideImageDialog editor={editor} subjects={draft.subjectIds} initial={imageFile} close={() => setImageFile(undefined)}
           insert={(attrs) => !editor.isDestroyed && editor.isEditable &&
             insertFigure(editor, attrs)} />
       )}

@@ -2,7 +2,9 @@ import dynamic from "next/dynamic";
 import { createPortal } from "react-dom";
 import Image from "@tiptap/extension-image";
 import { useEditorState, NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps, type Editor } from "@tiptap/react";
-import { NodeSelection } from "@tiptap/pm/state";
+import { Mark } from "@tiptap/react";
+import { FigureDots } from "./guide-figures";
+import { NodeSelection, Plugin, type EditorState } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { useState, useEffect, useRef } from "react";
 import { CaretLeft, CaretRight, ArrowDown, ArrowUp, Copy, DotsSixVertical, Trash } from "@phosphor-icons/react";
@@ -30,17 +32,37 @@ export function discardUnusedUploads(editor: Editor, discardAll = false) {
   }
 }
 
-function nextNumber(editor: Editor) {
-  let number = 1;
-  editor.state.doc.descendants((node) => {
-    if (node.type.name === "image") number = Math.max(number, (node.attrs.figure ?? 0) + 1);
+export const FigureReference = Mark.create({
+  name: "figureRef",
+  inclusive: false,
+  excludes: "link code figureRef",
+  addAttributes() { return { figureId: { default: null, rendered: false } }; },
+  renderHTML({ mark }) { return ["span", { class: "figure-ref", "data-figure": mark.attrs.figureId }, 0]; },
+});
+
+export function normalizeFigures(state: EditorState) {
+  const tr = state.tr;
+  const ids = new Set<string>();
+  let figure = 0;
+  state.doc.descendants((node, pos) => {
+    if (node.type.name !== "image") return;
+    const attrs = node.attrs;
+    const figureId = attrs.figureId && !ids.has(attrs.figureId) ? attrs.figureId : crypto.randomUUID();
+    ids.add(figureId);
+    figure++;
+    if (attrs.figure !== figure || attrs.figureId !== figureId) {
+      tr.setNodeMarkup(pos, undefined, { ...attrs, figure, figureId });
+    }
   });
-  return number;
+  if (tr.docChanged && state.selection instanceof NodeSelection && state.selection.node.type.name === "image") {
+    tr.setSelection(NodeSelection.create(tr.doc, state.selection.from));
+  }
+  return tr;
 }
 
 export function insertFigure(editor: Editor, attrs: Record<string, unknown>) {
   if (typeof attrs.src === "string") trackUpload(editor, attrs.src);
-  return editor.chain().focus().insertContent({ type: "image", attrs: { ...attrs, figure: nextNumber(editor) } }).run();
+  return editor.chain().focus().insertContent({ type: "image", attrs: { ...attrs, figureId: crypto.randomUUID() } }).run();
 }
 
 function move(view: EditorView, from: number, destination: number, group: string | null, target?: number) {
@@ -181,20 +203,11 @@ function FigureNode({ node, editor, getPos, updateAttributes, deleteNode }: Node
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={attrs.src} alt={attrs.alt || ""} draggable={false} />
       <div>Figura {attrs.figure}{attrs.title && ": " + attrs.title}{grouped && <small> · Carrusel {pos - first + 1} de {last - first + 1}</small>}</div>
-      {attrs.caption && <small>{attrs.caption}</small>}
+      <small>{attrs.caption}</small><small className="figure-source">{attrs.source}</small>
     </div>
     {grouped && pos === current && <div className="figure-slides" onMouseDown={e => e.preventDefault()}>
       <button type="button" aria-label="Imagen anterior" onClick={() => show(pos === first ? last : pos - 1)}><CaretLeft /></button>
-      <div>{Array.from({ length: last - first + 1 }, (_, i) => {
-        const slide = first + i;
-        const photo = editor.state.doc.nodeAt(slide)!.attrs;
-        return <button key={slide} type="button" aria-label={"Mostrar figura " + photo.figure} aria-pressed={slide === pos}
-          ref={el => { if (el && slide === pos && el.parentElement) el.parentElement.scrollLeft = el.offsetLeft - (el.parentElement.clientWidth - el.clientWidth) / 2; }}
-          onClick={() => show(slide)}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={photo.src} alt="" draggable={false} />
-        </button>;
-      })}</div>
+      <FigureDots count={last - first + 1} active={pos - first} />
       <button type="button" aria-label="Imagen siguiente" onClick={() => show(pos === last ? first : pos + 1)}><CaretRight /></button>
     </div>}
     {editing && createPortal(<FigureEditor src={attrs.src} close={() => setEditing(false)}
@@ -214,12 +227,12 @@ function FigureNode({ node, editor, getPos, updateAttributes, deleteNode }: Node
         move(editor.view, pos, pos, (previous ?? next)?.attrs.gallery || crypto.randomUUID(), previous ? pos - 1 : pos + 1)
       }>Agrupar</button>}
       <button type="button" aria-label="Duplicar imagen" onClick={() => editor.commands.insertContentAt(pos + 1, {
-        type: "image", attrs: { ...attrs, figure: nextNumber(editor) },
+        type: "image", attrs: { ...attrs, figureId: crypto.randomUUID() },
       })}><Copy /></button>
       <button type="button" aria-label="Eliminar imagen" onClick={deleteNode}><Trash /></button>
       {details && <div className="figure-fields">
-        {Object.entries({ title: "Título", caption: "Pie de foto", alt: "Descripción alternativa" }).map(([field, label]) =>
-          <label key={field}>{label}<input value={attrs[field] ?? ""} maxLength={field === "caption" ? 1000 : 500}
+        {Object.entries({ title: "Título", caption: "Pie de foto", source: "Fuente", alt: "Descripción alternativa" }).map(([field, label]) =>
+          <label key={field}>{label}<input value={attrs[field] ?? ""} maxLength={field === "caption" || field === "source" ? 1000 : 500}
             onChange={(e) => updateAttributes({ [field]: e.target.value })} /></label>)}
       </div>}
     </div>}
@@ -227,8 +240,18 @@ function FigureNode({ node, editor, getPos, updateAttributes, deleteNode }: Node
 }
 
 export const GuideImage = Image.extend({
+  addProseMirrorPlugins() {
+    return [...(this.parent?.() ?? []), new Plugin({
+      appendTransaction(transactions, _previous, state) {
+        if (!transactions.some(t => t.docChanged)) return null;
+        const tr = normalizeFigures(state);
+        return tr.docChanged ? tr : null;
+      },
+    })];
+  },
   addAttributes() {
-    return { ...this.parent?.(), figure: { default: null, rendered: false },
+    return { ...this.parent?.(), figureId: { default: null, rendered: false },
+      source: { default: null, rendered: false }, figure: { default: null, rendered: false },
       gallery: { default: null, rendered: false }, caption: { default: null, rendered: false } };
   },
   addNodeView() { return ReactNodeViewRenderer(FigureNode); },

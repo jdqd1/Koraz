@@ -34,7 +34,11 @@ const drawing = z.discriminatedUnion("type", [
 export const composition = z.object({
   base: z.string().startsWith("/api/guide-images/").refine(s => z.uuid().safeParse(s.slice("/api/guide-images/".length)).success),
   scene: z.object({
-    image: z.object({ angle: z.number().int().min(0).max(270).multipleOf(90), scale: z.number().min(.1).max(4), x: coord.optional(), y: coord.optional() }).optional(),
+    version: z.literal(2).optional(),
+    image: z.object({
+      angle: z.number().min(0).lt(360), scale: z.number().positive().max(1200),
+      x: coord.optional(), y: coord.optional(), locked: z.boolean().optional(),
+    }).optional(),
     crop: z.object({ left: size, top: size, width: size.positive(), height: size.positive() }).nullable(),
     anchors: z.array(z.object({
       line: z.number().int().min(0).max(299), end: z.union([z.literal(0), z.literal(1)]),

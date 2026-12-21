@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import type { Editor } from "@tiptap/react";
 import { z } from "zod";
 
 const uploaded = z.object({
@@ -18,16 +19,44 @@ const errors: Record<number, string> = {
   507: "No hay espacio suficiente en el servidor.",
 };
 
-export function GuideImageDialog({ initial, close, insert }: {
+export function GuideImageDialog({ initial, close, insert, subjects, editor }: {
+  subjects: string[];
+  editor: Editor;
   initial: File | null;
   close: () => void;
-  insert: (attrs: { src: string; alt: string; title: string; caption: string; width?: number; height?: number }) => boolean;
+  insert: (attrs: { src: string; alt: string; title: string; caption: string; source: string; width?: number; height?: number }) => boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [file, setFile] = useState(initial);
   const preview = useRef<HTMLImageElement>(null);
   const [title, setTitle] = useState("");
   const [caption, setCaption] = useState("");
+  const [source, setSource] = useState("");
+  const [localSources] = useState(() => {
+    const options = new Set<string>();
+    editor.state.doc.descendants(node => {
+      if (node.type.name === "image" && node.attrs.source) options.add(node.attrs.source);
+    });
+    return [...options];
+  });
+  const subjectKey = subjects.join(",");
+  const [remote, setRemote] = useState<{ subjectKey: string; values: string[] }>();
+  const sources = remote?.subjectKey === subjectKey ? remote.values : localSources;
+  useEffect(() => {
+    const controller = new AbortController();
+    const options = new Set(localSources);
+    for (const id of subjectKey.split(",").filter(Boolean)) {
+      void fetch("/api/editor/figure-sources?subjectId=" + encodeURIComponent(id), { signal: controller.signal })
+        .then(async response => {
+          if (!response.ok || controller.signal.aborted) return;
+          const data = z.object({ sources: z.array(z.string()) }).parse(await response.json());
+          if (controller.signal.aborted) return;
+          data.sources.forEach(value => options.add(value));
+          setRemote({ subjectKey, values: [...options].sort((a, b) => a.localeCompare(b, "es")) });
+        }).catch(() => { /* Local sources and manual entry remain available offline. */ });
+    }
+    return () => controller.abort();
+  }, [localSources, subjectKey]);
   const [alt, setAlt] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -58,7 +87,7 @@ export function GuideImageDialog({ initial, close, insert }: {
         return;
       }
       const attrs = uploaded.parse(await response.json());
-      if (!insert({ ...attrs, title: title.trim(), caption: caption.trim(), alt: alt.trim() })) return setError("No se puede insertar aquí. Prueba en otro párrafo.");
+      if (!insert({ ...attrs, title: title.trim(), caption: caption.trim(), source: source.trim(), alt: alt.trim() })) return setError("No se puede insertar aquí. Prueba en otro párrafo.");
       close();
     } catch {
       setError("No se pudo insertar la imagen. Revisa la conexión e inténtalo de nuevo.");
@@ -86,6 +115,11 @@ export function GuideImageDialog({ initial, close, insert }: {
         <label>Pie de foto
           <input value={caption} placeholder="Opcional" maxLength={1000} disabled={busy} onChange={(e) => setCaption(e.target.value)} />
         </label>
+        <label>Fuente
+          <input list="guide-image-sources" value={source} placeholder="Escribe o elige una fuente" maxLength={1000}
+            disabled={busy} onChange={e => setSource(e.target.value)} />
+        </label>
+        <datalist id="guide-image-sources">{sources.map(value => <option key={value} value={value} />)}</datalist>
         <label>Descripción alternativa
           <input value={alt} maxLength={500} disabled={busy} onChange={(event) => setAlt(event.target.value)} />
         </label>

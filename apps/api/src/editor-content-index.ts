@@ -437,3 +437,17 @@ export async function listEditorTopics(database: DatabaseClient): Promise<Conten
     subjectIds: [...topic.subjectIds].sort(),
   }));
 }
+
+export async function listFigureSources(database: DatabaseClient, subjectId: string, actor: string, canEditAll: boolean) {
+  const result = await sql<{ source: string }>`
+    select distinct trim(photo->'attrs'->>'source') as source
+    from public.content_items item
+    join public.content_subjects s on s.content_item_id = item.id
+    cross join lateral jsonb_path_query(item.content->'document', 'lax $.** ? (@.type == "image")'::jsonpath, '{}', true) as photo
+    where s.subject_id = ${subjectId} and item.kind = 'guide'
+      and (${canEditAll} or item.author_user_id = ${actor})
+      and length(trim(photo->'attrs'->>'source')) between 1 and 1000
+    order by source
+  `.execute(database);
+  return result.rows.map(row => row.source);
+}

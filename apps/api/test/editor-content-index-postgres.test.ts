@@ -15,6 +15,7 @@ import {
   decodeEditorContentCursor,
   encodeEditorContentCursor,
   listEditorContentIndex,
+  listFigureSources,
 } from "../src/editor-content-index.js";
 
 const pg = new PGlite();
@@ -260,5 +261,27 @@ describe("PostgreSQL editorial content index", () => {
     };
     expect(decodeEditorContentCursor(encodeEditorContentCursor(cursor))).toEqual(cursor);
     expect(decodeEditorContentCursor("not-a-cursor")).toBeNull();
+  });
+
+  it("limits distinct image sources to editable guides in the requested subject", async () => {
+    await pg.exec("begin");
+    try {
+      const { rows } = await pg.query<{ id: string }>(
+        "insert into content_subjects (content_item_id, subject_id) select $1, id from subjects where slug = 'fisiologia' returning subject_id as id",
+        [linkedGuideId],
+      );
+      const subject = rows[0]!.id;
+      const photo = { type: "image", attrs: { source: " Atlas " } };
+      await pg.query("update content_items set content = $1::jsonb where id = $2", [
+        JSON.stringify({ document: { content: [photo, photo, { type: "paragraph", attrs: { source: "Otro" } }] } }), linkedGuideId,
+      ]);
+      expect(await listFigureSources(database, subject, author, false)).toEqual(["Atlas"]);
+      expect(await listFigureSources(database, subject, targetGuide, false)).toEqual([]);
+      expect(await listFigureSources(database, subject, targetGuide, true)).toEqual(["Atlas"]);
+      const other = await pg.query<{ id: string }>("select id from subjects where slug = 'histologia'");
+      expect(await listFigureSources(database, other.rows[0]!.id, author, true)).toEqual([]);
+    } finally {
+      await pg.exec("rollback");
+    }
   });
 });

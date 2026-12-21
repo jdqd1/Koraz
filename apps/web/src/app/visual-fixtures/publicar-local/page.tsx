@@ -1,3 +1,5 @@
+import { AccessProvider } from "@/components/access-context";
+import { InteractiveTermEditorBridge } from "@/components/interactive-term-editor-bridge";
 import { GuideDashboardScreen } from "@/components/guide-dashboard-screen";
 import { summarizeContentItem } from "@/lib/study-catalog";
 import { ContentStudio } from "@/components/content-studio";
@@ -106,7 +108,8 @@ export default async function LocalPage({ searchParams }: { searchParams: Promis
   guide.status = "draft";
   if ((await searchParams).reader) return <ContentDetailScreen item={guide} trackView={false} />;
   return (
-    <>
+    <AccessProvider roles={["administrator"]}>
+      <InteractiveTermEditorBridge />
       <script id="mock-data" type="application/json">{JSON.stringify(guide)}</script>
       <ContentStudio initialWorkspace={{
         subjects: visualSubjects,
@@ -118,6 +121,6 @@ export default async function LocalPage({ searchParams }: { searchParams: Promis
           canPublish: true, canReview: true, canUpload: true,
         },
       }} />
-    </>
+    </AccessProvider>
   );
 }

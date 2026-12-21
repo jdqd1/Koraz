@@ -1,0 +1,14 @@
+import { z } from "zod";
+import { forwardEditorContentRequest } from "@/lib/server/editor-content-route";
+
+export const dynamic = "force-dynamic";
+
+export async function GET(request: Request) {
+  const source = new URL(request.url);
+  const query = source.searchParams.toString();
+  return forwardEditorContentRequest({
+    method: "GET",
+    path: `/v1/editor/figure-sources${query ? `?${query}` : ""}`,
+    responseSchema: z.object({ sources: z.array(z.string().max(1000)) }),
+  });
+}

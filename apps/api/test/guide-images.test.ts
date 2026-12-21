@@ -53,7 +53,7 @@ it("converts only permitted images, protects drafts and serves published variant
     const line = { type: "Path", left: 5, top: 0, width: 10, height: 0, scaleX: 1, scaleY: 1, angle: 0,
       flipX: false, flipY: false, opacity: 1, fill: "transparent", backgroundColor: "", stroke: "#175cca",
       strokeWidth: 2, strokeLineCap: "round", strokeUniform: true, strokeDashArray: null, path: [["M", 0, 0], ["L", 10, 0]] };
-    const drawing = { base: attrs.src, scene: { image: { angle: 90, scale: .8, x: -12, y: 36 },
+    const drawing = { base: attrs.src, scene: { version: 2, image: { locked: true, angle: 37.5, scale: .8, x: -12, y: 36 },
       anchors: [{ line: 1, end: 0, target: 0, point: 1 }], groups: [[0, 1]], crop: null,
       objects: [line, { ...line, left: 15 }] },
       image: "data:image/webp;base64," + image.rawPayload.toString("base64") };
@@ -64,7 +64,7 @@ it("converts only permitted images, protects drafts and serves published variant
       const payload = { ...drawing, scene: { ...drawing.scene, groups } };
       expect((await app.inject({ ...post, payload })).statusCode).toBe(422);
     }
-    for (const transform of [{ angle: 21, scale: 1 }, { angle: 0, scale: 5 }]) {
+    for (const transform of [{ angle: 360, scale: 1 }, { angle: 0, scale: 0 }]) {
       const payload = { ...drawing, scene: { ...drawing.scene, image: transform } };
       expect((await app.inject({ ...post, payload })).statusCode).toBe(422);
     }

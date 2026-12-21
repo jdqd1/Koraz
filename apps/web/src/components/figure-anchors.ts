@@ -80,9 +80,16 @@ export class Anchors {
       const stops = points(target);
       const distances = stops.map(p => cursor.distanceFrom(p) * c.getZoom());
       if (Math.min(...distances) > 45 || (line && this.dependsOn(target, line))) continue;
-      this.hints.push(...stops);
+      // Keep saved indices stable. Hide quarter stops, then midpoints on short sides.
+      const visible = (index: number) => {
+        if (!(target instanceof IText) || index <= 4) return true;
+        const side = (index - 1) % 4;
+        const length = stops[side + 1]!.distanceFrom(stops[(side + 1) % 4 + 1]!) * c.getZoom();
+        return length >= (index >= 9 && index <= 12 ? 36 : 72);
+      };
+      this.hints.push(...stops.filter((_, i) => visible(i)));
       for (const [point, distance] of distances.entries()) {
-        if (distance > best) continue;
+        if (!visible(point) || distance > best) continue;
         best = distance;
         this.hit = stops[point];
         if (line) match = { line, end, target, point };

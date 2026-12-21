@@ -26,6 +26,7 @@ import {
   EDITOR_CONTENT_INDEX_MAX_LIMIT,
   getEditorContentItem,
   listEditorContentIndex,
+  listFigureSources,
   listEditorSubjects,
   listEditorTopics,
 } from "./editor-content-index.js";
@@ -190,6 +191,28 @@ export async function registerContentTopicEditorRoutes(
     identityProvider: IdentityProvider | undefined;
   },
 ) {
+  app.get("/v1/editor/figure-sources", async (request, reply) => {
+    const editor = await resolveContentEditor(
+      request,
+      dependencies.identityProvider,
+      dependencies.contentProvider,
+    );
+    if (editor.kind === "error") {
+      return reply
+        .status(editor.status)
+        .header("Cache-Control", "no-store")
+        .send({ error: editor.error });
+    }
+    if (!dependencies.database) {
+      return reply.status(503).header("Cache-Control", "no-store").send({ error: "content_unavailable" });
+    }
+
+    const query = z.object({ subjectId: z.uuid() }).safeParse(request.query);
+    if (!query.success) return reply.status(400).send({ error: "invalid_subject" });
+    const sources = await listFigureSources(dependencies.database, query.data.subjectId, editor.user.id, editor.capabilities.canEditAll);
+    return reply.header("Cache-Control", "no-store").send({ sources });
+  });
+
   app.get("/v1/editor/content-index", async (request, reply) => {
     const editor = await resolveContentEditor(
       request,

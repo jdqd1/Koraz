@@ -2,13 +2,12 @@
 
 import {
   CheckCircle,
-  LinkSimple,
   MagnifyingGlass,
   PencilSimple,
   Plus,
   X,
 } from "@phosphor-icons/react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import {
   InteractiveTermAdminListSchema,
   InteractiveTermAdminMutationSchema,
@@ -25,8 +24,6 @@ import { useAccessRoles } from "./access-context";
 import { setGuideTermPreviewManifest } from "./guide-term-context";
 import styles from "./interactive-term-editor-bridge.module.css";
 
-type Point = { left: number; top: number };
-type EditorSelection = { point: Point; text: string };
 type SimpleTermDraft = { name: string; shortDefinition: string };
 type RelatedGuide = { guideSlug: string; guideTitle: string; topic: string };
 type PreviewLeaf = { path: string; section: string; text: string };
@@ -72,36 +69,6 @@ function normalize(value: string) {
     .toLocaleLowerCase("es")
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
-}
-
-function nodeElement(node: Node | null) {
-  if (!node) return null;
-  return node instanceof Element ? node : node.parentElement;
-}
-
-function readEditorSelection(): EditorSelection | null {
-  const current = window.getSelection();
-  if (!current || current.isCollapsed || current.rangeCount === 0) return null;
-
-  const text = current.toString().replace(/\s+/g, " ").trim();
-  if (!text || text.length > 180) return null;
-
-  const anchorElement = nodeElement(current.anchorNode);
-  const focusElement = nodeElement(current.focusNode);
-  const editorRoot = anchorElement?.closest(".guide-editor-canvas .ProseMirror[contenteditable='true']");
-  if (!editorRoot || !focusElement || !editorRoot.contains(focusElement)) return null;
-
-  const range = current.getRangeAt(0);
-  const rect = range.getBoundingClientRect();
-  if (!rect.width && !rect.height) return null;
-
-  return {
-    point: {
-      left: Math.max(20, Math.min(window.innerWidth - 20, rect.left + rect.width / 2)),
-      top: Math.max(56, rect.top - 8),
-    },
-    text,
-  };
 }
 
 async function readError(response: Response) {
@@ -378,7 +345,6 @@ export function InteractiveTermEditorBridge() {
   const roles = useAccessRoles();
   const administrator = roles.includes("administrator");
   const [selection, setSelection] = useState("");
-  const [point, setPoint] = useState<Point | null>(null);
   const [open, setOpen] = useState(false);
   const [terms, setTerms] = useState<InteractiveTermAdmin[]>([]);
   const [query, setQuery] = useState("");
@@ -416,30 +382,32 @@ export function InteractiveTermEditorBridge() {
     [exactTerm],
   );
 
+  const openDialog = useEffectEvent((text: string) => {
+    if (!text) return;
+    setDraft({ name: text, shortDefinition: "" });
+    setExistingDraft({ name: "", shortDefinition: "" });
+    setTerms([]);
+    setQuery(text);
+    setShowSearch(false);
+    setEditingExisting(false);
+    resetArticlePicker();
+    setMessage(null);
+    setOpen(true);
+    void searchTerms(text);
+  });
+
   useBodyScrollLock(open);
 
   useEffect(() => {
     if (!administrator || open) return;
 
-    const update = () => {
-      const current = readEditorSelection();
-      setSelection(current?.text ?? "");
-      setPoint(current?.point ?? null);
+    const listener = (event: Event) => {
+      const text = (event as CustomEvent<string>).detail;
+      setSelection(text);
+      openDialog(text);
     };
-
-    const reposition = () => {
-      const current = readEditorSelection();
-      setPoint(current?.point ?? null);
-    };
-
-    document.addEventListener("selectionchange", update);
-    window.addEventListener("resize", reposition);
-    window.addEventListener("scroll", reposition, true);
-    return () => {
-      document.removeEventListener("selectionchange", update);
-      window.removeEventListener("resize", reposition);
-      window.removeEventListener("scroll", reposition, true);
-    };
+    window.addEventListener("guide-edit-term", listener);
+    return () => window.removeEventListener("guide-edit-term", listener);
   }, [administrator, open]);
 
   useEffect(() => {
@@ -545,7 +513,6 @@ export function InteractiveTermEditorBridge() {
     setEditingExisting(false);
     resetArticlePicker();
     setSelection("");
-    setPoint(null);
   }
 
   function closeDialog() {
@@ -602,21 +569,6 @@ export function InteractiveTermEditorBridge() {
     } finally {
       setArticleBusy(false);
     }
-  }
-
-  function openDialog() {
-    const text = selection.trim();
-    if (!text) return;
-    setDraft({ name: text, shortDefinition: "" });
-    setExistingDraft({ name: "", shortDefinition: "" });
-    setTerms([]);
-    setQuery(text);
-    setShowSearch(false);
-    setEditingExisting(false);
-    resetArticlePicker();
-    setMessage(null);
-    setOpen(true);
-    void searchTerms(text);
   }
 
   async function linkToTerm(term: InteractiveTermAdmin) {
@@ -767,19 +719,6 @@ export function InteractiveTermEditorBridge() {
 
   return (
     <>
-      {!open && selection && point ? (
-        <button
-          className={styles.trigger}
-          style={{ left: point.left, top: point.top }}
-          type="button"
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={openDialog}
-        >
-          <LinkSimple aria-hidden="true" size={14} weight="bold" />
-          Término
-        </button>
-      ) : null}
-
       {open ? (
         <div
           className={styles.backdrop}

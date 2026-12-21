@@ -275,30 +275,13 @@ export function RichTextRenderer({ className, document }: RichTextRendererProps)
     if (node.type === "text") {
       const sourcePath = manifestPath(path);
       const occurrences = termContext.occurrencesForPath(sourcePath);
-      if (!inBibliography && figures.numbers.size && typeof node.text === "string" &&
-          !(Array.isArray(node.marks) && node.marks.some((m) => ["link", "code"].includes(m.type)))) {
-        const pieces: ReactNode[] = [];
-        const value = node.text;
-        let cursor = 0;
-        const part = (end: number) => {
-          if (cursor === end) return;
-          const terms = occurrences.filter((t) => t.s >= cursor && t.e <= end)
-            .map((t) => ({ ...t, s: t.s - cursor, e: t.e - cursor }));
-          pieces.push(<Fragment key={"p" + cursor}>{renderInteractiveText(
-            textNodeWithValue(node, value.slice(cursor, end)), terms, citationIndex.references, true)}</Fragment>);
-        };
-        for (const match of value.matchAll(/\bfigura\s+(\d+)\b/gi)) {
-          const entry = figures.numbers.get(Number(match[1]));
-          if (!entry) continue;
-          part(match.index);
-          pieces.push(<button type="button" className="figure-ref" key={match.index}
-            onClick={() => setViewer(entry)}>{applyMarks(match[0], Array.isArray(node.marks) ? node.marks : [])}</button>);
-          cursor = match.index + match[0].length;
-        }
-        if (cursor) {
-          part(value.length);
-          return <span data-guide-term-path={sourcePath} key={path}>{pieces}</span>;
-        }
+      const marks = Array.isArray(node.marks) ? node.marks : [];
+      const reference = marks.find(mark => mark.type === "figureRef");
+      const entry = figures.ids.get(reference?.attrs?.figureId);
+      if (entry && typeof node.text === "string") {
+        return <button type="button" className="figure-ref" key={path} onClick={() => setViewer(entry)}>
+          {applyMarks(node.text, marks.filter(mark => mark.type !== "link"))}
+        </button>;
       }
       return (
         <span data-guide-term-path={sourcePath} key={path}>

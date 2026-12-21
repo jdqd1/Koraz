@@ -292,10 +292,15 @@ async function insertLocalImage(page: Page) {
     return route.fulfill({ status: 201, json: { src, width: 1200, height: 900 } });
   });
   await page.route("**/api/guide-images/*", (route) => route.fulfill({ body: buffer, contentType: "image/png" }));
+  await page.route("**/api/editor/figure-sources?*", route => route.fulfill({
+    json: { sources: ["Atlas de anatomía"] },
+  }));
   await page.getByLabel("Insertar imagen", { exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Insertar imagen" });
   await dialog.locator("input[type=file]").setInputFiles({ name: "figura.png", mimeType: "image/png", buffer });
   await dialog.getByLabel("Descripción alternativa").fill("Vértebra cervical");
+  await expect(dialog.locator("datalist option")).toHaveAttribute("value", "Atlas de anatomía");
+  await dialog.getByLabel("Fuente", { exact: true }).fill("Atlas cervical");
   await dialog.getByRole("button", { name: "Insertar", exact: true }).click();
   await expect(page.locator(".tiptap img").first()).toHaveAttribute("src", src);
   return src;
@@ -315,6 +320,7 @@ test("borra la imagen subida antes de guardar", async ({ page }) => {
 test("inserta una imagen local y conserva su descripción en el lector", async ({ page }) => {
   const src = await insertLocalImage(page);
   await page.getByLabel("Vista previa de lector").click();
+  await expect(page.locator(".figure-source")).toHaveText("Atlas cervical");
   const img = page.locator(".rich-guide-image[alt='Vértebra cervical']");
   await expect(img).toHaveAttribute("src", src);
   await expect(img).toHaveAttribute("srcset", /800w/);
@@ -323,7 +329,7 @@ test("inserta una imagen local y conserva su descripción en el lector", async (
   const save = page.waitForRequest((request) => request.method() === "PATCH" && request.url().includes("/api/editor/content/"));
   await page.getByLabel("Guardar guía", { exact: true }).click();
   expect((await save).postDataJSON().content.document.content).toContainEqual({
-    type: "image", attrs: { src, figure: 1, alt: "Vértebra cervical", width: 1200, height: 900 },
+    type: "image", attrs: { src, figure: 1, figureId: expect.any(String), source: "Atlas cervical", alt: "Vértebra cervical", width: 1200, height: 900 },
   });
 });
 
@@ -521,6 +527,15 @@ test("edita anotaciones y abre la figura citada dentro del carrusel", async ({ p
     uploads++;
     const body = route.request().postDataJSON();
     scene = body.scene;
+    if (uploads === 1) {
+      const dimensions = await page.evaluate(async src => {
+        const img = new Image();
+        img.src = src;
+        await img.decode();
+        return [img.naturalWidth, img.naturalHeight];
+      }, body.image);
+      expect(dimensions).toEqual([2400, 1800]);
+    }
     expect(body.image).toMatch(/^data:image\/webp/);
     await route.fulfill({ status: 201, json: { src: edited, width: 600, height: 400 } });
   });
@@ -531,29 +546,41 @@ test("edita anotaciones y abre la figura citada dentro del carrusel", async ({ p
   await page.addStyleTag({ content: ".figure-drag img { max-height:160px }" });
   const photos = page.locator(".tiptap .figure-drag");
   await expect(photos).toHaveCount(2);
+  await page.locator(".tiptap p").first().evaluate(node => {
+    node.closest<HTMLElement>("[contenteditable]")?.focus();
+    const range = document.createRange();
+    range.setStart(node.firstChild!, 0);
+    range.setEnd(node.firstChild!, 3);
+    window.getSelection()?.removeAllRanges();
+    window.getSelection()?.addRange(range);
+  });
+  await page.getByLabel("Enlazar con figura").click();
+  await expect(page.locator(".figure-picker img")).toHaveCount(2);
+  await page.locator(".figure-picker").getByText(/Occipital/).click();
+  await expect(page.locator(".tiptap .figure-ref")).toHaveText("Ver");
   await photos.last().click();
   if (isMobile) await page.getByRole("button", { name: "Agrupar", exact: true }).click();
   else {
     await photos.last().dragTo(photos.first(), { targetPosition: { x: 15, y: 75 } });
-    await expect(photos.first()).toContainText("Figura 2");
+    await expect(photos.first()).toContainText("Figura 1: Occipital");
   }
   await expect(photos.first()).toContainText("Carrusel");
   await expect(page.locator(".figure-drag:visible")).toHaveCount(1);
   const slides = page.locator(".figure-slides");
   await slides.getByLabel("Imagen siguiente").click();
-  await slides.locator("div button").first().click();
+  if (!isMobile) await slides.getByLabel("Imagen anterior").click();
   await expect(photos.first()).toBeVisible();
   expect(uploads).toBe(0);
   await photos.first().click();
   await page.locator(".figure-actions").getByText("Editar", { exact: true }).click();
   const modal = page.getByRole("dialog", { name: "Editar imagen" });
   const button = (name: string) => modal.getByRole("button", { name, exact: true });
-  await button("Girar a la derecha").click();
-  await modal.getByLabel("Escala de imagen").fill("80");
-  await modal.getByLabel("Escala de imagen").press("Enter");
-  await button("Texto").click();
-  await page.keyboard.type("Frontal");
-  expect(await modal.evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThan(2);
+  await expect(button("Texto")).toBeEnabled();
+  const surface = modal.locator(".upper-canvas");
+  const initialBox = (await surface.boundingBox())!;
+  expect(initialBox.width / initialBox.height).toBeCloseTo(4/3, 2);
+  await surface.click({ position: { x: initialBox.width / 2, y: initialBox.height / 2 } });
+  await expect(button("Bloquear imagen")).toBeVisible();
   const drag = async (x: number, y: number, endX: number, endY: number) => {
     const box = (await modal.locator(".upper-canvas").boundingBox())!;
     if (isMobile) {
@@ -571,6 +598,28 @@ test("edita anotaciones y abre la figura citada dentro del carrusel", async ({ p
     await page.mouse.move(box.x + box.width * endX, box.y + box.height * endY, { steps: 8 });
     await page.mouse.up();
   };
+  const pixel = (layer: string, x: number, y: number) => modal.locator(layer).evaluate((el, [x,y]) => {
+    const c = el as HTMLCanvasElement;
+    return [...c.getContext("2d")!.getImageData(x! * c.width, y! * c.height, 1, 1).data];
+  }, [x,y]);
+  await drag(.5, .118 + 28 / initialBox.height, .72, .32);
+  await expect.poll(() => pixel(".lower-canvas", .87, .17)).toEqual([255,255,255,255]);
+  await expect.poll(() => pixel(".lower-canvas", .7, .93)).toEqual([206,219,225,255]);
+  await button("Recortar").click();
+  await button("Aplicar recorte").click();
+  await expect.poll(() => pixel(".lower-canvas", .7, .93)).toEqual([255,255,255,255]);
+  await expect.poll(() => pixel(".lower-canvas", .5, .5)).toEqual([206,219,225,255]);
+  await modal.getByText("Restablecer", { exact: true }).click();
+  await drag(.93, .882, .78, .75);
+  await expect.poll(() => pixel(".lower-canvas", .88, .83)).toEqual([255,255,255,255]);
+  await modal.getByText("Restablecer", { exact: true }).click();
+  await button("Texto").click();
+  await page.keyboard.type("Frontal");
+  expect(await modal.evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThan(2);
+  await button("Fondo").click();
+  await button("Fondo #facc15").click();
+  await button("Borde").click();
+  await button("Borde #ffffff").click();
   await button("Negrita").click();
   await button("Alineación").click();
   await button("Centro").click();
@@ -587,7 +636,7 @@ test("edita anotaciones y abre la figura citada dentro del carrusel", async ({ p
   await button("Extremos rectos").click();
   await button("Curva").click();
   await drag(.2, .82, .8, .82);
-  await drag(.4, .595, .35, .42);
+  await drag(.4, .62, .35, .42);
   await button("Óvalo").click();
   await drag(.1, .12, .3, .2);
   await button("Deshacer").click();
@@ -601,10 +650,24 @@ test("edita anotaciones y abre la figura citada dentro del carrusel", async ({ p
     await button("Relleno #175cca").click();
     await button("Eliminar elemento").click();
   }
-  await button("Mover imagen").click();
-  await drag(.55, .6, .65, .65);
   await button("Seleccionar").click();
-  await drag(.02, .02, .93, .92);
+  await drag(.38, .65, .48, .7);
+  await button("Centrar imagen").click();
+  await button("Bloquear imagen").click();
+  await expect(button("Recortar")).toBeDisabled();
+  await button("Desbloquear imagen").click();
+  await button("Seleccionar").click();
+  if (isMobile) await drag(.02, .02, .93, .92);
+  else {
+    const { x, y, width, height } = (await surface.boundingBox())!;
+    await page.mouse.move(x + width * .02, y + height * .02);
+    await page.mouse.down();
+    await page.mouse.move(x + width * .93, y + height * .92, { steps: 6 });
+    const inside = await pixel(".upper-canvas", .2, .16);
+    const outside = await pixel(".upper-canvas", .4, .16);
+    expect(inside[3]!).toBeGreaterThan(outside[3]!);
+    await page.mouse.up();
+  }
   await expect(button("Eliminar selección")).toBeVisible();
   await button("Seleccionar").click();
   if (!isMobile) {
@@ -621,6 +684,8 @@ test("edita anotaciones y abre la figura citada dentro del carrusel", async ({ p
   await button("Rehacer").click();
   await button("Recortar").click();
   await button("Aplicar recorte").click();
+  await expect(surface).toHaveCSS("width", initialBox.width + "px");
+  await button("Bloquear imagen").click();
   await button("Guardar").click();
   await expect(modal).toHaveCount(0);
   expect(uploads).toBe(1);
@@ -628,26 +693,26 @@ test("edita anotaciones y abre la figura citada dentro del carrusel", async ({ p
   const arrow = objects[1]!.path;
   const curve = objects[2]!.path;
   const near = (n: number) => expect.closeTo(n, -1);
-  expect(arrow[0]).toEqual(["M", near(120), near(100)]);
-  expect(arrow[1]).toEqual(["L", near(480), near(200)]);
+  expect(arrow[0]).toEqual(["M", near(240), near(225)]);
+  expect(arrow[1]).toEqual(["L", near(960), near(450)]);
   expect(arrow[3]).toEqual(arrow[1]);
-  expect(curve[1]).toEqual(["C", near(210), near(168), near(360), near(238), near(480), near(328)]);
-  expect(scene).toMatchObject({ image: { angle: 90, scale: .8, x: near(60), y: near(20) }, crop: { width: expect.any(Number) },
+  expect(curve[1]).toEqual(["C", near(420), near(378), near(720), near(558), near(960), near(738)]);
+  expect(scene).toMatchObject({ version: 2, image: { locked: true, angle: 0, scale: 1.72, x: 0, y: 0 }, crop: { width: near(480), height: near(320) },
     anchors: [{ line: 4, end: 0, target: 0, point: 0 }, { line: 4, end: 1, target: 1, point: 0 }],
-    objects: [{ type: "IText", text: "Frontal" }, { type: "Path", strokeWidth: 5 }, { type: "Path", strokeWidth: 5, stroke: "#175cca", strokeLineCap: "butt" }, { type: "Ellipse", rx: near(60), ry: near(16) }, { type: "Path" }] });
+    objects: [{ type: "IText", text: "Frontal", fill: "#000000", stroke: "#ffffff", strokeWidth: 3, backgroundColor: "#facc15" }, { type: "Path", strokeWidth: 5 }, { type: "Path", strokeWidth: 5, stroke: "#175cca", strokeLineCap: "butt" }, { type: "Ellipse", rx: near(120), ry: near(36) }, { type: "Path" }] });
   await photos.first().click();
   await page.locator(".figure-actions").getByText("Editar", { exact: true }).click();
   await expect(button("Texto")).toBeEnabled();
-  await expect(modal.getByLabel("Escala de imagen")).toHaveValue("80");
+  await expect(button("Desbloquear imagen")).toBeVisible();
   await drag(.55, .51, .65, .66);
   await expect(button("Negrita")).toBeVisible();
   await button("Guardar").click();
   await expect(modal).toHaveCount(0);
   const updated = scene as { objects: { left: number; top: number; path: [string, ...number[]][] }[] };
   const moved = updated.objects[0]!;
-  expect(moved.left).toBeGreaterThan(340);
+  expect(moved.left).toBeGreaterThan(680);
   expect(updated.objects[4]!.path[0]).toEqual(["M", near(moved.left), near(moved.top)]);
-  expect(updated.objects[4]!.path[1]).toEqual(["L", near(120), near(100)]);
+  expect(updated.objects[4]!.path[1]).toEqual(["L", near(240), near(225)]);
 
   // Isolate the linked text and connector from the overlapping curve.
   const editorErrors: string[] = [];
@@ -670,9 +735,13 @@ test("edita anotaciones y abre la figura citada dentro del carrusel", async ({ p
   expect(scene).toMatchObject({ groups: [[0, 2]], anchors: links,
     objects: [{ fill: "#16a34a" }, { strokeWidth: 5 }, { stroke: "#16a34a", strokeWidth: 7 }] });
   await reopen();
-  const box = (scene as { crop: { left: number; top: number; width: number; height: number } }).crop;
-  const tx = (moved.left - box.left) / box.width, ty = (moved.top - box.top) / box.height;
+  const tx = moved.left / 1200, ty = moved.top / 900;
   await drag(tx, ty, tx + .1, ty + .1);
+  await expect(button("Desagrupar")).toBeVisible();
+  await drag(tx + .1, ty + .1, tx + .1, ty + .1);
+  await expect(button("Negrita")).toBeVisible();
+  await button("Seleccionar").click();
+  await drag(tx + .1, ty + .1, tx + .1, ty + .1);
   await expect(button("Desagrupar")).toBeVisible();
   await button("Duplicar selección").click();
   await button("Desagrupar").click();
@@ -688,20 +757,37 @@ test("edita anotaciones y abre la figura citada dentro del carrusel", async ({ p
   expect(result[3]!.left).toBeGreaterThan(result[0]!.left);
   for (const [text, line] of [[0, 2], [3, 4]] as const) {
     expect(result[line]!.path[0]).toEqual(["M", near(result[text]!.left), near(result[text]!.top)]);
-    expect(result[line]!.path[1]).toEqual(["L", near(120), near(100)]);
+    expect(result[line]!.path[1]).toEqual(["L", near(240), near(225)]);
   }
   await photos.first().click();
   await page.locator(".figure-actions").getByText("Texto", { exact: true }).click();
   await page.getByLabel("Pie de foto", { exact: true }).fill("Fuente propia");
   await expect(photos.first()).toContainText("Fuente propia");
+  await page.getByLabel("Fuente", { exact: true }).fill("Atlas del cráneo");
+  await page.getByLabel("Insertar imagen", { exact: true }).click();
+  const upload = page.getByRole("dialog", { name: "Insertar imagen" });
+  await expect(upload.locator('option[value="Atlas del cráneo"]')).toHaveCount(1);
+  await upload.getByText("Cancelar").click();
   await page.getByLabel("Vista previa de lector").click();
-  await expect(page.locator(".guide-figure")).toHaveCount(1);
-  await page.getByRole("button", { name: "figura 2", exact: true }).click();
+  const strip = page.locator(".guide-figure");
+  await expect(strip).toHaveCount(1);
+  const frameHeight = await strip.evaluate(el => el.clientHeight);
+  await strip.getByLabel("Imagen siguiente").click();
+  expect(await strip.evaluate(el => el.clientHeight)).toBe(frameHeight);
+  await strip.getByLabel("Imagen anterior").click();
+  await expect(page.locator(".figure-ref:visible")).toHaveText("Ver");
+  await page.getByRole("button", { name: "Ver", exact: true }).click();
   const viewer = page.getByRole("dialog", { name: "Ver figura" });
-  await expect(viewer.locator("figcaption")).toContainText("Figura 2: Occipital");
+  await expect(viewer.locator("figcaption")).toContainText(isMobile ? "Figura 2: Occipital" : "Figura 1: Occipital");
   await expect(viewer.locator("figcaption")).toContainText(isMobile ? "Anatomía 2" : "Fuente propia");
+  const next = viewer.getByLabel("Imagen siguiente");
+  const bounds = await next.boundingBox();
+  await viewer.getByLabel("Aumentar zoom").click();
+  await viewer.locator(".figure-track").evaluate(el => el.scrollTo(180, 80));
+  await expect(viewer.locator(".figure-dots i")).toHaveCount(2);
+  expect(await next.boundingBox()).toEqual(bounds);
   await viewer.getByLabel(isMobile ? "Imagen anterior" : "Imagen siguiente").click();
-  await expect(viewer.locator("figcaption")).toContainText("Figura 1: Frontal");
+  await expect(viewer.locator("figcaption")).toContainText(isMobile ? "Figura 1: Frontal" : "Figura 2: Frontal");
   await page.keyboard.press("Escape");
   await expect(viewer).toHaveCount(0);
 });
@@ -749,4 +835,18 @@ test("edita una guía publicada sin confirmación ni panel intermedio", async ({
   await expect(page.getByLabel("Editando la guía", { exact: true })).toBeVisible();
   await expect(page.locator(".guide-editor-canvas .tiptap")).toHaveAttribute("contenteditable", "true");
   expect(dialogs).toEqual([]);
+});
+
+
+test("abre el término desde el icono flotante con el texto seleccionado", async ({ page }) => {
+  await page.route("**/api/admin/interactive-terms?*", route => route.fulfill({ json: { items: [] } }));
+  await openEditor(page);
+  await page.locator(".tiptap").getByText("resistencia", { exact: true }).evaluate(node => {
+    node.closest<HTMLElement>("[contenteditable]")?.focus();
+    window.getSelection()?.selectAllChildren(node);
+  });
+  const term = page.locator(".guide-selection-toolbar").getByLabel("Término");
+  await expect(term).toHaveText("");
+  await term.click();
+  await expect(page.getByRole("dialog", { name: "Crear o vincular término interactivo" })).toContainText("resistencia");
 });
