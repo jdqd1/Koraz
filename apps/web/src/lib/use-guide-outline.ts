@@ -113,7 +113,8 @@ export function useRevealOutlineEntry(
     const bounds = container.getBoundingClientRect();
     const rect = entry.getBoundingClientRect();
     if (rect.top < bounds.top || rect.bottom > bounds.bottom) {
-      container.scrollTop += rect.top - bounds.top - (container.clientHeight - rect.height) / 2;
+      container.scrollBy({ top: rect.top - bounds.top - (container.clientHeight - rect.height) / 2, behavior: "instant" });
     }
   }, [list, current, open, mobileOpen]);
 }
+

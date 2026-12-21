@@ -34,3 +34,12 @@ select buyer, course_id, max(valid_until) as access_ends_at
 from public.vex_orders cross join lateral unnest(course_ids) as granted(course_id)
 where live and state='paid' and valid_until>now()
 group by buyer,course_id;
+
+do $$
+begin
+  if exists(select from pg_roles where rolname='cediah_runtime') then
+    grant select,insert,update on public.vex_orders to cediah_runtime;
+    grant select,insert on public.vex_events to cediah_runtime;
+    grant select on public.vex_active_courses to cediah_runtime;
+  end if;
+end $$;

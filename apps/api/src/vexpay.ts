@@ -55,7 +55,7 @@ export async function registerVex(app: FastifyInstance, pool: Pool,
           valid_until=case when $2='paid' and live then coalesce(valid_until,
             greatest(now(),(select max(valid_until) from vex_orders where buyer=$6 and live and state='paid'))
               + interval '30 days') else null end
-        where id=$1 returning *`,[order.id,state,session?.id,reverse ? event?.payment : session?.payment,!!event,order.buyer])).rows[0]!;
+        where id=$1 returning *`,[order.id,state,session?.id,reverse ? event?.payment : session?.payment,event?.kind === "payment.completed",order.buyer])).rows[0]!;
       await client.query("commit");
       return {order:updated,url:["open","failed"].includes(state) ? session?.url : undefined};
     } catch (error) {
@@ -75,6 +75,7 @@ export async function registerVex(app: FastifyInstance, pool: Pool,
     const config = {live,cents,webhookConfigured:!!secret};
     try {
       if (op.action === "start") {
+        if (env.VEXPAY_PAUSE_NEW === "true") return reply.code(503).send({});
         if (live && (await pool.query("select id from courses where id::text=any($1::text[])",[courses])).rowCount !== courses.length)
           return reply.code(503).send({});
         await pool.query(`insert into vex_orders(id,buyer,live,cents,course_ids,method)

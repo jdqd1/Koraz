@@ -16,6 +16,7 @@ const states:Record<string,string> = {
 
 export default function Payments() {
   const [data,setData] = useState<Status>();
+  const [checkedAt,setCheckedAt] = useState(0);
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState("");
   const lock = useRef(false);
@@ -37,6 +38,7 @@ export default function Payments() {
         return;
       }
       const result:Status = await response.json();
+      setCheckedAt(Date.now());
       setData(result);
       if (method && result.order) {
         history.replaceState(null,"","/pagos?orden="+result.order.id);
@@ -61,7 +63,7 @@ export default function Payments() {
     return ()=>clearInterval(interval);
   },[pending,load]);
   const paid = order?.state==="paid";
-  const canStart = data && !pending && !(data.live && paid && order?.until && Date.parse(order.until)>Date.now());
+  const canStart = data && !pending && !(data.live && paid && order?.until && Date.parse(order.until)>checkedAt);
   return <main className={styles.wrapper}>
     <section className={styles.card}>
       <header><Link href="/">Koraz</Link><span>{data ? data.live ? "Pago seguro" : "Modo de prueba" : "Pagos"}</span></header>
