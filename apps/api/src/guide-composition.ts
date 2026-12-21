@@ -19,6 +19,7 @@ const drawing = z.discriminatedUnion("type", [
   shape.extend({ type: z.literal("Ellipse"), rx: size, ry: size }),
   shape.extend({ type: z.literal("Path"), path: z.array(z.union([
     z.tuple([z.enum(["M", "L"]), coord, coord]),
+    z.tuple([z.literal("C"), coord, coord, coord, coord, coord, coord]),
     z.tuple([z.literal("Q"), coord, coord, coord, coord]),
   ])).min(2).max(16) }),
   shape.extend({
@@ -33,6 +34,7 @@ const drawing = z.discriminatedUnion("type", [
 export const composition = z.object({
   base: z.string().startsWith("/api/guide-images/").refine(s => z.uuid().safeParse(s.slice("/api/guide-images/".length)).success),
   scene: z.object({
+    image: z.object({ angle: z.number().int().min(0).max(270).multipleOf(90), scale: z.number().min(.1).max(4) }).optional(),
     crop: z.object({ left: size, top: size, width: size.positive(), height: size.positive() }).nullable(),
     objects: z.array(drawing).max(300),
   }),

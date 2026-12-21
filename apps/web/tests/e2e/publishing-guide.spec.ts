@@ -538,15 +538,47 @@ test("edita anotaciones y abre la figura citada dentro del carrusel", async ({ p
     await expect(photos.first()).toContainText("Figura 2");
   }
   await expect(photos.first()).toContainText("Carrusel");
+  await expect(page.locator(".figure-drag:visible")).toHaveCount(1);
+  const slides = page.locator(".figure-slides");
+  await slides.getByLabel("Imagen siguiente").click();
+  await slides.locator("div button").first().click();
+  await expect(photos.first()).toBeVisible();
   expect(uploads).toBe(0);
   await photos.first().click();
   await page.locator(".figure-actions").getByText("Editar", { exact: true }).click();
   const modal = page.getByRole("dialog", { name: "Editar imagen" });
   const button = (name: string) => modal.getByRole("button", { name, exact: true });
+  await button("Girar a la derecha").click();
+  await modal.getByLabel("Escala de imagen").fill("80");
+  await modal.getByLabel("Escala de imagen").press("Enter");
   await button("Texto").click();
   await page.keyboard.type("Frontal");
+  expect(await modal.evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThan(2);
+  const drag = async (x: number, y: number, endX: number, endY: number) => {
+    const box = (await modal.locator(".upper-canvas").boundingBox())!;
+    if (isMobile) {
+      const client = await page.context().newCDPSession(page);
+      for (let i = 0; i <= 8; i++) {
+        await client.send("Input.dispatchTouchEvent", { type: i ? "touchMove" : "touchStart",
+          touchPoints: [{ x: box.x + box.width * (x + (endX - x) * i / 8), y: box.y + box.height * (y + (endY - y) * i / 8) }] });
+      }
+      await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await client.detach();
+      return;
+    }
+    await page.mouse.move(box.x + box.width * x, box.y + box.height * y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * endX, box.y + box.height * endY, { steps: 8 });
+    await page.mouse.up();
+  };
+  await button("Flecha").click();
+  await drag(.2, .25, .75, .25);
+  await drag(.75, .25, .8, .5);
+  await modal.getByLabel("Grosor").fill("5");
+  await modal.getByLabel("Grosor").press("Enter");
   await button("Curva").click();
-  await button("Puntos").click();
+  await drag(.2, .7, .8, .7);
+  await drag(.4, .475, .35, .3);
   await button("Óvalo").click();
   await button("Deshacer").click();
   await button("Rehacer").click();
@@ -555,10 +587,20 @@ test("edita anotaciones y abre la figura citada dentro del carrusel", async ({ p
   await button("Guardar").click();
   await expect(modal).toHaveCount(0);
   expect(uploads).toBe(1);
-  expect(scene).toMatchObject({ crop: { width: expect.any(Number) }, objects: [{ type: "IText", text: "Frontal" }, { type: "Path" }, { type: "Ellipse" }] });
+  const { objects } = scene as { objects: { path: [string, ...number[]][] }[] };
+  const arrow = objects[1]!.path;
+  const curve = objects[2]!.path;
+  const near = (n: number) => expect.closeTo(n, -1);
+  expect(arrow[0]).toEqual(["M", near(120), near(100)]);
+  expect(arrow[1]).toEqual(["L", near(480), near(200)]);
+  expect(arrow[3]).toEqual(arrow[1]);
+  expect(curve[1]).toEqual(["C", near(210), near(120), near(360), near(190), near(480), near(280)]);
+  expect(scene).toMatchObject({ image: { angle: 90, scale: .8 }, crop: { width: expect.any(Number) },
+    objects: [{ type: "IText", text: "Frontal" }, { type: "Path", strokeWidth: 5 }, { type: "Path" }, { type: "Ellipse" }] });
   await photos.first().click();
   await page.locator(".figure-actions").getByText("Editar", { exact: true }).click();
   await expect(button("Texto")).toBeEnabled();
+  await expect(modal.getByLabel("Escala de imagen")).toHaveValue("80");
   await button("Cerrar editor").click();
   await photos.first().click();
   await page.locator(".figure-actions").getByText("Texto", { exact: true }).click();

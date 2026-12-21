@@ -1,11 +1,11 @@
 import dynamic from "next/dynamic";
 import { createPortal } from "react-dom";
 import Image from "@tiptap/extension-image";
-import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps, type Editor } from "@tiptap/react";
+import { useEditorState, NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps, type Editor } from "@tiptap/react";
 import { NodeSelection } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { useState, useEffect, useRef } from "react";
-import { ArrowDown, ArrowUp, Copy, DotsSixVertical, Trash } from "@phosphor-icons/react";
+import { CaretLeft, CaretRight, ArrowDown, ArrowUp, Copy, DotsSixVertical, Trash } from "@phosphor-icons/react";
 
 const FigureEditor = dynamic(() => import("./figure-editor"), { ssr: false });
 
@@ -138,21 +138,35 @@ function FigureNode({ node, editor, getPos, updateAttributes, deleteNode }: Node
   const [editing, setEditing] = useState(false);
   const [details, setDetails] = useState(false);
   const attrs = node.attrs;
+  // Keep individual image nodes for references, editing and undo. Only the
+  // selected slide (or the first one) occupies space in the document.
+  const { first, last, current } = useEditorState({ editor, selector: ({ editor }) => {
+    const position = getPos();
+    const { doc, selection } = editor.state;
+    let first = position ?? 0, last = first;
+    if (attrs.gallery && position !== undefined && position < doc.content.size) {
+      while (first > 0 && doc.nodeAt(first - 1)?.attrs.gallery === attrs.gallery) first--;
+      while (last + 1 < doc.content.size && doc.nodeAt(last + 1)?.attrs.gallery === attrs.gallery) last++;
+    }
+    const current = selection instanceof NodeSelection && selection.from >= first && selection.from <= last ? selection.from : first;
+    return { first, last, current };
+  } });
   const pos = getPos();
-  if (pos === undefined) return <NodeViewWrapper />;
+  if (pos === undefined || pos >= editor.state.doc.content.size) return <NodeViewWrapper />;
   const at = editor.state.doc.resolve(pos);
   const before = at.nodeBefore;
   const after = editor.state.doc.resolve(pos + 1).nodeAfter;
   const previous = before?.type.name === "image" ? before : null;
   const next = after?.type.name === "image" ? after : null;
-  const grouped = attrs.gallery && (previous?.attrs.gallery === attrs.gallery || next?.attrs.gallery === attrs.gallery);
+  const grouped = last > first;
+  const show = (slide: number) => editor.commands.setNodeSelection(slide);
   function shift(direction: -1 | 1) {
     const sibling = direction < 0 ? before : after;
     if (!sibling || pos === undefined) return;
     move(editor.view, pos, direction < 0 ? pos - sibling.nodeSize : pos + 1 + sibling.nodeSize,
       sibling.attrs.gallery === attrs.gallery ? attrs.gallery : null);
   }
-  return <NodeViewWrapper ref={container} className="figure-node" data-group={attrs.gallery || undefined} contentEditable={false}>
+  return <NodeViewWrapper ref={container} className="figure-node" hidden={grouped && pos !== current} data-group={attrs.gallery || undefined} contentEditable={false}>
     <div className="figure-drag" tabIndex={0} role="button" aria-label={"Opciones de figura " + attrs.figure}
       onKeyDown={e => {
         if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); setActive(true); }
@@ -166,9 +180,23 @@ function FigureNode({ node, editor, getPos, updateAttributes, deleteNode }: Node
       <DotsSixVertical aria-hidden />
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={attrs.src} alt={attrs.alt || ""} draggable={false} />
-      <div>Figura {attrs.figure}{attrs.title && ": " + attrs.title}{grouped && <small> · Carrusel</small>}</div>
+      <div>Figura {attrs.figure}{attrs.title && ": " + attrs.title}{grouped && <small> · Carrusel {pos - first + 1} de {last - first + 1}</small>}</div>
       {attrs.caption && <small>{attrs.caption}</small>}
     </div>
+    {grouped && pos === current && <div className="figure-slides" onMouseDown={e => e.preventDefault()}>
+      <button type="button" aria-label="Imagen anterior" onClick={() => show(pos === first ? last : pos - 1)}><CaretLeft /></button>
+      <div>{Array.from({ length: last - first + 1 }, (_, i) => {
+        const slide = first + i;
+        const photo = editor.state.doc.nodeAt(slide)!.attrs;
+        return <button key={slide} type="button" aria-label={"Mostrar figura " + photo.figure} aria-pressed={slide === pos}
+          ref={el => { if (el && slide === pos && el.parentElement) el.parentElement.scrollLeft = el.offsetLeft - (el.parentElement.clientWidth - el.clientWidth) / 2; }}
+          onClick={() => show(slide)}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={photo.src} alt="" draggable={false} />
+        </button>;
+      })}</div>
+      <button type="button" aria-label="Imagen siguiente" onClick={() => show(pos === last ? first : pos + 1)}><CaretRight /></button>
+    </div>}
     {editing && createPortal(<FigureEditor src={attrs.src} close={() => setEditing(false)}
       save={result => { trackUpload(editor, result.src); updateAttributes(result); }} />, document.body)}
     {active && editor.isEditable && <div className="figure-actions" onMouseDown={(e) => {
