@@ -445,6 +445,8 @@ export async function buildApp(
   app.addHook("onClose", async () => {
     await createdAuthService?.close();
     await database?.destroy();
+    // Checkout can use pg directly before Kysely initializes its driver.
+    if (pool && !pool.ended) await pool.end();
   });
 
   // Share concurrent probes and bound the rate independently of the liveness check.

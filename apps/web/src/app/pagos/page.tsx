@@ -71,16 +71,16 @@ export default function Payments() {
       {data && <>
         <strong>US$ {((pending || paid ? (order?.cents ?? data.cents) : data.cents)/100).toFixed(2).replace(".",",")}</strong>
         <p>Pago único en bolívares. Verás el monto exacto en VEX Pay antes de confirmar.</p>
-        {!data.live && <aside>Sin dinero real ni cambios de acceso. Elige Pago Móvil y pulsa <b>Simular pago recibido</b> en VEX Pay. Luego vuelve a Koraz.</aside>}
+        {!data.live && !paid && <aside>Sin dinero real ni cambios de acceso. Elige Pago Móvil y pulsa <b>Simular pago recibido</b> en VEX Pay. Luego vuelve a Koraz.</aside>}
         {order && <div className={styles.receipt} role="status">
-          <b>{states[order.state]}</b>
+          <b>{paid && !data.live ? "Prueba completada sin activar acceso" : states[order.state]}</b>
           <small>{order.method==="c2p" ? "Débito inmediato" : "Pago Móvil"} · Orden {order.id.slice(0,8)}</small>
           {!data.live && <small>{order.webhook ? "Webhook verificado" : data.webhookConfigured ? "Webhook pendiente" : "Webhook sin configurar"}{paid && !order.webhook && " · Confirmado por API"}</small>}
           {order.until && <small>Acceso hasta el {new Date(order.until).toLocaleDateString("es-VE")}</small>}
         </div>}
         {pending && order?.url && <a className={styles.primary} href={order.url}>Continuar en VEX Pay</a>}
         {canStart && <>
-          <button className={styles.primary} disabled={busy} onClick={()=>load("pago_movil")}>{paid ? "Otra prueba con Pago Móvil" : "Pagar con Pago Móvil"}</button>
+          <button className={styles.primary} disabled={busy} onClick={()=>load("pago_movil")}>{data.live ? "Pagar con Pago Móvil" : "Simular Pago Móvil"}</button>
           <button disabled={busy} onClick={()=>load("c2p")}>Débito inmediato · C2P</button>
         </>}
       </>}
