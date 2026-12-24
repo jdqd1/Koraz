@@ -171,8 +171,16 @@ describe.runIf(process.env.KORAZ_TEST_DATABASE === "true")("VEX Pay with Postgre
     const g = await gateway();
     await g.start();
     g.pay();
-    Object.assign(g.receipt, {usdAmount: 12.01, requestedVesAmount: 700, vesAmount: 1201});
-    expect((await g.hook("payment.completed")).statusCode).toBe(503);
+    Object.assign(g.receipt, {requestedVesAmount: 700});
+    for (const change of [
+      {usdAmount: 7, vesAmount: 699.99},
+      {usdAmount: 7, vesAmount: 1200.01},
+      {usdAmount: 7.01, vesAmount: 700},
+      {usdAmount: 12.01, vesAmount: 1201}
+    ]) {
+      Object.assign(g.receipt, change);
+      expect((await g.hook("payment.completed")).statusCode).toBe(503);
+    }
     Object.assign(g.receipt, {usdAmount: 12, vesAmount: 1200});
     expect((await g.hook("payment.completed")).statusCode).toBe(200);
     expect((await db.pool.query("select state,cents from vex_orders")).rows).toEqual([{state: "paid", cents: 700}]);

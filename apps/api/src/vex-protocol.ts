@@ -57,14 +57,19 @@ export async function paymentState(order: Order, paymentId: string, key: string,
   if (receipt.status === "REVERSED") return "reversed";
   const cents = toCents(receipt.usdAmount);
   const received = toCents(receipt.vesAmount);
-  const requested = toCents(receipt.requestedVesAmount);
-  // VEX allows a buyer to round up by at most Bs 500 on Pago Móvil.
-  const roundedUp = order.method === "pago_movil" && cents !== null && cents > order.cents &&
-    requested !== null && requested > 0 && received !== null &&
-    received > requested && received - requested <= 50_000;
   if (receipt.status !== "COMPLETED" || receipt.method !== order.method.toUpperCase() ||
-      received === null || received <= 0 || (cents !== order.cents && !roundedUp)) {
+      received === null || received <= 0 || cents === null || cents < order.cents) {
     throw new Error("Unconfirmed payment");
+  }
+  // A difference in bolívares can disappear when converted to whole USD cents.
+  if (order.method === "pago_movil" && receipt.requestedVesAmount != null) {
+    const requested = toCents(receipt.requestedVesAmount);
+    if (requested === null || requested <= 0 || received < requested ||
+        received - requested > 50_000 || (cents > order.cents && received === requested)) {
+      throw new Error("Unexpected Pago Móvil amount");
+    }
+  } else if (cents !== order.cents) {
+    throw new Error("Unexpected USD amount");
   }
   return "paid";
 }
