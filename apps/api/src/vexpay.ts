@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Pool } from "pg";
 import { z } from "zod";
-import { authentic, checkout, type Order } from "./vex-protocol.js";
+import { authentic, checkout, paymentState, type Order } from "./vex-protocol.js";
 
 const input = z.discriminatedUnion("action", [
   z.object({action:z.literal("status"), id:z.uuid().optional()}).strict(),
@@ -14,7 +14,6 @@ const eventSchema = z.object({
     checkoutSession:z.object({reference:z.string().nullish()}).nullish()
   })
 });
-const active = "state in ('creating','open','processing','failed')";
 
 export async function registerVex(app: FastifyInstance, pool: Pool,
   identify:(request:FastifyRequest, admin:boolean)=>Promise<string | null>) {
@@ -29,10 +28,21 @@ export async function registerVex(app: FastifyInstance, pool: Pool,
           : (env.VEXPAY_MODE !== "test" || env.VEXPAY_TEST_UI_ENABLED !== "true"))) return;
 
   async function sync(order:Order, signingKey:string, event?:{id:string; kind:string; payment:string}) {
+    const signal = AbortSignal.timeout(8000);
     const reverse = event?.kind === "payment.reversed";
-    const session = reverse ? null : await checkout(order, signingKey);
-    if (event && !reverse && (!session || (event.kind === "payment.completed" &&
-      (session.status !== "paid" || event.payment !== session.payment)))) throw new Error("Unconfirmed");
+    // A signed reversal for an already bound payment must work even during an API outage.
+    const recheckPaid = !event && order.state === "paid";
+    const session = recheckPaid || (reverse && order.payment_id) ? null : await checkout(order, signingKey, signal);
+    const payment = session?.payment ?? order.payment_id;
+    if (reverse && event.payment !== payment) throw new Error("Wrong reversal");
+    if (event?.kind === "payment.completed" &&
+        (session?.status !== "paid" || session.payment !== event.payment)) throw new Error("Unconfirmed");
+    let nextState = session?.status ?? "rejected";
+    if (reverse) nextState = "reversed";
+    else if (recheckPaid || nextState === "paid") {
+      if (!payment) throw new Error("Missing payment");
+      nextState = await paymentState(order, payment, signingKey, signal);
+    }
     const client = await pool.connect();
     try {
       await client.query("begin");
@@ -42,11 +52,12 @@ export async function registerVex(app: FastifyInstance, pool: Pool,
         const result = await client.query("insert into vex_events(event_id,order_id,kind) values($1,$2,$3) on conflict do nothing",
           [event.id,order.id,event.kind]);
         if (!result.rowCount) { await client.query("commit"); return {order:current}; }
-        if (reverse && current.payment_id && current.payment_id !== event.payment) throw new Error("Wrong payment");
       }
       if (current.session_id && session && session.id !== current.session_id) throw new Error("Wrong session");
-      const state = reverse || current.state === "reversed" ? "reversed"
-        : current.state === "paid" ? "paid" : session?.status ?? "rejected";
+      if (current.payment_id && (nextState === "paid" || nextState === "reversed") &&
+          current.payment_id !== payment) throw new Error("Wrong payment");
+      const state = nextState === "reversed" || current.state === "reversed" ? "reversed"
+        : current.state === "paid" ? "paid" : nextState;
       const updated = (await client.query<Order>(`
         update vex_orders set state=$2, session_id=coalesce(session_id,$3),
           payment_id=case when $2 in ('paid','reversed') then coalesce(payment_id,$4) else null end,
@@ -55,7 +66,7 @@ export async function registerVex(app: FastifyInstance, pool: Pool,
           valid_until=case when $2='paid' and live then coalesce(valid_until,
             greatest(now(),(select max(valid_until) from vex_orders where buyer=$6 and live and state='paid'))
               + interval '30 days') else null end
-        where id=$1 returning *`,[order.id,state,session?.id,reverse ? event?.payment : session?.payment,event?.kind === "payment.completed",order.buyer])).rows[0]!;
+        where id=$1 returning *`,[order.id,state,session?.id,payment,event?.kind === "payment.completed",order.buyer])).rows[0]!;
       await client.query("commit");
       return {order:updated,url:["open","failed"].includes(state) ? session?.url : undefined};
     } catch (error) {
@@ -89,9 +100,9 @@ export async function registerVex(app: FastifyInstance, pool: Pool,
         and ($3::uuid is null or id=$3) order by created_at desc limit 1`,[buyer,live,id])).rows[0];
       if (!order) return id ? reply.code(404).send({}) : config;
       let url:string|undefined;
-      if (["creating","open","processing","failed"].includes(order.state)) {
-        const claim = await pool.query(`update vex_orders set checked_at=now() where id=$1 and ${active}
-          and (checked_at is null or checked_at<now()-interval '4 seconds')`,[order.id]);
+      if (["creating","open","processing","failed","paid"].includes(order.state)) {
+        const claim = await pool.query(`update vex_orders set checked_at=now() where id=$1 and state=$2
+          and (checked_at is null or checked_at<now()-interval '4 seconds')`,[order.id, order.state]);
         if (claim.rowCount) {
           const result = await sync(order,key);
           order = result.order;
@@ -123,6 +134,8 @@ export async function registerVex(app: FastifyInstance, pool: Pool,
           (payment_id=$2 or id=$3::uuid) order by payment_id nulls last limit 1`,
           [live,data.paymentId,ref.success ? ref.data : null])).rows[0];
         if (!order) return {ok:true};
+        if (data.checkoutSession?.reference != null && data.checkoutSession.reference !== order.id)
+          return reply.code(400).send({});
         if (!order.session_id) return reply.code(503).send({});
         await sync(order,key,{id,kind,payment:data.paymentId});
         return {ok:true};
