@@ -73,7 +73,7 @@ type TargetStatus = Exclude<ContentStatus, "draft">;
 type Base = Pick<
   ContentDraft,
   "estimatedMinutes" | "featured" | "slug" | "subjectIds" | "summary" | "title" | "topic"
-  | "catalogVisibility"
+  | "catalogVisibility" | "requiresSubscription"
 >;
 
 const kinds: { label: string; value: ContentKind }[] = [
@@ -195,6 +195,7 @@ function prepareDraft(draft: ContentDraft): ContentDraft {
 
 function emptyDraft(kind: ContentKind, seed: Partial<Base> = {}): ContentDraft {
   const base: Base = {
+    requiresSubscription: kind !== "topic",
     catalogVisibility: "catalog",
     estimatedMinutes: null,
     featured: false,
@@ -1430,6 +1431,16 @@ export function ContentStudio({ initialWorkspace }: Props) {
                         }}
                       />
                     </label>
+                    {draft.kind !== "topic" && (
+                      <label className="studio-field studio-field-wide">
+                        <span>Acceso</span>
+                        <select value={draft.requiresSubscription ? "paid" : "free"}
+                          onChange={event => setDraft({ ...draft, requiresSubscription: event.target.value === "paid" })}>
+                          <option value="free">Gratis</option>
+                          <option value="paid">Solo con suscripción</option>
+                        </select>
+                      </label>
+                    )}
                     <section className="studio-subject-assignment studio-field-wide" aria-labelledby="studio-subject-title">
                       <div className="studio-subject-heading">
                         <div>

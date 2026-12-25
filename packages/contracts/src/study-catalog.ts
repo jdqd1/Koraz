@@ -9,6 +9,7 @@ export const StudyCatalogKindSchema = z.enum([
 
 export const StudyCatalogItemSchema = z.object({
   estimatedMinutes: z.number().int().min(0).max(100_000).nullable(),
+  requiresSubscription: z.boolean().optional(),
   featured: z.boolean(),
   hasFlashcards: z.boolean(),
   hasQuiz: z.boolean(),

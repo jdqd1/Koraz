@@ -38,7 +38,7 @@ import type { S3ObjectStorage } from "./s3-object-storage.js";
 type QueryDatabase = DatabaseClient | Transaction<CediahDatabase>;
 // Keep the search vector and editorial metadata out of hydrated publication responses.
 const contentColumns = [
-  "content_items.id", "content_items.author_user_id", "content_items.catalog_visibility", "content_items.content",
+  "content_items.id", "content_items.author_user_id", "content_items.catalog_visibility", "content_items.requires_subscription", "content_items.content",
   "content_items.created_at", "content_items.estimated_minutes", "content_items.is_featured", "content_items.kind",
   "content_items.published_at", "content_items.slug", "content_items.status", "content_items.summary",
   "content_items.title", "content_items.topic", "content_items.updated_at",
@@ -217,6 +217,7 @@ async function parseContentItem(
       )
     : null;
   const draft = ContentDraftSchema.parse({
+    requiresSubscription: row.requires_subscription,
     catalogVisibility: row.catalog_visibility,
     content: row.content,
     estimatedMinutes: row.estimated_minutes,
@@ -577,6 +578,7 @@ export function createPostgresContentProvider(
             .insertInto("content_items")
             .values({
               author_user_id: input.actorUserId,
+              requires_subscription: normalizedDraft.requiresSubscription,
               catalog_visibility: normalizedDraft.catalogVisibility ?? "catalog",
               content: normalizedDraft.content as JsonValue,
               estimated_minutes: normalizedDraft.estimatedMinutes,
@@ -1022,6 +1024,7 @@ export function createPostgresContentProvider(
           const row = await transaction
             .updateTable("content_items")
             .set({
+              requires_subscription: normalizedDraft.requiresSubscription,
               catalog_visibility: normalizedDraft.catalogVisibility ?? "catalog",
               content: normalizedDraft.content as JsonValue,
               estimated_minutes: normalizedDraft.estimatedMinutes,

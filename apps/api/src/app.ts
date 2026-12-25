@@ -1,3 +1,4 @@
+import { registerBilling } from "./vexpay.js";
 import { createHmac, randomUUID } from "node:crypto";
 import { imageReferences } from "./guide-image-inventory.js";
 import { guideImages, publishedImage } from "./guide-images.js";
@@ -380,7 +381,9 @@ export async function buildApp(
         ? { id: actor.user.id, all: actor.capabilities.canEditAll }
         : null;
     },
-    published: (src) => pool ? publishedImage(pool, src) : Promise.resolve(false),
+    published: (src) => pool ? publishedImage(pool, src, paymentRequired) : Promise.resolve(false),
+    subscriberImage: async (src, request) => !!pool && paymentRequired &&
+      await canReadPaid(request) && publishedImage(pool, src),
   });
 
   await registerContentTopicEditorRoutes(app, {
@@ -438,6 +441,29 @@ export async function buildApp(
 
   // Share concurrent probes and bound the rate independently of the liveness check.
   let readiness: Promise<boolean> | undefined;
+  const paymentRequired = process.env.VEXPAY_ENFORCE_ACCESS === "true";
+  async function canReadPaid(request: FastifyRequest) {
+    if (!paymentRequired) return true;
+    const viewer = await resolveRequestUser(toIdentityRequest(request.headers), identityProvider);
+    if (viewer.kind !== "authenticated") return false;
+    const { user } = viewer;
+    if (contentProvider && getContentCapabilities(await contentProvider.getRoles(user.id)).canCreate) return true;
+    const mode = process.env.VEXPAY_MODE;
+    if (!pool || (mode !== "live" && mode !== "test")) return false;
+    if (mode === "test" && !process.env.VEXPAY_TEST_EMAILS?.toLowerCase().split(",").some(e => e.trim() === user.email.toLowerCase())) return false;
+    const paid = await pool.query(`select 1 from vexpay_subscriptions
+      where user_id=$1 and live=$2 and not canceled and paid_until > now()`, [user.id, mode === "live"]);
+    return !!paid.rowCount;
+  }
+  async function visible<T extends { requiresSubscription?: boolean }>(items: T[], request: FastifyRequest) {
+    if (!items.some(item => item.requiresSubscription) || await canReadPaid(request)) return items;
+    return items.filter(item => !item.requiresSubscription);
+  }
+  registerBilling(app, pool, async request => {
+    const result = await resolveRequestUser(toIdentityRequest(request.headers), identityProvider);
+    return result.kind === "authenticated" ? result.user : null;
+  });
+
   app.get("/ready", async (_request, reply) => {
     reply.header("Cache-Control", "no-store");
     if (pool && !readiness) {
@@ -505,7 +531,29 @@ export async function buildApp(
     }
   });
   if (environment.guidedLearningEnabled) {
-    await registerLearningResourceRoutes(app, { database, identityProvider, v2Allowlist: environment.guidedLearningV2Allowlist });
+    if (paymentRequired && pool) {
+      app.addHook("preHandler", async (request, reply) => {
+        const route = request.routeOptions.url;
+        if (!route?.match(/^\/v[12]\/guided-learning\/attempts(\/|$)/)) return;
+        const v2 = route.startsWith("/v2/");
+        const args = route.endsWith("/attempts") ? request.body : request.params;
+        const field = route.endsWith("/attempts") ? (v2 ? "enrollmentId" : "stepOptionId") : (v2 ? "id" : "attemptId");
+        const id = z.object({ [field]: z.uuid() }).safeParse(args);
+        if (!id.success || await canReadPaid(request)) return;
+        const sources = v2
+          ? `select b.source_content_id from learning_v2_bindings b
+             join ${field === "id" ? "learning_v2_attempts" : "learning_enrollments"} a on a.path_version_id=b.path_version_id
+             where a.id=$1`
+          : field === "stepOptionId"
+            ? "select source_content_id from learning_step_options where id=$1"
+            : `select jsonb_array_elements_text(jsonb_path_query_array(manifest_json,'$.**.sourceContentId'))::uuid
+               from learning_attempts where id=$1`;
+        const restricted = await pool.query(
+          `select 1 from content_items where requires_subscription and id in (${sources}) limit 1`, [id.data[field]]);
+        if (restricted.rowCount) return reply.header("Cache-Control","private, no-store").code(402).send({ error: "subscription_required" });
+      });
+    }
+    await registerLearningResourceRoutes(app, { database, identityProvider, canReadPaid, v2Allowlist: environment.guidedLearningV2Allowlist });
     await registerGuidedV2Routes(app, { identityProvider,
       provider: dependencies.guidedLearningV2Provider ?? (database ? createGuidedV2HttpProvider(database, { assetStorage: contentAssetStorage }) : undefined),
       flags: { enabled: environment.guidedLearningV2Enabled === true, newEnrollments: environment.guidedLearningV2NewEnrollments === true,
@@ -520,6 +568,7 @@ export async function buildApp(
     });
     registerGuidedLearningObservability(app, dependencies.guidedLearningObserver);
     await registerGuidedLearningRoutes(app, {
+      canReadPaid,
       identityProvider,
       provider: guidedLearningProvider,
     });
@@ -614,9 +663,9 @@ export async function buildApp(
     try {
       const subject = await subjectProvider.getSubjectBySlug(params.data.slug);
       if (!subject) return reply.status(404).header("Cache-Control", "no-store").send({ error: "not_found" });
-      const items = await contentProvider.listPublished({ limit: 100, subjectId: subject.id });
+      const items = await visible(await contentProvider.listPublished({ limit: 100, subjectId: subject.id }), request);
       return reply
-        .header("Cache-Control", "public, max-age=30, stale-while-revalidate=120")
+        .header("Cache-Control", "private, no-store")
         .send(SubjectDetailResponseSchema.parse({ items, subject }));
     } catch {
       request.log.error("Published-subject detail request failed");
@@ -640,10 +689,10 @@ export async function buildApp(
     }
 
     try {
-      const items = await contentProvider.listPublished(query.data);
+      const items = await visible(await contentProvider.listPublished(query.data), request);
       const response = ContentCatalogResponseSchema.parse({ items });
       return reply
-        .header("Cache-Control", "public, max-age=30, stale-while-revalidate=120")
+        .header("Cache-Control", "private, no-store")
         .send(response);
     } catch {
       request.log.error("Published-content request failed");
@@ -673,9 +722,11 @@ export async function buildApp(
         return reply.status(404).header("Cache-Control", "no-store").send({ error: "not_found" });
       }
 
-      return reply
-        .header("Cache-Control", "public, max-age=30, stale-while-revalidate=120")
-        .send(ContentItemSchema.parse(item));
+      reply.header("Cache-Control", "private, no-store");
+      if (item.requiresSubscription && !await canReadPaid(request)) {
+        return reply.code(402).send({ error: "subscription_required" });
+      }
+      return reply.send(ContentItemSchema.parse(item));
     } catch {
       request.log.error("Published-content detail request failed");
       return reply
@@ -716,6 +767,7 @@ export async function buildApp(
     if (!contentProvider?.getLastReadGuide) return reply.status(503).send({ error: "content_unavailable" });
     try {
       const guide = await contentProvider.getLastReadGuide(viewer.user.id);
+      if (guide?.requiresSubscription && !await canReadPaid(request)) return reply.send({ guide: null });
       return reply.send({ guide: guide ? ContentItemSchema.parse(guide) : null });
     } catch {
       request.log.error("Last-read guide request failed");

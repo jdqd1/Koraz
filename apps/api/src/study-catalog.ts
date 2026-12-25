@@ -66,6 +66,7 @@ export async function loadPublishedStudyCatalog(
     .select([
       "content_items.estimated_minutes",
       "content_items.id",
+      "content_items.requires_subscription",
       "content_items.is_featured",
       "content_items.kind",
       "content_items.published_at",
@@ -116,6 +117,7 @@ export async function loadPublishedStudyCatalog(
 
   return rows.map((row) => StudyCatalogItemSchema.parse({
     estimatedMinutes: row.estimated_minutes,
+    requiresSubscription: row.requires_subscription,
     featured: row.is_featured,
     hasFlashcards: row.has_flashcards,
     hasQuiz: row.has_quiz,

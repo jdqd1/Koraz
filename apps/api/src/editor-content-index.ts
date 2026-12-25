@@ -91,6 +91,7 @@ function compactContent(input: {
 
 type IndexRow = {
   author_user_id: string;
+  requires_subscription: boolean;
   catalog_visibility: "catalog" | "hidden";
   created_at: Date | string;
   estimated_minutes: number | null;
@@ -187,6 +188,7 @@ function compactItem(
         }
       : null,
     authorUserId: row.author_user_id,
+    requiresSubscription: row.requires_subscription,
     catalogVisibility: row.catalog_visibility,
     content: compactContent({
       kind: row.kind,
@@ -285,6 +287,7 @@ export async function listEditorContentIndex(
   const selectRows = sql<IndexRow>`
     select
       item.author_user_id,
+      item.requires_subscription,
       item.catalog_visibility,
       item.created_at,
       item.estimated_minutes,
@@ -361,6 +364,7 @@ export async function getEditorContentItem(
     latestAssetsByContent(database, [row.id]),
   ]);
   const draft = ContentDraftSchema.parse({
+    requiresSubscription: row.requires_subscription,
     catalogVisibility: row.catalog_visibility,
     content: row.content,
     estimatedMinutes: row.estimated_minutes,

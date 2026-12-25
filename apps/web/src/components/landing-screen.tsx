@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { plans as prices } from "@cediah/contracts";
 import { useState, type MouseEvent } from "react";
 import {
   ArrowRight,
@@ -18,41 +19,28 @@ import { LandingOrbits } from "./landing-orbits";
 import styles from "./landing-orbit.module.css";
 
 const planFeatures = [
-  "Materias esenciales",
-  "Guías de estudio",
+  "Todas las guías publicadas",
+  "Flashcards de las guías",
   "Cuestionarios",
   "Seguimiento de progreso",
-  "Acceso a todas las materias",
-  "Flashcards ilimitadas",
-  "Casos clínicos exclusivos",
-  "Soporte prioritario",
 ] as const;
 
 const plans = [
   {
-    name: "Básico",
-    slug: "basico",
+    ...prices[0],
     icon: Sparkle,
-    monthlyPrice: 4.99,
-    annualPrice: 47.9,
     includedFeatures: 4,
     popular: false,
   },
   {
-    name: "Pro",
-    slug: "pro",
+    ...prices[1],
     icon: Lightning,
-    monthlyPrice: 8.99,
-    annualPrice: 86.3,
-    includedFeatures: 6,
+    includedFeatures: 4,
     popular: true,
   },
   {
-    name: "Premium",
-    slug: "premium",
+    ...prices[2],
     icon: Crown,
-    monthlyPrice: 12.99,
-    annualPrice: 124.7,
     includedFeatures: planFeatures.length,
     popular: false,
   },
@@ -120,7 +108,7 @@ export function LandingScreen() {
               <p>Una plataforma para estudiar, comprender<br className={styles.desktopBreak} /> y avanzar en tu camino en medicina.</p>
               <div className="marketing-hero-actions">
                 <Link className="marketing-primary-button" href={registerHref}>
-                  Comenzar ahora <ArrowRight aria-hidden="true" size={20} weight="bold" />
+                  Comenzar gratis <ArrowRight aria-hidden="true" size={20} weight="bold" />
                 </Link>
               </div>
             </div>
@@ -219,7 +207,7 @@ export function LandingScreen() {
                     );
                   })}
                 </ul>
-                <Link href={`${registerHref}&plan=${plan.slug}&facturacion=${billingCycle === "yearly" ? "anual" : "mensual"}`}>
+                <Link href={`${registerHref}&next=${encodeURIComponent(`/dashboard/suscripcion?plan=${plan.slug}&cycle=${billingCycle === "yearly" ? "anual" : "mensual"}`)}`}>
                   Elegir {plan.name} <ArrowRight aria-hidden="true" size={13} weight="bold" />
                 </Link>
               </article>

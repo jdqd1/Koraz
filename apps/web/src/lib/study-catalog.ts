@@ -6,6 +6,7 @@ export function summarizeContentItem(item: ContentItem): StudyCatalogItem {
   const regions = uniqueRegions(item.content.regions);
   const common = {
     estimatedMinutes: item.estimatedMinutes,
+    requiresSubscription: item.requiresSubscription,
     featured: item.featured,
     id: item.id,
     kind: item.kind,

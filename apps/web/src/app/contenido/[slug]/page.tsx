@@ -1,3 +1,4 @@
+import { SubscriptionRequired } from "@/components/subscription-required";
 import { notFound } from "next/navigation";
 import { ContentDetailScreen } from "@/components/content-detail-screen";
 import { projectPracticeContent } from "@/lib/content-practice-links";
@@ -28,6 +29,7 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
     currentUserIsAdministrator(),
   ]);
 
+  if (result.status === "locked") return <SubscriptionRequired />;
   if (result.status === "ready") {
     const requestedKind = firstSearchValue(query.tipo)?.trim();
     const requestedSubject = firstSearchValue(query.asignatura)?.trim();

@@ -19,12 +19,14 @@ type Options = {
   references?: () => Promise<{ title: string; src: string }[]>;
   editor: (request: FastifyRequest) => Promise<Editor | null>;
   published: (src: string) => Promise<boolean>;
+  subscriberImage?: (src: string, request: FastifyRequest) => Promise<boolean>;
 };
 
-export async function publishedImage(pool: Pool, src: string) {
+export async function publishedImage(pool: Pool, src: string, freeOnly = false) {
   const result = await pool.query(
     `select 1 from content_items
      where kind = 'guide' and status = 'published' and catalog_visibility = 'catalog'
+       ${freeOnly ? "and not requires_subscription" : ""}
        and jsonb_path_query_array(content, '$.document.** ? (@.type == "image").attrs.src') @> $1::jsonb
      limit 1`, [JSON.stringify([src])],
   );
@@ -165,9 +167,10 @@ export async function guideImages(app: FastifyInstance, options: Options) {
     const metadata = await readFile(join(folder, "meta.json"), "utf8").catch(() => null);
     if (!metadata) return reply.code(404).send();
     const { owner, small } = JSON.parse(metadata) as { owner: string; small: boolean };
-    if (await options.published("/api/guide-images/" + id)) {
+    const src = "/api/guide-images/" + id;
+    if (await options.published(src)) {
       reply.header("Cache-Control", "public, max-age=60, must-revalidate");
-    } else {
+    } else if (!await options.subscriberImage?.(src, request)) {
       const actor = await options.editor(request);
       if (!actor || (!actor.all && actor.id !== owner)) return reply.code(404).send();
     }

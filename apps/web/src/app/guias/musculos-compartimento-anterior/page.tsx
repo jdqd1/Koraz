@@ -1,3 +1,4 @@
+import { SubscriptionRequired } from "@/components/subscription-required";
 import { notFound } from "next/navigation";
 import { ContentDetailScreen } from "@/components/content-detail-screen";
 import { getPublishedContentItem } from "@/lib/server/content-api";
@@ -11,6 +12,7 @@ export default async function LegacyGuidePage() {
     currentUserIsAdministrator(),
   ]);
 
+  if (result.status === "locked") return <SubscriptionRequired />;
   if (result.status === "ready") {
     if (result.item.kind !== "guide") notFound();
     return <ContentDetailScreen item={result.item} isAdministrator={isAdministrator} />;

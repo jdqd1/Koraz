@@ -70,6 +70,7 @@ beforeAll(async () => {
     "0019_content_search.sql",
     "0020_content_search_function_hardening.sql",
     "0023_editor_content_search_index.sql",
+    "0042_vexpay.sql",
   ]) {
     await pg.exec(
       `begin;\n${await readFile(new URL(`../../../database/migrations/${file}`, import.meta.url), "utf8")}\ncommit;`,

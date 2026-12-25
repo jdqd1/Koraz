@@ -9,6 +9,7 @@ export function isPublishedPermittedDraftUpdate(
   }
 
   const permittedFieldChanged =
+    current.requiresSubscription !== baseline.requiresSubscription ||
     current.title !== baseline.title ||
     JSON.stringify(current.subjectIds) !== JSON.stringify(baseline.subjectIds) ||
     current.topic !== baseline.topic ||
@@ -17,6 +18,7 @@ export function isPublishedPermittedDraftUpdate(
 
   const currentWithoutPermittedFields = {
     ...current,
+    requiresSubscription: false,
     subjectIds: [],
     title: "",
     topic: "",
@@ -27,6 +29,7 @@ export function isPublishedPermittedDraftUpdate(
   };
   const baselineWithoutPermittedFields = {
     ...baseline,
+    requiresSubscription: false,
     subjectIds: [],
     title: "",
     topic: "",

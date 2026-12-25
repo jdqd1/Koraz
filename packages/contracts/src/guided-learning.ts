@@ -870,6 +870,7 @@ export interface GuidedLearningProvider {
     pathId: string;
   }): Promise<GuidedLearningResult<LearningPathDeleteResponse>>;
   createReviewSession(input: {
+    freeOnly?: boolean;
     idempotencyKey: string;
     request: LearningReviewSessionCreateRequest;
     userId: string;

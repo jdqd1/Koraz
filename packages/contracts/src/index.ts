@@ -616,6 +616,7 @@ export const LearningResourceReaderSchema = z.strictObject({
 });
 
 const ContentDraftBaseSchema = z.object({
+  requiresSubscription: z.boolean().optional(),
   catalogVisibility: CatalogVisibilitySchema.optional(),
   estimatedMinutes: z.number().int().min(0).max(100_000).nullable().default(null),
   featured: z.boolean().default(false),

@@ -1,4 +1,4 @@
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { LearningResourceReaderSchema, RoutePackageSchema, toV2PublicUnits, learningOptionUnderReview, type IdentityProvider } from "@cediah/contracts";
 import type { DatabaseClient } from "../db/database.js";
@@ -9,7 +9,7 @@ import { guideSnapshotSectionsV2 } from "./v2/source-sections.js";
 import { v2ContentAvailable } from "../providers/postgres-guided-learning-v2.js";
 
 /** Read a pinned study resource through the learner's adopted route. No attempt is created. */
-export async function readLearningResource(database: DatabaseClient, input: { userId: string; slug: string; key: string; v2Allowed?: boolean }) {
+export async function readLearningResource(database: DatabaseClient, input: { userId: string; slug: string; key: string; paidAccess?: boolean; v2Allowed?: boolean }) {
   return database.transaction().execute(async transaction => {
     const enrollment = await transaction.selectFrom("learning_enrollments as enrollment")
       .innerJoin("learning_paths as path", "path.id", "enrollment.path_id")
@@ -44,10 +44,10 @@ export async function readLearningResource(database: DatabaseClient, input: { us
     const resource = await transaction.selectFrom("learning_resource_revisions as revision")
       .innerJoin("learning_resources as resource", "resource.id", "revision.resource_id")
       .innerJoin("content_items as content", "content.id", "resource.source_content_id")
-      .select(["revision.id", "revision.payload_json", "revision.payload_hash", "resource.source_content_id", "content.title"])
+      .select(["revision.id", "revision.payload_json", "revision.payload_hash", "resource.source_content_id", "content.requires_subscription", "content.title"])
       .where("revision.id", "=", revisionId).where("resource.projection", "=", "guide")
       .where("resource.retired_at", "is", null).where("content.status", "=", "published").executeTakeFirst();
-    if (!resource || hashLearningSnapshot(resource.payload_json) !== resource.payload_hash || expectedHash && expectedHash.toLowerCase() !== resource.payload_hash) return null;
+    if (!resource || (resource.requires_subscription && input.paidAccess === false) || hashLearningSnapshot(resource.payload_json) !== resource.payload_hash || expectedHash && expectedHash.toLowerCase() !== resource.payload_hash) return null;
     const canonical = z.object({ projection: z.literal("guide"), sourceContentId: z.literal(resource.source_content_id).optional(), title: z.string().optional(), content: z.unknown() }).safeParse(resource.payload_json);
     const legacy = canonical.success ? null : guideSnapshotSectionsV2(resource.payload_json, resource.source_content_id);
     if (!canonical.success && !legacy) return null;
@@ -56,7 +56,7 @@ export async function readLearningResource(database: DatabaseClient, input: { us
   });
 }
 
-export async function registerLearningResourceRoutes(app: FastifyInstance, dependencies: { database?: DatabaseClient; identityProvider?: IdentityProvider; v2Allowlist?: ReadonlySet<string> }) {
+export async function registerLearningResourceRoutes(app: FastifyInstance, dependencies: { canReadPaid?: (request: FastifyRequest) => Promise<boolean>; database?: DatabaseClient; identityProvider?: IdentityProvider; v2Allowlist?: ReadonlySet<string> }) {
   app.get("/v1/guided-learning/paths/:slug/resources/:key", async (request, reply) => {
     reply.header("Cache-Control", "private, no-store");
     const actor = await resolveGuidedUser(request, dependencies.identityProvider);
@@ -65,7 +65,7 @@ export async function registerLearningResourceRoutes(app: FastifyInstance, depen
     if (!params.success) return reply.code(400).send({ error: "invalid_request" });
     if (!dependencies.database) return reply.code(503).send({ error: "learning_unavailable" });
     try {
-      const resource = await readLearningResource(dependencies.database, { ...params.data, userId: actor.user.id, v2Allowed: !dependencies.v2Allowlist?.size || dependencies.v2Allowlist.has(actor.user.id) });
+      const resource = await readLearningResource(dependencies.database, { ...params.data, paidAccess: await dependencies.canReadPaid?.(request), userId: actor.user.id, v2Allowed: !dependencies.v2Allowlist?.size || dependencies.v2Allowlist.has(actor.user.id) });
       return resource ? reply.send(resource) : reply.code(404).send({ error: "not_found" });
     } catch { request.log.error("Learning resource read failed"); return reply.code(503).send({ error: "learning_unavailable" }); }
   });

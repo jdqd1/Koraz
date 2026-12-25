@@ -50,7 +50,7 @@ export type PublishedStudyCatalogResult =
 
 export type PublishedContentItemResult =
   | { item: ContentItem; status: "ready" }
-  | { status: "not_found" | "unavailable" };
+  | { status: "not_found" | "unavailable" | "locked" };
 
 export type LastReadGuideResult =
   | { guide: ContentItem | null; status: "ready" }
@@ -157,7 +157,7 @@ export async function getPublishedContent(input: {
   const response = await requestContentApi({
     method: "GET",
     path: "/v1/content?" + query.toString(),
-    cachePublic: input.cachePublic ?? true,
+    cookie: await contentCookie(),
     timeoutMs: input.timeoutMs,
   });
   if (response.status !== 200) return { status: "unavailable" };
@@ -256,7 +256,7 @@ export async function getSubjectContent(slug: string): Promise<SubjectDetailResu
   const response = await requestContentApi({
     method: "GET",
     path: "/v1/subjects/" + encodeURIComponent(slug),
-    cachePublic: true,
+    cookie: await contentCookie(),
     // This legacy route still includes complete content documents. New list
     // screens use getSubjectStudyCatalog instead.
     timeoutMs: 20_000,
@@ -294,14 +294,20 @@ export async function getSubjectStudyCatalog(slug: string): Promise<SubjectStudy
   };
 }
 
+async function contentCookie() {
+  const session = await getApiRequestCookie();
+  return session.status === "ready" ? session.cookie : undefined;
+}
+
 export async function getPublishedContentItem(
   slug: string,
 ): Promise<PublishedContentItemResult> {
   const response = await requestContentApi({
     method: "GET",
     path: "/v1/content/" + encodeURIComponent(slug),
-    cachePublic: true,
+    cookie: await contentCookie(),
   });
+  if (response.status === 402) return { status: "locked" };
   if (response.status === 404) return { status: "not_found" };
   if (response.status !== 200) return { status: "unavailable" };
 

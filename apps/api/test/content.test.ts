@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   ContentDraftSchema,
   ContentItemSchema,
@@ -168,6 +168,33 @@ function contentProvider(
     ...overrides,
   };
 }
+
+it("protects paid guide documents and their activities while keeping free guides and editorial access", async () => {
+  vi.stubEnv("VEXPAY_ENFORCE_ACCESS", "true");
+  const paid = guideItem({ requiresSubscription: true });
+  const free = guideItem({ slug: "free", requiresSubscription: false });
+  const app = await buildApp(testEnvironment, {
+    identityProvider: identityProvider(),
+    contentProvider: contentProvider([], {
+      getRoles: async id => id === users.student.id ? ["student"] : ["content_creator"],
+      getPublishedBySlug: async slug => slug === "free" ? free : paid,
+      listPublished: async () => [free, paid],
+      getLastReadGuide: async () => paid,
+    }),
+  });
+  try {
+    const headers = { authorization: "Bearer student-token" };
+    expect((await app.inject({ url: "/v1/content/free", headers })).statusCode).toBe(200);
+    expect((await app.inject({ url: "/v1/content/paid", headers })).statusCode).toBe(402);
+    expect((await app.inject({ url: "/v1/content/paid" })).statusCode).toBe(402);
+    expect((await app.inject({ url: "/v1/content", headers })).json().items).toHaveLength(1);
+    expect((await app.inject({ url: "/v1/me/last-read-guide", headers })).json().guide).toBeNull();
+    expect((await app.inject({ url: "/v1/content/paid", headers: { authorization: "Bearer editor-token" } })).statusCode).toBe(200);
+  } finally {
+    vi.unstubAllEnvs();
+    await app.close();
+  }
+});
 
 function subjectProvider(overrides: Partial<SubjectProvider> = {}): SubjectProvider {
   return {
@@ -644,7 +671,7 @@ describe("content API", () => {
     });
 
     expect(response.statusCode).toBe(200);
-    expect(response.headers["cache-control"]).toBe("public, max-age=30, stale-while-revalidate=120");
+    expect(response.headers["cache-control"]).toBe("private, no-store");
     expect(response.json()).toEqual({ items: [published] });
     expect(requests).toEqual([{ kind: "guide", limit: 12 }]);
 

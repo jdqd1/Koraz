@@ -1,4 +1,4 @@
-import type { FastifyInstance, FastifyReply } from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import {
   LearningAttemptCompleteRequestSchema,
@@ -67,6 +67,7 @@ export async function registerGuidedLearningRoutes(
   app: FastifyInstance,
   dependencies: {
     identityProvider?: IdentityProvider;
+    canReadPaid?: (request: FastifyRequest) => Promise<boolean>;
     provider?: GuidedLearningProvider;
   },
 ) {
@@ -130,6 +131,7 @@ export async function registerGuidedLearningRoutes(
     if (!body.success || !key.success) return reply.status(400).send({ error: "invalid_request" });
     try {
       const result = await dependencies.provider.createReviewSession({
+        ...((await dependencies.canReadPaid?.(request)) === false && { freeOnly: true }),
         idempotencyKey: key.data,
         request: body.data,
         userId: user.user.id,

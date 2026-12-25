@@ -55,6 +55,7 @@ function GuideList({ guides, searchQuery = "", showSubject = false, subjectSlug,
       ariaLabel="Guías disponibles"
       className="guide-directory-list"
       contextForItem={(guide) => [
+        ...(guide.requiresSubscription === undefined ? [] : [guide.requiresSubscription ? "Suscripción" : "Gratis"]),
         ...(showSubject
           ? guide.subjectIds.map((subjectId) => subjects.find((subject) => subject.id === subjectId)?.name ?? "")
           : []),

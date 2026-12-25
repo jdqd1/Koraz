@@ -591,6 +591,7 @@ function ShellChrome({
                       </div>
                       {showContentManagement && <Link href="/panel/contenido" prefetch={prefetch} onClick={() => setProfileOpen(false)}>Administrar contenido</Link>}
                       {showRoleManagement && <Link href="/panel/administracion/roles" prefetch={prefetch} onClick={() => setProfileOpen(false)}>Administrar roles</Link>}
+                      <Link href="/dashboard/suscripcion" prefetch={false} onClick={() => setProfileOpen(false)}>Mi suscripción</Link>
                       <Link href="/dashboard/seguridad" prefetch={prefetch} onClick={() => setProfileOpen(false)}>Seguridad de la cuenta</Link>
                       <button
                         className="profile-sign-out"

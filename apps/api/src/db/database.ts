@@ -200,6 +200,7 @@ export interface AuditLogTable {
 
 export interface ContentItemTable {
   author_user_id: string;
+  requires_subscription: Generated<boolean>;
   catalog_visibility: Generated<CatalogVisibility>;
   content: GeneratedJsonDocument;
   created_at: GeneratedTimestamp;

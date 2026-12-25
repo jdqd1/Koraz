@@ -1,3 +1,4 @@
+import { SubscriptionRequired } from "@/components/subscription-required";
 import { notFound } from "next/navigation";
 import { ContentDetailScreen } from "@/components/content-detail-screen";
 import { GuideSplitView } from "@/components/guide-split-view";
@@ -27,6 +28,7 @@ export default async function GuidePage({ params, searchParams }: GuidePageProps
     currentUserIsAdministrator(),
   ]);
 
+  if (result.status === "locked") return <SubscriptionRequired />;
   if (result.status === "ready") {
     if (result.item.kind !== "guide") notFound();
 
