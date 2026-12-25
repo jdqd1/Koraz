@@ -1,4 +1,5 @@
-import { registerBilling } from "./vexpay.js";
+import { registerBilling } from "./vexpay-subscriptions.js";
+import { registerVex } from "./vexpay.js";
 import { createHmac, randomUUID } from "node:crypto";
 import { imageReferences } from "./guide-image-inventory.js";
 import { guideImages, publishedImage } from "./guide-images.js";
@@ -370,6 +371,16 @@ export async function buildApp(
       callback(new Error("Origin not allowed"), false);
     },
   });
+
+  if (pool) {
+    await registerVex(app, pool, async (request, admin) => {
+      const identity = toIdentityRequest(request.headers);
+      const result = admin
+        ? await resolveAdministratorUser(identity, identityProvider, roleManagementProvider)
+        : await resolveRequestUser(identity, identityProvider);
+      return result.kind === "authenticated" ? result.user.id : null;
+    });
+  }
 
   await app.register(guideImages, {
     database,

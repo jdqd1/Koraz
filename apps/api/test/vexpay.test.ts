@@ -4,7 +4,8 @@ import { PGlite } from "@electric-sql/pglite";
 import Fastify from "fastify";
 import type { Pool } from "pg";
 import { expect, it, vi } from "vitest";
-import { registerBilling, verified } from "../src/vexpay.js";
+import { registerBilling } from "../src/vexpay-subscriptions.js";
+import { authentic as verified } from "../src/vex-protocol.js";
 
 const secret = "fixture-only";
 const sign = (raw: string, t = Math.floor(Date.now()/1000)) =>
@@ -45,7 +46,7 @@ it("reconciles only authenticated, fully paid invoices and isolates test account
   });
   vi.stubGlobal("fetch", remote);
   registerBilling(app, db, async req => req.headers.cookie ? { id: "user", email: req.headers.cookie } : null, {
-    VEXPAY_API_KEY: "fixture", VEXPAY_MODE: "test", VEXPAY_WEBHOOK_SECRET: secret,
+    VEXPAY_API_KEY: "fixture", VEXPAY_MODE: "test", VEXPAY_BILLING_WEBHOOK_SECRET: secret,
     VEXPAY_TEST_EMAILS: "one@example.test", VEXPAY_PRICE_BASICO_MENSUAL: price.id,
   });
   const headers = { cookie: "one@example.test" };

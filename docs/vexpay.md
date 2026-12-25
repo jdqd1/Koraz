@@ -2,6 +2,8 @@
 
 Usa una instancia de pruebas con su propia base y una API HTTPS accesible para VEX Pay. El usuario se puede registrar y entrar sin pagar. En esta prueba todos los planes habilitan el mismo material. Cada período requiere pagar una factura alojada en VEX Pay, sin autorizar débitos automáticos.
 
+El [pago único de cursos](vexpay-cursos.md) funciona por separado. Ambos usan la misma clave y modo de VEX Pay. Cada webhook tiene su propio secreto. Si ambos están activos, reserva VEXPAY_WEBHOOK_SECRET para cursos y VEXPAY_BILLING_WEBHOOK_SECRET para suscripciones.
+
 ## Preparar la API
 
 1. Compila contratos, API y web con Node 24. Aplica las migraciones del proyecto con el rol de migración antes de arrancar la API nueva. La migración 0042 conserva gratuitas las tres guías publicadas más recientes del catálogo. Si hay dos o tres deja una de pago. Si solo hay una, queda gratis. Marca los cuestionarios y mazos independientes ya publicados como de pago.
@@ -14,7 +16,7 @@ VEXPAY_MODE=test
 VEXPAY_ENFORCE_ACCESS=true
 VEXPAY_TEST_EMAILS=estudiante@ejemplo.com
 VEXPAY_API_KEY=<clave Test>
-VEXPAY_WEBHOOK_SECRET=<secreto del webhook Test>
+VEXPAY_BILLING_WEBHOOK_SECRET=<secreto del webhook Test>
 VEXPAY_PRICE_BASICO_MENSUAL=price_...
 ```
 
