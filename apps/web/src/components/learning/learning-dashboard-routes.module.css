@@ -67,7 +67,9 @@
 .task small { color: #52627c; font-size: .8125rem; white-space: nowrap; }
 .task > button { flex: none; width: 44px; height: 44px; color: #0754c3; }
 .task a:hover strong, .explore:hover { text-decoration: underline; }
-.explore { min-height: 72px; justify-content: space-between; font-size: .96rem; }
+.explore { min-height: 76px; gap: 12px; font-size: .94rem; }
+.explore svg:first-child { box-sizing: content-box; padding: 9px; border-radius: 12px; color: #6043bb; background: #f1edff; }
+.explore svg:last-child { margin-left: auto; }
 .list > .notice { padding-block: 16px; }
 .progress, .details, .notice {
   color: #52627c;

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, ArrowsClockwise, CheckCircle, Circle, Target } from "@phosphor-icons/react/dist/ssr";
+import { ArrowRight, ArrowsClockwise, CheckCircle, Circle, Path, Target } from "@phosphor-icons/react/dist/ssr";
 import type { LearningHome } from "@cediah/contracts";
 import type { LearningOverview } from "@/lib/server/learning-overview";
 import { LearningDashboardSummary } from "./learning-dashboard-summary";
@@ -62,7 +62,7 @@ export function LearningDashboardRoutes({ home, overview }: {
       {unavailable ? <p className={styles.notice} role="alert">
         No pudimos cargar todas tus rutas. <Link href="/dashboard">Reintentar</Link>
       </p> : null}
-      {empty ? <Link className={styles.explore} href="/aprendizaje">Explorar rutas <ArrowRight size={18} aria-hidden /></Link> : null}
+      {empty ? <Link className={styles.explore} href="/aprendizaje"><Path aria-hidden size={24} />Explorar rutas <ArrowRight size={18} aria-hidden /></Link> : null}
       {showActive ? <LearningDashboardSummary title={active.title} href={href} cover={card?.coverKey}
         progress={v1RouteSummary(active)} percent={active.progressPercent} task={task ?? undefined}>
         {active.steps?.length ? <ol aria-label="Progreso por actividades">

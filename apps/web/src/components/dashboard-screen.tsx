@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { ArrowRight, BookOpen } from "@phosphor-icons/react/dist/ssr";
+import { ArrowRight, BookOpen, CaretRight } from "@phosphor-icons/react/dist/ssr";
 import type { ContentItem, LearningHome, Subject } from "@cediah/contracts";
 import { publishedContentHref } from "@/lib/content-navigation";
 import { newestContentFirst } from "@/lib/content-order";
+import styles from "./study-home.module.css";
 import { AppShell } from "./app-shell";
 import { LearningDashboardReview } from "./learning/learning-dashboard-review";
 import { LearningDashboardRoutes } from "./learning/learning-dashboard-routes";
@@ -17,13 +18,13 @@ function guideSubject(guide: Guide, subjects: Subject[]) {
 function GuideCard({ guide, subject }: { guide: Guide; subject: string }) {
   return (
     <li>
-      <Link className="dashboard-guide-card" href={publishedContentHref(guide)}>
-        <span className="dashboard-guide-card-icon" aria-hidden="true"><BookOpen size={23} /></span>
-        <span className="dashboard-guide-card-copy">
-          <small className="dashboard-guide-subject">{subject}</small>
+      <Link className={styles.guide} href={publishedContentHref(guide)}>
+        <span className={styles.icon}><BookOpen size={22} aria-hidden /></span>
+        <span>
           <strong>{guide.title}</strong>
+          <small>{subject}</small>
         </span>
-        <span className="dashboard-guide-card-action" aria-hidden="true">Guía de estudio <ArrowRight size={22} /></span>
+        <CaretRight size={18} aria-hidden />
       </Link>
     </li>
   );
@@ -69,48 +70,44 @@ export function DashboardScreen({
       mainClassName="dashboard-main dashboard-study-home"
     >
       <h1 className="sr-only">Inicio</h1>
-      <div className={"dashboard-reference-grid" + (guidedLearningEnabled ? " has-routes" : "")}>
-        <section className="dashboard-resume-section" aria-labelledby="dashboard-resume-title">
-          <div className="section-heading-row"><h2 id="dashboard-resume-title">Seguir leyendo</h2></div>
-          {resumeGuide ? (
-            <Link className="dashboard-resume-card" href={publishedContentHref(resumeGuide)}>
-              <span className="dashboard-resume-art" aria-hidden="true"><BookOpen size={31} /></span>
-              <span className="dashboard-resume-copy">
-                <span className="dashboard-resume-kicker">{guideSubject(resumeGuide, subjects)}</span>
-                <strong>{resumeGuide.title}</strong>
-                <span className="dashboard-resume-action">Continuar lectura <ArrowRight size={18} /></span>
-              </span>
-            </Link>
-          ) : (
-            <Link className="dashboard-resume-empty" href="/guias">
-              <span className="dashboard-resume-empty-icon"><BookOpen aria-hidden="true" size={35} /></span>
-              <span className="dashboard-resume-empty-copy">Descubre una guía para empezar a leer</span>
-              <span className="dashboard-resume-empty-action">Explorar guías <ArrowRight aria-hidden="true" size={20} /></span>
-            </Link>
-          )}
+      <div className={styles.home}>
+        <section className={styles.reading} aria-labelledby="dashboard-resume-title">
+          <h2 id="dashboard-resume-title" className="sr-only">Seguir leyendo</h2>
+          <Link className={styles.banner} href={resumeGuide ? publishedContentHref(resumeGuide) : "/guias"}>
+            <span className={styles.meta}>
+              <BookOpen size={19} aria-hidden />
+              {resumeGuide ? <>Seguir leyendo <span aria-hidden>·</span> {guideSubject(resumeGuide, subjects)}</> : "Guías de estudio"}
+            </span>
+            <strong>{resumeGuide?.title ?? "Elige tu primera lectura"}</strong>
+            <span className={styles.action}>
+              {resumeGuide ? "Continuar lectura" : "Explorar guías"} <ArrowRight size={18} aria-hidden />
+            </span>
+          </Link>
         </section>
-        {guidedLearningEnabled ? <div className="dashboard-route-summaries">
-          <LearningDashboardRoutes home={learningHomeAvailable ? learningHome : null} overview={learningOverview} />
-        </div> : null}
-        <LearningDashboardReview available={learningHomeAvailable} enabled={guidedLearningEnabled} home={learningHome} />
-        <section className="dashboard-section dashboard-recent" aria-labelledby="recent-title">
-        <div className="section-heading-row">
-          <h2 id="recent-title">Agregadas recientemente</h2>
-          <Link href="/guias">Ver todas <ArrowRight aria-hidden="true" size={17} /></Link>
-        </div>
-        {recentGuides.length > 0 ? (
-          <ol className="dashboard-guide-grid">
-            {recentGuides.map((guide) => <GuideCard key={guide.id} guide={guide} subject={guideSubject(guide, subjects)} />)}
-          </ol>
-        ) : (
-          <div className="dynamic-empty-state" role="status">
-            <BookOpen size={30} aria-hidden="true" />
-            <div>
-              <strong>{available ? "Aún no hay guías publicadas." : "No pudimos cargar las guías."}</strong>
-              <span>{available ? "Las nuevas guías aparecerán aquí." : "Intenta actualizar en unos minutos."}</span>
-            </div>
+        {guidedLearningEnabled && (
+          <div className={styles.study}>
+            <LearningDashboardRoutes home={learningHomeAvailable ? learningHome : null} overview={learningOverview} />
+            <LearningDashboardReview available={learningHomeAvailable} home={learningHome} />
           </div>
         )}
+        <section className={styles.recent} aria-labelledby="recent-title">
+          <div className="section-heading-row">
+            <h2 id="recent-title">Guías recientes</h2>
+            <Link href="/guias">Ver todas <ArrowRight aria-hidden="true" size={17} /></Link>
+          </div>
+          {recentGuides.length > 0 ? (
+            <ol className={styles.guides}>
+              {recentGuides.map((guide) => <GuideCard key={guide.id} guide={guide} subject={guideSubject(guide, subjects)} />)}
+            </ol>
+          ) : (
+            <div className="dynamic-empty-state" role="status">
+              <BookOpen size={30} aria-hidden="true" />
+              <div>
+                <strong>{available ? "Aún no hay guías publicadas." : "No pudimos cargar las guías."}</strong>
+                <span>{available ? "Las nuevas guías aparecerán aquí." : "Intenta actualizar en unos minutos."}</span>
+              </div>
+            </div>
+          )}
         </section>
       </div>
 

@@ -13,6 +13,7 @@ import {
   PencilSimpleLine,
   UserCircle,
   ShieldCheck,
+  SidebarSimple,
   X,
 } from "@phosphor-icons/react";
 import { CaretDown } from "@phosphor-icons/react/dist/ssr";
@@ -254,6 +255,7 @@ function ShellChrome({
   const menuTriggerRef = useRef<HTMLButtonElement>(null);
   const sidebarMenuTriggerRef = useRef<HTMLButtonElement>(null);
   const sidebarRef = useRef<HTMLElement>(null);
+  const notificationsRef = useRef<HTMLDivElement>(null);
   const profileMenuRef = useRef<HTMLDivElement>(null);
   const mobileMaterialsRef = useRef<HTMLDivElement>(null);
   useNavigationIntent(!profilePending);
@@ -279,7 +281,9 @@ function ShellChrome({
     accessRoles.includes("coordinator") ||
     accessRoles.includes("content_creator");
   const showRoleManagement = effectiveIsAdministrator;
-  const materialsActive = ["subjects", "flashcards", "quiz"].includes(activeKey);
+  const mobileSelection = mobileMaterialsOpen || ["subjects", "flashcards", "quiz"].includes(activeKey)
+    ? "materials"
+    : activeKey;
   const profileRole = (["administrator", "coordinator", "content_creator", "student"] as const)
     .find((role) => accessRoles.includes(role));
   const administrationItems: NavItem[] = [
@@ -349,7 +353,10 @@ function ShellChrome({
     const desktopMedia = window.matchMedia("(min-width: 961px)");
     const synchronizeViewport = () => {
       setIsDesktopSidebar(desktopMedia.matches);
-      if (desktopMedia.matches) setSidebarOpen(false);
+      if (desktopMedia.matches) {
+        setSidebarOpen(false);
+        setMobileMaterialsOpen(false);
+      }
     };
 
     synchronizeViewport();
@@ -358,22 +365,29 @@ function ShellChrome({
   }, []);
 
   useEffect(() => {
-    if (!profileOpen) return;
-    const closeOutsideProfile = (event: PointerEvent) => {
-      if (event.target instanceof Node && !profileMenuRef.current?.contains(event.target)) {
-        setProfileOpen(false);
+    if (!profileOpen && !notificationsOpen) return;
+    const menu = profileOpen ? profileMenuRef : notificationsRef;
+    const close = () => {
+      setProfileOpen(false);
+      setNotificationsOpen(false);
+    };
+    const closeOutsideMenu = (event: PointerEvent) => {
+      if (event.target instanceof Node && !menu.current?.contains(event.target)) {
+        close();
       }
     };
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setProfileOpen(false);
+      if (event.key !== "Escape") return;
+      close();
+      menu.current?.querySelector("button")?.focus();
     };
-    document.addEventListener("pointerdown", closeOutsideProfile);
+    document.addEventListener("pointerdown", closeOutsideMenu);
     document.addEventListener("keydown", closeOnEscape);
     return () => {
-      document.removeEventListener("pointerdown", closeOutsideProfile);
+      document.removeEventListener("pointerdown", closeOutsideMenu);
       document.removeEventListener("keydown", closeOnEscape);
     };
-  }, [profileOpen]);
+  }, [profileOpen, notificationsOpen]);
 
   useEffect(() => {
     if (!mobileMaterialsOpen) return;
@@ -383,7 +397,9 @@ function ShellChrome({
       }
     };
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setMobileMaterialsOpen(false);
+      if (event.key !== "Escape") return;
+      setMobileMaterialsOpen(false);
+      mobileMaterialsRef.current?.querySelector("button")?.focus();
     };
     document.addEventListener("pointerdown", closeOutsideMaterials);
     document.addEventListener("keydown", closeOnEscape);
@@ -452,7 +468,7 @@ function ShellChrome({
             type="button"
             onClick={togglePrimaryMenu}
           >
-            {menuExpanded
+            {isDesktopSidebar ? <SidebarSimple aria-hidden size={22} /> : menuExpanded
               ? <X aria-hidden="true" size={24} />
               : <List aria-hidden="true" size={25} />}
           </button>
@@ -522,7 +538,7 @@ function ShellChrome({
               title={menuButtonLabel}
               onClick={togglePrimaryMenu}
             >
-              {menuExpanded
+              {isDesktopSidebar ? <SidebarSimple aria-hidden size={23} /> : menuExpanded
                 ? <X aria-hidden="true" size={25} />
                 : <List aria-hidden="true" size={28} />}
             </button>
@@ -539,7 +555,7 @@ function ShellChrome({
             <Link className="topbar-guide-home" href="/dashboard" prefetch={prefetch} aria-label="Ir al inicio" title="Ir al inicio">
               <House aria-hidden="true" size={22} />
             </Link>
-            <div className="topbar-popover-wrap topbar-notification-wrap">
+            <div className="topbar-popover-wrap topbar-notification-wrap" ref={notificationsRef}>
               <button
                 aria-expanded={notificationsOpen}
                 aria-label="Notificaciones"
@@ -619,15 +635,18 @@ function ShellChrome({
         </header>
         <SidebarOverride.Provider value={setReaderCollapsed}>{children}</SidebarOverride.Provider>
         <nav className="mobile-primary-nav" aria-label="Navegación móvil">
-          <Link className={activeKey === "dashboard" ? "is-active" : ""} href="/dashboard" prefetch={prefetch} aria-current={activeKey === "dashboard" ? "page" : undefined} onClick={() => setMobileMaterialsOpen(false)}>
-            <House aria-hidden="true" size={24} weight={activeKey === "dashboard" ? "fill" : "regular"} /><span>Inicio</span>
+          <Link className={mobileSelection === "dashboard" ? "is-active" : ""} href="/dashboard" prefetch={prefetch} aria-current={activeKey === "dashboard" ? "page" : undefined} onClick={() => setMobileMaterialsOpen(false)}>
+            <House aria-hidden="true" size={24} weight={mobileSelection === "dashboard" ? "fill" : "regular"} /><span>Inicio</span>
           </Link>
-          <Link className={activeKey === "guides" ? "is-active" : ""} href="/guias" prefetch={prefetch} aria-current={activeKey === "guides" ? "page" : undefined} onClick={() => setMobileMaterialsOpen(false)}>
-            <BookOpen aria-hidden="true" size={24} weight={activeKey === "guides" ? "fill" : "regular"} /><span>Guías</span>
+          <Link className={mobileSelection === "guides" ? "is-active" : ""} href="/guias" prefetch={prefetch} aria-current={activeKey === "guides" ? "page" : undefined} onClick={() => setMobileMaterialsOpen(false)}>
+            <BookOpen aria-hidden="true" size={24} weight={mobileSelection === "guides" ? "fill" : "regular"} /><span>Guías</span>
           </Link>
-          <div className="mobile-materials-nav" ref={mobileMaterialsRef}>
-            <button className={materialsActive || mobileMaterialsOpen ? "is-active" : ""} type="button" aria-expanded={mobileMaterialsOpen} aria-controls={mobileMaterialsOpen ? "mobile-materials-menu" : undefined} onClick={() => setMobileMaterialsOpen((open) => !open)}>
-              <GraduationCap aria-hidden="true" size={25} weight={materialsActive || mobileMaterialsOpen ? "fill" : "regular"} /><span>Materiales</span>
+          <div className="mobile-materials-nav" ref={mobileMaterialsRef}
+            onBlur={(event) => {
+              if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setMobileMaterialsOpen(false);
+            }}>
+            <button className={mobileSelection === "materials" ? "is-active" : ""} type="button" aria-expanded={mobileMaterialsOpen} aria-controls={mobileMaterialsOpen ? "mobile-materials-menu" : undefined} onClick={() => setMobileMaterialsOpen((open) => !open)}>
+              <GraduationCap aria-hidden="true" size={24} weight={mobileSelection === "materials" ? "fill" : "regular"} /><span>Materiales</span>
             </button>
             {mobileMaterialsOpen && <div className="mobile-materials-menu" id="mobile-materials-menu">
               <Link href="/asignaturas" prefetch={prefetch} onClick={() => setMobileMaterialsOpen(false)}><GraduationCap size={21} aria-hidden="true" />Materias</Link>
@@ -636,8 +655,8 @@ function ShellChrome({
               <Link href="/asignaturas?tipo=flashcards" prefetch={prefetch} onClick={() => setMobileMaterialsOpen(false)}><CardsThree size={21} aria-hidden="true" />Flashcards</Link>
             </div>}
           </div>
-          {guidedLearningEnabled && <Link className={activeKey === "learning" ? "is-active" : ""} href="/aprendizaje" prefetch={prefetch} aria-current={activeKey === "learning" ? "page" : undefined} onClick={() => setMobileMaterialsOpen(false)}>
-            <Path aria-hidden="true" size={25} weight={activeKey === "learning" ? "fill" : "regular"} /><span>Rutas de<br />aprendizaje</span>
+          {guidedLearningEnabled && <Link className={mobileSelection === "learning" ? "is-active" : ""} href="/aprendizaje" prefetch={prefetch} aria-current={activeKey === "learning" ? "page" : undefined} onClick={() => setMobileMaterialsOpen(false)}>
+            <Path aria-hidden="true" size={24} weight={mobileSelection === "learning" ? "fill" : "regular"} /><span>Rutas<span className="sr-only"> de aprendizaje</span></span>
           </Link>}
         </nav>
       </div>

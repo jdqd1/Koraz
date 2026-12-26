@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 240" fill="none">
+  <defs>
+    <linearGradient id="page"><stop stop-color="#f8fcff"/><stop offset=".8" stop-color="#eaf3ff"/><stop offset="1" stop-color="#aec9f8"/></linearGradient>
+    <linearGradient id="fold" x2=".25" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#c9e2ff"/></linearGradient>
+    <path id="sheet" d="M0 0Q48-13 102 24V144Q54 109 0 120Z"/>
+    <path id="spark" d="M0-12Q1-1 10 0Q1 1 0 12Q-1 1-10 0Q-1-1 0-12" fill="#b6edff"/>
+  </defs>
+  <circle cx="208" cy="118" r="108" fill="#fff" opacity=".07"/>
+  <g stroke="#ceeaff" opacity=".25">
+    <circle cx="208" cy="118" r="132"/><circle cx="208" cy="118" r="160"/>
+    <ellipse cx="208" cy="118" rx="201" ry="64" transform="rotate(-22 208 118)"/>
+  </g>
+  <use href="#spark" x="62" y="91"/><use href="#spark" x="331" y="53"/><use href="#spark" x="300" y="188"/>
+  <g transform="translate(96 51) rotate(-9 102 72)">
+    <path fill="#092e97" d="M-15 12Q46 0 102 36Q154 0 219 12V145Q160 133 113 161Q102 170 91 161Q42 133-15 145Z"/>
+    <path fill="#73aeff" d="M-8 6Q48-4 102 31Q156-4 212 6V135Q151 126 102 155Q53 126-8 135Z"/>
+    <use href="#sheet" fill="url(#page)"/>
+    <use href="#sheet" transform="translate(204) scale(-1 1)" fill="url(#fold)"/>
+    <g stroke="#8fb9f4" stroke-width="4" stroke-linecap="round">
+      <path d="M19 27Q48 26 81 42M19 40Q48 39 81 55M19 53Q48 52 81 68M19 66Q37 65 55 71M19 89Q48 88 81 104"/>
+      <path d="M123 94Q155 78 185 79M123 107Q143 97 166 94"/>
+    </g>
+    <path fill="#5898f5" d="M140 30L158 24V40L175 36V54L158 58V74L140 80V63L124 69V51L140 46Z"/>
+    <path fill="#ffbc58" d="M177-3L192-2V35L184 28L177 36Z"/>
+  </g>
+</svg>

@@ -1,61 +1,33 @@
-import type { CSSProperties } from "react";
 import Link from "next/link";
-import { ArrowRight, Check, ClockCounterClockwise } from "@phosphor-icons/react/dist/ssr";
+import { ArrowRight, CheckCircle, ClockCounterClockwise } from "@phosphor-icons/react/dist/ssr";
 import type { LearningHome } from "@cediah/contracts";
+import styles from "../study-home.module.css";
 
-export function LearningDashboardReview({
-  available,
-  enabled,
-  home,
-}: {
+export function LearningDashboardReview({ available, home }: {
   available: boolean;
-  enabled: boolean;
   home: LearningHome | null;
 }) {
-  if (!enabled) return null;
-
-  const dueReviews = available && home ? home.counts.dueReviews : null;
-  const reviewTone = dueReviews === null ? "calm" : dueReviews === 0
-    ? "complete"
-    : dueReviews <= 5 ? "calm" : dueReviews <= 12 ? "active" : dueReviews <= 20 ? "attention" : "urgent";
-  const reviewAngle = dueReviews === null ? 0 : dueReviews === 0
-    ? 360
-    : Math.max(36, Math.min(dueReviews, 20) / 20 * 360);
-  const reviewRingStyle = {
-    "--dashboard-review-angle": `${reviewAngle}deg`,
-  } as CSSProperties;
-
+  const due = available && home ? home.counts.dueReviews : null;
   return (
-    <section aria-labelledby="dashboard-review-title" className="dashboard-review-section">
+    <section aria-labelledby="dashboard-review-title">
       <div className="section-heading-row">
         <h2 id="dashboard-review-title">Repaso</h2>
       </div>
-      <article className="dashboard-review-card" data-tone={reviewTone}>
-        <header className="dashboard-review-heading">
-          <span className="dashboard-review-icon"><ClockCounterClockwise aria-hidden="true" size={24} /></span>
-          <span className="dashboard-review-copy">
-            <strong>Preguntas y tarjetas</strong>
-            <span>{dueReviews === null
-              ? "Consulta el centro de repaso para confirmar tus pendientes."
-              : dueReviews === 0
-                ? "Sin ítems pendientes aquí. Consulta también tus rutas por objetivos."
-                : `${dueReviews} ${dueReviews === 1 ? "ítem pendiente" : "ítems pendientes"}`}</span>
+      <article className={styles.review}>
+        <div className={styles.summary}>
+          <span className={styles.icon}>
+            {due === 0 ? <CheckCircle aria-hidden size={26} weight="duotone" />
+              : <ClockCounterClockwise aria-hidden size={24} />}
           </span>
-          {dueReviews !== null && (
-            <div
-              aria-label={dueReviews === 0 ? "No hay repasos pendientes" : `${dueReviews} repasos pendientes`}
-              className="dashboard-review-ring"
-              role="img"
-              style={reviewRingStyle}
-            >
-              <span aria-hidden="true">
-                {dueReviews === 0 ? <Check size={24} weight="bold" /> : <><strong>{dueReviews}</strong><small>pendientes</small></>}
-              </span>
-            </div>
-          )}
-        </header>
-        <Link className="dashboard-review-button" href="/aprendizaje/repaso">
-          Ver repasos pendientes <ArrowRight aria-hidden="true" size={19} />
+          <div>
+            <strong>Preguntas y tarjetas</strong>
+            <small>{due === null ? "Consulta tus pendientes en el centro de repaso."
+              : due === 0 ? "Sin repasos pendientes aquí"
+              : due === 1 ? "1 repaso pendiente" : `${due} repasos pendientes`}</small>
+          </div>
+        </div>
+        <Link href="/aprendizaje/repaso">
+          {due ? "Ver repasos pendientes" : "Ir al centro de repaso"} <ArrowRight aria-hidden size={18} />
         </Link>
       </article>
     </section>

@@ -115,45 +115,11 @@
   touch-action: auto;
 }
 
-/* The selection glides between destinations while the links stay still. */
 @media (max-width: 960px) {
   .app-shell:has(.published-rich-guide-reader) .app-topbar.app-topbar-simplified {
     gap: 10px;
     padding: 12px;
   }
-  .mobile-primary-nav {
-    --nav-count: 4;
-    --nav-active-index: 0;
-    --nav-active-opacity: 0;
-    isolation: isolate;
-  }
-  .mobile-primary-nav:has(> :last-child:nth-child(3)) { --nav-count: 3; }
-  .mobile-primary-nav:has(> a:nth-child(1).is-active),
-  .mobile-primary-nav:has(> a:nth-child(2).is-active),
-  .mobile-primary-nav:has(> a:nth-child(4).is-active),
-  .mobile-primary-nav:has(> .mobile-materials-nav > button.is-active) { --nav-active-opacity: 1; }
-  .mobile-primary-nav:has(> a:nth-child(2).is-active) { --nav-active-index: 1; }
-  .mobile-primary-nav:has(> a:nth-child(4).is-active) { --nav-active-index: 3; }
-  .mobile-primary-nav:has(> .mobile-materials-nav > button.is-active) { --nav-active-index: 2; }
-  .mobile-primary-nav::before {
-    position: absolute;
-    z-index: 0;
-    top: 5px;
-    bottom: 5px;
-    left: 7px;
-    width: calc((100% - 14px) / var(--nav-count));
-    border-radius: 999px;
-    background: #eaf3ff;
-    content: "";
-    opacity: var(--nav-active-opacity);
-    transform: translateX(calc(var(--nav-active-index) * 100%));
-    transition: transform 360ms cubic-bezier(.22, 1, .36, 1), opacity 180ms ease;
-  }
-  .mobile-primary-nav > a,
-  .mobile-primary-nav > .mobile-materials-nav { position: relative; z-index: 1; }
-  .mobile-primary-nav > a.is-active,
-  .mobile-materials-nav > button.is-active { background: transparent; }
-  .mobile-primary-nav:has(> .mobile-materials-nav > button.is-active) > a.is-active { color: #596b9b; }
 }
 
 /* User details remain opaque, readable, and dismissible. */
@@ -199,10 +165,6 @@
 }
 .app-shell .profile-popover > :is(a, .profile-sign-out):hover { background: #eef3fc; color: #0c43b4; }
 .app-shell .profile-popover > .profile-sign-out { border-top: 1px solid #e8edf5; border-radius: 0 0 11px 11px; }
-
-@media (max-width: 960px) {
-  .mobile-materials-menu { background: #fff; backdrop-filter: none; }
-}
 
 /* Guide navigation and study resources. */
 .topbar-guide-home { display: none; }
@@ -381,7 +343,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .mobile-primary-nav::before,
   .topbar-guide-home,
   .published-rich-guide-outline-links .outline-node-children { transition: none; }
 }

@@ -18,6 +18,7 @@ import "./drive-study-polish.css";
 import "./reference-dashboard.css";
 import "./interface-polish.css";
 import "./guide-workspace.css";
+import "./navigation.css";
 
 const plusJakartaSans = localFont({
   src: [
