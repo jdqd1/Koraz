@@ -24,11 +24,16 @@ El shell parte de --sidebar-width 228px y --topbar-height 86px. Revisar sus exce
 - **Editor.** Agrupar comandos de edición frecuente y separar publicación, borrado y navegación. Diferenciar borrador, guardando, guardado, error y conflicto. Probar recuperación tras fallos. Para decidir qué comandos se pueden ocultar, consultar [Fluent Toolbar](https://fluent2.microsoft.design/components/web/react/core/toolbar/usage).
 - **Administración y estadísticas.** Permitir comparar filas y conservar filtros al regresar. Comprobar alcance de selección, paginación, ausencia de datos, cero y fallos. Decidir entre filtrado inmediato y por lotes con [Carbon Filtering](https://carbondesignsystem.com/patterns/filtering/). Verificar estados de suscripción con datos ficticios sin cargos reales.
 
-## Hallazgos de código pendientes de validación en pantalla
+## Verificación pública · 26 de diciembre de 2026
+
+En [koraz.app](https://koraz.app/) a 1363 × 936 px se comprobó Inicio → Planes → Mensual → Anual. Cambiaron los precios y el destino de registro según el ciclo. No se efectuaron altas ni pagos. La portada y los planes usan azul sobre fondos claros. No deducir su identidad de los tokens vino de la raíz. Revisar siempre estilos locales y computados por superficie. No se probaron áreas autenticadas ni otros anchos.
+
+## Hallazgos
 
 |Impacto estimado|Evidencia|Próxima comprobación|
 |---|---|---|
-|Alto|En [landing-screen.tsx](apps/web/src/components/landing-screen.tsx), footerGroups genera el mismo href #plataforma para Términos, Privacidad, Contacto y ayuda.|Verificar cada destino y conectar únicamente páginas existentes y aprobadas.|
+|Alto|Básico, Pro y Premium muestran los mismos cuatro beneficios con precios distintos. La comparación pública no explica qué se obtiene al subir de nivel.|Contrastar derechos y límites con la oferta vigente. Mostrar diferencias reales o aclarar la finalidad de cada importe. No inventar beneficios.|
+|Alto|En [landing-screen.tsx](apps/web/src/components/landing-screen.tsx), footerGroups genera, también en la web pública, el mismo href #plataforma para Términos, Privacidad, Contacto y ayuda.|Verificar cada destino y conectar únicamente páginas existentes y aprobadas.|
 |Medio|El copyright y la etiqueta de inicio del pie usan «Koras». El README usa «Koraz».|Confirmar nombre legal y comercial antes de corregir textos.|
 |Medio|En globals.css conviven reglas heredadas y posteriores para asignaturas, lectura y herramientas.|Comparar estilos computados por pantalla y ancho antes de consolidar reglas. La coexistencia por sí sola no demuestra un defecto visual.|
 
