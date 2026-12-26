@@ -33,14 +33,15 @@ export function createEditorV2Controller(input: {
     dispatch({ type: "failure", conflict: state.conflict || result.status === 409, notice: v2FailureNotice(result) });
     return false;
   }
-  function confirm(route: V2BoundRouteDefinition) {
+  function confirm(route: V2BoundRouteDefinition, savedRevision?: number) {
     const oldKey = recoveryKey();
     pending = null;
-    dispatch({ type: "confirmed", route, at: now() });
+    dispatch({ type: "confirmed", route, at: now(), savedRevision });
+    if (state.dirty) return;
     try { input.storage?.removeItem(oldKey); } catch { storageAvailable = false; }
     listeners.forEach((listener) => listener());
   }
-  async function save() {
+  async function save(background = false) {
     if (state.operation !== "idle" || state.conflict || !editableV2(state)) return false;
     if (state.confirmed && !state.dirty) return true;
     const serialized = serializeEditorV2(state);
@@ -52,7 +53,8 @@ export function createEditorV2Controller(input: {
     if (!pending || pending.fingerprint !== fingerprint) pending = { key: createKey(), fingerprint, createdPathId: null };
     const request = pending;
     const base = state.confirmed;
-    dispatch({ type: "operation", operation: "saving" });
+    const savedRevision = state.localRevision;
+    dispatch({ type: "operation", operation: background && base ? "autosaving" : "saving" });
     try {
       if (base) {
         const result = await api.save(base.pathId, serialized.body as V2PatchBody, request.key);
@@ -60,7 +62,7 @@ export function createEditorV2Controller(input: {
         if (result.value.route.pathId !== base.pathId || result.value.route.pathVersionId !== base.pathVersionId || result.value.route.editVersion !== base.editVersion + 1) {
           return failure({ ok: false, status: 503, code: "invalid_confirmation" });
         }
-        confirm(result.value.route);
+        confirm(result.value.route, savedRevision);
         return true;
       }
       if (!request.createdPathId) {

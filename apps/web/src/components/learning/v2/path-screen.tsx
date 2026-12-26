@@ -1,3 +1,4 @@
+import { ConceptSummary } from "./concept-summary";
 import Image from "next/image";
 import { ArrowsClockwise, CaretDown, CheckCircle, Exam, Sparkle } from "@phosphor-icons/react/dist/ssr";
 import { covers, routeSignals, stateMatches, type V2Path, type V2State } from "./model";
@@ -31,7 +32,8 @@ function RouteNextStep({ path, state, returnTo }: { path: V2Path; state: V2State
   return <section className={styles.nextStep} aria-label="Acción recomendada">
     {title ? <div className={styles.nextStepHeading}>
       <h2>{title}</h2>
-      {!paused && !review && recommendation?.unit && recommendation.unit.title !== title ? <p>{recommendation.unit.title}</p> : null}
+      {!paused && recommendation?.objective && recommendation.objective.title !== title ? <p>{recommendation.objective.title}</p> :
+        !paused && !review && recommendation?.unit && recommendation.unit.title !== title ? <p>{recommendation.unit.title}</p> : null}
     </div> : null}
     <RouteAction path={path} state={state} returnTo={returnTo} showReason={false} />
     {paused ? <p role="status">La práctica está pausada. Tu historial se conserva.</p>
@@ -125,6 +127,7 @@ export function V2PathScreen({ path, state, focusUnit, returnTo, context, notice
       </div>
     </header>
     {notice ? <p role="status">{notice}</p> : null}
+    {confirmed && path.access === "enrolled" && <ConceptSummary state={confirmed} path={path} />}
     <RouteContent path={path} state={confirmed} focusUnit={focusUnit} returnTo={safe} context={context} />
     {confirmed ? <RouteUpdates state={confirmed} paused={paused} /> : null}
   </article>;

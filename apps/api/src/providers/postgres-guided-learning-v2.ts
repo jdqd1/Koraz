@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { readEditorSourceSectionsV2 } from "../guided-learning/v2/source-sections.js";
 import { learningEventTime } from "../guided-learning/time-zone.js";
 import type { S3ObjectStorage } from "./s3-object-storage.js";
+import { academicResources, referenceKey } from "../guided-learning/v2/concepts.js";
+import type { V2HttpContracts } from "@cediah/contracts";
 import { sql, type Insertable, type Selectable, type Transaction } from "kysely";
 import {
   RoutePackageSchema,
@@ -304,6 +306,12 @@ async function validateImportCatalog(
   assetStorage?: GuidedV2AssetStorage,
 ): Promise<RouteValidationIssue[]> {
   const blockers: RouteValidationIssue[] = [];
+  const references = definition.concepts?.flatMap(item => item.resources) ?? [];
+  const resolved = new Set((await academicResources(transaction, references)).map(referenceKey));
+  for (const [index, concept] of (definition.concepts ?? []).entries()) {
+    if (concept.resources.some(item => !resolved.has(referenceKey(item)))) blockers.push(
+      importIssue("SOURCE_UNRESOLVED", "/concepts/" + index, "El recurso no está disponible.", "Vuelve a vincular el material publicado o su sección."));
+  }
   await v2LockCatalog(transaction, "topic", bindings.topicContentId);
   const topic = await transaction.selectFrom("content_items").selectAll()
     .where("id", "=", bindings.topicContentId).executeTakeFirst();
@@ -520,15 +528,45 @@ async function editorReceipt<T>(transaction: Tx, actorUserId: string, key: strin
 
 export function createPostgresGuidedLearningV2Provider(database: DatabaseClient, options: { now?: () => Date; assetStorage?: GuidedV2AssetStorage } = {}) {
   return {
+    async organizePath(input: { actorUserId: string; canEditAll: boolean; canPublish: boolean; pathId: string } &
+        ReturnType<typeof V2HttpContracts.editorOrganize.body.parse>) {
+      return database.transaction().execute(async transaction => {
+        const path = await transaction.selectFrom("learning_paths").selectAll().where("id", "=", input.pathId).forUpdate().executeTakeFirst();
+        if (!path || (!input.canEditAll && path.created_by !== input.actorUserId)) return { status: "not_found" as const };
+        if (path.published_version_id && !input.canPublish) return { status: "forbidden" as const };
+        const version = await latestVersion(transaction, path.id);
+        const archivedAt = path.archived_at?.toISOString() ?? null;
+        const trashedAt = path.trashed_at?.toISOString() ?? null;
+        if (!version || version.id !== input.versionId || version.edit_version !== input.expectedVersion ||
+            input.archivedAt !== archivedAt || input.trashedAt !== trashedAt ||
+            Boolean(trashedAt) !== (input.action === "recover") ||
+            (input.action === "archive" && archivedAt) || (input.action === "restore" && !archivedAt)) return { status: "conflict" as const };
+        const now = options.now?.() ?? new Date();
+        const updated = await transaction.updateTable("learning_paths").set({
+          archived_at: input.action === "restore" ? null : path.archived_at ?? now,
+          trashed_at: input.action === "trash" ? now : null, updated_at: now,
+        }).where("id", "=", path.id).returning(["archived_at", "trashed_at"]).executeTakeFirstOrThrow();
+        await transaction.insertInto("audit_log").values({
+          action: "learning_path_" + input.action, actor_user_id: input.actorUserId, target_type: "learning_path",
+          target_id: path.id, metadata: { versionId: version.id, previousArchive: archivedAt, previousTrash: trashedAt },
+        }).execute();
+        return { status: "success" as const, value: { archivedAt: updated.archived_at?.toISOString() ?? null, trashedAt: updated.trashed_at?.toISOString() ?? null } };
+      });
+    },
     async listEditorPaths(input: { actorUserId: string; canEditAll: boolean }) {
       const result = await sql<V2EditorPathSummary>`
-        select p.id as "pathId", p.title, t.title as "topicTitle",
+        select p.id as "pathId", v.definition_v2_json->'route'->>'title' as title, t.title as "topicTitle",
+          v.id as "versionId", v.edit_version as "editVersion",
+          jsonb_array_length(v.definition_v2_json->'objectives') as "objectiveCount",
+          jsonb_array_length(v.definition_v2_json->'activities') as "activityCount",
+          to_char(greatest(p.updated_at,v.updated_at) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "updatedAt",
+          to_char(p.trashed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "trashedAt",
           jsonb_array_length(v.definition_v2_json->'units') as "unitCount",
           v.status, v.version_number as "versionNumber",
           to_char(p.archived_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "archivedAt"
         from public.learning_paths p
         join lateral (
-          select status, version_number, policy_version, definition_v2_json
+          select id, edit_version, updated_at, status, version_number, policy_version, definition_v2_json
           from public.learning_path_versions where path_id = p.id
           order by version_number desc limit 1
         ) v on true
@@ -536,14 +574,16 @@ export function createPostgresGuidedLearningV2Provider(database: DatabaseClient,
         where v.policy_version = 'guided-v2.0'
           and (${input.canEditAll} or p.created_by = ${input.actorUserId}::uuid)
         order by p.updated_at desc, p.id
-        limit 200
       `.execute(database);
       return V2EditorWorkspaceResponseSchema.parse({ items: result.rows });
     },
     getEditorSourceSections(input: { actorUserId: string; canEditAll: boolean; resourceRevisionId: string }) {
       return readEditorSourceSectionsV2(database, input);
     },
-    async listEditorSourceCatalog(input: { actorUserId: string; canEditAll: boolean; q?: string; cursor?: string; limit: number }) {
+    async listEditorSourceCatalog(input: { actorUserId: string; canEditAll: boolean; q?: string; scope?: "resources"; cursor?: string; limit: number }) {
+      if (input.scope === "resources") return V2EditorSourceCatalogSchema.parse({
+        topics: [], items: [], nextCursor: null, resources: await academicResources(database, input.q?.trim() ?? ""),
+      });
       let guides = database.selectFrom("content_items").select(["id", "title", "version"])
         .where("kind", "=", "guide").where("status", "!=", "archived")
         .where((eb) => eb.or([eb("status", "=", "published"), eb("author_user_id", "=", input.actorUserId), ...(input.canEditAll ? [eb.val(true)] : [])]))
@@ -819,7 +859,9 @@ export function createPostgresGuidedLearningV2Provider(database: DatabaseClient,
         const value = await boundDefinition(transaction, path, version);
         if (input.enforceAccess) {
           const issues = await validateImportCatalog(transaction, value.definition, value.bindings, input.actorUserId, input.canEditAll, options.assetStorage);
-          if (issues.length) return { status: "invalid", issues };
+          // A retired recommendation must remain removable by the editor.
+          const blocked = issues.filter(issue => !issue.path.startsWith("/concepts/"));
+          if (blocked.length) return { status: "invalid", issues: blocked };
         }
         return { status: "success", value };
       });

@@ -48,7 +48,7 @@ export function RouteContent({ path, state: snapshot, focusUnit, returnTo, conte
   const heading = <div className={styles.activeUnit} data-unit-nav>
     {units.length > 1 ? <button type="button" onClick={() => choose(units[index - 1])} disabled={!index} aria-label="Unidad anterior"><CaretLeft size={19} aria-hidden /></button> : null}
     <div className={styles.selection}>
-      <span className={styles.unitPosition}>Unidad {index + 1} de {units.length}</span>
+      {units.length > 1 && <span className={styles.unitPosition}>Unidad {index + 1} de {units.length}</span>}
       <h2 aria-live="polite" id={`leccion-${selected.key}`} tabIndex={-1} data-unit-key={selected.key}>{selected.title}</h2>
       <UnitMeta unit={selected} state={state} />
     </div>

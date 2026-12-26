@@ -36,7 +36,16 @@ export const RouteAssetSchema = z.strictObject({
   height: z.number().int().positive().nullable(),
 });
 
+const conceptIds = z.array(z.uuid()).max(12).refine(ids => new Set(ids).size === ids.length).optional();
+export const AcademicConceptSchema = z.strictObject({
+  id: z.uuid(), title: z.string().trim().min(1).max(120),
+  resources: z.array(z.strictObject({ contentId: z.uuid(), sectionId: z.uuid().nullable() })).max(8),
+});
+export function conceptName(value: string) {
+  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().replace(/\s+/g, " ").toLowerCase();
+}
 export const RouteObjectiveSchema = z.strictObject({
+  conceptIds,
   key: RouteKeySchema,
   title: Text(240),
   unitKey: RouteKeySchema,
@@ -65,6 +74,7 @@ export const RouteUnitSchema = z.strictObject({
 });
 
 const BaseActivity = z.strictObject({
+  conceptIds,
   displayTitle: z.string().trim().min(1).max(240).optional(),
   key: RouteKeySchema,
   objectiveKey: RouteKeySchema,
@@ -138,6 +148,7 @@ export const RouteEditorialIssueSchema = z.strictObject({
 });
 
 export const RoutePackageSchema = z.strictObject({
+  concepts: z.array(AcademicConceptSchema).max(500).optional(),
   schemaVersion: z.literal("2.0"), packageKey: RouteKeySchema, revision: z.number().int().min(1), locale: z.literal("es"),
   route: z.strictObject({
     slug: z.string().min(1).max(200).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
@@ -151,6 +162,18 @@ export const RoutePackageSchema = z.strictObject({
   activities: z.array(RouteActivitySchema).max(2000), assessments: z.array(RouteAssessmentSchema).max(200),
   reviewPlan: z.strictObject({ objectiveKeys: Keys }),
   editorial: z.strictObject({ notes: z.string().max(10000), unresolvedIssues: z.array(RouteEditorialIssueSchema) }),
+}).superRefine((pkg, ctx) => {
+  const ids = new Set<string>(), names = new Set<string>();
+  for (const [index, item] of (pkg.concepts ?? []).entries()) {
+    const name = conceptName(item.title);
+    if (!name || ids.has(item.id) || names.has(name) || new Set(item.resources.map(r => r.contentId + r.sectionId)).size !== item.resources.length)
+      ctx.addIssue({ code: "custom", path: ["concepts", index], message: "Revisa el concepto o los recursos duplicados." });
+    ids.add(item.id);
+    names.add(name);
+  }
+  for (const kind of ["activities", "objectives"] as const) pkg[kind].forEach((item, index) => {
+    if (item.conceptIds?.some(id => !ids.has(id))) ctx.addIssue({ code: "custom", path: [kind, index, "conceptIds"], message: "Concepto inexistente." });
+  });
 });
 
 export type RoutePackage = z.infer<typeof RoutePackageSchema>;

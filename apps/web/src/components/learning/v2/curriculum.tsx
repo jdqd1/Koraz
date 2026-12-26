@@ -1,3 +1,4 @@
+import { ConceptSummary } from "./concept-summary";
 import { ArrowRight, ArrowSquareOut, ArrowsClockwise, BookOpen, CaretRight, ChatText, Check, CheckCircle, Circle, ClipboardText, FileText, ImageSquare, LinkSimple, ListChecks, LockSimple, PencilSimple, SortAscending, Target } from "@phosphor-icons/react/dist/ssr";
 import { objectiveLabels, type V2Path, type V2State } from "./model";
 import { activityFormats, activityTitle, type CurriculumActivity, type V2Unit } from "./curriculum-model";
@@ -45,6 +46,10 @@ export function UnitActivities({ path, unit, state, returnTo }: { path: V2Path; 
     }
     return <section className={styles.objective} id={`objetivo-${objective.key}`} tabIndex={-1} key={objective.key} aria-label={`Objetivo: ${objective.title}`}>
       <div className={styles.objectiveHeading} data-objective-heading><h3><Target size={18} aria-hidden /> {objective.title}</h3>{unit.objectives.length > 1 ? <span className={styles.objectiveBadge} data-label={status?.label}>{status ? objectiveLabels[status.label] : state ? "Por comprobar" : path.enrollmentId ? "Estado por cargar" : "Por aprender"}</span> : null}</div>
+      {state && !state.completedAt && (path.units.length > 1 || unit.objectives.length > 1) && activities?.length &&
+        activities.some(a => a.required && a.phase !== "remediate") &&
+        activities.filter(a => a.required && a.phase !== "remediate").every(a => ["completed", "dispensed"].includes(progress.get(a.key) ?? "")) ?
+          <ConceptSummary compact path={path} state={state} objectiveKey={objective.key} /> : null}
       {status?.criticalErrorOpen ? <p className={styles.notice}>Hay un concepto esencial por reforzar antes de continuar con las actividades que dependen de él.</p> : null}
       {status?.firstMasteredAt && status.label !== "mastered" ? <p className={styles.note}>Tu aprendizaje anterior se conserva. Ahora toca reforzarlo.</p> : null}
       {blocker?.blockedBy.length ? <div className={styles.help}><strong><LockSimple size={14} aria-hidden />Qué necesitas antes</strong><ul>{blocker.blockedBy.map(key => <li key={key}>{path.units.flatMap(item => item.objectives).find(item => item.key === key)?.title ?? "Completar el objetivo previo"}</li>)}</ul></div> : null}

@@ -80,7 +80,8 @@ test("E01 creates a new persisted v2 draft using UI and keyboard",async({page},i
   await type(page.getByLabel("Título",{exact:true}),`Creación UI T035 ${info.project.name}`);
   const topic = page.getByLabel("Tema del catálogo", { exact: true });
   await topic.selectOption({ label: "Tema T035" });
-  await type(page.getByLabel("Descripción",{exact:true}),"Borrador creado desde cero con fuentes sintéticas.");
+  await press(page.locator("summary").filter({ hasText: "Descripción, disciplina y fuentes" }));
+  await expect(page.getByLabel("Descripción",{exact:true})).toHaveValue(`Creación UI T035 ${info.project.name}`);
   await press(page.getByRole("button",{name:"Añadir fuente",exact:true}));
   const guide = page.getByLabel("Guía del catálogo", { exact: true });
   await guide.selectOption({ label: "Guía T035 · versión 1" });
@@ -89,20 +90,19 @@ test("E01 creates a new persisted v2 draft using UI and keyboard",async({page},i
   await press(sections.getByRole("button", { name: "Fixture", exact: true }));
   await expect(sections.getByLabel("Vista previa de la sección")).toHaveValue("Contenido sintético para comprobar el software.");
   await press(sections.getByRole("button", { name: "Usar esta sección", exact: true }));
-  await press(page.getByRole("tab", { name: "Objetivos", exact: true }));
-  await type(page.getByLabel("Nombre de nueva unidad", { exact: true }), "Unidad desde cero");
-  await press(page.getByRole("button", { name: "Añadir unidad", exact: true }));
   await press(page.getByRole("button", { name: "Añadir objetivo", exact: true }));
   await type(page.getByRole("textbox", { name: "Objetivo de aprendizaje", exact: true }), "Aplicar una relación sintética");
-  await page.getByRole("group",{name:"Fuentes del objetivo"}).getByRole("checkbox").focus();await page.keyboard.press("Space");
-  await press(page.getByRole("tab",{name:"Recorrido",exact:true}));await press(page.getByRole("button",{name:"Añadir actividad",exact:true}));
-  await press(page.getByRole("button", { name: "Estudio", exact: true }));
-  await press(page.getByRole("button", { name: "Crear actividad", exact: true }));
-  await type(page.getByLabel("Consigna", { exact: true }), "Lee el ejemplo sintético.");
-  await type(page.getByRole("textbox", { name: "Contenido de estudio", exact: true }), "Contenido sintético para comprobar el software.");
-  await type(page.getByRole("textbox", { name: "Explicación de la respuesta", exact: true }), "La lectura está registrada; el dominio se comprobará con práctica.");
+  await press(page.locator("summary").filter({hasText:"Conceptos y recursos"}));
+  const concept = page.getByRole("textbox", {name:"Buscar o añadir concepto"});
+  for (const label of ["Arteria maxilar", "Carótida externa"]) {
+    await type(concept, label);
+    await concept.press("Enter");
+  }
+  await page.getByLabel("Reutilizar lectura").selectOption({index:1});
+  await expect(page.getByRole("textbox", { name: "Contenido de estudio", exact: true })).toHaveValue("Contenido sintético para comprobar el software.");
+  await page.getByLabel("Consigna", {exact:true}).fill("Lee el ejemplo sintético.");
   const saved=page.waitForResponse(r=>r.request().method()==="POST" && r.url().endsWith("/api/v2/editor/learning-paths"));
-  await press(page.getByRole("button",{name:"Guardar borrador",exact:true}));
+  await page.getByRole("textbox", { name: "Explicación de la respuesta", exact: true }).fill("La lectura se registra y el dominio se comprobará con práctica.");
   const response=await saved;expect(response.status(),await response.text()).toBe(200);
   const body=await response.json();expect(body.status).toBe("draft");
   const persisted=await server(page,`/v2/editor/learning-paths/${body.pathId}`);expect(persisted.route.definition.objectives).toHaveLength(1);expect(persisted.route.definition.activities).toHaveLength(1);
@@ -114,7 +114,9 @@ test("E01 creates a new persisted v2 draft using UI and keyboard",async({page},i
   });
   expect(activities[0].sourceKeys).toEqual([sources[0].key]);
   expect(activities[0].feedback.sourceKeys).toEqual([sources[0].key]);
-  await expect(page).toHaveURL(new RegExp(`/panel/rutas/${body.pathId}`));await page.reload();await expect(page.getByRole("heading",{name:`Creación UI T035 ${info.project.name}`,exact:true})).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/panel/rutas/${body.pathId}`));await page.reload();await expect(page.getByLabel("Título",{exact:true})).toHaveValue(`Creación UI T035 ${info.project.name}`);
+  expect(persisted.route.definition.objectives[0].conceptIds).toHaveLength(2);
+  expect(persisted.route.definition.objectives[0].sourceKeys).toEqual([sources[0].key]);
 });
 
 test("E02 editorial preview has no learner effects, then publishes with current approval",async({page},info)=>{
@@ -125,7 +127,7 @@ test("E02 editorial preview has no learner effects, then publishes with current 
   await page.getByRole("button",{name:"Guardar borrador",exact:true}).click();
   await expect.poll(async()=>(await server(page,`/v2/editor/learning-paths/${f.pathId}`)).route.definition.route.title).toBe(`Ruta corregida T042 ${info.project.name}`);
   await page.reload();await expect(title).toHaveValue(`Ruta corregida T042 ${info.project.name}`);
-  await page.getByRole("tab",{name:"Revisión",exact:true}).click();
+  await page.getByRole("tab",{name:"Publicar",exact:true}).click();
   const before=await server(page,"/__test/counts");const learnerRequests:string[]=[];
   page.on("request",r=>{if(r.url().includes("/api/v2/guided-learning/"))learnerRequests.push(r.url());});
   await page.getByRole("button",{name:"Abrir vista previa",exact:true}).click();

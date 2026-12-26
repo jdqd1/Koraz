@@ -388,9 +388,17 @@ async function readPathDetail(
       .where("path_id", "=", path.id)
       .executeTakeFirst()
     : undefined;
+  return assemblePath(path, version, topic, unitRows, stepRows, optionRows, enrollment);
+}
+
+function assemblePath(path: PathRow, version: VersionRow, topic: { id: string; title: string },
+  unitRows: Selectable<CediahDatabase["learning_path_units"]>[],
+  stepRows: Selectable<CediahDatabase["learning_path_steps"]>[],
+  optionRows: Selectable<CediahDatabase["learning_step_options"]>[], enrollment?: EnrollmentRow) {
   const policy = version.policy_json as Record<string, unknown>;
 
   return LearningPathDetailSchema.parse({
+    updatedAt: toIso(path.updated_at), trashedAt: path.trashed_at ? toIso(path.trashed_at) : null,
     archivedAt: path.archived_at ? toIso(path.archived_at) : null,
     coverKey: LearningCoverKeySchema.parse(path.cover_key),
     createdBy: path.created_by,
@@ -933,15 +941,40 @@ export function createPostgresGuidedLearningProvider(
     },
 
     async listEditorPaths(input) {
-      const rows = await database.selectFrom("learning_paths").selectAll()
-        .$if(!input.canEditAll, (query) => query.where("created_by", "=", input.actorUserId))
-        .orderBy("updated_at", "desc").limit(200).execute();
-      const paths: LearningPathDetail[] = [];
-      for (const path of rows) {
-        const version = await latestVersion(database, path.id);
-        if (version && version.policy_version !== "guided-v2.0") paths.push(await readPathDetail(database, path, version));
-      }
-      return paths;
+      const rows = await database.selectFrom("learning_paths")
+        .$if(!input.canEditAll, query => query.where("created_by", "=", input.actorUserId))
+        .innerJoinLateral(eb => eb.selectFrom("learning_path_versions").select(["id", "policy_version"])
+          .whereRef("path_id", "=", "learning_paths.id").orderBy("version_number", "desc").limit(1).as("latest"), join => join.onTrue())
+        .innerJoin("content_items as topic", "topic.id", "learning_paths.topic_content_id")
+        .where("latest.policy_version", "!=", "guided-v2.0")
+        .selectAll("learning_paths").select(["topic.title as topicTitle", "latest.id as versionId"])
+        .orderBy("learning_paths.updated_at", "desc").execute();
+      if (!rows.length) return [];
+      const ids = rows.map(row => row.versionId);
+      const [versions, units, steps, options] = await Promise.all([
+        database.selectFrom("learning_path_versions").selectAll().where("id", "in", ids).execute(),
+        database.selectFrom("learning_path_units").selectAll().where("path_version_id", "in", ids).orderBy("position").execute(),
+        database.selectFrom("learning_path_steps").selectAll().where("path_version_id", "in", ids).orderBy("position").execute(),
+        database.selectFrom("learning_step_options").selectAll().where("path_version_id", "in", ids)
+          .where("projection", "in", ["guide", "quiz", "flashcards"]).orderBy("position").execute(),
+      ]);
+      const byVersion = new Map(versions.map(row => [row.id, row]));
+      const group = <T extends { path_version_id: string }>(items: T[]) => {
+        const map = new Map<string, T[]>();
+        for (const item of items) {
+          const bucket = map.get(item.path_version_id);
+          if (bucket) bucket.push(item);
+          else map.set(item.path_version_id, [item]);
+        }
+        return map;
+      };
+      const groupedUnits = group(units), groupedSteps = group(steps), groupedOptions = group(options);
+      return rows.flatMap(row => {
+        const version = byVersion.get(row.versionId);
+        if (!version) return [];
+        return [assemblePath(row, version, { id: row.topic_content_id, title: row.topicTitle },
+          groupedUnits.get(version.id) ?? [], groupedSteps.get(version.id) ?? [], groupedOptions.get(version.id) ?? [])];
+      });
     },
 
     async listEditorResources(input) {

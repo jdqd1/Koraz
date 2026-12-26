@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import Fastify from "fastify";
 import { Kysely, PostgresAdapter, PostgresIntrospector, PostgresQueryCompiler, type CompiledQuery, type DatabaseConnection, type QueryResult } from "kysely";
 import type { PGlite } from "@electric-sql/pglite";
@@ -19,6 +20,9 @@ describe("T024 editorial source catalogue", () => {
   const legacy = { title: "Guía conservada", originalDocumentSha256: "c".repeat(64), text: "# Guía conservada\n\n## Primera sección\n\nFragmento original.\n\n```text\n## Esto no es otra sección\n```\n\n## Segunda sección\n\nOtro fragmento original." };
   beforeAll(async () => {
     pg = await createGuidedV2Database();
+    await pg.exec(await readFile(new URL("../../../database/migrations/0043_learning_path_trash.sql", import.meta.url), "utf8"));
+    // The isolated schema stops at 0035, before the subscription column of 0042.
+    await pg.exec("alter table public.content_items add column requires_subscription boolean not null default false");
     const connection: DatabaseConnection = { async executeQuery<R>(query: CompiledQuery): Promise<QueryResult<R>> { const result = await pg.query<R>(query.sql, [...query.parameters]); return { rows: result.rows, numAffectedRows: BigInt(result.affectedRows ?? 0) }; }, async *streamQuery<R>(): AsyncIterableIterator<QueryResult<R>> { yield { rows: [] }; } };
     db = new Kysely<CediahDatabase>({ dialect: { createAdapter: () => new PostgresAdapter(), createIntrospector: (d) => new PostgresIntrospector(d), createQueryCompiler: () => new PostgresQueryCompiler(), createDriver: () => ({ acquireConnection: async () => connection, beginTransaction: async () => { await pg.exec("begin"); }, commitTransaction: async () => { await pg.exec("commit"); }, rollbackTransaction: async () => { await pg.exec("rollback"); }, destroy: async () => {}, init: async () => {}, releaseConnection: async () => {} }) } });
     await pg.query("insert into auth_users(id,name,email) values($1,'Editor','t024@example.test'),($2,'Other','other-t024@example.test')", [v2Id(1), v2Id(2)]);
@@ -48,6 +52,16 @@ describe("T024 editorial source catalogue", () => {
     expect(catalog.topics).toEqual([{ id: v2Id(20), title: "Tema propio" }]);
     expect(JSON.stringify(catalog)).not.toContain(payload.content.sections[0]!.body);
     expect((await pg.query("select count(*)::int n from learning_resource_revisions")).rows).toEqual(before);
+  });
+  it("finds specific sections without disclosing private or premium resources", async () => {
+    const input = { actorUserId: v2Id(1), canEditAll: true, scope: "resources" as const, limit: 1 };
+    await pg.query("insert into guide_sections(content_item_id,anchor,heading,heading_key,node_path,ordinal,level) values($1,'arteria-maxilar','Arteria maxilar','arteria maxilar','0',0,2)", [v2Id(10)]);
+    const catalog = await provider.listEditorSourceCatalog({ ...input, q: "maxilar" });
+    expect(catalog.resources).toMatchObject([{ contentId: v2Id(10), anchor: "arteria-maxilar" }]);
+    expect((await provider.listEditorSourceCatalog({ ...input, q: "privada" })).resources).toEqual([]);
+    await pg.query("update content_items set requires_subscription=true where id=$1", [v2Id(10)]);
+    expect((await provider.listEditorSourceCatalog({ ...input, q: "maxilar" })).resources).toEqual([]);
+    await pg.query("update content_items set requires_subscription=false where id=$1", [v2Id(10)]);
   });
   it("paginates deterministically and filters a literal search; reviewer can read private guides", async () => {
     const first = await provider.listEditorSourceCatalog({ actorUserId: v2Id(1), canEditAll: false, limit: 2 });

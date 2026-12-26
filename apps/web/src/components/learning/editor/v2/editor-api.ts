@@ -25,6 +25,9 @@ export function createEditorV2Api(fetcher: typeof fetch = fetch) {
   }
   const root = "/api/v2/editor/learning-paths";
   return {
+    organize(pathId: string, body: z.infer<typeof V2HttpContracts.editorOrganize.body>) {
+      return request(root + "/" + encodeURIComponent(pathId) + "/organize", V2HttpContracts.editorOrganize.response, "POST", body, crypto.randomUUID());
+    },
     get(pathId: string) { return request(`${root}/${encodeURIComponent(pathId)}`, V2HttpContracts.editorGet.response); },
     create(body: V2CreateBody, key: string) { return request(root, V2HttpContracts.editorCreate.response, "POST", body, key); },
     save(pathId: string, body: V2PatchBody, key: string) { return request(`${root}/${encodeURIComponent(pathId)}`, V2HttpContracts.editorPatch.response, "PATCH", body, key); },
@@ -38,6 +41,7 @@ export function createEditorV2Api(fetcher: typeof fetch = fetch) {
 }
 export type EditorV2Api = ReturnType<typeof createEditorV2Api>;
 export function v2FailureNotice(failure: V2EditorFailure) {
+  if (failure.issues?.some(issue => issue.path.startsWith("/concepts/"))) return "Un recurso de repaso ya no está disponible. Revisa los conceptos vinculados.";
   if (failure.status === 409) return "La ruta cambió en otra sesión. Tus cambios locales están conservados; descarga una copia antes de abrir la versión guardada.";
   if (failure.status === 401) return "La sesión venció. Tus cambios siguen aquí; inicia sesión y vuelve a guardar.";
   if (failure.status === 403) return "Esta cuenta no tiene permiso para guardar la ruta.";

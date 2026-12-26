@@ -11,6 +11,7 @@ import type { EditorApi } from "./editor-api";
 import { useRouteEditor } from "./use-route-editor";
 
 export type LearningRouteEditorProps = {
+  view?: string;
   actorUserId: string;
   canPublish: boolean;
   canReview: boolean;
@@ -27,7 +28,7 @@ export type LearningRouteEditorProps = {
 
 export function LearningRouteEditor(props: LearningRouteEditorProps) {
   if (props.initialPath && "engineVersion" in props.initialPath) {
-    return <EditorShellV2 actorUserId={props.actorUserId} canReview={props.canReview} canPublish={props.canPublish} key={`${props.actorUserId}:${props.initialPath.pathId}:${props.initialPath.pathVersionId}`} replaceUrl={props.replaceUrl} route={props.initialPath} transport={props.v2Transport} />;
+    return <EditorShellV2 view={props.view} actorUserId={props.actorUserId} canReview={props.canReview} canPublish={props.canPublish} key={`${props.actorUserId}:${props.initialPath.pathId}:${props.initialPath.pathVersionId}`} replaceUrl={props.replaceUrl} route={props.initialPath} transport={props.v2Transport} />;
   }
   if (!props.initialPath && props.initialV2Draft) {
     return <EditorShellV2 actorUserId={props.actorUserId} canReview={props.canReview} canPublish={props.canPublish} draft={props.initialV2Draft} key={`${props.actorUserId}:new:v2`} replaceUrl={props.replaceUrl} transport={props.v2Transport} />;

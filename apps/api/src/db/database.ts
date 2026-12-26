@@ -281,6 +281,7 @@ export interface LearningResourceRevisionTable {
 }
 
 export interface LearningPathTable {
+  trashed_at?: NullableTimestamp;
   archived_at: NullableTimestamp;
   cover_asset_id: string | null;
   cover_key: LearningCoverKey | null;

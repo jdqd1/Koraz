@@ -78,7 +78,7 @@ export function ObjectivesV2({ draft, disabled, onChange, issues = [] }: FormPro
             })} />
             <span>{sourceLabelV2(pkg.sources, source)}{source.locator.heading && !source.title.includes(source.locator.heading) ? <small>{source.locator.heading}</small> : null}</span>
           </label>)}
-          {!pkg.sources.length ? <p className={styles.fieldHint}>Añade una fuente en Datos y fuentes.</p> : null}
+          {!pkg.sources.length ? <p className={styles.fieldHint}>Añade una fuente en Contenido.</p> : null}
           {objective.sourceKeys.some(key => !pkg.sources.some(source => source.key === key)) ? <p role="alert" className={styles.fieldError}>Hay una fuente ausente. <button className={styles.textButton} type="button" onClick={() => patch(objective.key, { sourceKeys: objective.sourceKeys.filter(key => pkg.sources.some(source => source.key === key)) })}>Retirar referencias ausentes</button></p> : null}
         </fieldset>
       </EditorDisclosureV2>

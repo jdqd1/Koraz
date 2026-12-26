@@ -149,7 +149,7 @@ export function createEditorPreviewSimulator(packageInput: unknown, profile: z.i
 }
 
 type ImportProvider = Pick<ReturnType<typeof createPostgresGuidedLearningV2Provider>,
-  "validateImport" | "commitImport" | "exportPath" | "validatePath" | "transitionPath" | "createVersion"> & Partial<Pick<ReturnType<typeof createPostgresGuidedLearningV2Provider>, "createDraft" | "getEditorPath" | "saveDraft" | "previewPath" | "previewImage" | "convertV1" | "listEditorSourceCatalog" | "getEditorSourceSections" | "listEditorPaths">>;
+  "validateImport" | "commitImport" | "exportPath" | "validatePath" | "transitionPath" | "createVersion"> & Partial<Pick<ReturnType<typeof createPostgresGuidedLearningV2Provider>, "createDraft" | "getEditorPath" | "saveDraft" | "previewPath" | "previewImage" | "convertV1" | "listEditorSourceCatalog" | "getEditorSourceSections" | "listEditorPaths" | "organizePath">>;
 export type GuidedV2EditorProvider = ImportProvider;
 
 /** Exported separately so the v2 registration can be connected without changing v1 routes. */
@@ -221,6 +221,22 @@ export async function registerGuidedV2EditorImportRoutes(app: FastifyInstance, d
     if (!request.url.startsWith("/v2/editor/learning-paths")) return;
     reply.header("Cache-Control", "private, no-store");
     if (error.message === "Origin not allowed") error.statusCode = 403;
+  });
+  app.post(V2HttpContracts.editorOrganize.path, async (request, reply) => {
+    reply.header("Cache-Control", "private, no-store");
+    const actor = await resolveGuidedUser(request, dependencies.identityProvider);
+    if (actor.kind !== "authenticated") return sendGuidedUserError(actor, reply);
+    if (!dependencies.contentProvider || !dependencies.provider?.organizePath) return reply.status(503).send({ error: "learning_unavailable" });
+    const endpoint = V2HttpContracts.editorOrganize;
+    const params = endpoint.params.safeParse(request.params), body = endpoint.body.safeParse(request.body);
+    if (!params.success || !body.success || !z.uuid().safeParse(request.headers["idempotency-key"]).success)
+      return reply.status(400).send({ error: "invalid_request" });
+    const capabilities = getContentCapabilities(await dependencies.contentProvider.getRoles(actor.user.id));
+    if (!capabilities.canCreate && !capabilities.canEditAll) return reply.status(403).send({ error: "forbidden" });
+    const result = await dependencies.provider.organizePath({ ...body.data, pathId: params.data.id, actorUserId: actor.user.id,
+      canEditAll: capabilities.canEditAll, canPublish: capabilities.canPublish });
+    if (result.status !== "success") return reply.status(result.status === "not_found" ? 404 : result.status === "forbidden" ? 403 : 409).send({ error: result.status });
+    return reply.send(endpoint.response.parse(result.value));
   });
   app.get("/v2/editor/learning-paths", async (request, reply) => {
     reply.header("Cache-Control", "private, no-store");

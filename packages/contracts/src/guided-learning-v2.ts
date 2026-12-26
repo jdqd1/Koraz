@@ -40,7 +40,12 @@ export const V2BindingsSchema = z.strictObject({
 });
 
 /** Editorial metadata only. A null revision cannot be used as a source binding. */
+export const AcademicResourceSchema = z.strictObject({
+  contentId: Id, title: z.string(), kind: z.enum(["guide", "quiz", "flashcards"]), slug: z.string(),
+  sectionId: Id.nullable(), heading: z.string().nullable(), anchor: z.string().nullable(),
+});
 export const V2EditorSourceCatalogSchema = z.strictObject({
+  resources: z.array(AcademicResourceSchema).max(100).optional(),
   topics: z.array(z.strictObject({ id: Id, title: z.string().min(1).max(500) })).max(500),
   items: z.array(z.strictObject({
     sourceContentId: Id, title: z.string().min(1).max(500), sourceVersion: Version,
@@ -260,7 +265,14 @@ export const V2MaintenanceSchema = z.strictObject({
     missingObjectiveKeys: Keys, availableAfter: Timestamp.nullable(), requiredXp: z.number().int().nonnegative().optional(),
     remainingXp: z.number().int().nonnegative().optional() })).optional(),
 });
+export const ConceptReportSchema = z.strictObject({
+  title: z.string(), objectiveKeys: Keys,
+  level: z.enum(["unrated", "priority", "review", "developing", "mastered"]),
+  practiceKey: RouteKeySchema.optional(), recurring: z.boolean(), suggestion: z.string().nullable(),
+  resource: AcademicResourceSchema.pick({ title: true, kind: true, slug: true, heading: true, anchor: true }).nullable(),
+});
 export const V2RouteStateSchema = z.strictObject({
+  concepts: z.array(ConceptReportSchema).optional(),
   engineVersion: V2EngineVersionSchema, enrollmentId: V2EnrollmentIdSchema,
   pathVersionId: V2PathVersionIdSchema, rowVersion: Version,
   completedActivities: z.number().int().nonnegative(), dispensedActivities: z.number().int().nonnegative(),
@@ -403,13 +415,17 @@ const route = <M extends "GET" | "POST" | "PATCH", P extends z.ZodType, Q extend
 
 /** One entry per HTTP route in Â§8.10; request parts and response remain separately typed. */
 export const V2HttpContracts = {
-  editorSourceCatalog: route("GET", "/v2/editor/learning-paths/source-catalog", Empty, z.strictObject({ q: z.string().max(120).optional(), cursor: Id.optional(), limit: z.coerce.number().int().min(1).max(100).default(24) }), Empty, V2EditorSourceCatalogSchema),
+  editorSourceCatalog: route("GET", "/v2/editor/learning-paths/source-catalog", Empty, z.strictObject({ scope: z.literal("resources").optional(), q: z.string().max(120).optional(), cursor: Id.optional(), limit: z.coerce.number().int().min(1).max(100).default(24) }), Empty, V2EditorSourceCatalogSchema),
   importValidate: route("POST", "/v2/editor/learning-paths/imports/validate", Empty, Empty, PackageAndBindings.extend({ targetPathId: V2PathIdSchema.nullable(), expectedVersion: NullableVersion }).strict(), z.strictObject({ importId: V2ImportIdSchema, hash: Hash, expiresAt: Timestamp, issues: z.array(V2IssueSchema), diff: z.array(z.strictObject({ path: z.string(), before: z.unknown(), after: z.unknown() })), readyToImport: z.boolean() })),
   importCommit: route("POST", "/v2/editor/learning-paths/imports/:id/commit", ImportParams, Empty, z.strictObject({ hash: Hash, expectedVersion: NullableVersion }), DraftResponse),
   editorCreate: route("POST", "/v2/editor/learning-paths", Empty, Empty, PackageAndBindings, DraftResponse),
   editorGet: route("GET", "/v2/editor/learning-paths/:id", PathParams, Empty, Empty, BoundResponse),
   editorPatch: route("PATCH", "/v2/editor/learning-paths/:id", PathParams, Empty, PackageAndBindings.extend({ expectedVersion: Version }).strict(), BoundResponse),
   editorValidate: route("POST", "/v2/editor/learning-paths/:id/validate", PathParams, Empty, ExpectedVersion, IssuesResponse),
+  editorOrganize: route("POST", "/v2/editor/learning-paths/:id/organize", PathParams, Empty, z.strictObject({
+    action: z.enum(["archive", "restore", "trash", "recover"]), versionId: Id, expectedVersion: Version,
+    archivedAt: Timestamp.nullable(), trashedAt: Timestamp.nullable(),
+  }), z.strictObject({ archivedAt: Timestamp.nullable(), trashedAt: Timestamp.nullable() })),
   editorTransition: route("POST", "/v2/editor/learning-paths/:id/transition", PathParams, Empty, z.strictObject({ status: LearningPathStatusSchema, expectedVersion: Version, reviewNote: MaybeText }), BoundResponse),
   editorVersion: route("POST", "/v2/editor/learning-paths/:id/versions", PathParams, Empty, z.strictObject({ expectedVersion: Version, releaseNotes: MaybeText }), DraftResponse),
   editorExport: route("GET", "/v2/editor/learning-paths/:id/export", PathParams, Empty, Empty, z.strictObject({ package: RoutePackageSchema, bindings: V2BindingsSchema })),

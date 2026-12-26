@@ -76,7 +76,7 @@ export function diffRoutePackages(before: RoutePackage | null, after: RoutePacka
     for (const key of new Set([...previous.keys(), ...next.keys()])) compare(`/${collection}/${key}`, previous.get(key), next.get(key));
     compare(`/${collection}/@order`, before?.[collection].map((item) => item.key), after[collection].map((item) => item.key));
   }
-  for (const field of ["schemaVersion", "packageKey", "revision", "locale", "policyVersion", "reviewPlan", "editorial"] as const) {
+  for (const field of ["schemaVersion", "packageKey", "revision", "locale", "policyVersion", "reviewPlan", "editorial", "concepts"] as const) {
     compare(`/${field}`, before?.[field], after[field]);
   }
   return diff;

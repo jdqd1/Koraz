@@ -2,11 +2,11 @@ import { RoutePackageSchema, V2BindingsSchema, V2BoundRouteDefinitionSchema, typ
 import { z } from "zod";
 
 export const editorV2Sections = [
-  { key: "sources", label: "Datos y fuentes" },
-  { key: "objectives", label: "Objetivos" },
-  { key: "journey", label: "Recorrido" },
-  { key: "assessment", label: "Evaluación y repaso" },
-  { key: "review", label: "Revisión" },
+  { key: "sources", label: "Contenido" },
+  { key: "objectives", label: "Unidades y requisitos" },
+  { key: "journey", label: "Banco de actividades" },
+  { key: "assessment", label: "Evaluar y repasar" },
+  { key: "review", label: "Publicar" },
 ] as const;
 export type EditorV2Section = typeof editorV2Sections[number]["key"];
 export type EditorV2Draft = { package: RoutePackage; bindings: z.infer<typeof V2BindingsSchema> };
@@ -25,7 +25,7 @@ export type EditorV2State = {
   dirty: boolean;
   localRevision: number;
   section: EditorV2Section;
-  operation: "idle" | "saving" | "loading";
+  operation: "idle" | "saving" | "autosaving" | "loading";
   conflict: boolean;
   notice: string;
 };

@@ -1,202 +1,154 @@
 "use client";
 
-import type { LearningPathDetail, LearningPathStatus, V2EditorPathSummary } from "@cediah/contracts";
-import { Archive, ArrowCounterClockwise, Trash } from "@phosphor-icons/react";
+import { conceptName, type LearningPathDetail, type LearningPathStatus, type V2EditorPathSummary } from "@cediah/contracts";
+import { DotsThree, MagnifyingGlass, Plus } from "@phosphor-icons/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState, type RefObject } from "react";
-import { editorApi, type EditorApi } from "./editor-api";
+import { useRef, useState } from "react";
+import { editorApi } from "./editor-api";
+import { editorDraftFromDetail, makeSlug } from "./editor-model";
 import { EditorAlertDialog } from "./editor-dialog";
+import { RoutePreview } from "./route-preview";
+import { createEditorV2Api } from "./v2/editor-api";
 import styles from "./route-editor.module.css";
+import ui from "./v2/studio.module.css";
 
-const statusLabels: Record<LearningPathStatus, string> = {
-  approved: "Aprobada",
-  archived: "Archivada",
-  changes_requested: "Cambios solicitados",
-  draft: "Borrador",
-  in_review: "En revisión",
-  published: "Publicada",
+const labels: Record<LearningPathStatus, string> = {
+  approved: "Aprobada", archived: "Archivada", changes_requested: "Cambios solicitados",
+  draft: "Borrador", in_review: "En revisión", published: "Publicada",
 };
+const dateFormat = new Intl.DateTimeFormat("es-VE", { day: "numeric", month: "short", year: "numeric", timeZone: "America/Caracas" });
+const actions = { archive: "Archivar", restore: "Desarchivar", trash: "Eliminar", recover: "Recuperar" };
+type Action = keyof typeof actions;
+type Row = V2EditorPathSummary & { legacy?: LearningPathDetail };
 
-type RouteActionTarget = {
-  action: "archive" | "delete" | "restore";
-  path: LearningPathDetail;
-  returnFocusRef: RefObject<HTMLButtonElement | null>;
-};
-
-function visibleStatus(path: LearningPathDetail) {
-  if (path.archivedAt) return "Archivada";
-  if (path.version.status === "draft" && path.version.number > 1) return "Borrador de ruta publicada";
-  return statusLabels[path.version.status];
+function legacyRow(path: LearningPathDetail): Row {
+  return { pathId: path.id, versionId: path.version.id, editVersion: path.version.editVersion,
+    title: path.title, topicTitle: path.topic.title, unitCount: path.version.units.length,
+    activityCount: path.version.units.reduce((n, u) => n + u.steps.length, 0),
+    objectiveCount: path.version.units.reduce((n, u) => n + u.objectives.length, 0),
+    status: path.version.status, versionNumber: path.version.number, updatedAt: path.updatedAt,
+    archivedAt: path.archivedAt, trashedAt: path.trashedAt, legacy: path };
 }
 
-function deleteFailureMessage(errorCode: string, status: number) {
-  if (errorCode === "version_conflict") {
-    return "La ruta cambió mientras intentabas borrarla. Actualiza la página y vuelve a intentarlo.";
-  }
-  if (status === 409) {
-    return "La ruta cambió o tiene referencias pendientes. Actualiza la página y vuelve a intentarlo.";
-  }
-  if (status === 403) return "No tienes permiso para borrar esta ruta.";
-  if (status === 404) return "La ruta ya no existe o no está disponible para tu cuenta.";
-  return "No pudimos borrar la ruta. Tu contenido sigue intacto; inténtalo de nuevo.";
-}
-
-function archiveFailureMessage(errorCode: string, status: number) {
-  if (errorCode === "version_conflict") {
-    return "La ruta cambió mientras intentabas archivarla. Actualiza la página y vuelve a intentarlo.";
-  }
-  if (status === 403) return "No tienes permiso para archivar esta ruta.";
-  if (status === 404) return "La ruta ya no existe o no está disponible para tu cuenta.";
-  if (status === 409) return "La ruta no se puede archivar en su estado actual.";
-  return "No pudimos archivar la ruta. No se cambió ningún dato; inténtalo de nuevo.";
-}
-
-function restoreFailureMessage(errorCode: string, status: number) {
-  if (errorCode === "version_conflict") return "La ruta cambió mientras intentabas restaurarla. Actualiza la página y vuelve a intentarlo.";
-  if (status === 403) return "No tienes permiso para restaurar esta ruta.";
-  if (status === 404) return "La ruta ya no existe o no está disponible para tu cuenta.";
-  if (status === 409) return "La ruta ya no está archivada o no tiene una versión publicada para restaurar.";
-  return "No pudimos restaurar la ruta. Inténtalo de nuevo.";
-}
-
-export function LearningPathsEditorIndex({
-  canArchive = false,
-  paths: initialPaths,
-  v2Paths = [],
-  v2Unavailable = false,
-  transport = editorApi,
-}: {
-  canArchive?: boolean;
-  paths: LearningPathDetail[];
-  v2Paths?: V2EditorPathSummary[];
-  v2Unavailable?: boolean;
-  transport?: Pick<EditorApi, "deletePath" | "transition">;
-}) {
-  const router = useRouter();
-  const [paths, setPaths] = useState(initialPaths);
-  const [actionTarget, setActionTarget] = useState<RouteActionTarget | null>(null);
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const [message, setMessage] = useState("");
-  const actionButtonRefs = useRef(new Map<string, HTMLButtonElement>());
-
-  async function performSelectedAction() {
-    if (!actionTarget || busyId) return;
-    const { action, path: selected } = actionTarget;
-    setBusyId(selected.id);
-    setMessage("");
-    if (action === "delete") {
-      const result = await transport.deletePath(selected.id, selected.version.editVersion);
-      if (result.ok) {
-        setPaths((current) => current.filter((path) => path.id !== selected.id));
-        setMessage(`Se eliminó la ruta «${selected.title}» y su progreso de las cuentas inscritas.`);
-        router.refresh();
-      } else {
-        setMessage(deleteFailureMessage(result.errorCode, result.status));
-      }
-    } else {
-      const result = await transport.transition(selected.id, selected.version.editVersion, action === "restore" ? "restored" : "archived");
-      if (result.ok) {
-        setPaths((current) => current.map((path) => path.id === selected.id ? result.value : path));
-        setMessage(action === "restore"
-          ? `Se restauró la ruta «${selected.title}». Su versión publicada vuelve a estar disponible.`
-          : `Se archivó la ruta «${selected.title}». El progreso existente se conserva.`);
-        router.refresh();
-      } else {
-        setMessage(action === "restore"
-          ? restoreFailureMessage(result.errorCode, result.status)
-          : archiveFailureMessage(result.errorCode, result.status));
+export function duplicateLegacy(path: LearningPathDetail) {
+  const draft = editorDraftFromDetail(path);
+  draft.title = ("Copia de " + path.title).slice(0, 200);
+  draft.slug = makeSlug(draft.title, crypto.randomUUID());
+  const ids = new Map(draft.definition.units.flatMap(u => u.objectives.map(o => [o.id, crypto.randomUUID()] as const)));
+  const remap = (key: string) => ids.get(key) ?? key;
+  for (const unit of draft.definition.units) {
+    unit.id = crypto.randomUUID();
+    for (const objective of unit.objectives) objective.id = remap(objective.id);
+    for (const step of unit.steps) {
+      step.id = crypto.randomUUID();
+      step.objectiveIds = step.objectiveIds.map(remap);
+      for (const option of step.options) {
+        option.id = crypto.randomUUID();
+        option.rewardIdentity = crypto.randomUUID();
+        for (const mapping of option.config.objectiveMappings) mapping.objectiveIds = mapping.objectiveIds.map(remap);
       }
     }
-    setBusyId(null);
-    setActionTarget(null);
   }
+  return draft;
+}
 
-  return (
-    <main className={styles.editor} data-editor-surface>
-      <header className={styles.header}>
-        <div><span className={styles.backLink}>Panel editorial</span><h1>Rutas de aprendizaje</h1><p>Crea recorridos claros a partir de materiales ya publicados.</p></div>
-        <Link className={styles.primaryButton} href="/panel/rutas/nueva">Crear ruta</Link>
-      </header>
-      {message ? <p aria-live="polite" className={styles.routeListMessage}>{message}</p> : null}
-      {v2Unavailable ? <p role="status" className={styles.routeListMessage}>No pudimos cargar todas tus rutas. Actualiza la página para volver a intentarlo.</p> : null}
-      {paths.length === 0 && v2Paths.length === 0 ? (
-        <section className={styles.card}><div className={styles.emptyState}><strong>Aún no hay rutas</strong><p>Crea la primera para organizar objetivos, materiales y práctica.</p></div></section>
-      ) : (
-        <ul className={styles.routeList}>
-          {v2Paths.map((path) => (
-            <li className={styles.routeListItem} key={path.pathId}>
-              <Link className={styles.routeLink} href={`/panel/rutas/${path.pathId}`}>
-                <span><strong>{path.title}</strong><small>{path.topicTitle} · {path.unitCount} unidades</small></span>
-                <span>{path.archivedAt ? "Archivada" : path.status === "draft" && path.versionNumber > 1 ? "Borrador de ruta publicada" : statusLabels[path.status]}</span>
-              </Link>
-            </li>
-          ))}
-          {paths.map((path) => {
-            const actions: RouteActionTarget["action"][] = path.archivedAt
-              ? canArchive ? ["restore", "delete"] : ["delete"]
-              : canArchive && (path.version.number > 1 || path.version.status === "published")
-                ? ["archive", "delete"]
-                : ["delete"];
-            return (
-              <li className={styles.routeListItem} key={path.id}>
-                <Link className={styles.routeLink} href={`/panel/rutas/${path.id}`}>
-                  <span><strong>{path.title}</strong><small>{path.topic.title} · {path.version.units.length} unidades</small></span>
-                  <span>{visibleStatus(path)}</span>
-                </Link>
-                <div className={styles.routeActions}>
-                  {actions.map((action) => {
-                    const actionLabel = action === "delete" ? "Eliminar" : action === "restore" ? "Desarchivar" : "Archivar";
-                    const busyLabel = action === "delete" ? "Eliminando…" : action === "restore" ? "Desarchivando…" : "Archivando…";
-                    const actionKey = `${action}:${path.id}`;
-                    return (
-                      <button
-                        aria-label={`${actionLabel} ruta ${path.title}`}
-                        className={`${action === "delete" ? styles.dangerButton : styles.secondaryButton} ${styles.routeDeleteButton}`}
-                        disabled={busyId !== null}
-                        key={action}
-                        onClick={() => {
-                          setMessage("");
-                          setActionTarget({
-                            action,
-                            path,
-                            returnFocusRef: {
-                              get current() { return actionButtonRefs.current.get(actionKey) ?? null; },
-                            },
-                          });
-                        }}
-                        ref={(node) => {
-                          if (node) actionButtonRefs.current.set(actionKey, node);
-                          else actionButtonRefs.current.delete(actionKey);
-                        }}
-                        type="button"
-                      >
-                        {action === "delete" ? <Trash aria-hidden size={18} /> : action === "restore" ? <ArrowCounterClockwise aria-hidden size={18} /> : <Archive aria-hidden size={18} />}
-                        {busyId === path.id && actionTarget?.action === action ? busyLabel : actionLabel}
-                      </button>
-                    );
-                  })}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      <EditorAlertDialog
-        confirmLabel={actionTarget?.action === "archive" ? "Archivar ruta" : actionTarget?.action === "restore" ? "Desarchivar ruta" : "Eliminar ruta"}
-        description={actionTarget?.action === "archive"
-          ? `«${actionTarget.path.title}» dejará de estar disponible para nuevos estudiantes. La versión publicada y el progreso existente se conservarán.`
-          : actionTarget?.action === "restore"
-            ? `«${actionTarget.path.title}» volverá a estar disponible para nuevos estudiantes con su última versión publicada. El progreso existente se conserva.`
-          : actionTarget
-            ? `Se borrará «${actionTarget.path.title}» con todas sus versiones, inscripciones y progreso de los usuarios. También desaparecerá de sus mapas de aprendizaje. Los materiales publicados que utiliza se conservarán. Esta acción no se puede deshacer.`
-            : "La ruta, sus inscripciones y el progreso de los usuarios se eliminarán de forma permanente."}
-        onConfirm={() => { void performSelectedAction(); }}
-        onOpenChange={(open) => { if (!open && !busyId) setActionTarget(null); }}
-        open={Boolean(actionTarget)}
-        returnFocusRef={actionTarget?.returnFocusRef}
-        title={actionTarget?.action === "archive" ? "¿Archivar esta ruta?" : actionTarget?.action === "restore" ? "¿Desarchivar esta ruta?" : "¿Eliminar esta ruta?"}
-      />
-    </main>
-  );
+export function LearningPathsEditorIndex({ canArchive = false, paths, v2Paths = [], v2Unavailable = false, modern = false, organizeRoute }: {
+  canArchive?: boolean; paths: LearningPathDetail[]; v2Paths?: V2EditorPathSummary[]; v2Unavailable?: boolean; modern?: boolean; organizeRoute?: ReturnType<typeof createEditorV2Api>["organize"];
+}) {
+  const router = useRouter();
+  const [query, search] = useState(""), [status, filter] = useState("all"), [sort, order] = useState("updated");
+  const [message, notify] = useState(""), [busy, lock] = useState(false);
+  const [target, confirm] = useState<{ row: Row; action: Action } | null>(null);
+  const trigger = useRef<HTMLElement>(null);
+  const [changes, change] = useState<Record<string, Pick<Row, "archivedAt" | "trashedAt">>>({});
+  const rows: Row[] = [...v2Paths, ...paths.map(legacyRow)].map(row => ({ ...row, ...changes[row.pathId] }));
+  const visible = rows.filter(row => {
+    const state = row.trashedAt ? "trash" : row.archivedAt ? "archived" : row.status;
+    return (status === "all" ? state !== "trash" : state === status) && conceptName(row.title + " " + row.topicTitle).includes(conceptName(query));
+  }).sort((a, b) => (sort === "updated" ? (b.updatedAt ?? "").localeCompare(a.updatedAt ?? "") :
+    sort === "topic" ? a.topicTitle.localeCompare(b.topicTitle, "es") : 0) || a.title.localeCompare(b.title, "es"));
+  async function organize() {
+    if (!target || busy) return;
+    const { row, action } = target;
+    if (!row.versionId || !row.editVersion) return;
+    lock(true);
+    const result = await (organizeRoute ?? createEditorV2Api().organize)(row.pathId, { action, versionId: row.versionId,
+      expectedVersion: row.editVersion, archivedAt: row.archivedAt, trashedAt: row.trashedAt ?? null });
+    if (result.ok) {
+      change(prev => ({ ...prev, [row.pathId]: result.value }));
+      notify(action === "trash" ? "Ruta en la papelera." : action === "recover" ? "Ruta recuperada en Archivadas." : "Estado actualizado.");
+      router.refresh();
+    } else notify(result.status === 403 ? "No tienes permiso para cambiar esta ruta." : "No se pudo cambiar la ruta. Actualiza y vuelve a intentarlo.");
+    lock(false); confirm(null);
+  }
+  async function duplicate(row: Row) {
+    lock(true); notify("Creando copia…");
+    try {
+      if (row.legacy) {
+        const copy = await editorApi.create(duplicateLegacy(row.legacy));
+        if (copy.ok) return router.push("/panel/rutas/" + copy.value.id);
+      } else {
+        const api = createEditorV2Api(), source = await api.get(row.pathId);
+        if (source.ok) {
+          const { definition, bindings } = source.value.route;
+          const id = crypto.randomUUID();
+          const title = ("Copia de " + definition.route.title).slice(0, 200);
+          const copy = await api.create({ bindings, package: { ...definition, packageKey: "route-" + id,
+            revision: 1, route: { ...definition.route, title, slug: makeSlug(title, id) } } }, id);
+          if (copy.ok) return router.push("/panel/rutas/" + copy.value.pathId);
+        }
+      }
+      notify("No se pudo duplicar la ruta. Revisa sus recursos y permisos.");
+    } finally { lock(false); }
+  }
+  return <main className={styles.editor} data-editor-surface>
+    <header className={ui.top}><h1>Rutas de aprendizaje</h1>
+      <Link className={styles.primaryAction} href={modern ? "/panel/rutas/nueva?mode=v2" : "/panel/rutas/nueva"}><Plus size={18} /> Crear ruta</Link>
+    </header>
+    <div className={ui.filters}>
+      <label className={ui.search}><MagnifyingGlass size={18} /><input type="search" aria-label="Buscar rutas" placeholder="Buscar por ruta o tema" value={query} onChange={event => search(event.target.value)} /></label>
+      <select aria-label="Filtrar por estado" value={status} onChange={event => filter(event.target.value)}><option value="all">Estado</option>
+        {Object.entries(labels).map(([key, title]) => <option key={key} value={key}>{title}</option>)}<option value="trash">Papelera</option></select>
+      <select aria-label="Ordenar por" value={sort} onChange={event => order(event.target.value)}><option value="updated">Recientes</option><option value="title">Nombre</option><option value="topic">Tema</option></select>
+      <details className={ui.menu} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false; }}>
+        <summary aria-label="Más opciones de creación"><DotsThree size={24} weight="bold" /></summary>
+        <div><Link href="/panel/rutas/nueva?mode=import">Importar ruta</Link>
+          {modern && <Link href="/panel/rutas/nueva">Crear con materiales</Link>}</div>
+      </details>
+    </div>
+    {message && <p role="status">{message}</p>}
+    {v2Unavailable && <p role="status">No pudimos cargar todas tus rutas. Actualiza la página para volver a intentarlo.</p>}
+    {!visible.length ? <p className={styles.emptyState}>{rows.length ? "No hay rutas con estos filtros." : "Aún no hay rutas"}</p> :
+    <ul className={ui.list}>{visible.map(row => {
+      const href = "/panel/rutas/" + row.pathId;
+      const available: Action[] = !row.versionId ? [] : row.trashedAt ? ["recover"] : [
+        ...canArchive ? [row.archivedAt ? "restore" as const : "archive" as const] : [], "trash"];
+      const editable = canArchive || (row.versionNumber === 1 && row.status !== "published");
+      return <li className={ui.row} key={row.pathId}>
+        <Link href={href} prefetch={false} className={ui.name}><strong>{row.title}</strong>
+          <small>{row.topicTitle} · {row.objectiveCount == null ? row.unitCount + " unidades" :
+            row.objectiveCount + (row.objectiveCount === 1 ? " objetivo" : " objetivos") + " · " + row.activityCount + (row.activityCount === 1 ? " actividad" : " actividades")}</small></Link>
+        {row.updatedAt && <time className={ui.date} dateTime={row.updatedAt}>{dateFormat.format(new Date(row.updatedAt))}</time>}
+        <span className={ui.status} data-live={row.status === "published" && !row.archivedAt}>{row.trashedAt ? "Papelera" : row.archivedAt ? "Archivada" : row.status === "draft" && row.versionNumber > 1 ? "Borrador de ruta publicada" : labels[row.status]}</span>
+        <details className={ui.menu} onKeyDown={event => { if (event.key === "Escape") { event.currentTarget.open = false; event.currentTarget.querySelector("summary")?.focus(); } }}
+          onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false; }}>
+          <summary aria-label={"Acciones de " + row.title}><DotsThree size={24} weight="bold" /></summary>
+          <div>
+            {!row.trashedAt && <><Link href={href}>Editar ruta</Link>
+              {row.legacy ? <RoutePreview draft={editorDraftFromDetail(row.legacy)} /> : <Link href={href + "?view=preview"}>Vista previa</Link>}
+              <button type="button" disabled={busy} onClick={() => void duplicate(row)}>Duplicar</button>
+              {!row.legacy && <Link href={href + "?view=review"}>Revisar y publicar</Link>}</>}
+            {available.map(action => <button key={action} type="button" aria-label={actions[action] + " ruta " + row.title}
+              disabled={!editable || busy || !row.versionId} onClick={event => { trigger.current = event.currentTarget.closest("details")?.querySelector("summary") ?? event.currentTarget; confirm({ row, action }); }}>{actions[action]}</button>)}
+          </div>
+        </details>
+      </li>;
+    })}</ul>}
+    <EditorAlertDialog open={!!target} returnFocusRef={trigger} onOpenChange={open => { if (!open && !busy) confirm(null); }}
+      title={target ? actions[target.action] + " «" + target.row.title + "»" : "Cambiar estado"}
+      description={target?.action === "trash" ? "Podrás recuperar la ruta desde la papelera. Las versiones y el progreso se conservan." :
+        target?.action === "restore" ? "Si tiene una versión publicada, volverá a estar disponible." : "La ruta quedará archivada. Se conservan las inscripciones y el progreso."}
+      confirmLabel={busy ? "Guardando…" : target ? actions[target.action] : "Continuar"} onConfirm={() => void organize()} />
+  </main>;
 }

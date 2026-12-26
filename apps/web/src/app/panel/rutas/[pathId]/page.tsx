@@ -5,7 +5,7 @@ import { getLearningEditorPathForEngine, getLearningEditorResources } from "@/li
 
 export const dynamic = "force-dynamic";
 
-export default async function LearningPathEditorPage({ params }: { params: Promise<{ pathId: string }> }) {
+export default async function LearningPathEditorPage({ params, searchParams }: { params: Promise<{ pathId: string }>; searchParams: Promise<{ view?: string }> }) {
   const current = await getCurrentUser();
   if (current.status === "anonymous") redirect("/acceder?next=/panel/rutas");
   if (current.status !== "authenticated") notFound();
@@ -17,5 +17,5 @@ export default async function LearningPathEditorPage({ params }: { params: Promi
   ]);
   if (path.status !== "ready" || resources.status !== "ready") notFound();
   const canReview = current.roles.includes("coordinator") || current.roles.includes("administrator");
-  return <LearningRouteEditor actorUserId={current.user.id} canPublish={canReview} canReview={canReview} initialPath={path.path} initialResources={resources.items} key={path.engineVersion === "guided-v2" ? path.path.pathId : path.path.id} resourceNextCursor={resources.nextCursor} resourceTopics={resources.resourceTopics} routeTopics={resources.topics} />;
+  return <LearningRouteEditor view={(await searchParams)?.view} actorUserId={current.user.id} canPublish={canReview} canReview={canReview} initialPath={path.path} initialResources={resources.items} key={path.engineVersion === "guided-v2" ? path.path.pathId : path.path.id} resourceNextCursor={resources.nextCursor} resourceTopics={resources.resourceTopics} routeTopics={resources.topics} />;
 }

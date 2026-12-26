@@ -15,7 +15,7 @@ export type ActivityFieldsPropsV2<A extends EditableActivityV2 = EditableActivit
 export function ActivitySourcesV2({ pkg, value, path, label, onChange }: { pkg: RoutePackage; value: string[]; path: string; label: string; onChange: (keys: string[]) => void }) {
   return <fieldset className={local.choices} data-field-path={path} tabIndex={-1}><legend>{label}</legend>
     {pkg.sources.map((source) => <label key={source.key} className={`${styles.checkboxRow} ${local.sourceChoice}`}><input type="checkbox" checked={value.includes(source.key)} onChange={(event) => onChange(event.target.checked ? [...value, source.key] : value.filter((key) => key !== source.key))} /><span>{sourceLabelV2(pkg.sources, source)}{source.locator.heading || source.locator.page ? <small>{source.locator.heading}{source.locator.heading && source.locator.page ? " · " : ""}{source.locator.page ? `Página ${source.locator.page}` : ""}</small> : null}</span></label>)}
-    {!pkg.sources.length ? <p className={styles.fieldHint}>Añade fuentes en Datos y fuentes.</p> : null}
+    {!pkg.sources.length ? <p className={styles.fieldHint}>Añade fuentes en Contenido.</p> : null}
     {value.some((key) => !pkg.sources.some((source) => source.key === key)) ? <p role="alert" className={styles.fieldError}>Hay fuentes ausentes. <button type="button" className={styles.textButton} onClick={() => onChange(value.filter((key) => pkg.sources.some((source) => source.key === key)))}>Retirar vínculos ausentes</button></p> : null}
   </fieldset>;
 }

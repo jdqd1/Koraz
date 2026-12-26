@@ -214,6 +214,7 @@ export const LearningEnrollmentSummarySchema = z.strictObject({
 });
 
 export const LearningPathDetailSchema = z.strictObject({
+  trashedAt: z.iso.datetime().nullable().optional(), updatedAt: z.iso.datetime().optional(),
   archivedAt: z.string().datetime({ offset: true }).nullable(),
   coverKey: LearningCoverKeySchema,
   createdBy: z.string().uuid(),

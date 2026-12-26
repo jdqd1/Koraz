@@ -3,7 +3,7 @@ import { forwardGuidedLearningRequest } from "@/lib/server/guided-learning-route
 
 export const dynamic = "force-dynamic";
 type Context = { params: Promise<{ path: string[] }> };
-const names = ["editorGet", "editorPatch", "editorValidate", "editorTransition", "editorExport", "editorVersion", "importValidate", "importCommit"] as const;
+const names = ["editorOrganize", "editorGet", "editorPatch", "editorValidate", "editorTransition", "editorExport", "editorVersion", "importValidate", "importCommit"] as const;
 async function forward(request: Request, context: Context, method: "GET" | "PATCH" | "POST") {
   const path = (await context.params).path;
   for (const contract of [...names.map(name => V2HttpContracts[name]), ...Object.values(V2EditorPreviewHttpContracts)]) {

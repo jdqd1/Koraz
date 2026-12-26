@@ -7,7 +7,7 @@ async function openEditor(page: Page, mode = "ready") {
     json: { topics: [{ id: id(3), title: "Tema sintético" }], items: [], nextCursor: null },
   }));
   await page.goto(`/visual-fixtures/editor-rutas-v2?estado=${mode}`);
-  await expect(page.getByRole("heading", { name: "Datos de la ruta" })).toBeVisible();
+  await expect(page.getByLabel("Título", {exact:true})).toBeVisible();
   await expect(page.getByLabel("Tema del catálogo")).toContainText("Tema sintético");
 }
 async function noOverflow(page: Page) {
@@ -16,7 +16,7 @@ async function noOverflow(page: Page) {
 
 test("activity picker explains and previews every type before creating blank content", async ({ page }) => {
   await openEditor(page);
-  await page.getByRole("tab", { name: "Recorrido", exact: true }).click();
+  await page.getByRole("tab", { name: "Banco de actividades", exact: true }).click();
   await page.getByRole("button", { name: "Añadir actividad", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Elegir actividad" });
   const types = dialog.getByRole("navigation", { name: "Tipos de actividad" }).locator("button");
@@ -39,7 +39,7 @@ test("activity picker explains and previews every type before creating blank con
 
 test("student preview follows live edits and keeps the private answer behind reveal", async ({ page }) => {
   await openEditor(page);
-  await page.getByRole("tab", { name: "Recorrido", exact: true }).click();
+  await page.getByRole("tab", { name: "Banco de actividades", exact: true }).click();
   await page.locator('summary[aria-label="Estudio · Pregunta sintética"]').click();
   await page.getByLabel("Consigna", { exact: true }).fill("Lee este contenido antes de practicar");
   await page.getByLabel("Contenido de estudio", { exact: true }).fill("Contenido actualizado desde el lienzo editable.");
@@ -63,42 +63,37 @@ test("student preview follows live edits and keeps the private answer behind rev
   await expect(preview.getByLabel("Explica con tus palabras")).toHaveValue("");
 });
 
-test("new route stays focused on essentials and keeps edits across the five steps", async ({ page }, info) => {
+test("new route stays focused on essentials and keeps edits across content, evaluation and publication", async ({ page }, info) => {
   await openEditor(page, "new");
   await expect(page.getByRole("heading", { name: "Nueva ruta" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Datos de la ruta" }).locator("..").locator("p")).toHaveCount(0);
+  await expect(page.getByLabel("Descripción", {exact:true})).toBeHidden();
   await expect(page.getByText(/^Paso [1-5] de 5$/)).toHaveCount(0);
   await expect(page.getByLabel("Dirigida a", { exact: true })).toBeHidden();
   await page.getByLabel("Título", { exact: true }).fill("Ruta nueva de ejemplo");
   await page.getByLabel("Tema del catálogo").selectOption(id(3));
-  await page.getByLabel("Descripción", { exact: true }).fill("Estudio y práctica del tema de ejemplo.");
+  await expect(page.getByLabel("Descripción", {exact:true})).toHaveValue("Ruta nueva de ejemplo");
   await noOverflow(page);
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: info.outputPath("new-route.png"), fullPage: true });
   await page.screenshot({ path: info.outputPath("new-route-viewport.png") });
-  await page.getByRole("button", { name: "Continuar", exact: true }).click();
-  await expect(page.getByRole("tabpanel", { name: "Objetivos", exact: true })).toBeFocused();
-  await page.getByLabel("Nombre de nueva unidad").fill("Primera unidad");
-  await page.getByRole("button", { name: "Añadir unidad", exact: true }).click();
+  await expect(page.getByRole("tab", {name:"Contenido", exact:true})).toHaveAttribute("aria-selected","true");
   await page.getByRole("button", { name: "Añadir objetivo", exact: true }).click();
   await expect(page.getByLabel("Objetivo de aprendizaje", { exact: true })).toBeFocused();
   await page.getByLabel("Objetivo de aprendizaje", { exact: true }).fill("Identificar las estructuras principales");
-  await page.getByRole("button", { name: "Continuar", exact: true }).click();
-  await page.getByRole("button", { name: "Añadir actividad", exact: true }).click();
-  await page.getByRole("button", { name: "Estudio", exact: true }).click();
-  await page.getByRole("button", { name: "Crear actividad", exact: true }).click();
+  await page.getByLabel("Añadir actividad", {exact:true}).selectOption("study");
   await expect(page.getByLabel("Consigna", { exact: true })).toBeFocused();
   await page.getByLabel("Consigna", { exact: true }).fill("Lee la sección de estructuras");
-  await page.getByRole("button", { name: "Continuar", exact: true }).click();
+  await page.getByRole("button", { name: "Evaluar", exact: true }).click();
+  await page.getByText("Añadir una evaluación manualmente", {exact:true}).click();
   await page.getByLabel("Tipo de evaluación").selectOption("final");
   await page.getByRole("button", { name: "Añadir evaluación", exact: true }).click();
   await expect(page.locator('[data-field-path="package.assessments.0.objectiveKeys"]')).toBeFocused();
-  await page.getByRole("button", { name: "Continuar", exact: true }).click();
+  await page.getByRole("button", { name: "Revisar", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Revisión de la ruta" })).toBeVisible();
-  await page.getByRole("tab", { name: "Datos y fuentes", exact: true }).click();
+  await page.getByRole("tab", { name: "Contenido", exact: true }).click();
   await expect(page.getByLabel("Título", { exact: true })).toHaveValue("Ruta nueva de ejemplo");
-  await expect(page.getByLabel("Descripción", { exact: true })).toHaveValue("Estudio y práctica del tema de ejemplo.");
-  await page.getByRole("tab", { name: "Objetivos", exact: true }).click();
+  await expect(page.getByLabel("Descripción", { exact: true })).toHaveValue("Ruta nueva de ejemplo");
+  await page.getByRole("tab", { name: "Unidades y requisitos", exact: true }).click();
   await page.locator("summary").filter({ hasText: "Identificar las estructuras principales" }).click();
   await expect(page.getByLabel("Objetivo de aprendizaje", { exact: true })).toHaveValue("Identificar las estructuras principales");
   await noOverflow(page);
@@ -109,15 +104,15 @@ test("editing collapsed options preserves the package and saves the confirmed ve
   await page.getByLabel("Título", { exact: true }).fill("Ruta editada con el nuevo flujo");
   await expect(page.getByLabel("Dirigida a", { exact: true })).toHaveCount(0);
   await expect(page.getByLabel("Portada", { exact: true })).toHaveCount(0);
-  await page.getByRole("button", { name: "Continuar", exact: true }).click();
+  await page.getByRole("tab", { name: "Unidades y requisitos", exact: true }).click();
   await page.locator("summary").filter({ hasText: "Relacionar los ejemplos" }).click();
   await expect(page.getByLabel("Objetivo de aprendizaje", { exact: true })).toBeHidden();
   await page.locator("summary").filter({ hasText: "Relacionar los ejemplos" }).click();
   await expect(page.getByLabel("Objetivo de aprendizaje", { exact: true })).toHaveValue("Relacionar los ejemplos");
   await page.screenshot({ path: info.outputPath("objectives.png"), fullPage: true });
-  await page.getByRole("button", { name: "Continuar", exact: true }).click();
+  await page.getByRole("tab", { name: "Banco de actividades", exact: true }).click();
   await expect(page.locator("[data-activity-form]")).toHaveCount(1);
-  await page.getByRole("button", { name: "Guardar borrador", exact: true }).click();
+  if (await page.getByRole("button", {name:"Guardar borrador", exact:true}).isEnabled()) await page.getByRole("button", { name: "Guardar borrador", exact: true }).click();
   await expect(page.getByText("Borrador al día", { exact: true })).toBeVisible();
   const saved = await page.evaluate(() => JSON.parse(sessionStorage.getItem("t023:fixture-server:ready")!));
   expect(saved.editVersion).toBe(2);
@@ -136,6 +131,7 @@ test("editing collapsed options preserves the package and saves the confirmed ve
 
 test("validation opens a collapsed source and focuses its invalid field", async ({ page }) => {
   await openEditor(page);
+  await page.locator("summary").filter({hasText:"Descripción, disciplina y fuentes"}).click();
   const source = page.getByRole("region", { name: "Fuente 1", exact: true });
   // A named section is exposed as a region; native details retain mounted inputs.
   await source.locator("summary").filter({ hasText: "Guía sintética" }).click();
@@ -151,7 +147,7 @@ test("validation opens a collapsed source and focuses its invalid field", async 
 
 test("objective essentials stay visible and advanced activity settings preserve saved data", async ({ page }, info) => {
   await openEditor(page);
-  await page.getByRole("tab", { name: "Objetivos", exact: true }).click();
+  await page.getByRole("tab", { name: "Unidades y requisitos", exact: true }).click();
   await page.getByRole("button", { name: "Ver objetivos de Unidad de ejemplo", exact: true }).click();
   await expect(page.getByLabel("Objetivo de aprendizaje", { exact: true })).toBeVisible();
   await expect(page.getByLabel("Objetivo de aprendizaje", { exact: true })).toBeFocused();
@@ -165,7 +161,7 @@ test("objective essentials stay visible and advanced activity settings preserve 
   // CORE objectives remain required. Switch criticality before changing this field.
   await expect(required).toBeEnabled();
   await required.uncheck();
-  await page.getByRole("tab", { name: "Recorrido", exact: true }).click();
+  await page.getByRole("tab", { name: "Banco de actividades", exact: true }).click();
   await page.getByRole("button", { name: "Añadir actividad", exact: true }).click();
   await expect(page.getByRole("navigation", { name: "Tipos de actividad" }).locator("button")).toHaveCount(13);
   await page.getByRole("button", { name: "Cerrar selector de actividades" }).click();
@@ -180,7 +176,6 @@ test("objective essentials stay visible and advanced activity settings preserve 
   await page.getByLabel("Actividad requerida", { exact: true }).uncheck();
   await page.locator("summary").filter({ hasText: "Opciones de estudio" }).click();
   await expect(page.getByLabel("Apoyo del ejemplo", { exact: true })).toHaveValue("explanation");
-  await page.getByRole("button", { name: "Guardar borrador", exact: true }).click();
   await expect(page.getByText("Borrador al día", { exact: true })).toBeVisible();
   const saved = await page.evaluate(() => JSON.parse(sessionStorage.getItem("t023:fixture-server:ready")!));
   expect(saved.definition.objectives[0]).toMatchObject({ criticality: "high_yield", required: false, sourceKeys: ["source"] });
@@ -194,6 +189,7 @@ test("objective essentials stay visible and advanced activity settings preserve 
 test("guide sections preview a pinned document and fill a distinct source without metadata inputs", async ({ page }, info) => {
   await page.route("**/api/v2/editor/learning-paths/source-sections/**", route => route.fulfill({ json: { sourceContentId: id(5), resourceRevisionId: id(6), documentSha256: "a".repeat(64), title: "Guía sintética", sections: [{ heading: "Arterias", body: "Fragmento original sobre el primer territorio." }, { heading: "Sistema porta", body: "Fragmento original sobre la relación entre dos territorios." }] } }));
   await openEditor(page);
+  await page.locator("summary").filter({hasText:"Descripción, disciplina y fuentes"}).click();
   await page.getByRole("region", { name: "Fuente 1", exact: true }).locator("summary").filter({ hasText: "Guía sintética" }).click();
   for (const label of ["Cita bibliográfica", "Enlace HTTPS", "Estado bibliográfico", "Huella del documento"]) await expect(page.getByLabel(label, { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Elegir sección de la guía", exact: true }).click();
@@ -203,7 +199,6 @@ test("guide sections preview a pinned document and fill a distinct source withou
   await page.screenshot({ path: info.outputPath("source-sections.png") });
   await dialog.getByRole("button", { name: "Usar esta sección", exact: true }).click();
   await expect(page.getByLabel("Nombre de la fuente", { exact: true })).toHaveValue("Guía sintética · Sistema porta");
-  await page.getByRole("button", { name: "Guardar borrador", exact: true }).click();
   await expect(page.getByText("Borrador al día", { exact: true })).toBeVisible();
   const saved = await page.evaluate(() => JSON.parse(sessionStorage.getItem("t023:fixture-server:ready")!));
   expect(saved.definition.sources[0]).toMatchObject({ title: "Guía sintética · Sistema porta", documentSha256: "a".repeat(64), excerpt: "Fragmento original sobre la relación entre dos territorios.", locator: { heading: "Sistema porta", sectionPath: ["Sistema porta"], page: null } });
@@ -213,8 +208,9 @@ test("guide sections preview a pinned document and fill a distinct source withou
 
 test("compact help supports keyboard focus and Escape without an inline disclosure", async ({ page }) => {
   await openEditor(page);
-  await page.getByRole("tab", { name: "Objetivos", exact: true }).click();
+  await page.getByRole("tab", { name: "Unidades y requisitos", exact: true }).click();
   await page.getByRole("button", { name: "Ver objetivos de Unidad de ejemplo", exact: true }).click();
+  await expect(page.getByLabel("Objetivo de aprendizaje", { exact: true })).toBeFocused();
   const help = page.getByRole("button", { name: "Ayuda sobre objetivo de aprendizaje", exact: true });
   await help.focus();
   await expect(page.getByRole("tooltip")).toContainText("identificar las relaciones");
@@ -227,7 +223,7 @@ test("compact help supports keyboard focus and Escape without an inline disclosu
 
 test("assessment questions can be authored with answers in place and remain exclusive", async ({ page }, info) => {
   await openEditor(page);
-  await page.getByRole("tab", { name: "Evaluación y repaso", exact: true }).click();
+  await page.getByRole("tab", { name: "Evaluar y repasar", exact: true }).click();
   await page.getByRole("button", { name: "Crear pregunta", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Elegir actividad", exact: true });
   await expect(dialog.getByRole("button", { name: "Estudio", exact: true })).toHaveCount(0);
@@ -240,7 +236,6 @@ test("assessment questions can be authored with answers in place and remain excl
   await page.getByLabel("Por qué es incorrecta: opción 2", { exact: true }).fill("Intercambia los puntos de origen que permite distinguir la fuente.");
   await page.getByLabel("Explicación de la respuesta", { exact: true }).fill("Voy a comparar el punto de origen de cada relación. Ese dato permite distinguirlas aunque cambie el enunciado.");
   await page.screenshot({ path: info.outputPath("assessment-question.png"), fullPage: true });
-  await page.getByRole("button", { name: "Guardar borrador", exact: true }).click();
   await expect(page.getByText("Borrador al día", { exact: true })).toBeVisible();
   const saved = await page.evaluate(() => JSON.parse(sessionStorage.getItem("t023:fixture-server:ready")!));
   const question = saved.definition.activities.at(-1);
@@ -248,7 +243,7 @@ test("assessment questions can be authored with answers in place and remain excl
   expect(question.payload.correctKey).toBe("opcion-1");
   expect(saved.definition.assessments[0].candidateActivityKeys).toEqual([question.key]);
   expect(saved.definition.activities.find((item: { key: string }) => item.key === "choice").payload.correctKey).toBe("a");
-  await page.getByRole("tab", { name: "Revisión", exact: true }).click();
+  await page.getByRole("tab", { name: "Publicar", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Revisión de la ruta", exact: true })).toBeVisible();
   await page.screenshot({ path: info.outputPath("review.png"), fullPage: true });
   await noOverflow(page);
@@ -258,6 +253,7 @@ test("failed or mismatched section previews preserve the source and let the edit
   let valid = false;
   await page.route("**/api/v2/editor/learning-paths/source-sections/**", route => route.fulfill({ json: { sourceContentId: id(5), resourceRevisionId: id(6), documentSha256: valid ? "a".repeat(64) : "b".repeat(64), title: "Guía sintética", sections: [{ heading: "Otra versión", body: "Contenido sin aplicar" }] } }));
   await openEditor(page);
+  await page.locator("summary").filter({hasText:"Descripción, disciplina y fuentes"}).click();
   await page.getByRole("region", { name: "Fuente 1", exact: true }).locator("summary").filter({ hasText: "Guía sintética" }).click();
   await page.getByRole("button", { name: "Elegir sección de la guía", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Secciones de la guía", exact: true });

@@ -18,7 +18,7 @@ async function testDatabase() {
   const pg = new PGlite();
   await pg.exec("create role cediah_runtime; create role anon; create role authenticated");
   const files = (await readdir(migrationDirectory))
-    .filter((file) => /^\d+_[a-z0-9_]+\.sql$/.test(file) && file.localeCompare("0034_guided_v2_editor_audit.sql") <= 0)
+    .filter((file) => file === "0043_learning_path_trash.sql" || /^\d+_[a-z0-9_]+\.sql$/.test(file) && file.localeCompare("0034_guided_v2_editor_audit.sql") <= 0)
     .sort((a, b) => a.localeCompare(b));
   for (const file of files) {
     if (file === "0005_restore_legacy_content.sql") continue;
@@ -116,6 +116,23 @@ describe("guided v2 editorial storage", () => {
     expect((await provider.listEditorPaths({ actorUserId: id(1), canEditAll: false })).items.some(item => item.pathId === pathId)).toBe(false);
     expect((await provider.listEditorPaths({ actorUserId: id(2), canEditAll: false })).items.some(item => item.pathId === pathId)).toBe(true);
     expect((await provider.listEditorPaths({ actorUserId: id(1), canEditAll: true })).items.some(item => item.pathId === pathId)).toBe(true);
+  });
+
+  it("authorizes soft deletion and restores without altering the version", async () => {
+    const actor = { actorUserId: id(1), canEditAll: false, canPublish: false };
+    const row = (await provider.listEditorPaths(actor)).items.find(item => item.pathId === pathId)!;
+    const input = { ...actor, pathId, versionId: row.versionId!, expectedVersion: row.editVersion!, archivedAt: null, trashedAt: null, action: "trash" as const };
+    expect((await provider.organizePath({ ...input, actorUserId: id(2) })).status).toBe("not_found");
+    expect((await provider.organizePath({ ...input, expectedVersion: row.editVersion! + 1 })).status).toBe("conflict");
+    const deletion = await provider.organizePath(input);
+    if (deletion.status !== "success") throw new Error(deletion.status);
+    expect(deletion.value.trashedAt).toBeTruthy();
+    expect((await provider.organizePath(input)).status).toBe("conflict");
+    const recovery = await provider.organizePath({ ...input, ...deletion.value, action: "recover" });
+    if (recovery.status !== "success") throw new Error(recovery.status);
+    expect(recovery.value).toMatchObject({ archivedAt: deletion.value.archivedAt, trashedAt: null });
+    expect(await provider.organizePath({ ...input, ...recovery.value, action: "restore" })).toMatchObject({ status: "success", value: { archivedAt: null } });
+    expect((await provider.listEditorPaths(actor)).items.find(item => item.pathId === pathId)).toEqual(expect.objectContaining({ versionId: row.versionId, editVersion: row.editVersion }));
   });
 
   it("lists only the latest engine and preserves archived state without returning answers", async () => {

@@ -5,6 +5,7 @@ import { type RoutePackage, validateRoutePackage } from "@cediah/contracts";
 import { Plus, Exam, Clock, Trash } from "@phosphor-icons/react";
 import { nextLocalKeyV2 } from "./editor-model";
 import { FieldV2, focusFieldIssueV2, type FormPropsV2 } from "./sources-fields";
+import { ConceptFields } from "./concept-fields";
 import { ActivityContentV2 } from "./activity-content";
 import { ActivityPickerV2 } from "./activity-picker";
 import { addActivityV2, replaceActivityV2, activityTypesV2, type ActivityPresetV2 } from "./activity-model";
@@ -49,6 +50,36 @@ export function addAssessmentQuestionV2(pkg: RoutePackage, assessmentKey: string
     phase: isDeferred(assessment.kind) ? "retrieve" as const : created.phase };
   return { ...next, activities: next.activities.map(item => item.key === activity.key ? activity : item), assessments: next.assessments.map(item => item.key === assessmentKey ? { ...item, candidateActivityKeys: [...item.candidateActivityKeys, activity.key] } : item) };
 }
+export function prepareAssessments(pkg: RoutePackage) {
+  let next = { ...pkg, reviewPlan: { objectiveKeys: [...new Set([...pkg.reviewPlan.objectiveKeys,
+    ...pkg.objectives.filter(o => o.required).map(o => o.key)])] } };
+  function ensure(kind: Assessment["kind"], afterUnitKey: string | null = null, owners?: string[]) {
+    if (next.assessments.length >= 200 || next.assessments.some(a => a.kind === kind && a.afterUnitKey === afterUnitKey)) return;
+    next = addAssessmentV2(next, kind);
+    const assessment = next.assessments.at(-1)!;
+    assessment.afterUnitKey = afterUnitKey;
+    if (owners) assessment.objectiveKeys = owners;
+    const pool = assessmentCandidatesV2(next, assessment);
+    assessment.candidateActivityKeys = assessment.objectiveKeys.flatMap(key => {
+      const candidate = pool.find(item => item.objectiveKey === key && item.phase !== "remediate");
+      return candidate ? [candidate.key] : [];
+    }).slice(0, kind === "diagnostic" ? 8 : kind === "checkpoint" ? 10 : 2000);
+  }
+  ensure("diagnostic");
+  const required = new Set(pkg.objectives.filter(o => o.required).map(o => o.key));
+  let segment: string[] = [];
+  pkg.units.forEach((unit, index) => {
+    const owners = unit.objectiveKeys.filter(key => required.has(key));
+    ensure("unit_gate", unit.key, owners);
+    segment.push(...owners);
+    if (index % 3 === 2 || (index === pkg.units.length - 1 && index % 3 === 1)) {
+      ensure("checkpoint", unit.key, segment);
+      segment = [];
+    }
+  });
+  ensure("final"); ensure("retention7"); ensure("retention30");
+  return next;
+}
 function toggle(keys: string[], key: string, checked: boolean) { return checked ? [...new Set([...keys, key])] : keys.filter(item => item !== key); }
 
 export function AssessmentEditorV2({ draft, disabled, onChange, issues = [] }: FormPropsV2) {
@@ -79,7 +110,7 @@ export function AssessmentEditorV2({ draft, disabled, onChange, issues = [] }: F
             const activityPath = `package.activities.${pkg.activities.indexOf(activity)}`;
             const questionEditorKey = `${item.key}:${activity.key}`;
             return <div className={local.bankQuestion} key={activity.key}><label className={local.bankQuestionTitle}><input type="checkbox" checked={item.candidateActivityKeys.includes(activity.key)} onChange={event => patch(item.key, { candidateActivityKeys: toggle(item.candidateActivityKeys, activity.key, event.target.checked) })} /><span><strong>{activity.prompt || "Pregunta por redactar"}</strong><small>{activityTypesV2[activity.kind]} · {pkg.objectives.find(objective => objective.key === activity.objectiveKey)?.title}</small></span></label>
-              <details className={local.bankQuestionEditor} open={editingQuestion === questionEditorKey} onToggle={event => { if (event.currentTarget.open) setEditingQuestion(questionEditorKey); else if (editingQuestion === questionEditorKey) setEditingQuestion(null); }}><summary data-field-path={activityPath} data-lazy-activity="true">Ver respuesta y editar</summary>{editingQuestion === questionEditorKey ? <ActivityContentV2 activity={activity} pkg={pkg} path={activityPath} issues={issues} onChange={next => update(replaceActivityV2(pkg, next))} /> : null}</details>
+              <details className={local.bankQuestionEditor} open={editingQuestion === questionEditorKey} onToggle={event => { if (event.currentTarget.open) setEditingQuestion(questionEditorKey); else if (editingQuestion === questionEditorKey) setEditingQuestion(null); }}><summary data-field-path={activityPath} data-lazy-activity="true">Ver respuesta y editar</summary>{editingQuestion === questionEditorKey ? <><ConceptFields pkg={pkg} owner={activity.objectiveKey} activity={activity.key} update={update} /><ActivityContentV2 activity={activity} pkg={pkg} path={activityPath} issues={issues} onChange={next => update(replaceActivityV2(pkg, next))} /></> : null}</details>
             </div>;
           })}
           {unavailable.map(key => <label className={local.checkOption} key={key}><input type="checkbox" checked onChange={() => patch(item.key, { candidateActivityKeys: item.candidateActivityKeys.filter(entry => entry !== key) })} />Pregunta incompatible: {pkg.activities.find(activity => activity.key === key)?.prompt || key} · retira el vínculo</label>)}
@@ -90,9 +121,11 @@ export function AssessmentEditorV2({ draft, disabled, onChange, issues = [] }: F
   }
   return <div ref={surface} className={local.stack}>
     <section className={`${styles.card} ${local.assessmentIntro}`}><div className={styles.sectionHeading}><h2>Evaluación y repaso</h2></div>
-      <ol className={local.assessmentFlow}><li><span>1</span><strong>Diagnosticar</strong><small>Antes de empezar</small></li><li><span>2</span><strong>Comprobar</strong><small>Durante el estudio</small></li><li><span>3</span><strong>Evaluar</strong><small>Al terminar</small></li></ol>
-      <div className={local.inlineForm}><FieldV2 label="Tipo de evaluación" path="assessment.newKind">{input => <select {...input} disabled={disabled} value={newKind} onChange={event => setNewKind(event.target.value as Assessment["kind"])}>{Object.entries(assessmentLabelsV2).map(([kind, label]) => <option key={kind} value={kind}>{label}</option>)}</select>}</FieldV2><button className={styles.primaryAction} disabled={disabled || pkg.assessments.length >= 200} type="button" onClick={() => { pendingFocus.current = `package.assessments.${pkg.assessments.length}.objectiveKeys`; update(addAssessmentV2(pkg, newKind)); }}><Plus size={16} aria-hidden /> Añadir evaluación</button></div>
-      <p className={local.contextNote}>Para un examen próximo, combina práctica sin ayuda, repasos acumulativos y una evaluación final con preguntas diferentes.</p>
+      <button type="button" className={styles.secondaryButton} disabled={disabled || !pkg.objectives.length}
+        onClick={() => update(prepareAssessments(pkg))}>Preparar evaluaciones y repasos pendientes</button>
+      <details><summary>Añadir una evaluación manualmente</summary>
+      <div className={local.inlineForm}><FieldV2 label="Tipo de evaluación" path="assessment.newKind">{input => <select {...input} disabled={disabled} value={newKind} onChange={event => setNewKind(event.target.value as Assessment["kind"])}>{Object.entries(assessmentLabelsV2).map(([kind, label]) => <option key={kind} value={kind}>{label}</option>)}</select>}</FieldV2><button className={styles.secondaryButton} disabled={disabled || pkg.assessments.length >= 200} type="button" onClick={() => { pendingFocus.current = `package.assessments.${pkg.assessments.length}.objectiveKeys`; update(addAssessmentV2(pkg, newKind)); }}><Plus size={16} aria-hidden /> Añadir evaluación</button></div>
+      </details>
     </section>
     {pkg.assessments.map((item, index) => !isDeferred(item.kind) ? renderAssessment(item, index) : null)}
     <section className={`${styles.card} ${local.longTermCard}`}><EditorDisclosureV2 card title="Conservar lo aprendido" badge={<Clock size={20} aria-hidden />} description="Controles posteriores a 7 y 30 días"><p className={local.contextNote}>Sirven para comprobar retención a largo plazo. No necesitas esperar a estos controles para completar la ruta y preparar tu examen. El sistema programa los repasos; estos días no son campos que debas configurar.</p>

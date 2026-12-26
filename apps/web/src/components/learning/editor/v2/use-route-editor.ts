@@ -9,12 +9,12 @@ import type { EditorV2Api } from "./editor-api";
 import type { V2BoundRouteDefinition } from "@cediah/contracts";
 
 export function useRouteEditorV2(input: {
-  actorUserId: string; route?: V2BoundRouteDefinition; draft?: EditorV2Draft;
+  view?: string; actorUserId: string; route?: V2BoundRouteDefinition; draft?: EditorV2Draft;
   transport?: EditorV2Api; replaceUrl?: (href: string) => void;
 }) {
   const router = useRouter();
   const [controller] = useState(() => createEditorV2Controller({
-    state: createEditorV2State(input), actorUserId: input.actorUserId, api: input.transport,
+    state: { ...createEditorV2State(input), section: input.view === "review" ? "review" : "sources" }, actorUserId: input.actorUserId, api: input.transport,
     storage: {
       setItem(key, value) { sessionStorage.setItem(key, value); },
       removeItem(key) { sessionStorage.removeItem(key); },

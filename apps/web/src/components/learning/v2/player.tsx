@@ -1,5 +1,6 @@
 "use client";
 
+import { ConceptSummary } from "./concept-summary";
 import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowCounterClockwise, ArrowRight, BookOpen, CaretUp, CheckCircle, Lightbulb } from "@phosphor-icons/react";
@@ -181,6 +182,7 @@ function Session({ onNext, initialAttempt, initialState, returnTo, preview = fal
       </div>
       {feedback.commonError ? <details className={ui.disclosure}><summary>Qué conviene recordar</summary><p>{feedback.commonError}</p></details> : null}
       <FeedbackSources sources={feedback.sources ?? []} />
+      {state && attempt.purpose !== "assessment" && feedback.score01 === 0 && <ConceptSummary state={state} compact />}
       <div className={ui.action}><button className="learning-primary-button" type="button" disabled={busy || pending} onClick={next}>{busy ? "Guardando…" : "Continuar"}<ArrowRight aria-hidden size={19} /></button></div>
     </section> : advance ? <ContinueSession automatic onNext={onNext} state={state} returnTo={returnTo} />
       : attempt.status === "completed" ? <section className={ui.completion}>
@@ -191,6 +193,7 @@ function Session({ onNext, initialAttempt, initialState, returnTo, preview = fal
       {preview ? <button type="button" className="learning-primary-button" onClick={onExit}>Cerrar vista previa</button> : <ContinueSession onNext={onNext} state={state} returnTo={returnTo} preferredObjectiveKey={attempt.placement?.status === "passed" ? attempt.placement.objectiveKey : attempt.placement?.failedObjectiveKeys[0]} />}
       <div className={ui.results}>
         <details className={ui.disclosure}><summary>Respuestas confirmadas</summary><div>{attempt.acceptedResponses.map((response, index) => <article key={response.activityKey}><h3>{attempt.placement ? `Pregunta ${index + 1} · ${response.score01 === null ? "Guardada" : response.score01 === 1 ? "Correcta" : "Por reforzar"}` : response.answer.kind === "study" ? "Lectura registrada" : "Respuesta guardada"}</h3>{attempt.placement && response.answer.kind === "short_answer" ? <p>Tu respuesta: {response.answer.text}</p> : null}<p>{response.feedback.explanation}</p><p>{response.feedback.commonError}</p><PartialFeedback value={response.feedback.partialScore01} /><FeedbackSources sources={response.feedback.sources ?? []} /></article>)}</div></details>
+        {state && !pending && <ConceptSummary state={state} compact={!state.completedAt} />}
         {state && !pending ? <details className={ui.disclosure}><summary>Progreso y próximos repasos</summary><div><MaintenanceSessionSummary state={state} objectiveKeys={state.maintenance?.agenda.map(item => item.objectiveKey) ?? []} /></div></details> : null}
       </div>
       {!preview && returnHref !== "/aprendizaje/repaso" ? <Link href="/aprendizaje/repaso">Ver repasos pendientes</Link> : null}

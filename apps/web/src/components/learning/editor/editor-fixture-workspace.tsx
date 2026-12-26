@@ -30,7 +30,15 @@ export function EditorFixtureWorkspace({
   if (view === "index") {
     return (
       <AppShell activeKey="learning" guidedLearningEnabled headerTitle="Editor de rutas">
-        <LearningPathsEditorIndex canArchive={fixture.canPublish} paths={fixture.initialPath ? [fixture.initialPath] : []} transport={runtime.transport} />
+        <LearningPathsEditorIndex canArchive={fixture.canPublish} paths={fixture.initialPath ? [fixture.initialPath] : []} organizeRoute={async (pathId, body) => {
+          const archive = body.action !== "restore";
+          if (body.action === "archive" || body.action === "restore") {
+            const response = await runtime.transport.transition(pathId, body.expectedVersion, archive ? "archived" : "restored");
+            if (!response.ok) return { ok: false, code: response.errorCode, status: response.status };
+          }
+          const now = new Date().toISOString();
+          return { ok: true, value: { archivedAt: archive ? now : null, trashedAt: body.action === "trash" ? now : null } };
+        }} />
       </AppShell>
     );
   }

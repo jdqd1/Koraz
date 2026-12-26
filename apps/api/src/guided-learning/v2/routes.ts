@@ -22,6 +22,7 @@ import { hashRoutePackage } from "./validation.js";
 import type { GuidedV2EvidenceEvent } from "./evidence.js";
 import { hashLearningSnapshot } from "../snapshot-hash.js";
 import { guidedV2FeedbackSources } from "./manifests.js";
+import { academicResources, conceptReports } from "./concepts.js";
 import { placementOffers } from "./placement.js";
 import { readMotivationV2 } from "./motivation.js";
 import { planGuidedV2Upgrade, adoptGuidedV2Upgrade, acceptsUpgradeFact, readGuidedV2VersionHistory } from "./upgrade.js";
@@ -236,7 +237,11 @@ async function loadContext(transaction: Tx, userId: string, enrollmentId: string
     exhaustedBanks: selection.exhaustedBanks.map(({ objectiveKey, availableAfter }) => ({ objectiveKey, availableAfter })),
     placements: placements.map(({ objectiveKey, assessmentKey, status, prerequisiteKeys, missingObjectiveKeys, availableAfter, requiredXp, remainingXp }) => ({ objectiveKey, assessmentKey, status, prerequisiteKeys, missingObjectiveKeys, availableAfter, requiredXp, remainingXp })),
   };
-  const state = V2RouteStateSchema.parse({ engineVersion: "guided-v2", enrollmentId, pathVersionId: version.id, rowVersion: enrollment.row_version,
+  const hidden = new Set(attempts.filter(item => item.purpose === "assessment" && item.status !== "completed").map(item => item.id));
+  const references = definition.concepts?.flatMap(item => item.resources) ?? [];
+  const concepts = readOnly ? undefined : conceptReports(definition, policyEvents, at, hidden, await academicResources(transaction, references),
+    undefined, motivation.practiceOffers.filter(item => item.available && item.reason === "correct_error").map(item => item.key));
+  const state = V2RouteStateSchema.parse({ concepts, engineVersion: "guided-v2", enrollmentId, pathVersionId: version.id, rowVersion: enrollment.row_version,
     completedActivities: evidence.route.completedActivities, dispensedActivities: evidence.route.dispensedActivities,
     plannedRequiredActivities: evidence.route.plannedRequiredActivities, completedAt: evidence.route.completedAt,
     masteredAt: evidence.route.masteredAt, consolidatedAt: evidence.route.consolidatedAt,

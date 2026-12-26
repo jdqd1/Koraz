@@ -1,0 +1,11 @@
+.summary {min-width:0;overflow-wrap:anywhere;padding:16px 0;line-height:1.5;font-size:14px;color:var(--koraz-ink);border-block:1px solid var(--koraz-line)}
+.summary h2 {margin:0 0 6px;font-size:17px;letter-spacing:-.02em}
+.summary ul {list-style:none;padding:0;margin:0}
+.summary li {padding:8px 0;display:grid;gap:6px}
+.summary li+li {border-top:1px solid var(--koraz-line)}
+.summary li>div {display:flex;align-items:baseline;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.summary span {font-size:13px;color:var(--koraz-slate)}
+.summary [data-level=priority],.summary [data-level=review] {color:#9a4707}
+.summary [data-level=mastered] {color:#137051}
+.summary summary,.summary a {cursor:pointer;color:#005cbf;min-height:30px;padding:6px 0;font-weight:550}
+.summary p {margin:0;color:var(--koraz-slate)}

@@ -61,6 +61,19 @@ describe("T023 confirmed save and recovery", () => {
     expect(w.fetcher.mock.calls[1]?.[1]?.headers).toEqual(w.fetcher.mock.calls[0]?.[1]?.headers);
     expect(w.fetcher.mock.calls[1]?.[1]?.body).toEqual(w.fetcher.mock.calls[0]?.[1]?.body);
   });
+  it("keeps edits made during background save and persists them over the newly confirmed version", async () => {
+    const w = workspace();
+    edit(w, "Primera edición");
+    const saving = w.controller.save(true);
+    edit(w, "Cambio durante el guardado");
+    expect(await saving).toBe(true);
+    expect(w.controller.getSnapshot().dirty).toBe(true);
+    expect(w.controller.getSnapshot().draft.package.route.title).toBe("Cambio durante el guardado");
+    expect(w.storage.size).toBe(1);
+    expect(await w.controller.save(true)).toBe(true);
+    expect(w.remote().definition.route.title).toBe("Cambio durante el guardado");
+    expect(w.storage.size).toBe(0);
+  });
   it("locks simultaneous saves and edits until the confirmed result", async () => {
     const w = workspace(); edit(w);
     let resolve!: (value: Response) => void;
