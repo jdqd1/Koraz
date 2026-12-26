@@ -12226,6 +12226,65 @@ a.icon-back-link:hover,
   gap: 0.16rem;
 }
 
+.content-resource-title {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.content-resource-lock {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 24px;
+  color: #687890;
+}
+
+.content-resource-lock > span {
+  position: absolute;
+  left: 100%;
+  pointer-events: none;
+  white-space: nowrap;
+  color: #465c7b;
+  font-size: .75rem;
+  font-weight: 500;
+  opacity: 0;
+  clip-path: inset(0 100% 0 0);
+  transition: clip-path 200ms ease-out, opacity 150ms ease;
+}
+
+.content-resource-lock:hover > span,
+.content-resource-item:focus-visible .content-resource-lock > span {
+  opacity: 1;
+  clip-path: inset(0);
+}
+
+@container (width >= 42rem) {
+  .content-resource-title:has(.content-resource-lock) strong {
+    max-width: calc(100% - 12rem);
+  }
+}
+
+@container (width < 42rem) {
+  .content-resource-lock { position: static; }
+  .content-resource-lock > span {
+    left: 0;
+    transform: translateY(20px);
+    background: #edf2fa;
+    border-radius: 6px;
+    padding: 2px 6px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .content-resource-lock > span { transition: none; }
+}
+
 .content-resource-copy strong {
   overflow: hidden;
   color: #2a2422;

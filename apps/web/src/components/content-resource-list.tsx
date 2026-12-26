@@ -1,4 +1,4 @@
-import { ArrowRight } from "@phosphor-icons/react/dist/ssr";
+import { ArrowRight, LockSimple } from "@phosphor-icons/react/dist/ssr";
 import type { ContentKind } from "@cediah/contracts";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -9,10 +9,12 @@ type ContentResourceListItem = {
   id: string;
   kind: ContentKind;
   title: string;
+  requiresSubscription?: boolean | undefined;
 };
 
 type ContentResourceListProps<T extends ContentResourceListItem> = {
   ariaLabel?: string;
+  canReadPaid?: boolean | undefined;
   className?: string;
   contextForItem?: (item: T) => string[];
   hrefForItem: (item: T) => string;
@@ -43,6 +45,7 @@ function HighlightedText({ query, value }: { query: string; value: string }) {
 
 export function ContentResourceList<T extends ContentResourceListItem>({
   ariaLabel,
+  canReadPaid,
   className = "",
   contextForItem,
   hrefForItem,
@@ -60,7 +63,15 @@ export function ContentResourceList<T extends ContentResourceListItem>({
             <Link className="content-resource-item" href={hrefForItem(item)}>
               <ContentTypeCover className="content-resource-cover" kind={item.kind} />
               <span className="content-resource-copy">
-                <strong><HighlightedText query={searchQuery} value={item.title} /></strong>
+                <span className="content-resource-title">
+                  <strong><HighlightedText query={searchQuery} value={item.title} /></strong>
+                  {item.requiresSubscription && canReadPaid === false && (
+                    <span className="content-resource-lock">
+                      <LockSimple aria-hidden="true" size={15} weight="regular" />
+                      <span>Solo con suscripción</span>
+                    </span>
+                  )}
+                </span>
                 {context.length > 0 && (
                   <span className="content-resource-context">
                     <HighlightedText query={searchQuery} value={contextText} />

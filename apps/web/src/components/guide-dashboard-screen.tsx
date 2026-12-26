@@ -42,7 +42,8 @@ function queryHref(pathname: string, subjectSlug = "", topic = "") {
   return query ? `${pathname}?${query}` : pathname;
 }
 
-function GuideList({ guides, searchQuery = "", showSubject = false, subjectSlug, subjects, topic }: {
+function GuideList({ canReadPaid, guides, searchQuery = "", showSubject = false, subjectSlug, subjects, topic }: {
+  canReadPaid?: boolean | undefined;
   guides: GuideItem[];
   searchQuery?: string;
   showSubject?: boolean;
@@ -52,10 +53,10 @@ function GuideList({ guides, searchQuery = "", showSubject = false, subjectSlug,
 }) {
   return (
     <ContentResourceList
+      canReadPaid={canReadPaid}
       ariaLabel="Guías disponibles"
       className="guide-directory-list"
       contextForItem={(guide) => [
-        ...(guide.requiresSubscription === undefined ? [] : [guide.requiresSubscription ? "Suscripción" : "Gratis"]),
         ...(showSubject
           ? guide.subjectIds.map((subjectId) => subjects.find((subject) => subject.id === subjectId)?.name ?? "")
           : []),
@@ -77,11 +78,13 @@ function GuideList({ guides, searchQuery = "", showSubject = false, subjectSlug,
 export function GuideDashboardScreen({
   available,
   guides,
+  canReadPaid,
   isAdministrator = false,
   subjects,
 }: {
   available: boolean;
   guides: GuideItem[];
+  canReadPaid?: boolean | undefined;
   isAdministrator?: boolean;
   subjects: Subject[];
 }) {
@@ -235,6 +238,7 @@ export function GuideDashboardScreen({
               {globalSearchResults.length === 1 ? "1 resultado" : `${globalSearchResults.length} resultados`}
             </span>
             <GuideList
+              canReadPaid={canReadPaid}
               guides={globalSearchResults}
               searchQuery={query}
               showSubject
@@ -268,6 +272,7 @@ export function GuideDashboardScreen({
             </nav>
             {ungroupedGuides.length > 0 && (
               <GuideList
+                canReadPaid={canReadPaid}
                 guides={ungroupedGuides}
                 subjectSlug={selectedSlug}
                 subjects={subjects}
@@ -279,6 +284,7 @@ export function GuideDashboardScreen({
 
         {hasSelection && !selectedTopic && !hasSelectionQuery && topicGroups.length === 0 && selectedGuides.length > 0 && (
           <GuideList
+            canReadPaid={canReadPaid}
             guides={selectedGuides}
             subjectSlug={selectedSlug}
             subjects={subjects}
@@ -292,6 +298,7 @@ export function GuideDashboardScreen({
               <span>{visibleGuides.length === 1 ? "1 resultado" : `${visibleGuides.length} resultados`}</span>
             )}
             <GuideList
+              canReadPaid={canReadPaid}
               guides={visibleGuides}
               searchQuery={query}
               subjectSlug={selectedSlug}

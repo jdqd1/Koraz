@@ -299,6 +299,17 @@ async function contentCookie() {
   return session.status === "ready" ? session.cookie : undefined;
 }
 
+export async function getPaidContentAccess() {
+  const response = await requestContentApi({
+    method: "GET",
+    path: "/v1/me/content-access",
+    cookie: await contentCookie(),
+    timeoutMs: 2500,
+  });
+  const access = z.object({ canReadPaid: z.boolean() }).safeParse(response.body);
+  return response.status === 200 && access.success ? access.data.canReadPaid : undefined;
+}
+
 export async function getPublishedContentItem(
   slug: string,
 ): Promise<PublishedContentItemResult> {

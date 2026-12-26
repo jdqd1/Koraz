@@ -55,11 +55,13 @@ function normalize(value: string) {
 }
 
 function ResourceList({
+  canReadPaid,
   items,
   searchQuery = "",
   subject,
   topic,
 }: {
+  canReadPaid?: boolean | undefined;
   items: StudyCatalogItem[];
   searchQuery?: string;
   subject: Subject;
@@ -67,6 +69,7 @@ function ResourceList({
 }) {
   return (
     <ContentResourceList
+      canReadPaid={canReadPaid}
       ariaLabel={`Recursos de ${subject.name}`}
       className="subject-resource-list"
       hrefForItem={(item) => publishedContentHref(item, {
@@ -83,6 +86,7 @@ function ResourceList({
 export function SubjectDetailScreen({
   initialContentOrder,
   practiceCounts,
+  canReadPaid,
   isAdministrator = false,
   items,
   subject,
@@ -91,6 +95,7 @@ export function SubjectDetailScreen({
     topicOrder: string[];
     topics: Array<{ contentIds: string[]; topic: string }>;
   };
+  canReadPaid?: boolean | undefined;
   isAdministrator?: boolean;
   items: StudyCatalogItem[];
   subject: Subject;
@@ -260,12 +265,12 @@ export function SubjectDetailScreen({
               searching ? (
                 <div className="subject-search-results" aria-live="polite">
                   <span>{filteredItems.length === 1 ? "1 resultado" : `${filteredItems.length} resultados`}</span>
-                  <ResourceList items={filteredItems} searchQuery={search} subject={subject} />
+                  <ResourceList canReadPaid={canReadPaid} items={filteredItems} searchQuery={search} subject={subject} />
                 </div>
               ) : topic ? (
-                <ResourceList items={orderedTopicItems} subject={subject} topic={topic} />
+                <ResourceList canReadPaid={canReadPaid} items={orderedTopicItems} subject={subject} topic={topic} />
               ) : topicGroups.length === 0 ? (
-                <ResourceList items={filteredItems} subject={subject} />
+                <ResourceList canReadPaid={canReadPaid} items={filteredItems} subject={subject} />
               ) : (
                 <>
                   <nav className="subject-topic-browser" aria-label={`Temario de ${label} en ${subject.name}`}>
@@ -288,7 +293,7 @@ export function SubjectDetailScreen({
                     </ul>
                   </nav>
                   {ungroupedItems.length > 0 && (
-                    <ResourceList items={ungroupedItems} subject={subject} />
+                    <ResourceList canReadPaid={canReadPaid} items={ungroupedItems} subject={subject} />
                   )}
                 </>
               )

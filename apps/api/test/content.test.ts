@@ -184,6 +184,11 @@ it("protects paid guide documents and their activities while keeping free guides
   });
   try {
     const headers = { authorization: "Bearer student-token" };
+    const access = await app.inject({ url: "/v1/me/content-access", headers });
+    expect(access.headers["cache-control"]).toBe("private, no-store");
+    expect(access.json()).toEqual({ canReadPaid: false });
+    const editor = await app.inject({ url: "/v1/me/content-access", headers: { authorization: "Bearer editor-token" } });
+    expect(editor.json()).toEqual({ canReadPaid: true });
     expect((await app.inject({ url: "/v1/content/free", headers })).statusCode).toBe(200);
     expect((await app.inject({ url: "/v1/content/paid", headers })).statusCode).toBe(402);
     expect((await app.inject({ url: "/v1/content/paid" })).statusCode).toBe(402);

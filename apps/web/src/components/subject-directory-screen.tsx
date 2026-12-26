@@ -58,12 +58,14 @@ function visualFor(subject: Subject) {
 export function SubjectDirectoryScreen({
   available,
   initialKind,
+  canReadPaid,
   isAdministrator = false,
   items,
   subjects,
 }: {
   available: boolean;
   initialKind?: StudyContentKind;
+  canReadPaid?: boolean | undefined;
   isAdministrator?: boolean;
   items: StudyCatalogItem[];
   subjects: Subject[];
@@ -139,6 +141,7 @@ export function SubjectDirectoryScreen({
               {resourceSearchResults.length === 1 ? "1 resultado" : `${resourceSearchResults.length} resultados`}
             </span>
             <ContentResourceList
+              canReadPaid={canReadPaid}
               ariaLabel={`Resultados en ${headerTitle.toLocaleLowerCase("es")}`}
               className="subject-resource-list"
               contextForItem={(item) => [

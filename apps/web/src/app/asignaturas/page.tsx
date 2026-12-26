@@ -1,7 +1,7 @@
 import { SubjectDirectoryScreen } from "@/components/subject-directory-screen";
 import { PracticeLibraryScreen } from "@/components/practice-library-screen";
 import { isStudyContentKind } from "@/lib/content-navigation";
-import { getAllPublishedStudyCatalog, getSubjects } from "@/lib/server/content-api";
+import { getAllPublishedStudyCatalog, getSubjects, getPaidContentAccess } from "@/lib/server/content-api";
 import { currentUserIsAdministrator } from "@/lib/server/current-user";
 import { getStudySummaryCatalog } from "@/lib/study-catalog";
 
@@ -16,9 +16,10 @@ export default async function SubjectsPage({ searchParams }: SubjectsPageProps) 
   const requestedKind = Array.isArray(params.tipo) ? params.tipo[0] : params.tipo;
   const kind = isStudyContentKind(requestedKind) ? requestedKind : undefined;
   if (kind === "quiz" || kind === "flashcards") return <PracticeLibraryScreen kind={kind} params={params} isAdministrator={await currentUserIsAdministrator()} />;
-  const [result, isAdministrator, contentResult] = await Promise.all([
+  const [result, isAdministrator, canReadPaid, contentResult] = await Promise.all([
     getSubjects(),
     currentUserIsAdministrator(),
+    kind ? getPaidContentAccess() : undefined,
     kind
       ? getAllPublishedStudyCatalog()
       : Promise.resolve(null),
@@ -26,6 +27,7 @@ export default async function SubjectsPage({ searchParams }: SubjectsPageProps) 
 
   return (
     <SubjectDirectoryScreen
+      canReadPaid={canReadPaid}
       available={result.status === "ready" && (!kind || contentResult?.status === "ready")}
       initialKind={kind}
       isAdministrator={isAdministrator}

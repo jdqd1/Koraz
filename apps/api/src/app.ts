@@ -771,6 +771,11 @@ export async function buildApp(
     }
   });
 
+  app.get("/v1/me/content-access", async (request, reply) => {
+    reply.header("Cache-Control", "private, no-store");
+    return { canReadPaid: await canReadPaid(request) };
+  });
+
   app.get("/v1/me/last-read-guide", async (request, reply) => {
     reply.header("Cache-Control", "private, no-store");
     const viewer = await resolveRequestUser(toIdentityRequest(request.headers), identityProvider);
