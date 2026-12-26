@@ -63,7 +63,7 @@ export function EditorShell({
   const pickerReturnFocusRef = useRef<HTMLElement | null>(null);
   const [openMoreActivityId, setOpenMoreActivityId] = useState<string | null>(null);
   const focusRegistry = useEditorFocusRegistry();
-  const editable = !state.savedPath || (!state.savedPath.archivedAt && ["draft", "changes_requested"].includes(state.savedPath.version.status));
+  const editable = !state.savedPath || (!state.savedPath.trashedAt && ["draft", "changes_requested"].includes(state.savedPath.version.status));
   const busy = state.operation !== "idle";
   const allActivities = state.draft.definition.units.flatMap((unit) => unit.steps);
   const optionRevisionById = new Map(state.savedPath?.version.units.flatMap((unit) => unit.steps)
@@ -249,6 +249,15 @@ export function EditorShell({
         </div>
       </header>
 
+      {state.savedPath?.trashedAt ? <p role="status">Recupera la ruta desde la papelera para editarla.</p> :
+        state.savedPath?.version.status === "published" && state.section !== "review" ? (
+          <div className={styles.editPublished}>
+            <span>{state.savedPath.archivedAt ? "El borrador mantendrá la ruta archivada." : "Editar crea un borrador y conserva la versión publicada."}</span>
+            <button type="button" className={styles.primaryAction} disabled={busy || Boolean(editor.recoveryCandidate)}
+              onClick={() => void editor.createVersion("")}>{state.operation === "creating-version" ? "Creando borrador…" : "Editar ruta"}</button>
+          </div>
+        ) : state.savedPath?.archivedAt && state.section !== "review" ?
+          <p role="status">La ruta sigue archivada. Desarchívala desde el panel antes de enviarla a revisión.</p> : null}
       <Tabs.Root
         activationMode="manual"
         className={styles.tabs}
@@ -277,7 +286,7 @@ export function EditorShell({
             }}
             topics={routeTopics}
           />
-          {state.savedPath ? <p className={styles.metadataNote}>{state.savedPath.version.number > 1 && editable ? "Esta ruta tiene una versión publicada. Los cambios de título, descripción, tema y portada se aplican a la ficha compartida al guardar; las unidades y materiales de este borrador permanecen separados." : "Los cambios de título, descripción, tema y portada se aplican a la ficha de la ruta al guardar."}</p> : null}
+          {state.savedPath && editable ? <p className={styles.metadataNote}>{state.savedPath.version.number > 1 && editable ? "Esta ruta tiene una versión publicada. Los cambios de título, descripción, tema y portada se aplican a la ficha compartida al guardar; las unidades y materiales de este borrador permanecen separados." : "Los cambios de título, descripción, tema y portada se aplican a la ficha de la ruta al guardar."}</p> : null}
         </Tabs.Content>
 
         <Tabs.Content className={styles.panel} value="activities">
@@ -389,7 +398,7 @@ export function EditorShell({
 
       <div className={styles.saveBar}>
         <div aria-live="polite">
-          <strong>{busy ? operationLabel(state.operation) : state.dirty ? "Cambios sin guardar" : "Borrador al día"}</strong>
+          <strong>{busy ? operationLabel(state.operation) : !editable ? "Solo lectura" : state.dirty ? "Cambios sin guardar" : "Borrador al día"}</strong>
           <span>{editor.notice || (state.dirty ? "Tus cambios permanecen en este dispositivo hasta que guardes." : "La última respuesta del servidor está confirmada.")}</span>
           {editor.lastFailure?.status === 401 ? <a href="/login" rel="noreferrer" target="_blank">Iniciar sesión en otra pestaña</a> : null}
         </div>

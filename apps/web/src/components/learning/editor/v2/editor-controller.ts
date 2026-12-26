@@ -107,6 +107,26 @@ export function createEditorV2Controller(input: {
       return true;
     },
     discardRecovery() { try { input.storage?.removeItem(recoveryKey()); } catch { storageAvailable = false; } },
+    async startDraft(releaseNotes = "") {
+      const base = state.confirmed;
+      if (state.operation !== "idle" || state.dirty || state.conflict || base?.status !== "published" || base.trashedAt) return false;
+      dispatch({ type: "operation", operation: "loading" });
+      try {
+        const receipt = await api.version(base.pathId, { expectedVersion: base.editVersion, releaseNotes }, createKey());
+        // A second tab may have already opened the editable revision.
+        if (!receipt.ok && receipt.status !== 409) return failure(receipt);
+        const loaded = await api.get(base.pathId);
+        if (!loaded.ok) return failure(loaded);
+        const draft = loaded.value.route;
+        if (draft.pathId !== base.pathId || draft.pathVersionId === base.pathVersionId || draft.status !== "draft" || draft.trashedAt ||
+            (receipt.ok && (receipt.value.pathId !== base.pathId || draft.pathVersionId !== receipt.value.pathVersionId))) {
+          return failure(receipt.ok ? { ok: false, status: 503, code: "invalid_confirmation" } : receipt);
+        }
+        confirm(draft);
+        dispatch({ type: "section", section: "sources" });
+        return true;
+      } catch { return failure({ ok: false, status: 503, code: "network_error" }); }
+    },
     async openSavedVersion() {
       if (state.operation !== "idle" || !state.confirmed) return false;
       const base = state.confirmed;

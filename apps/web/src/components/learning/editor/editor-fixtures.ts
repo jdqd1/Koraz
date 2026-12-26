@@ -380,7 +380,7 @@ export function createEditorFixtureRuntime(mode: EditorFixtureMode, failure: Edi
       record("create-version");
       await wait();
       if (!stored || stored.id !== requestPathId) return fail(404, "not_found");
-      if (stored.archivedAt || stored.version.status !== "published") return fail(409, "invalid_transition");
+      if (stored.trashedAt || stored.version.status !== "published") return fail(409, "invalid_transition");
       stored = { ...structuredClone(stored), version: { ...structuredClone(stored.version), editVersion: 1, id: fixtureId(9_999), number: stored.version.number + 1, publishedAt: null, releaseNotes, status: "draft" } };
       return ok(structuredClone(stored), 201);
     },
@@ -414,7 +414,7 @@ export function createEditorFixtureRuntime(mode: EditorFixtureMode, failure: Edi
       if (missing) return missing;
       if (stored!.id !== requestPathId) return fail(404, "not_found");
       if (request.expectedVersion !== stored!.version.editVersion) return fail(409, "version_conflict");
-      stored = materialize(request, { editVersion: stored!.version.editVersion + 1, number: stored!.version.number, status: stored!.version.status });
+      stored = materialize(request, { archivedAt: stored!.archivedAt, editVersion: stored!.version.editVersion + 1, number: stored!.version.number, status: stored!.version.status });
       return ok(structuredClone(stored));
     },
     async search(input = {}, signal) {

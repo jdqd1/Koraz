@@ -36,6 +36,7 @@ async function testDatabase() {
     if (file === "0005_restore_legacy_content.sql") continue;
     await pg.exec(`begin;\n${await readFile(new URL(file, migrationDirectory), "utf8")}\ncommit;`);
   }
+  await pg.exec(await readFile(new URL("0043_learning_path_trash.sql", migrationDirectory), "utf8"));
   const connection: DatabaseConnection = {
     async executeQuery<R>(query: CompiledQuery): Promise<QueryResult<R>> {
       const result = await pg.query<R>(query.sql, [...query.parameters]);
@@ -163,6 +164,29 @@ describe("guided v2 editorial workflow and v1 guards", () => {
     const next = await provider.getEditorPath({ actorUserId: id(1), canEdit: true, canEditAll: false, pathId: draft.pathId });
     expect(next).toMatchObject({ status: "success", value: { status: "draft", approvedBy: null, reviewedContentHash: null } });
   }, 60_000);
+
+  it("edits an archived route without restoring, publishing or changing the learner version", async () => {
+    const draft = await create();
+    const actor = { actorUserId: id(1), canEdit: true, canEditAll: false, pathId: draft.pathId };
+    for (const [index, status] of (["in_review", "approved", "published"] as const).entries()) {
+      expect((await transition(draft.pathId, index + 1, status)).status).toBe("success");
+    }
+    const input = { ...actor, expectedVersion: 4, releaseNotes: "" };
+    await pg.query("update learning_paths set archived_at=now(), trashed_at=now() where id=$1", [draft.pathId]);
+    expect((await provider.createVersion(input)).status).toBe("conflict");
+    await pg.query("update learning_paths set trashed_at=null where id=$1", [draft.pathId]);
+    expect((await provider.createVersion(input)).status).toBe("success");
+    expect((await provider.createVersion(input)).status).toBe("version_conflict");
+    const pkg = structuredClone(draft.definition);
+    pkg.objectives[0]!.title = "Editar sin desarchivar";
+    expect(await provider.saveDraft({ ...actor, package: pkg, bindings, expectedVersion: 1 }))
+      .toMatchObject({ status: "success", value: { status: "draft", archivedAt: expect.any(String), editVersion: 2 } });
+    expect((await transition(draft.pathId, 2, "in_review")).status).toBe("conflict");
+    expect((await pg.query("select published_version_id from learning_paths where id=$1", [draft.pathId])).rows[0])
+      .toMatchObject({ published_version_id: draft.pathVersionId });
+    await pg.query("update learning_paths set trashed_at=now() where id=$1", [draft.pathId]);
+    expect((await provider.saveDraft({ ...actor, package: pkg, bindings, expectedVersion: 2 })).status).toBe("conflict");
+  }, 60000);
 
   it("S01 revalidates catalog revisions inside publication and blocks a changed guide", async () => {
     const draft = await create();

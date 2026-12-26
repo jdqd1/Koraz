@@ -26,6 +26,28 @@ function edit(w: ReturnType<typeof workspace>, title = "Cambio local") {
   draft.package.route.title = title;
   w.controller.edit(draft);
 }
+describe("drafts from a published route", () => {
+  it.each([201, 409])("loads the confirmed draft after creation or concurrent editing (%s)", async status => {
+    const source = { ...editorV2FixtureRoute(), status: "published" as const, archivedAt: "2026-12-26T00:00:00Z" };
+    const next = { ...source, status: "draft", pathVersionId: fixtureV2Id(99), editVersion: 1, approvedBy: null, reviewedContentHash: null };
+    const fetcher = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      if (init?.method !== "POST") return Response.json({ route: next });
+      return Response.json(status === 409 ? { error: "conflict" } :
+        { pathId: next.pathId, pathVersionId: next.pathVersionId, editVersion: 1, status: "draft" }, { status });
+    });
+    const controller = createEditorV2Controller({ state: createEditorV2State({ route: source }), actorUserId: fixtureV2Id(1),
+      api: createEditorV2Api(fetcher), createKey: () => fixtureV2Id(100) });
+    expect(controller.canEdit()).toBe(false);
+    const opened = controller.startDraft();
+    expect(await controller.startDraft()).toBe(false);
+    expect(await opened).toBe(true);
+    expect(controller.getSnapshot().confirmed).toMatchObject(next);
+    expect(controller.canEdit()).toBe(true);
+    expect(await controller.startDraft()).toBe(false);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("T023 confirmed save and recovery", () => {
   it("edit → save → reload retains every v2 field and clears recovery only after confirmation", async () => {
     const w = workspace(); edit(w);

@@ -319,7 +319,7 @@ test.describe("editor cotidiano con transporte fixture en memoria", () => {
     expect(await requestLog(page)).toBe(before);
   });
 
-  test("publicada y archivada permanecen de solo lectura y solo la publicada puede clonarse", async ({ page }) => {
+  test("editar una publicada o archivada abre un borrador y conserva la publicación", async ({ page }) => {
     await openFixture(page, "published");
     await expect(page.getByLabel("Título de la ruta")).toBeDisabled();
     await expect(page.getByRole("button", { name: "Guardar borrador" })).toBeDisabled();
@@ -333,11 +333,15 @@ test.describe("editor cotidiano con transporte fixture en memoria", () => {
 
     await openFixture(page, "archived");
     await expect(page.getByLabel("Título de la ruta")).toBeDisabled();
+    await page.getByRole("button", { name: "Editar ruta", exact: true }).click();
+    await expect(page.getByLabel("Título de la ruta")).toBeEnabled();
+    await page.getByLabel("Título de la ruta").fill("Edición archivada");
+    await page.getByRole("button", { name: "Guardar borrador" }).click();
+    await expect(page.getByText("Borrador al día", { exact: true })).toBeVisible();
     await selectSection(page, "Revisión");
-    await expect(page.getByRole("button", { name: "Crear nueva versión para editar" })).toHaveCount(0);
-    await expect(page.getByText("Esta ruta está archivada. No admite edición ni publicación hasta desarchivarla.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Enviar a revisión" })).toHaveCount(0);
     await page.getByRole("button", { name: "Desarchivar ruta" }).click();
-    await expect(page.getByRole("button", { name: "Crear nueva versión para editar" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Enviar a revisión" })).toBeVisible();
   });
 
   test("contenido heredado conserva dos objetivos, cuatro formatos y alternativas", async ({ page }) => {

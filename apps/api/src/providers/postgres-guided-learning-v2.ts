@@ -440,6 +440,8 @@ async function boundDefinition(transaction: Tx, path: Path, version: Version): P
   const approvedHash = approval?.metadata && typeof approval.metadata === "object" && !Array.isArray(approval.metadata)
     && approval.metadata.contentHash === contentHash ? contentHash : null;
   return V2BoundRouteDefinitionSchema.parse({
+    ...(path.archived_at ? { archivedAt: path.archived_at.toISOString() } : {}),
+    ...(path.trashed_at ? { trashedAt: path.trashed_at.toISOString() } : {}),
     engineVersion: "guided-v2",
     pathId: path.id,
     pathVersionId: version.id,
@@ -882,6 +884,7 @@ export function createPostgresGuidedLearningV2Provider(database: DatabaseClient,
           const path = await transaction.selectFrom("learning_paths").selectAll()
             .where("id", "=", input.pathId).forUpdate().executeTakeFirst();
           if (!path || (!input.canEditAll && path.created_by !== input.actorUserId)) return { status: "not_found" as const };
+          if (path.trashed_at) return { status: "conflict" as const };
           if (input.enforceAccess) {
             const issues = await validateImportCatalog(transaction, prepared.value.definition, prepared.value.bindings, input.actorUserId, input.canEditAll, options.assetStorage);
             if (issues.length) return { status: "invalid", issues };
@@ -1086,7 +1089,7 @@ export function createPostgresGuidedLearningV2Provider(database: DatabaseClient,
           const source = await latestVersion(transaction, path.id);
           if (!source || source.policy_version !== "guided-v2.0") return { status: "not_found" as const };
           if (source.edit_version !== input.expectedVersion) return { status: "version_conflict" as const };
-          if (source.status !== "published" || path.archived_at || path.published_version_id !== source.id) return { status: "conflict" as const };
+          if (source.status !== "published" || path.trashed_at || path.published_version_id !== source.id) return { status: "conflict" as const };
           const created = await transaction.insertInto("learning_path_versions").values({
             path_id: path.id, version_number: source.version_number + 1, policy_version: source.policy_version,
             policy_json: source.policy_json, definition_v2_json: source.definition_v2_json,

@@ -28,6 +28,18 @@
   color: var(--koraz-slate);
 }
 
+.editPublished {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 14px;
+  color: var(--koraz-slate);
+  padding-block: 12px;
+}
+.editPublished span { flex: 1 1 240px; }
+
 .headerActions {
   display: flex;
   flex: 0 0 auto;

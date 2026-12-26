@@ -30,7 +30,7 @@ export type EditorV2State = {
   notice: string;
 };
 export function editableV2(state: EditorV2State) {
-  return !state.confirmed || ["draft", "changes_requested"].includes(state.confirmed.status);
+  return !state.confirmed || (!state.confirmed.trashedAt && ["draft", "changes_requested"].includes(state.confirmed.status));
 }
 export function reviewIsCurrentV2(state: EditorV2State) {
   return !state.dirty && Boolean(state.confirmed?.reviewedContentHash && state.confirmed.reviewedContentHash === state.confirmed.contentHash);

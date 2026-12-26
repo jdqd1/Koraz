@@ -15,7 +15,12 @@ export function editorWorkflowActions(
   detail: LearningPathDetail | null,
   capabilities: { canPublish: boolean; canReview: boolean },
 ): EditorWorkflowAction[] {
-  if (detail?.archivedAt) return capabilities.canPublish ? ["restore"] : [];
+  if (detail?.trashedAt) return [];
+  if (detail?.archivedAt) {
+    const actions: EditorWorkflowAction[] = detail.version.status === "published" ? ["create-version"] : [];
+    if (capabilities.canPublish && (detail.version.status === "published" || detail.version.number > 1)) actions.push("restore");
+    return actions;
+  }
   if (detail?.version.status === "archived") return [];
   const status = detail?.version.status;
   const canArchive = Boolean(detail && capabilities.canPublish

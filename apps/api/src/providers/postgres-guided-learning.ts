@@ -841,7 +841,7 @@ export function createPostgresGuidedLearningProvider(
       const access = await editorPath(input);
       if (access.status !== "success") return access;
       const path = access.value;
-      if (path.version.status !== "published" || path.archivedAt) return { status: "conflict" };
+      if (path.version.status !== "published" || path.trashedAt) return { status: "conflict" };
       const definition = cloneResolvedDefinition(path, input.releaseNotes);
       try {
         const version = await database.transaction().execute(async (transaction) => {
@@ -849,7 +849,7 @@ export function createPostgresGuidedLearningProvider(
             .where("id", "=", path.id).forUpdate().executeTakeFirstOrThrow();
           if (
             lockedPath.published_version_id !== path.version.id
-            || lockedPath.archived_at
+            || lockedPath.trashed_at
             || (!input.canEditAll && lockedPath.created_by !== input.actorUserId)
           ) return null;
           const sourceVersion = await transaction.selectFrom("learning_path_versions")
@@ -1204,7 +1204,7 @@ export function createPostgresGuidedLearningProvider(
           const path = await transaction.selectFrom("learning_paths").selectAll()
             .where("id", "=", input.pathId).forUpdate().executeTakeFirstOrThrow();
           if (input.status === "restored") {
-            if (!path.archived_at || !path.published_version_id) return null;
+            if (!path.archived_at || path.trashed_at || !path.published_version_id) return null;
             const restoredPath = await transaction.updateTable("learning_paths")
               .set({ archived_at: null }).where("id", "=", path.id)
               .returningAll().executeTakeFirstOrThrow();
@@ -1442,6 +1442,7 @@ export function createPostgresGuidedLearningProvider(
           const path = await transaction.selectFrom("learning_paths").selectAll()
             .where("id", "=", input.pathId).forUpdate().executeTakeFirst();
           if (!path || (!input.canEditAll && path.created_by !== input.actorUserId)) return { kind: "not_found" as const };
+          if (path.trashed_at) return { kind: "conflict" as const };
           const version = await latestVersion(transaction, path.id);
           if (!version) return { kind: "not_found" as const };
           if (!["draft", "changes_requested"].includes(version.status)) return { kind: "conflict" as const };

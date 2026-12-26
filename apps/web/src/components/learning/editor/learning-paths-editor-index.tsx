@@ -82,6 +82,20 @@ export function LearningPathsEditorIndex({ canArchive = false, paths, v2Paths = 
     } else notify(result.status === 403 ? "No tienes permiso para cambiar esta ruta." : "No se pudo cambiar la ruta. Actualiza y vuelve a intentarlo.");
     lock(false); confirm(null);
   }
+  async function editPublished(row: Row) {
+    if (busy || !row.editVersion) return;
+    lock(true); notify("Abriendo borrador…");
+    try {
+      const result = row.legacy
+        ? await editorApi.createVersion(row.pathId, "")
+        : await createEditorV2Api().version(row.pathId, { expectedVersion: row.editVersion, releaseNotes: "" }, crypto.randomUUID());
+      if (result.ok || result.status === 409) {
+        router.push("/panel/rutas/" + row.pathId);
+        return;
+      }
+      notify(result.status === 403 ? "No tienes permiso para editar esta ruta." : "No se pudo abrir el borrador. Vuelve a intentarlo.");
+    } finally { lock(false); }
+  }
   async function duplicate(row: Row) {
     lock(true); notify("Creando copia…");
     try {
@@ -135,7 +149,9 @@ export function LearningPathsEditorIndex({ canArchive = false, paths, v2Paths = 
           onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false; }}>
           <summary aria-label={"Acciones de " + row.title}><DotsThree size={24} weight="bold" /></summary>
           <div>
-            {!row.trashedAt && <><Link href={href}>Editar ruta</Link>
+            {!row.trashedAt && <>{row.status === "published" && row.editVersion ?
+                <button type="button" disabled={busy} onClick={() => void editPublished(row)}>Editar ruta</button> :
+                <Link href={href}>Editar ruta</Link>}
               {row.legacy ? <RoutePreview draft={editorDraftFromDetail(row.legacy)} /> : <Link href={href + "?view=preview"}>Vista previa</Link>}
               <button type="button" disabled={busy} onClick={() => void duplicate(row)}>Duplicar</button>
               {!row.legacy && <Link href={href + "?view=review"}>Revisar y publicar</Link>}</>}

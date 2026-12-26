@@ -69,6 +69,8 @@ export const V2PolicySnapshotSchema = z.strictObject({
 });
 
 export const V2BoundRouteDefinitionSchema = z.strictObject({
+  archivedAt: Timestamp.optional(),
+  trashedAt: Timestamp.optional(),
   engineVersion: V2EngineVersionSchema,
   pathId: V2PathIdSchema,
   pathVersionId: V2PathVersionIdSchema,

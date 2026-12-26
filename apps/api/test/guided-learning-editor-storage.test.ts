@@ -216,6 +216,7 @@ beforeAll(async () => {
   await applyMigration("0015_guided_learning_foreign_key_indexes.sql");
   await applyMigration("0016_learning_maps.sql");
   await applyMigration("0017_delete_guided_learning_paths.sql");
+  await applyMigration("0043_learning_path_trash.sql");
   const normalized = await pg.query<{ content: { quiz: { questions: Array<{ id: string }> } } }>(
     "select content from content_items where id = $1",
     [materialId],
@@ -738,7 +739,7 @@ describe("guided-learning editor snapshot storage", () => {
     expect(countsAfter.rows[0]).toEqual(countsBefore.rows[0]);
   }, 30_000);
 
-  it("rejects edits throughout review and publication and never clones an archived route", async () => {
+  it("keeps published versions immutable and edits archived routes through a separate draft", async () => {
     const created = await createReadyPath("storage-immutable-workflow");
     const review = await provider.transitionPath({
       actorUserId: creatorId,
@@ -803,12 +804,19 @@ describe("guided-learning editor snapshot storage", () => {
       status: "success",
       value: { archivedAt: expect.any(String), version: { status: "published" } },
     });
-    expect(await provider.createVersion({
-      actorUserId: creatorId,
-      canEditAll: false,
-      pathId: created.id,
-      releaseNotes: "No debe crearse",
-    })).toEqual({ status: "conflict" });
+    const actor = { actorUserId: creatorId, canEditAll: false, pathId: created.id };
+    const version = await provider.createVersion({ ...actor, releaseNotes: "" });
+    if (version.status !== "success") throw new Error(version.status);
+    expect(version.value.version.id).not.toBe(published.value.version.id);
+    const update = { ...updateRequest(version.value), title: "Borrador archivado" };
+    const updated = await provider.updatePath({ ...actor, update });
+    expect(updated).toMatchObject({ status: "success", value: { archivedAt: expect.any(String),
+      title: update.title, version: { number: 2, status: "draft" } } });
+    expect((await pg.query("select published_version_id from learning_paths where id=$1", [created.id])).rows[0])
+      .toMatchObject({ published_version_id: published.value.version.id });
+    if (updated.status !== "success") throw new Error(updated.status);
+    await pg.query("update learning_paths set trashed_at=now() where id=$1", [created.id]);
+    expect(await provider.updatePath({ ...actor, update: updateRequest(updated.value) })).toEqual({ status: "conflict" });
   }, 30_000);
 
   it("rejects stale explicit refresh without partial metadata writes", async () => {

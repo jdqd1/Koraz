@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { AlertDialog } from "radix-ui";
-import { validateRoutePackage, type V2IssueSchema, type V2BoundRouteDefinition } from "@cediah/contracts";
+import { validateRoutePackage, type V2IssueSchema } from "@cediah/contracts";
 import type { z } from "zod";
 import type { EditorV2Controller } from "./editor-controller";
 import type { EditorV2State } from "./editor-model";
@@ -19,6 +19,7 @@ import { CheckCircle, CircleDashed } from "@phosphor-icons/react";
 
 type Transition = "in_review" | "changes_requested" | "approved" | "published";
 export function reviewActionsV2(state: EditorV2State, capabilities: { canReview: boolean; canPublish: boolean }): Transition[] {
+  if (state.confirmed?.archivedAt || state.confirmed?.trashedAt) return [];
   switch (state.confirmed?.status) {
     case "draft": case "changes_requested": return ["in_review"];
     case "in_review": return capabilities.canReview ? ["changes_requested", "approved"] : [];
@@ -52,10 +53,10 @@ export function ReviewWorkflowV2({ state, controller, canReview = false, canPubl
     const message = reviewFailureNoticeV2(code, status); setNotice(message);
     controller.dispatch({ type: "failure", conflict: status === 409, notice: message });
   }
-  async function run(action: "validate" | "version" | Transition) {
+  async function run(action: "validate" | Transition) {
     const snapshot = controller.getSnapshot(); const base = snapshot.confirmed;
     if (!base || snapshot.dirty || snapshot.conflict || snapshot.operation !== "idle") return;
-    if (action !== "validate" && action !== "version" && !reviewActionsV2(snapshot, { canReview, canPublish }).includes(action)) return;
+    if (action !== "validate" && !reviewActionsV2(snapshot, { canReview, canPublish }).includes(action)) return;
     if (action === "published" && !reviewIsCurrentV2(snapshot)) return;
     const key = requestKey(JSON.stringify({ pathId: base.pathId, revision: base.editVersion, action, note }));
     controller.dispatch({ type: "operation", operation: "loading" }); setNotice("");
@@ -67,21 +68,10 @@ export function ReviewWorkflowV2({ state, controller, canReview = false, canPubl
         setReport({ revision: base.editVersion, hash: base.contentHash, issues: result.value.issues, ready: result.value.ready });
         setNotice(result.value.ready ? "La comprobación está al día." : "La comprobación encontró puntos por completar."); pending.current = null;
       } else {
-        let confirmed: V2BoundRouteDefinition;
-        if (action === "version") {
-          if (base.status !== "published") return;
-          const result = await controller.api.version(base.pathId, { expectedVersion: base.editVersion, releaseNotes: note }, key);
-          if (!result.ok) { fail(result.code, result.status, result.issues); return; }
-          const loaded = await controller.api.get(base.pathId);
-          if (!loaded.ok) { fail(loaded.code, loaded.status); return; }
-          confirmed = loaded.value.route;
-          if (confirmed.pathVersionId !== result.value.pathVersionId) { fail("VERSION_CONFLICT", 409); return; }
-        } else {
-          const result = await controller.api.transition(base.pathId, { expectedVersion: base.editVersion, status: action, reviewNote: note }, key);
-          if (!result.ok) { fail(result.code, result.status, result.issues); return; }
-          confirmed = result.value.route;
-          if (confirmed.pathVersionId !== base.pathVersionId || confirmed.editVersion !== base.editVersion + 1 || confirmed.status !== action || confirmed.contentHash !== base.contentHash) { fail("invalid_confirmation", 503); return; }
-        }
+        const result = await controller.api.transition(base.pathId, { expectedVersion: base.editVersion, status: action, reviewNote: note }, key);
+        if (!result.ok) { fail(result.code, result.status, result.issues); return; }
+        const confirmed = result.value.route;
+        if (confirmed.pathVersionId !== base.pathVersionId || confirmed.editVersion !== base.editVersion + 1 || confirmed.status !== action || confirmed.contentHash !== base.contentHash) { fail("invalid_confirmation", 503); return; }
         if (!controller.confirmWorkflow(confirmed)) { fail("invalid_confirmation", 503); return; }
         setReport(null); setNotice("El estado de la ruta se actualizó."); pending.current = null;
       }
@@ -92,7 +82,7 @@ export function ReviewWorkflowV2({ state, controller, canReview = false, canPubl
   return <div className={`${local.stack} ${local.reviewLayout}`}><section className={`${styles.card} ${local.reviewOverview}`}><div className={local.reviewOverviewHeading}><h2>Revisión de la ruta</h2><span className={local.reviewState} data-ready={reviewIsCurrentV2(state)}>{reviewIsCurrentV2(state) ? <CheckCircle size={17} aria-hidden /> : <CircleDashed size={17} aria-hidden />}{reviewIsCurrentV2(state) ? "Revisión vigente" : "Por revisar"}</span></div>
     <dl className={local.reviewStats}><div><dt>Unidades</dt><dd>{pkg.units.length}</dd></div><div><dt>Objetivos</dt><dd>{pkg.objectives.length}</dd></div><div><dt>Actividades</dt><dd>{pkg.activities.length}</dd></div><div><dt>Evaluaciones</dt><dd>{pkg.assessments.length}</dd></div></dl>
     <p role="status" className={local.contextNote}>{state.dirty ? "Guarda tus cambios para comprobar la ruta y enviarla a revisión." : reviewIsCurrentV2(state) ? "La revisión de este contenido está al día." : "Comprueba el contenido y prueba el recorrido antes de enviarlo a revisión."}</p>
-    <div className={`${styles.inlineActions} ${local.reviewActions}`}><button className={styles.secondaryButton} disabled={blocked} type="button" onClick={() => void run("validate")}>Comprobar ruta</button>{reviewActionsV2(state, { canReview, canPublish }).map((action) => <button className={action === "changes_requested" ? styles.secondaryButton : styles.primaryAction} disabled={blocked || (action === "published" && !reviewIsCurrentV2(state))} key={action} type="button" onClick={() => action === "published" ? setPublishing(true) : void run(action)}>{labels[action]}</button>)}{state.confirmed?.status === "published" ? <button className={styles.secondaryButton} disabled={blocked} type="button" onClick={() => void run("version")}>Crear nueva versión</button> : null}</div>
+    <div className={`${styles.inlineActions} ${local.reviewActions}`}><button className={styles.secondaryButton} disabled={blocked} type="button" onClick={() => void run("validate")}>Comprobar ruta</button>{reviewActionsV2(state, { canReview, canPublish }).map((action) => <button className={action === "changes_requested" ? styles.secondaryButton : styles.primaryAction} disabled={blocked || (action === "published" && !reviewIsCurrentV2(state))} key={action} type="button" onClick={() => action === "published" ? setPublishing(true) : void run(action)}>{labels[action]}</button>)}{state.confirmed?.status === "published" && !state.confirmed.trashedAt ? <button className={styles.secondaryButton} disabled={blocked} type="button" onClick={() => void controller.startDraft(note)}>Crear nueva versión</button> : null}</div>
     {state.operation !== "idle" || notice ? <p role="status" className={local.reviewCheckStatus}>{state.operation !== "idle" ? "Procesando…" : notice}</p> : null}
     <p className={local.reviewCheckStatus}>{currentReport ? "Resultado de la comprobación del contenido guardado." : "Estos pendientes corresponden al borrador. Comprobar ruta también revisa las fuentes y tus permisos."}</p>
     <ReviewTasksV2 issues={issues} pkg={state.draft.package} onLocate={onLocate} />
