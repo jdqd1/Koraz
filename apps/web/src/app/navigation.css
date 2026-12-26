@@ -66,37 +66,96 @@
   }
 }
 
-/* Bottom navigation shares the header surface and stays above the home indicator. */
+/* Use independent glass layers so popovers remain anchored to the viewport. */
 @media (max-width: 960px) {
+  .app-shell {
+    --glass-fill: linear-gradient(140deg, rgb(255 255 255 / 91%), rgb(236 244 255 / 75%));
+    --glass-edge: 1px solid rgb(255 255 255 / 95%);
+    --glass-shadow: 0 4px 22px rgb(22 52 106 / 12%), 0 0 0 1px rgb(54 92 157 / 8%);
+  }
+
+  .app-shell .app-body > .app-topbar.app-topbar-simplified {
+    border: 0;
+    background: transparent;
+    padding-inline: 18px;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    gap: 6px;
+  }
+
+  .app-shell .app-topbar.app-topbar-simplified::before,
+  .mobile-primary-nav::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    border: var(--glass-edge);
+    border-radius: 999px;
+    background: var(--glass-fill);
+    box-shadow: var(--glass-shadow);
+    -webkit-backdrop-filter: blur(20px) saturate(150%);
+    backdrop-filter: blur(20px) saturate(150%);
+    pointer-events: none;
+  }
+
+  .app-shell .app-topbar.app-topbar-simplified::before { inset: 7px 12px; }
+  .app-shell .app-topbar.app-topbar-simplified::after,
+  .mobile-primary-nav::after {
+    content: "";
+    position: absolute;
+    z-index: -2;
+    display: block;
+    pointer-events: none;
+    background: linear-gradient(var(--fade-direction), rgb(245 248 253 / 93%), transparent);
+  }
+  .app-shell .app-topbar.app-topbar-simplified::after {
+    --fade-direction: to bottom;
+    inset: 0 0 -18px;
+    height: auto;
+  }
+  .app-shell .app-topbar.app-topbar-simplified .global-content-search-form {
+    border-radius: 999px;
+  }
+  .app-shell .app-topbar.app-topbar-simplified .global-content-search-form:not(:focus-within) {
+    background: rgb(209 223 245 / 38%);
+    border-color: transparent;
+  }
+  .app-shell .app-topbar.app-topbar-simplified .notification-trigger:not(:hover, .is-active) {
+    background: transparent;
+  }
+
   .mobile-primary-nav {
     position: fixed;
     z-index: 160;
-    inset: auto 0 0;
+    inset: auto 0 calc(12px + env(safe-area-inset-bottom));
+    margin-inline: auto;
+    width: min(430px, max(88%, 304px), calc(100% - 16px));
     display: grid;
     grid-auto-flow: column;
     grid-auto-columns: minmax(0, 1fr);
-    padding: 5px max(4px, env(safe-area-inset-right)) calc(5px + env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-left));
-    background: white;
-    border-top: 1px solid #dfe6f1;
-    box-shadow: 0 -4px 18px rgb(20 46 90 / 5%);
+    padding: 5px;
+  }
+  .mobile-primary-nav::after {
+    --fade-direction: to top;
+    inset: -30px calc(50% - 50vw) calc(-12px - env(safe-area-inset-bottom));
   }
 
   .mobile-primary-nav > a,
   .mobile-materials-nav > button {
     display: flex;
     width: 100%;
-    min-height: 58px;
+    min-height: 54px;
     flex-direction: column;
     justify-content: center;
     align-items: center;
     gap: 3px;
     padding: 2px 0;
     border: 0;
-    border-radius: 12px;
+    border-radius: 999px;
+    transition: background-color 160ms ease, color 160ms ease;
     background: transparent;
     color: #52617a;
     font: inherit;
-    font-size: .75rem;
+    font-size: clamp(.69rem, 3vw, .77rem);
     font-weight: 600;
     line-height: 1.25;
     text-decoration: none;
@@ -104,18 +163,11 @@
     cursor: pointer;
   }
 
-  .mobile-primary-nav > a > svg,
-  .mobile-materials-nav > button > svg {
-    box-sizing: border-box;
-    width: 54px;
-    height: 32px;
-    padding: 5px 16px;
-    border-radius: 20px;
-    transition: background 150ms ease, color 150ms ease;
+  .mobile-primary-nav .is-active {
+    background-color: rgb(178 207 255 / 48%);
+    color: #084cbf;
+    font-weight: 700;
   }
-
-  .mobile-primary-nav .is-active { color: #1056ce; font-weight: 700; }
-  .mobile-primary-nav .is-active > svg { background: #155bd7; color: white; }
   .mobile-primary-nav :is(a, button):focus-visible {
     outline: 2px solid #155bd7;
     outline-offset: -2px;
@@ -123,19 +175,21 @@
 
   .mobile-materials-menu {
     position: absolute;
-    inset: auto 12px calc(100% + 8px);
+    inset: auto 0 calc(100% + 10px);
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     max-width: 380px;
-    max-height: calc(100dvh - 110px - env(safe-area-inset-bottom));
+    max-height: calc(100dvh - 160px - env(safe-area-inset-bottom));
     overflow-y: auto;
     margin: auto;
     padding: 8px;
     gap: 4px;
-    background: white;
-    border: 1px solid #dfe6f1;
-    border-radius: 18px;
-    box-shadow: 0 6px 30px rgb(20 46 90 / 16%);
+    background: var(--glass-fill);
+    border: var(--glass-edge);
+    border-radius: 22px;
+    box-shadow: var(--glass-shadow);
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
   }
 
   .mobile-materials-menu a {
@@ -160,6 +214,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .mobile-primary-nav > a > svg,
-  .mobile-materials-nav > button > svg { transition: none; }
+  .mobile-primary-nav > a,
+  .mobile-materials-nav > button { transition: none; }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .app-shell { --glass-fill: #f8fbff; }
 }

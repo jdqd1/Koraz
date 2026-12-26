@@ -18,6 +18,6 @@ En [Inicio](src/components/dashboard-screen.tsx), el estudiante puede retomar la
 
 ## Navegación inferior móvil
 
-Hasta 960 px, la barra se apoya en el borde inferior y reserva espacio para el área segura. Inicio, Guías y Materiales conservan su orden. Rutas aparece cuando la sesión habilita el aprendizaje guiado. Se adaptó la recomendación de [Android sobre destinos estables](https://developer.android.com/develop/ui/compose/components/navigation-bar) a la navegación web existente. Materiales es un botón desplegable y no sustituye a la página actual.
+Hasta 960 px, la barra inferior y la cabecera flotan sobre el contenido. Ambas usan un degradado translúcido con desenfoque y un fondo sólido si el usuario prefiere reducir la transparencia. La barra inferior respeta el área segura. Inicio, Guías y Materiales conservan su orden. Rutas aparece cuando la sesión habilita el aprendizaje guiado. Se adaptó la recomendación de [Android sobre destinos estables](https://developer.android.com/develop/ui/compose/components/navigation-bar) a la navegación web existente. Materiales es un botón desplegable y no sustituye a la página actual.
 
 La selección visual pasa al botón al abrir Materiales. Escape cierra el panel y devuelve el foco al botón. El lector conserva su barra propia. Probar el menú con teclado y tacto en 320, 360, 390, 768 y 960 px, además del cambio a escritorio en 961 px.
