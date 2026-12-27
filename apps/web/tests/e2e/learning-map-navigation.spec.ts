@@ -4,6 +4,21 @@ import { expect, test } from "@playwright/test";
 const root = "/visual-fixtures/mapa";
 const anatomy = "b1000000-0000-4000-8000-000000000001";
 
+test("a topic with one route and no progress stays actionable without a false zero", async ({ page }) => {
+  await page.goto(`${root}?estado=single`);
+  const card = page.getByRole("article", { name: /Anatomía/ });
+  await expect(card.getByText("1 ruta", { exact: true })).toBeVisible();
+  await expect(card).not.toContainText(/Sin actividades|%|—/);
+  await expect(card.locator("[class*=progressTrack]")).toHaveCount(0);
+  const options = card.getByRole("button", { name: "Opciones de Anatomía" });
+  await options.click();
+  await expect(page.getByRole("button", { name: "Ver información" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(options).toBeFocused();
+  await card.getByRole("button", { name: "Abrir Anatomía" }).click();
+  await expect(page.getByRole("heading", { name: "Anatomía", exact: true })).toBeVisible();
+});
+
 test("touch scrolling starts on a card and leaves the page and hierarchy still", async ({ page, isMobile }) => {
   test.skip(!isMobile, "Native touch gesture in the mobile Chromium project.");
   await page.goto(root);
@@ -18,6 +33,8 @@ test("touch scrolling starts on a card and leaves the page and hierarchy still",
     expect(bounds!.height).toBeGreaterThanOrEqual(44);
   }
   const controlBox = await controls.boundingBox();
+  const scrollBox = await canvas.boundingBox();
+  expect(scrollBox!.y + scrollBox!.height).toBeLessThanOrEqual(controlBox!.y);
   const navBox = await page.getByRole("navigation", { name: "Navegación móvil" }).boundingBox();
   expect(controlBox!.y + controlBox!.height).toBeLessThanOrEqual(navBox!.y);
   const box = await card.boundingBox();
@@ -41,20 +58,24 @@ test("back, list view and reload restore the zoom and scroll position", async ({
   await expect(page.getByRole("button", { name: "Abrir Tórax", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Acercar", exact: true }).click();
   await expect(page.getByRole("button", { name: "Restablecer zoom al 100 %" })).toContainText("110");
-  await canvas.evaluate(el => { el.scrollTop = 300; });
-  await expect.poll(() => canvas.evaluate(el => el.scrollTop)).toBe(300);
-  await page.getByRole("button", { name: "Abrir Tórax", exact: true }).click();
+  // Leave the entire node visible so clicking it doesn't scroll it into view first.
+  const offset = 240;
+  await canvas.evaluate((el, top) => { el.scrollTop = top; }, offset);
+  await expect.poll(() => canvas.evaluate(el => el.scrollTop)).toBe(offset);
+  const thorax = page.getByRole("button", { name: "Abrir Tórax", exact: true });
+  await expect(thorax).toBeInViewport({ ratio: 0.9 });
+  await thorax.click();
   await expect(page.getByRole("heading", { name: "Tórax", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Atrás en el mapa" }).click();
   await expect(page.getByRole("heading", { name: "Anatomía", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Restablecer zoom al 100 %" })).toContainText("110");
-  await expect.poll(() => canvas.evaluate(el => el.scrollTop)).toBe(300);
+  await expect.poll(() => canvas.evaluate(el => el.scrollTop)).toBe(offset);
   await page.getByRole("button", { name: "Vista de lista" }).click();
   await page.getByRole("button", { name: "Vista de mapa" }).click();
-  await expect.poll(() => canvas.evaluate(el => el.scrollTop)).toBe(300);
+  await expect.poll(() => canvas.evaluate(el => el.scrollTop)).toBe(offset);
   await page.reload();
   await expect(page.getByRole("button", { name: "Restablecer zoom al 100 %" })).toContainText("110");
-  await expect.poll(() => canvas.evaluate(el => el.scrollTop)).toBe(300);
+  await expect.poll(() => canvas.evaluate(el => el.scrollTop)).toBe(offset);
 });
 
 test("large maps keep first and last cards reachable with a bounded DOM", async ({ page }) => {

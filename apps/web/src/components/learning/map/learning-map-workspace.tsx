@@ -63,13 +63,11 @@ function Workspace() {
     if (!el) return;
     let frame = 0;
     const size = () => {
-      const parent = el.parentElement;
-      const padding = parent
-        ? parseFloat(getComputedStyle(parent).paddingBottom)
-        : 0;
+      const parent = el.parentElement && getComputedStyle(el.parentElement);
+      const bottom = parent ? parseFloat(parent.paddingBottom) + parseFloat(parent.marginBottom) : 0;
       el.style.setProperty(
         "--map-height",
-        `${Math.max(240, (window.visualViewport?.height ?? window.innerHeight) - el.getBoundingClientRect().top - padding)}px`,
+        `${Math.max(240, (window.visualViewport?.height ?? window.innerHeight) - el.getBoundingClientRect().top - bottom)}px`,
       );
     };
     const scheduleSize = () => {
@@ -202,10 +200,16 @@ function Workspace() {
         item.availability !== "available",
     );
   const v2Selection = v2MapLevel(level);
-  const itemCountLabel = level?.items.length && level.items.every(item => item.kind === "lesson")
-    ? level.items.length === 1 ? "lección" : "lecciones"
-    : level?.items.length === 1 ? "ruta" : "rutas";
   const v2Info = info && info !== "container" ? v2MapItem(info) : null;
+  const progress = level?.items.length ? level.containerSummary.progress : null;
+  const progressLabel = progress && progress.percentage !== null ? (
+    <span className={styles.levelStatus}>
+      <span className={styles.levelProgress} aria-hidden="true"><span style={{ width: `${progress.percentage}%` }} /></span>
+      {progress.percentage} % de avance
+      {progress.completedEssentialSteps !== null && progress.totalEssentialSteps !== null ?
+        <span className={styles.hidden}>{progress.completedEssentialSteps} de {progress.totalEssentialSteps} actividades esenciales completadas</span> : null}
+    </span>
+  ) : null;
   const panel = level && (v2Selection && (level.route.unitStableKey || detail || info) || v2Info) ? (
     <V2MapPanel meta={v2Info ?? v2Selection!} route={level.route} onClose={closePanel} onSelectUnit={key => navigate({ ...level.route, unitStableKey: key })} />
   ) : unavailableSelection ? (
@@ -240,7 +244,7 @@ function Workspace() {
       onClose={closePanel}
     />
   ) : info || detail ? (
-    <aside className={styles.panel} aria-label="Información del contenido">
+    <aside className={`${styles.panel} ${styles.infoPanel}`} aria-label="Información del contenido">
       <header className={styles.panelHeader}>
         <div className={styles.panelTitle}>
           <h2>
@@ -248,7 +252,7 @@ function Workspace() {
               ? info.title
               : level?.containerSummary.title}
           </h2>
-          <p>{level?.containerSummary.description}</p>
+          {(!info || info === "container") && level?.containerSummary.description ? <p>{level.containerSummary.description}</p> : null}
         </div>
         <button
           className={styles.iconButton}
@@ -262,7 +266,9 @@ function Workspace() {
         {info && info !== "container" ? (
           <>
             <p>
-              {v2MapGroup(info) ? `${v2MapGroup(info)!.length} rutas con práctica por objetivos` : `${info.progress.percentage ?? "—"} % · ${info.childCountLabel}`}
+              {info.progress.percentage !== null ? `${info.progress.percentage} % de avance · ` : null}
+              {info.childCountLabel}
+              {v2MapGroup(info) ? " · Práctica por objetivos" : null}
             </p>
             <button className={styles.primary} onClick={() => open(info)}>
               Abrir contenido
@@ -273,7 +279,7 @@ function Workspace() {
             <div className={styles.suggestion} key={item.occurrenceId}>
               <div>
                 <strong>{item.title}</strong>
-                <small>{v2MapItem(item) ? v2MapSummary(v2MapItem(item)!) : v2MapGroup(item) ? "Práctica por objetivos" : `${item.progress.percentage ?? "—"} %`}</small>
+                <small>{v2MapItem(item) ? v2MapSummary(v2MapItem(item)!) : v2MapGroup(item) ? "Práctica por objetivos" : item.progress.percentage === null ? item.childCountLabel : `${item.progress.percentage} %`}</small>
               </div>
               <button
                 className={styles.iconButton}
@@ -307,9 +313,7 @@ function Workspace() {
               ))}
             </ul>
           </details>
-        ) : (
-          <p>No hay relaciones declaradas en este nivel.</p>
-        )}
+        ) : null}
       </div>
     </aside>
   ) : null;
@@ -339,6 +343,7 @@ function Workspace() {
               <h1 ref={heading} tabIndex={-1}>
                 {level?.containerSummary.title ?? "Mi mapa de aprendizaje"}
               </h1>
+              {!level?.route.nodeId ? progressLabel : null}
             </div>
           </div>
           <div className={styles.headerActions}>
@@ -351,19 +356,15 @@ function Workspace() {
             </button>
           </div>
         </header>
-        {level ? <div className={styles.navigationLine}>
-          {level.route.nodeId ? <nav className={styles.breadcrumbs} aria-label="Ruta del mapa">
+        {level?.route.nodeId ? <div className={styles.navigationLine}>
+          <nav className={styles.breadcrumbs} aria-label="Ruta del mapa">
             {level.ancestry.slice(0, -1).map((ancestor, index) => <span key={index}>
-              <button onClick={() => { setInfo(null); navigate(ancestor.route); }}>{ancestor.title}</button>
-              <CaretRight size={12} aria-hidden="true" />
+              <button onClick={() => { setInfo(null); navigate(ancestor.route); }}>{ancestor.route.nodeId ? ancestor.title : "Mi mapa"}</button>
+              {index < level.ancestry.length - 2 ? <CaretRight size={12} aria-hidden="true" /> : null}
             </span>)}
-          </nav> : <span className={styles.itemCount}>{level.items.length} {itemCountLabel}</span>}
-          {v2Selection ? <span className={styles.levelStatus} aria-label={v2MapSummary({ ...v2Selection, unitKey: undefined })}><V2MapStatus meta={v2Selection} /></span>
-            : level.containerSummary.progress.percentage !== null ? <span className={styles.levelStatus}
-              aria-label={`${level.containerSummary.progress.completedEssentialSteps} de ${level.containerSummary.progress.totalEssentialSteps} actividades esenciales completadas`}>
-              <span className={styles.levelProgress} aria-hidden="true"><span style={{ width: `${level.containerSummary.progress.percentage}%` }} /></span>
-              {level.containerSummary.progress.percentage} % de avance
-            </span> : null}
+          </nav>
+          {v2Selection ? <span className={styles.levelStatus} role="group" aria-label={v2MapSummary({ ...v2Selection, unitKey: undefined })}><V2MapStatus meta={v2Selection} /></span>
+            : progressLabel}
         </div> : null}
         {error ? (
           <div className={styles.notice} role="alert">
@@ -419,17 +420,11 @@ function Workspace() {
         ) : null}
         <div className={styles.body}>
           {!level ? (
-            <div className={styles.empty}>
-              <h2>
-                {loading ? "Preparando tu mapa" : "No pudimos abrir el mapa"}
-              </h2>
-              <p>La información se confirma desde tu cuenta.</p>
-            </div>
+            loading && <div className={styles.empty}><h2>Preparando tu mapa</h2></div>
           ) : !level.items.length ? (
             <div className={styles.empty}>
               <MedicalMapIcon iconKey="folder" size={56} />
               <h2>No hay rutas disponibles</h2>
-              <p>Las rutas publicadas aparecerán aquí cuando estén disponibles.</p>
             </div>
           ) : list ? (
             <div className={styles.list}>

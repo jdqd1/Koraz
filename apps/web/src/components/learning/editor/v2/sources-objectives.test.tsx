@@ -65,7 +65,7 @@ describe("T024 objective forms and shared DAG rules", () => {
   });
   it("renders named accessible controls, immutable CORE requirement and no UUID tasks", () => {
     const draft = draftFromRouteV2(editorV2FixtureRoute());
-    const html = renderToStaticMarkup(<Studio unit={draft.package.units[0]} draft={draft} disabled={false} onChange={() => {}} selectUnit={() => {}} select={() => {}} active="" onLocate={() => {}}>{null}</Studio>);
+    const html = renderToStaticMarkup(<Studio unit={draft.package.units[0]} draft={draft} disabled={false} onChange={() => {}} selectUnit={() => {}} select={() => {}} active="" onLocate={() => {}} folded={[]} fold={() => {}} lastPreset="study" setLastPreset={() => {}} />);
     for (const label of ["Objetivo de aprendizaje", "Prioridad", "Acción del estudiante", "Unidad", "Fuentes del objetivo", "Objetivo previo", "Vincular objetivo"]) expect(html).toContain(label);
     expect(html).toContain("objetivo esencial"); expect(html).toContain("checked");
     expect(html).not.toContain(fixtureV2Id(1)); expect(html).not.toContain('type="hidden"');
@@ -76,7 +76,7 @@ describe("T024 objective forms and shared DAG rules", () => {
     draft.package.units.push({ ...draft.package.units[0]!, key: "other", title: "Otra unidad", objectiveKeys: ["second"], activityKeys: [] });
     draft.package.objectives.push({ ...draft.package.objectives[0]!, key: "second", title: "Explicar otro tema", unitKey: "other", prerequisiteKeys: ["objective"] });
     const before = JSON.stringify(draft);
-    const html = renderToStaticMarkup(<Studio unit={draft.package.units[0]} draft={draft} disabled={false} onChange={() => {}} selectUnit={() => {}} select={() => {}} active="" onLocate={() => {}}>{null}</Studio>);
+    const html = renderToStaticMarkup(<Studio unit={draft.package.units[0]} draft={draft} disabled={false} onChange={() => {}} selectUnit={() => {}} select={() => {}} active="" onLocate={() => {}} folded={[]} fold={() => {}} lastPreset="study" setLastPreset={() => {}} />);
     expect(html).toContain("Otra unidad");
     expect(html).toContain('data-field-path="package.objectives.0.title"');
     expect(html).toContain('data-field-path="package.objectives.0.prerequisiteKeys"');
@@ -121,7 +121,7 @@ describe("T024 sources and route basics", () => {
     expect(html).toContain('aria-invalid="true"'); expect(html).toContain("aria-describedby"); expect(html).toContain("Revisa objetivo de aprendizaje");
   });
   it("shows route essentials and section controls without asking for technical guide metadata", () => {
-    const html = renderToStaticMarkup(<RouteBasicsV2 draft={draftFromRouteV2(editorV2FixtureRoute())} disabled={false} onChange={() => {}} preserveSlug />);
+    const html = renderToStaticMarkup(<RouteBasicsV2 draft={draftFromRouteV2(editorV2FixtureRoute())} disabled={false} onChange={() => {}} />);
     for (const label of ["Disciplina", "Tema del catálogo", "Nombre de la fuente", "Elegir sección de la guía", "Sección o encabezado", "Página", "Ruta de secciones", "Fragmento de la fuente"]) expect(html).toContain(label);
     for (const path of ["package.route.audience", "package.route.coverKey", "package.sources.0.citation", "package.sources.0.url", "package.sources.0.verification", "package.sources.0.documentSha256"]) expect(html).not.toContain(`data-field-path="${path}"`);
     expect(html).not.toContain('placeholder="UUID'); expect(html).not.toContain('value="guided-v2.0"');

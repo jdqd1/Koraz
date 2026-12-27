@@ -12,7 +12,7 @@
 .optionsDisclosure summary strong { font-weight: 600; }
 /* Alternate surfaces keep each expanded group distinct from its parent. */
 .editor { --panel-fill: #f0f4fa; --panel-edge: #dae3ef; }
-.disclosureBody, .editor .bankQuestionEditor[open], .editor .assessmentIntro details[open],
+.disclosureBody,
 .editor .reviewTaskGroup[open], .editor .importWizard details[open] {
   min-width: 0;
   background: var(--panel-fill);
@@ -21,14 +21,12 @@
   padding: clamp(12px, 1.2vw, 20px);
   margin-bottom: 14px;
 }
-.disclosureBody .disclosureBody, .editor .disclosureBody .bankQuestionEditor[open] { background: var(--koraz-surface); }
+.disclosureBody .disclosureBody { background: var(--koraz-surface); }
 .disclosureBody .disclosureBody .disclosureBody { background: var(--panel-fill); }
 .disclosureBody :is(input:not([type=checkbox],[type=radio]), textarea, select) { background-color: var(--koraz-surface); }
 .disclosureBody > :first-child { margin-top: 0; }
 .editor .disclosureBody > .optionsDisclosure:first-child { border-top: 0; }
 :is(.optionsDisclosure, .itemDisclosure)[open] > summary { color: var(--koraz-ink); }
-.editor .assessmentIntro details[open] { margin-bottom: 0; }
-.editor .bankQuestionEditor[open] > summary { margin-left: 0; }
 .editor .reviewTaskGroup[open] { padding-block: 0; }
 .editor .reviewTaskGroup[open] > summary { border-bottom: 1px solid var(--panel-edge); }
 
@@ -58,58 +56,54 @@
 .sectionDialogFooter span { color: #62626a; font-size: 12px; }
 .sectionDialogFooter button { min-height: 44px; border-radius: 9px; background: #0069d9; font-size: 13px; font-weight: 550; }
 .sectionsDialog :is(button, input, textarea):focus-visible { outline: 3px solid #0069d9; outline-offset: 3px; }
-.assessmentIntro { display: flex; gap: 12px 20px; align-items: center; flex-wrap: wrap; }
-.assessmentIntro h2 { margin: 0 auto 0 0; }
-.assessmentIntro details[open] { width: 100%; }
-.assessmentIntro summary, .bankQuestionEditor summary {
-  list-style: none;
-  cursor: pointer;
-  color: var(--koraz-blue);
-  font-size: 13px;
-  font-weight: 550;
-  padding-block: 10px;
+.editor .stage h3, .objectiveSelection h4 { margin: 0 0 6px; font-size: 12px; color: var(--koraz-slate); font-weight: 600; overflow-wrap: anywhere; }
+.stage h3 { padding: 6px 10px; }
+.stage button { display: flex; width: 100%; align-items: center; gap: 10px; padding: 11px 10px; border: 0; border-radius: 8px; background: transparent; font: inherit; font-weight: 550; font-size: 13px; color: var(--koraz-ink); text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.stage button:hover { background: #f5f7fb; }
+.stage button[aria-current=true] { background: #e7effe; color: #124993; }
+.stage button > small, .assessmentColumns h3 span { margin-left: auto; flex: none; white-space: nowrap; font-size: 12px; font-weight: 500; color: var(--koraz-slate); }
+.stage button span small { display: block; margin-top: 4px; }
+.prepare { margin: 20px 4px; padding-top: 18px; border-top: 1px solid var(--koraz-line); font-size: 12px; color: var(--koraz-slate); }
+.prepare button, .activityWelcome button, .assessmentHeading button, .questionRow button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
+.prepare p { margin: 10px 0 0; line-height: 1.5; }
+.prepare button { width: 100%; padding-inline: 6px; font-size: 13px; }
+.assessmentColumns { display: grid; grid-template-columns: minmax(0, 1fr) clamp(320px, 26vw, 430px); gap: 20px; align-items: start; }
+.assessmentColumns > section { padding: 20px; border-radius: 14px; }
+.assessmentHeading, .questionRow { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.assessmentHeading { margin-bottom: 16px; }
+.assessmentHeading h2, .assessmentColumns h3 { margin: 0; }
+.assessmentHeading h2 { font-size: 21px; letter-spacing: -.025em; }
+.assessmentColumns h3 { font-size: 16px; }
+.assessmentColumns h3 span { margin-left: 6px; }
+.assessmentHeading button { min-height: 36px; padding: 7px 11px; font-size: 13px; }
+@media (min-width: 1091px) {
+  .assessmentOptions { position: sticky; top: 0; max-height: calc(100dvh - var(--toolbar-height) - 60px); overflow-y: auto; scrollbar-width: thin; }
 }
-.assessmentIntro summary:hover, .bankQuestionEditor summary:hover { text-decoration: underline; }
-.assessmentIntro details[open] summary { color: var(--koraz-ink); }
-.editor .assessmentCard, .editor .longTermCard { padding: 14px 22px; border-radius: 12px; }
-.editor .assessmentCard:has(> details[open]) { padding-bottom: 22px; }
-.editor .assessmentCard .contextNote { margin-top: 0; }
-.editor .bankQuestion { margin: 0; padding: 14px 0; border: 0; border-top: 1px solid var(--koraz-line); border-radius: 0; }
-.editor .bankQuestionEditor > summary { margin: 0 0 0 30px; padding-block: 6px; min-height: 28px; }
+.assessmentOptions > div + h3 { margin-top: 20px; }
+.assessmentOptions .objectiveSelection { margin: 16px 0; padding-bottom: 14px; border-bottom: 1px solid var(--koraz-line); max-height: 38vh; overflow-y: auto; scrollbar-width: thin; }
+.objectiveSelection > div + div { margin-top: 12px; }
+.editor .objectiveSelection label.checkOption { min-height: 32px; padding-block: 6px; cursor: pointer; font-size: 13px; }
+.assessmentOptions input[type=number] { max-width: 110px; }
+.assessmentOptions > details > summary { font-size: 13px; }
+.assessmentOptions > details > div { margin-bottom: 0; }
+.bankEmpty { display: grid; justify-items: center; gap: 7px; background: #f8fafd; padding: 46px 18px; text-align: center; font-size: 13px; color: var(--koraz-slate); border-radius: 10px; }
+.bankEmpty p { margin: 6px 0 0; font-weight: 600; color: var(--koraz-ink); }
+.bankQuestion { border-top: 1px solid var(--koraz-line); }
+.questionRow { padding-block: 6px; }
+.questionRow label { flex: 1; cursor: pointer; min-width: 130px; }
+.questionRow strong { font-size: 14px; font-weight: 550; }
+.questionRow small { display: block; margin-top: 4px; font-size: 12px; color: var(--koraz-slate); }
+.questionRow button { font-size: 13px; padding-inline: 6px; }
+.bankQuestion .disclosureBody { margin-top: 6px; }
+@media (max-width: 1090px) {
+  .assessmentColumns { grid-template-columns: minmax(0, 1fr); }
+  .assessmentOptions { grid-row: 1; }
+}
 .editor .reviewOverview { padding: clamp(16px, 2.5vw, 32px); }
 .editor .reviewStats { margin-bottom: 14px; padding-block: 14px; }
 .editor .reviewOverviewHeading { margin-bottom: 14px; }
 .reviewOverview > .optionsDisclosure { margin-top: 0; }
 
-.assessmentFlow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 0; margin: 6px 0 28px; list-style: none; gap: 16px; }
-.assessmentFlow li { position: relative; display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 2px 10px; align-items: center; padding: 16px; border: 1px solid var(--koraz-line); border-radius: 12px; }
-.assessmentFlow span { grid-row: 1 / span 2; display: grid; place-items: center; width: 30px; height: 30px; background: #edf3fc; color: #0061ca; border-radius: 50%; font-size: 13px; }
-.assessmentFlow strong { font-size: 13px; font-weight: 600; }
-.assessmentFlow small { font-size: 11px; color: var(--koraz-slate); }
-.assessmentCard { min-width: 0; }
-.assessmentCard > .itemDisclosure > .disclosureBody { margin-bottom: 0; }
-.questionBankHeading { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 24px; }
-.questionBankHeading h3 { margin: 0; }
-.questionBankHeading button { display: inline-flex; align-items: center; gap: 6px; }
-.questionBank { min-width: 0; }
-.bankEmpty { display: grid; justify-items: center; padding: 26px 20px; border: 1px dashed var(--koraz-line-strong); border-radius: 12px; background: #fafafb; text-align: center; color: var(--koraz-slate); }
-.bankEmpty p { max-width: 50ch; margin: 12px 0 6px; font-size: 13px; }
-.bankEmpty span { font-size: 12px; }
-.bankQuestion { margin-top: 12px; padding: 16px 18px; border: 1px solid var(--koraz-line); border-radius: 12px; }
-.bankQuestionTitle { display: flex; align-items: start; gap: 12px; min-height: 44px; cursor: pointer; }
-.bankQuestionTitle input { flex: 0 0 18px; width: 18px; height: 18px; min-height: 18px; margin: 2px 0 0; padding: 0; }
-.bankQuestionTitle span { display: grid; gap: 5px; min-width: 0; }
-.bankQuestionTitle strong { font-size: 14px; font-weight: 550; line-height: 1.6; overflow-wrap: anywhere; }
-.bankQuestionTitle small { color: var(--koraz-slate); font-size: 11px; font-weight: 400; }
-.bankQuestionEditor > summary { width: fit-content; min-height: 36px; margin-top: 8px; color: #0061ca; font-size: 12px; font-weight: 500; cursor: pointer; }
-.bankQuestionEditor[open] > summary { margin-bottom: 18px; }
-.bankQuestionEditor .configurationSection + .configurationSection { border-top: 1px solid var(--koraz-line); margin-top: 24px; padding-top: 24px; }
-.bankQuestionEditor .configurationSection > h4 { margin-top: 0; }
-.objectiveTags { display: flex; flex-wrap: wrap; gap: 8px; }
-.objectiveTags label { display: flex; align-items: center; gap: 8px; padding: 8px 12px; min-height: 44px; box-sizing: border-box; border: 1px solid var(--koraz-line); border-radius: 10px; line-height: 1.6; cursor: pointer; }
-.objectiveTags label[data-selected='true'] { border-color: #b5d2fb; background: #f1f6ff; }
-.objectiveTags input[type='checkbox'] { flex: 0 0 16px; width: 16px; height: 16px; min-height: 16px; padding: 0; }
-.longTermCard .assessmentCard { margin-block: 14px; box-shadow: none; }
 .reviewOverviewHeading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px; margin-bottom: 24px; }
 .reviewOverviewHeading h2 { margin: 0; }
 .reviewState { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; background: #f4f4f7; border-radius: 20px; color: var(--koraz-slate); font-size: 12px; }
@@ -120,17 +114,12 @@
 .reviewStats dd { margin: 0; font-size: 26px; font-weight: 600; letter-spacing: -.04em; }
 .reviewActions { padding-block: 4px 10px; }
 @media (max-width: 767px) {
-  .assessmentFlow { gap: 8px; }
-  .assessmentFlow li { display: flex; flex-direction: column; padding: 12px 6px; gap: 7px; text-align: center; }
-  .assessmentFlow strong { font-size: 12px; }
-  .assessmentFlow small { font-size: 10px; }
   .sectionsDialog { padding: 20px; }
   .sectionTags button { min-height: 44px; }
   .sourceFragmentHeading button { width: 100%; justify-content: center; }
   .reviewStats { gap: 10px; }
   .reviewStats dt { font-size: 11px; }
   .reviewStats dd { font-size: 24px; }
-  .bankQuestion { padding: 14px; }
 }
 .editor summary:focus-visible { outline: 3px solid var(--koraz-blue); outline-offset: 4px; border-radius: 4px; }
 
@@ -255,6 +244,11 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+.header h1 { flex: 1; min-width: 0; }
+.editor .header h1 input { width: 100%; min-width: 0; padding: 5px 6px; font: inherit; color: inherit; text-overflow: ellipsis; background: transparent; border: 1px solid transparent; border-radius: 7px; }
+.header h1 input::placeholder { color: var(--koraz-ink); opacity: 1; }
+.editor .header h1 input:read-write:hover { background: #f5f8fc; }
+.editor .header h1 input:focus { outline: 0; border-color: var(--koraz-blue); }
 .header .iconButton {
   display: inline-flex;
   align-items: center;
@@ -287,7 +281,7 @@
   margin: 28px auto;
   min-width: 0;
 }
-.editor:is([data-current-section="assessment"], [data-current-section="review"]) .stepContent { max-width: 1020px; }
+.editor[data-current-section="review"] .stepContent { max-width: 1020px; }
 .editor .stepContent:has(.activityWorkspace) { width: 100%; margin: 0; }
 .editor :is(input, textarea, select, button, summary) { scroll-margin-top: calc(var(--toolbar-height) + 12px); }
 .editor textarea:not([readonly]) { field-sizing: content; max-height: 24rem; }
@@ -328,7 +322,9 @@
 .routeSummaryPreview span { color: var(--koraz-slate); font-size: 11px; }
 .sourcesArea { min-width: 0; }
 .sourceList { min-width: 0; }
-.sourcesPanel { margin-top: 16px; border-top: 1px solid var(--panel-edge); padding-top: 10px; }
+.basicsLayout h2, .basicsLayout .sourcesHeading h2 { font-size: 18px; margin: 0; }
+.basicsLayout > section h2 { margin-bottom: 22px; }
+.basicsLayout .sourcesPanel .sourcesHeading { margin-bottom: 12px; }
 .sourcesPanel .sourcesHeading { flex-direction: row; flex-wrap: wrap; align-items: center; margin-bottom: 0; }
 .sourcesPanel .sourcesHeading h2 { font-size: 15px; }
 .sourcesHeading h2 { display: flex; align-items: center; gap: 10px; }
@@ -370,7 +366,7 @@
 .prerequisiteList { list-style: none; margin: 0; padding: 0; }
 .prerequisiteList li { padding: 10px 0; border-bottom: 1px solid var(--koraz-line); font-size: 13px; }
 .activitiesHeading { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin: 0 4px 12px; }
-.activitiesHeading h2 { margin: 0; font-size: 15px; }
+.activitiesHeading h2 { white-space: nowrap; margin: 0; font-size: 15px; }
 .activitiesHeading h2 span { margin-left: 4px; font-size: 12px; color: var(--koraz-slate); font-weight: 500; }
 .activitiesHeading button { display: inline-flex; align-items: center; gap: 4px; padding: 5px; }
 .activityWorkspace {
@@ -381,14 +377,7 @@
   border-bottom: 1px solid var(--koraz-line);
 }
 .activityNavigator { min-width: 0; padding: 14px 12px; border-right: 1px solid var(--koraz-line); }
-.activitySearch { display: flex; align-items: center; gap: 6px; margin: 0 4px 18px; padding: 0 8px; border: 1px solid var(--koraz-line); border-radius: 8px; background: #fff; color: var(--koraz-slate); }
-.activitySearch input { width: 100%; min-width: 0; min-height: 34px; padding: 5px 0; border: 0; background: transparent; font-size: 12px; }
-.activitySearch input:focus-visible { outline: none; }
-.activitySearch:focus-within { outline: 3px solid #0069d928; border-color: #0069d9; }
 .activityList { position: relative; min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
-.activityNavigator > .optionsDisclosure { flex: none; margin-top: 8px; }
-.activityNavigator > .optionsDisclosure > summary { font-size: 13px; padding: 12px 6px 2px; }
-.activityNavigator .disclosureBody { max-height: 34dvh; overflow: auto; margin: 8px 0 0; }
 .activityList section + section { margin-top: 14px; }
 .activityUnit { position: sticky; top: 0; z-index: 1; margin: 0 0 4px; background: var(--koraz-surface); }
 .activityUnit button, .activityListItem > :is(button,summary) {
@@ -410,7 +399,8 @@
 .activityUnit button[aria-current=true] { background: #e7effe; color: #124993; }
 .activityUnit button > svg { color: var(--koraz-slate); }
 .activityUnit button[aria-expanded=false] > svg { transform: rotate(-90deg); }
-.activityUnit small { margin-left: auto; font-size: 11px; color: var(--koraz-slate); }
+.activityUnit button > span { min-width: 0; }
+.activityUnit small { margin-left: auto; flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; font-size: 11px; color: var(--koraz-slate); }
 .activityList svg { flex: none; }
 .activityListItem > :is(button,summary) { background: transparent; padding: 8px 8px 8px 24px; color: var(--koraz-slate); list-style: none; }
 .activityListItem > summary::-webkit-details-marker { display: none; }
@@ -431,7 +421,8 @@
 .listEmpty { margin: 16px 12px; color: var(--koraz-slate); font-size: 12px; }
 .activityDetail { min-width: 0; }
 .activityToolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 22px; border-bottom: 1px solid var(--koraz-line); }
-.activityToolbar h3 { margin: 0; }
+.activityToolbar h3 { margin: 0; overflow-wrap: anywhere; }
+.activityToolbar { flex-wrap: wrap; }
 .modeSwitch { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: 9px; background: #efeff2; }
 .modeSwitch button { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 5px 11px; border: 0; border-radius: 6px; background: transparent; color: var(--koraz-slate); font: inherit; font-size: 12px; cursor: pointer; }
 .modeSwitch button[aria-pressed='true'] { background: #fff; color: var(--koraz-ink); box-shadow: 0 1px 3px #00000014; }
@@ -489,7 +480,7 @@
 .activityCanvas .studentCard { padding: clamp(18px, 2vw, 36px); }
 .activityCanvas .studentResponse { gap: 16px; }
 .activityCanvas .studentResponse h3, .activityCanvas .studentCard > h3 { font-size: 18px; overflow-wrap: anywhere; }
-.previewLive { color: #56705f; font-size: 10px; }
+.previewTools button { margin-left: auto; }
 .inspectorDelete { margin-top: 28px; border-top: 1px solid var(--koraz-line); padding-top: 16px; }
 .inspectorDelete button { display: inline-flex; gap: 6px; align-items: center; font-size: 12px; border: 0; padding-inline: 0; background: transparent; min-height: 32px; }
 .inspectorDelete p { font-size: 11px; line-height: 1.6; }

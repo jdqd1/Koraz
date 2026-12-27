@@ -2,7 +2,8 @@ import { RoutePackageSchema, V2BindingsSchema, V2BoundRouteDefinitionSchema, typ
 import { z } from "zod";
 
 export const editorV2Sections = [
-  { key: "sources", label: "Contenido" },
+  { key: "details", label: "Detalles" },
+  { key: "sources", label: "Unidades" },
   { key: "journey", label: "Actividades" },
   { key: "assessment", label: "Evaluar y repasar" },
   { key: "review", label: "Publicar" },

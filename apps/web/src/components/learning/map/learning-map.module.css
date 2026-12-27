@@ -1,14 +1,14 @@
 .workspace {
-  --map-canvas: #f5f6f8;
+  --map-canvas: #f6f9fe;
   --map-surface: #fff;
-  --map-ink: #1d1d1f;
-  --map-muted: #63636e;
-  --map-primary: #0066cc;
-  --map-accent: #0071e3;
-  --map-line: #e3e5e9;
-  --map-connector: #bcc7d6;
+  --map-ink: #101e40;
+  --map-muted: #52627c;
+  --map-primary: #1056ce;
+  --map-accent: #1561dc;
+  --map-line: #dce5f2;
+  --map-connector: #98b6df;
   --map-icon-well: #edf3fc;
-  --map-card-shadow: 0 2px 5px rgb(25 35 55 / 4%);
+  --map-card-shadow: 0 3px 10px rgb(36 69 118 / 6%);
   width: 100%;
   height: var(--map-height, 100dvh);
   min-height: 0;
@@ -18,7 +18,6 @@
   container-type: inline-size;
   background: var(--map-canvas);
   color: var(--map-ink);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   font-size: 14px;
 }
 .workspace button, .workspace input, .workspace select { font: inherit; }
@@ -55,25 +54,26 @@
   align-items: center;
   gap: 12px;
   min-height: 68px;
-  padding: 12px 24px 4px;
+  padding: 14px 24px;
+  border-bottom: 1px solid var(--map-line);
   background: var(--map-surface);
 }
 .headerIdentity { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
 .headerText { flex: 1; min-width: 0; }
-.header h1 { margin: 0; font-size: 24px; line-height: 1.2; font-weight: 650; letter-spacing: -.035em; overflow-wrap: anywhere; }
+.header h1 { margin: 0; font-size: 24px; line-height: 1.2; font-weight: 750; letter-spacing: -.035em; overflow-wrap: anywhere; }
 .header h1:focus { outline: none; }
-.header .backButton { border: 0; border-radius: 50%; background: #f2f3f5; color: var(--map-primary); }
+.header .backButton { border: 0; border-radius: 50%; background: var(--map-icon-well); color: var(--map-primary); }
 .headerActions { display: flex; align-items: center; gap: 12px; margin-left: auto; }
+.headerActions .button { font-size: 14px; font-weight: 650; }
 .headerActions > .status:empty { display: none; }
-.viewToggle { width: 44px; padding: 0; border-color: transparent; background: #f2f3f5; color: var(--map-muted); }
+.viewToggle { width: 44px; padding: 0; border-color: transparent; background: var(--map-icon-well); color: var(--map-primary); }
 .navigationLine {
   display: flex;
   flex-shrink: 0;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  min-height: 42px;
-  padding: 0 24px 10px;
+  padding: 0 24px;
   border-bottom: 1px solid var(--map-line);
   background: var(--map-surface);
 }
@@ -93,8 +93,8 @@
   cursor: pointer;
 }
 .breadcrumbs > span:first-child button { padding-left: 0; }
-.itemCount, .levelStatus { color: var(--map-muted); font-size: 12px; line-height: 18px; }
-.itemCount { flex-shrink: 0; }
+.levelStatus { color: var(--map-muted); font-size: 12px; line-height: 18px; }
+.headerText .levelStatus { margin-top: 5px; }
 .levelStatus { display: inline-flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .levelProgress { display: block; width: 52px; height: 4px; flex-shrink: 0; overflow: hidden; border-radius: 99px; background: #e8ecf3; }
 .levelProgress > span { display: block; height: 100%; border-radius: inherit; background: var(--map-accent); }
@@ -103,8 +103,13 @@
 
 /* The browser owns scroll and touch momentum. React only changes the visible row window. */
 .canvas { position: relative; flex: 1; min-width: 0; min-height: 0; }
-.horizontalCanvas { overflow: hidden; background: var(--map-canvas); }
-.canvasScroll { width: 100%; height: 100%; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #ccd1da transparent; scroll-padding: 24px 12px 76px; }
+.horizontalCanvas {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: radial-gradient(circle, #dae4f3 1px, transparent 1.2px) center / 22px 22px var(--map-canvas);
+}
+.canvasScroll { flex: 1; min-height: 0; width: 100%; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #ccd1da transparent; scroll-padding: 12px; }
 .canvasScroll:focus-visible { outline: 2px solid var(--map-accent); outline-offset: -3px; }
 .flow { position: relative; min-height: 100%; transition: opacity 120ms ease; }
 .horizontalCanvas :global(.react-flow__pane),
@@ -119,7 +124,6 @@
   box-sizing: border-box;
   position: relative;
   width: 100%;
-  height: 144px;
   border: 1px solid var(--map-line);
   border-radius: 18px;
   background: var(--map-surface);
@@ -127,9 +131,8 @@
   box-shadow: var(--map-card-shadow);
 }
 .horizontalCanvas .card { width: var(--level-card-width); height: var(--level-card-height); }
-.card[data-status="in_progress"] { border-color: #bfd3ee; }
+.card[data-status="in_progress"] { border-color: #92baf7; }
 .card[data-selected="true"] { border-color: var(--map-accent); box-shadow: 0 0 0 2px var(--map-accent); }
-.card:has(.menu[open]) { z-index: 10; }
 .openButton {
   box-sizing: border-box;
   width: 100%;
@@ -139,7 +142,7 @@
   align-items: stretch;
   justify-content: space-between;
   gap: 6px;
-  padding: 10px 14px;
+  padding: 12px 14px;
   border: 0;
   border-radius: inherit;
   background: transparent;
@@ -148,37 +151,33 @@
   cursor: pointer;
 }
 .openButton:active { background: #edf3fc; }
-.cardTop { display: flex; align-items: center; gap: 8px; min-height: 28px; padding-right: 30px; }
-.iconWell { display: grid; place-items: center; width: 28px; height: 28px; flex-shrink: 0; border-radius: 8px; background: var(--map-icon-well); color: var(--map-primary); }
-.iconWell svg { width: 20px; height: 20px; }
-.card[data-status="not_started"] .iconWell { background: #f1f2f5; color: #737d8c; }
+.cardTop { display: flex; align-items: center; gap: 12px; padding-right: 32px; }
+.iconWell { display: grid; place-items: center; width: 42px; height: 42px; flex-shrink: 0; border-radius: 13px; background: var(--map-icon-well); color: var(--map-primary); }
+.iconWell svg { width: 26px; height: 26px; stroke-width: 3; }
 .card[data-status="completed"] .iconWell { background: #edf7f0; color: #267341; }
-.badge { display: block; min-width: 0; max-width: 100%; overflow: hidden; color: var(--map-muted); font-size: 11px; line-height: 18px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
-.badge[data-status="completed"] { color: #267341; }
-.badge[data-status="in_progress"] { color: #0066cc; }
-.cardContent { display: flex; flex: 1; flex-direction: column; justify-content: flex-end; gap: 4px; min-width: 0; }
-.cardHeading { min-width: 0; margin-bottom: auto; }
-.cardHeading strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; max-height: 40px; overflow: hidden; font-size: 15px; line-height: 20px; font-weight: 650; letter-spacing: -.02em; overflow-wrap: anywhere; }
-.cardMetric { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--map-muted); font-size: 12px; line-height: 16px; }
-.percentage { flex-shrink: 0; font-variant-numeric: tabular-nums; font-weight: 500; }
-.cardMetric small { min-width: 0; overflow: hidden; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
-.cardChevron { flex-shrink: 0; margin-left: auto; color: #8b929f; }
-.cardSignals { display: block; overflow: hidden; color: var(--map-muted); font-size: 11px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
+.cardHeading { display: grid; min-width: 0; gap: 3px; }
+.cardHeading strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 16px; line-height: 20px; font-weight: 750; letter-spacing: -.025em; overflow-wrap: anywhere; }
+.cardHeading > span, .cardMetric { color: var(--map-muted); font-size: 12px; line-height: 17px; font-weight: 550; }
+.cardContent { display: grid; gap: 8px; min-width: 0; }
+.cardMetric { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.badge { min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.card[data-status="completed"] .cardMetric { color: #267341; }
+.card[data-status="in_progress"] .cardMetric, .openHint { color: var(--map-primary); font-weight: 650; }
+.percentage { flex-shrink: 0; font-variant-numeric: tabular-nums; font-weight: 650; }
+.cardChevron { flex-shrink: 0; margin-left: auto; color: var(--map-primary); }
 .mapStateBadges { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
-.mapStateBadge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: 5px; background: #f0f0f3; color: #626267; font-size: 10px; line-height: 15px; white-space: nowrap; }
+.mapStateBadge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: 5px; background: #f0f0f3; color: #626267; font-size: 11px; line-height: 16px; white-space: nowrap; }
 .mapStateBadge[data-reached="true"] { background: #eaf5ed; color: #24643a; }
 .mapStateBadge[data-due="true"] { background: #eaf2fd; color: #0055ad; }
 .mapStateBadge svg { flex: 0 0 auto; }
-.progressTrack { display: block; width: 100%; height: 4px; overflow: hidden; border-radius: 99px; background: #edf0f4; }
+.progressTrack { flex: 1; min-width: 24px; height: 5px; overflow: hidden; border-radius: 99px; background: #edf0f4; }
 .progressTrack > span { display: block; height: 100%; border-radius: inherit; background: #b9c6d9; }
 .progressTrack > span[data-status="in_progress"] { background: #0071e3; }
 .progressTrack > span[data-status="completed"] { background: #398655; }
-.menu { position: absolute; top: 3px; right: 3px; z-index: 5; }
-.menu summary { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; color: var(--map-muted); list-style: none; cursor: pointer; }
-.menu summary::-webkit-details-marker { display: none; }
-.menuItems { position: absolute; top: 44px; right: 0; min-width: 200px; padding: 5px; border: 1px solid var(--map-line); border-radius: 14px; background: var(--map-surface); box-shadow: 0 8px 24px rgb(25 35 55 / 12%); }
-.menuItems button { display: block; width: 100%; min-height: 44px; padding: 10px 12px; border: 0; border-radius: 9px; background: transparent; color: var(--map-ink); text-align: left; cursor: pointer; }
-.menuItems button:active { background: var(--map-icon-well); }
+.menu { position: absolute; top: 3px; right: 3px; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 12px; color: var(--map-muted); background: transparent; cursor: pointer; }
+.menuItems { z-index: 185; padding: 5px; border: 1px solid #dce5f2; border-radius: 14px; background: white; box-shadow: 0 8px 24px rgb(25 35 55 / 12%); }
+.menuItems button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 10px 12px; border: 0; border-radius: 9px; background: transparent; color: #101e40; font-size: 14px; text-align: left; cursor: pointer; }
+.menuItems button:active, .menu[data-state="open"] { background: #edf3fc; }
 .drag { position: absolute; top: 0; left: 0; display: grid; place-items: center; width: 44px; height: 44px; color: var(--map-muted); cursor: grab; }
 
 .levelOrigin { position: relative; display: flex; align-items: center; width: 100%; height: 100%; }
@@ -186,18 +185,22 @@
 button.originLabel { cursor: pointer; }
 .originLabel strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; min-width: 0; overflow: hidden; overflow-wrap: anywhere; font-weight: 600; }
 .originLabel svg { flex-shrink: 0; }
-.levelOrigin[data-root="true"] .originLabel { border-color: #bcd3ef; background: #e6effb; color: #005dbb; }
-.connectionPath { stroke: var(--map-connector); stroke-width: 1.25; vector-effect: non-scaling-stroke; pointer-events: none; }
+.levelOrigin[data-root="true"] .originLabel { border-color: var(--map-primary); background: var(--map-primary); color: white; box-shadow: 0 4px 12px rgb(16 86 206 / 15%); }
+.horizontalCanvas[data-mobile="true"] .originLabel { padding: 0; border-radius: 14px; }
+.horizontalCanvas[data-mobile="true"] .originLabel strong { display: none; }
+.connectionPath { stroke: var(--map-connector); stroke-width: 1.75; vector-effect: non-scaling-stroke; pointer-events: none; }
 .incomingConnection { position: absolute; left: 0; z-index: 1; overflow: visible; pointer-events: none; }
-.incomingConnection line { stroke: var(--map-connector); stroke-width: 1.25; }
+.incomingConnection line { stroke: var(--map-connector); stroke-width: 1.75; }
 
 /* Thumb-sized controls stay outside the bottom application navigation. */
-.controls { position: absolute; bottom: 16px; left: 16px; z-index: 6; display: flex; align-items: center; gap: 2px; width: max-content; padding: 4px; border: 1px solid var(--map-line); border-radius: 18px; background: var(--map-surface); box-shadow: 0 3px 12px rgb(25 35 55 / 7%); }
+.controls { flex-shrink: 0; margin: 8px 16px 16px; display: flex; align-items: center; gap: 2px; width: max-content; padding: 4px; border: 1px solid var(--map-line); border-radius: 18px; background: var(--map-surface); box-shadow: 0 3px 12px rgb(25 35 55 / 7%); }
 .controls .iconButton { width: 44px; height: 44px; border: 0; color: var(--map-muted); }
 .controls .button { min-width: 60px; padding: 8px; border: 0; color: var(--map-ink); font-size: 12px; font-variant-numeric: tabular-nums; }
 .controlDivider { width: 1px; height: 22px; margin-inline: 3px; background: var(--map-line); }
 .list { box-sizing: border-box; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); align-content: start; gap: 16px; width: 100%; min-width: 0; overflow: auto; overscroll-behavior: contain; padding: 24px 24px 80px; }
-.list .card { width: 100%; height: 144px; content-visibility: auto; contain-intrinsic-size: auto 144px; }
+.list .card { display: grid; content-visibility: auto; contain-intrinsic-size: auto 112px; }
+.list .openButton { height: auto; min-height: 110px; }
+.list .cardHeading strong { display: block; }
 
 /* Details use the same calm palette and comfortable controls. */
 .panel { display: flex; flex-direction: column; flex-shrink: 0; width: min(400px, 42%); min-height: 0; border-left: 1px solid var(--map-line); background: var(--map-surface); }
@@ -206,15 +209,20 @@ button.originLabel { cursor: pointer; }
 .panelHeader p { margin: 12px 0 0; color: var(--map-muted); line-height: 1.6; }
 .panelHeader .iconButton { border: 0; border-radius: 50%; background: #f2f3f5; color: var(--map-muted); }
 .panelTitle { flex: 1; min-width: 0; }
-.panelIdentity { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.panelIdentity { display: flex; flex: 1; align-items: center; gap: 14px; min-width: 0; }
 .panelIdentity .iconWell { width: 52px; height: 52px; border-radius: 14px; }
 .panelIdentity .iconWell svg { width: 30px; height: 30px; }
 .panelIdentityText { display: flex; flex: 1; flex-direction: column; gap: 7px; min-width: 0; }
 .panelIdentityText .percentage { color: var(--map-muted); font-size: 13px; }
 .panelScroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 20px; }
+.infoPanel .panelScroll { display: grid; align-content: start; gap: 16px; padding-bottom: max(20px, env(safe-area-inset-bottom)); }
+.infoPanel .panelScroll p { margin: 0; color: var(--map-muted); }
 .panelFooter { padding: 16px 20px max(16px, env(safe-area-inset-bottom)); border-top: 1px solid var(--map-line); background: var(--map-surface); }
 .panelFooter .primary { width: 100%; border-radius: 14px; font-weight: 600; }
 .panelFooter p { color: var(--map-muted); font-size: 12px; line-height: 18px; }
+.panelFooter p:not(:empty) { margin: 12px 0; }
+.panelFooter .button { width: 100%; }
+.panelScroll > p + p { margin-top: 12px; }
 .tabs { display: flex; gap: 4px; padding: 4px 18px 0; border-bottom: 1px solid var(--map-line); }
 .tabs button { flex: 1; min-height: 44px; padding: 10px 8px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--map-muted); cursor: pointer; }
 .tabs button[aria-selected="true"] { border-bottom-color: var(--map-accent); color: var(--map-primary); font-weight: 600; }
@@ -286,28 +294,33 @@ button.originLabel { cursor: pointer; }
 
 @media (hover: hover) and (pointer: fine) {
   .card:hover { border-color: #afc4dd; }
-  .menu summary:hover, .menuItems button:hover, .controls button:hover:not(:disabled), .viewToggle:hover, .breadcrumbs button:hover { background: #edf2f9; }
+  .menu:hover, .menuItems button:hover, .controls button:hover:not(:disabled), .viewToggle:hover, .breadcrumbs button:hover { background: #edf2f9; }
   button.originLabel:hover { background: #dde8f7; }
 }
 
 @container (max-width: 767px) {
-  .header { min-height: 64px; padding: 14px 16px 4px; gap: 10px; }
+  .header { min-height: 64px; padding: 12px 16px; gap: 8px; }
   .headerIdentity { gap: 8px; }
-  .header h1 { font-size: 22px; line-height: 26px; }
-  .headerActions { gap: 0; }
+  .header h1 { font-size: 20px; line-height: 24px; }
+  .headerActions { gap: 6px; }
+  .headerActions a { padding-inline: 10px; }
   .headerActions > .status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .navigationLine { gap: 10px; padding: 0 16px 10px; }
+  .navigationLine { gap: 8px; padding: 0 16px; flex-wrap: wrap; }
   .levelProgress { width: 32px; }
   .breadcrumbs button { max-width: 110px; font-size: 12px; }
   .levelStatus { font-size: 11px; }
-  .horizontalCanvas .originLabel { flex-direction: column; gap: 2px; padding: 5px 6px; border-radius: 16px; font-size: 11px; line-height: 14px; }
-  .originLabel svg { width: 16px; height: 16px; }
+  .navigationLine .levelStatus { margin-block: 4px; }
+  .navigationLine:has(.mapStateBadges) { gap: 0; padding-bottom: 6px; }
+  .cardTop { gap: 8px; }
+  .cardTop .iconWell { width: 36px; height: 36px; border-radius: 11px; }
+  .cardHeading strong { font-size: 15px; }
+  .openButton { padding: 11px 12px; }
+  .cardMetric { gap: 7px; }
   .list { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 16px 16px calc(100px + env(safe-area-inset-bottom)); }
   .list .card { max-width: 440px; justify-self: center; }
   .panel { width: 100%; }
-  .modalPanel { top: auto; bottom: 0; width: 100%; height: min(86dvh, 780px); max-height: 86dvh; border-radius: 26px 26px 0 0; overflow: hidden; box-shadow: 0 -8px 30px rgb(15 20 30 / 12%); }
-  .modalPanel:has(.panel[data-engine-version="guided-v2"]) { height: auto; }
-  .modalPanel .panel[data-engine-version="guided-v2"] { height: auto; max-height: 86dvh; overflow-y: auto; }
+  .modalPanel { top: auto; bottom: 0; width: 100%; max-height: 86dvh; border-radius: 26px 26px 0 0; overflow: hidden; box-shadow: 0 -8px 30px rgb(15 20 30 / 12%); }
+  .modalPanel .panel { height: auto; max-height: 86dvh; overflow-y: auto; }
   .modalPanel::before { position: absolute; top: 10px; left: calc(50% - 20px); z-index: 2; width: 40px; height: 4px; border-radius: 99px; background: #ced1d8; content: ""; }
   .modalPanel .panelHeader { padding: 30px 18px 18px; }
   .panelHeader h2 { font-size: 21px; }
@@ -317,14 +330,17 @@ button.originLabel { cursor: pointer; }
   .notice { margin-inline: 12px; }
 }
 @container (max-width: 359px) {
-  .header h1 { font-size: 20px; line-height: 24px; }
+  .header { padding-inline: 12px; }
+  .header h1 { font-size: 18px; line-height: 22px; }
+  .headerActions .button { font-size: 13px; }
   .levelProgress { display: none; }
   .cardHeading strong { font-size: 14px; line-height: 19px; }
   .cardMetric { gap: 6px; }
 }
 @media (max-width: 960px) {
-  .canvasScroll { height: calc(100% - 94px - env(safe-area-inset-bottom)); }
-  .controls { bottom: calc(100px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); }
+  .body { margin-bottom: calc(90px + env(safe-area-inset-bottom)); }
+  .controls { margin: 6px auto 0; }
+  .list { padding-bottom: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .flow, .diagramChild .card, .connectionPath, .modalPanel, .panelBackdrop { animation: none !important; transition: none !important; }

@@ -101,8 +101,21 @@ export function LessonDetailPanel({
     (o) => o.id === level?.nextActivity?.optionId && !learningOptionUnderReview(o.id),
   );
   const origin = level ? buildMapHref(level.route, true) : null;
+  const { percentage, completedEssentialSteps, totalEssentialSteps } = lesson.progress;
   return <aside className={styles.panel} aria-label={`Lección ${lesson.title}`}>
-    <header className={styles.panelHeader}><div className={styles.panelTitle}><div className={styles.panelIdentity}><span className={styles.iconWell}><MedicalMapIcon iconKey="folder" /></span><div className={styles.panelIdentityText}><h2>{lesson.title}</h2><span className={styles.percentage}>{lesson.progress.percentage ?? "—"}% · {lesson.progress.completedEssentialSteps ?? "—"}/{lesson.progress.totalEssentialSteps ?? "—"} esenciales</span></div></div></div><button type="button" className={styles.iconButton} aria-label="Cerrar lección" onClick={onClose}><X size={18} aria-hidden /></button></header>
+    <header className={styles.panelHeader}>
+      <div className={styles.panelIdentity}>
+        <span className={styles.iconWell}><MedicalMapIcon iconKey="folder" /></span>
+        <div className={styles.panelIdentityText}>
+          <h2>{lesson.title}</h2>
+          <span className={styles.percentage}>
+            {percentage === null ? "Progreso no disponible" : `${percentage} %`}
+            {completedEssentialSteps !== null && totalEssentialSteps !== null ? ` · ${completedEssentialSteps}/${totalEssentialSteps} esenciales` : null}
+          </span>
+        </div>
+      </div>
+      <button type="button" className={styles.iconButton} aria-label="Cerrar lección" onClick={onClose}><X size={18} aria-hidden /></button>
+    </header>
     <div className={styles.panelScroll}>{lesson.description ? <p>{lesson.description}</p> : null}<p>{lesson.progress.status === "completed" ? "Unidad completada. Puedes consultar tus actividades en la ruta." : "Abre la ruta para ver sus objetivos, actividades y recursos."}</p></div>
     <footer className={styles.panelFooter}>
       <Link className={styles.primary} href={learningRouteHref(lesson.pathSlug, { unit: lesson.unitStableKey, origin })}>Abrir ruta <ArrowRight size={18} aria-hidden /></Link>

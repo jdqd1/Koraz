@@ -18,7 +18,7 @@ export function ActivityStudentPreviewV2({ activity, activities = [], assets = [
 }) {
   const [restart, setRestart] = useState(0);
   return <section className={local.studentPreview} aria-label="Vista de estudiante" data-student-preview>
-    <div className={local.previewTools}><span>{example ? "Ejemplo interactivo" : "Vista previa"}</span>{interactive ? <button className={styles.textButton} type="button" onClick={() => setRestart(value => value + 1)}><ArrowClockwise size={15} aria-hidden /> Reiniciar</button> : <span className={local.previewLive}>En directo</span>}</div>
+    {interactive && <div className={local.previewTools}>{example && <span>Ejemplo interactivo</span>} <button className={styles.textButton} type="button" onClick={() => setRestart(value => value + 1)}><ArrowClockwise size={15} aria-hidden /> Reiniciar</button></div>}
     <StudentActivity key={`${activity.key}:${restart}`} activity={activity} activities={activities} assets={assets} example={example} disabled={!interactive} />
   </section>;
 }

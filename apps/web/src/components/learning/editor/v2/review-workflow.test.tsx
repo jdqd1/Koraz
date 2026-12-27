@@ -81,7 +81,7 @@ describe("T027 portable import and assessment setup", () => {
     pkg.assessments[0]!.thresholdPercent = 95;
     pkg.assessments[0]!.thresholdRationale = "Un criterio editorial explícito para esta prueba de software.";
     expect(RoutePackageSchema.parse(JSON.parse(JSON.stringify(pkg)))).toEqual(pkg);
-    const html = renderToStaticMarkup(<AssessmentEditorV2 draft={{ package: pkg, bindings: editorV2FixtureRoute().bindings }} disabled={false} onChange={() => {}} />);
+    const html = renderToStaticMarkup(<AssessmentEditorV2 selectedKey="" onSelect={() => {}} draft={{ package: pkg, bindings: editorV2FixtureRoute().bindings }} disabled={false} onChange={() => {}} />);
     expect(html).toContain("Aún no hay preguntas para estos objetivos."); expect(html).toContain("Justificación del umbral"); expect(html).toContain("package.assessments.0.thresholdRationale");
   });
   it("does not offer case wrappers or labelled images as automatically corrected questions", () => {

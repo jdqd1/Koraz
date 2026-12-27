@@ -6,7 +6,7 @@ import { resolve } from "node:path";
 const api = "http://127.0.0.1:41035";
 const root = "/api/v2/guided-learning/";
 const slug = "/aprendizaje/rutas/t035-small";
-const tabs = ["Contenido", "Actividades", "Evaluar y repasar", "Publicar"];
+const tabs = ["Detalles", "Unidades", "Actividades", "Evaluar y repasar", "Publicar"];
 const kinds = ["study", "constructed", "choice", "short", "match", "sequence", "image", "case"];
 async function actor(page: Page, name: string) {
   await page.context().addCookies([{ name: "t035", value: name, domain: "127.0.0.1", path: "/" }]);
@@ -114,7 +114,7 @@ test("T037 V01/V03/V04 admin and learner viewport gallery, 200 percent zoom", as
   expect(ready.testOnly).toBe(true);
   await actor(page, "editor");
   await page.goto("/panel/rutas/nueva?mode=v2");
-  await expect(page.getByLabel("Título", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Título de la ruta", { exact: true })).toBeVisible();
   await capture(page, info, "admin-empty");
   await page.goto(`/panel/rutas/${ready.fixtures.editorial.pathId}`);
   for (const name of tabs) {
@@ -206,7 +206,7 @@ test("T037 V03 native browser zoom at 200 percent", async ({}, info) => {
     const worker = context.serviceWorkers()[0] ?? await context.waitForEvent("serviceworker");
     const page = context.pages()[0]!; await actor(page, "editor");
     await page.goto("http://127.0.0.1:31035/panel/rutas/nueva?mode=v2");
-    await expect(page.getByLabel("Título", { exact: true })).toBeVisible();
+    await expect(page.getByLabel("Título de la ruta", { exact: true })).toBeVisible();
     // The temporary, local-only extension drives Chromium's native tab zoom.
     // Verify the changed CSS viewport and DPR instead of assuming CSS zoom is equivalent.
     await worker.evaluate(async () => {
@@ -219,12 +219,12 @@ test("T037 V03 native browser zoom at 200 percent", async ({}, info) => {
     });
     await expect.poll(() => page.evaluate(() => ({ width: innerWidth, dpr: devicePixelRatio }))).toEqual({ width: 720, dpr: 2 });
     await capture(page, info, "native-zoom200-admin");
-    await page.getByLabel("Título", { exact: true }).focus();
+    await page.getByLabel("Título de la ruta", { exact: true }).focus();
     // The shell scrolls smoothly; inspect reachability after focus scrolling settles.
-    await expect.poll(() => page.getByLabel("Título", { exact: true }).evaluate(e => { const r = e.getBoundingClientRect();
+    await expect.poll(() => page.getByLabel("Título de la ruta", { exact: true }).evaluate(e => { const r = e.getBoundingClientRect();
       return [[r.x + 4, r.y + 4], [r.right - 4, r.y + 4], [r.x + 4, r.bottom - 4], [r.right - 4, r.bottom - 4],
         [r.x + r.width / 2, r.y + r.height / 2]].every(([x, y]) => e.contains(document.elementFromPoint(x!, y!))); })).toBe(true);
-    await writeFile(info.outputPath("native-focus.json"), JSON.stringify(await page.getByLabel("Título", { exact: true }).evaluate(e => {
+    await writeFile(info.outputPath("native-focus.json"), JSON.stringify(await page.getByLabel("Título de la ruta", { exact: true }).evaluate(e => {
       const r = e.getBoundingClientRect();
       return { viewport: { width: innerWidth, height: innerHeight }, visual: { width: visualViewport?.width, height: visualViewport?.height, offsetTop: visualViewport?.offsetTop }, rect: r.toJSON(),
         hit: document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.outerHTML.slice(0, 500),
@@ -322,7 +322,7 @@ test("T037 V02/V05 keyboard, touch, letterbox, zoom and accessible alternative",
 
 test("T037 V02 tab order, field reachability and modal focus restoration", async ({ page }, info) => {
   await actor(page, "editor"); await page.goto("/panel/rutas/nueva?mode=v2");
-  const title = page.getByLabel("Título", { exact: true }); await expect(title).toBeVisible();
+  const title = page.getByLabel("Título de la ruta", { exact: true }); await expect(title).toBeVisible();
   // Start at the first editor link and reach the field using only sequential Tab.
   const back = page.getByRole("link", { name: "Volver a rutas de aprendizaje", exact: true });
   await back.focus();
@@ -333,7 +333,7 @@ test("T037 V02 tab order, field reachability and modal focus restoration", async
   }
   await expect(title).toBeFocused(); await title.pressSequentially(`T037 teclado ${info.project.name}`);
   const list = page.getByRole("tablist", { name: "Secciones del editor de rutas" });
-  const first = list.getByRole("tab", { name: "Contenido", exact: true }); await first.focus();
+  const first = list.getByRole("tab", { name: "Unidades", exact: true }); await first.focus();
   await first.press("ArrowRight");
   const activitiesTab = list.getByRole("tab", { name: "Actividades", exact: true }); await expect(activitiesTab).toBeFocused();
   await activitiesTab.press("Enter"); await expect(activitiesTab).toHaveAttribute("aria-selected", "true");

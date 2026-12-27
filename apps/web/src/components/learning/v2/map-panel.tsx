@@ -32,9 +32,13 @@ export function V2MapPanel({ meta, route, onClose, onSelectUnit }: { meta: V2Map
     <div className={`${mapStyles.panelScroll} ${styles.scroll}`} data-panel-scroll>
       {progress?.total ? <div className={styles.progress}><span>{progress.completed} de {progress.total} completadas{progress.covered ? ` · ${progress.covered} ya cubiertas` : ""}</span><progress aria-label="Actividades completadas de esta unidad" value={progress.completed} max={progress.total} /></div> : null}
       {state ? !unit ? <RouteSignals state={state} appearance="overview" /> : null : meta.card.enrollmentId ? <p className={styles.notice} role="alert">No pudimos cargar el estado confirmado.</p> : <p className={styles.notice}>Comienza la ruta para practicar sus objetivos.</p>}
-      {unit ? <ul className={styles.goals}>{unit.objectives.map(objective =>
-        <li key={objective.key}>{objective.title}</li>
-      )}</ul> : null}
+      {unit ? <ul className={styles.goals}>{unit.objectives.map(objective => {
+        const result = state?.objectives.find(item => item.objectiveKey === objective.key);
+        return <li key={objective.key}>
+          {result?.label === "reinforce" || result?.criticalErrorOpen ? <strong>Por reforzar · </strong> : null}
+          {objective.title}
+        </li>;
+      })}</ul> : null}
     </div>
     <footer className={styles.footer}>
       <Link className={recommendation && !paused ? "learning-secondary-button" : "learning-primary-button"} href={routeHref(meta.card.slug, unit?.key, returnTo)}>Abrir ruta <ArrowRight size={18} aria-hidden /></Link>

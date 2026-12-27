@@ -2,7 +2,10 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 import { type RoutePackage, validateRoutePackage } from "@cediah/contracts";
-import { Plus, Exam, Clock, Trash } from "@phosphor-icons/react";
+import { DropdownMenu } from "radix-ui";
+import { UnitNavigator } from "./unit-navigator";
+import ui from "./studio.module.css";
+import { Plus, Exam, Clock, Trash, Target, FlagCheckered, Stack, ListChecks, ClipboardText, MagicWand, PencilSimple, CaretDown } from "@phosphor-icons/react";
 import { nextLocalKeyV2 } from "./editor-model";
 import { FieldV2, focusFieldIssueV2, type FormPropsV2 } from "./sources-fields";
 import { ActivityContentV2 } from "./activity-content";
@@ -14,14 +17,7 @@ import local from "./styles.module.css";
 
 type Assessment = RoutePackage["assessments"][number];
 export const assessmentLabelsV2: Record<Assessment["kind"], string> = { diagnostic: "Diagnóstico inicial", unit_gate: "Comprobación de unidad", checkpoint: "Repaso acumulativo", final: "Evaluación final", retention7: "Control a 7 días", retention30: "Control a 30 días" };
-const purposes: Record<Assessment["kind"], string> = {
-  diagnostic: "Antes de empezar. Orienta el estudio y el estudiante puede omitirlo; no decide si aprueba.",
-  unit_gate: "Al terminar una unidad. Comprueba que puede recordar y aplicar sus objetivos esenciales.",
-  checkpoint: "Tras varias unidades. Mezcla lo anterior para recuperarlo durante la preparación del examen.",
-  final: "Al terminar la ruta. Usa preguntas nuevas para comprobar que sabe aplicar lo aprendido.",
-  retention7: "Después del primer dominio. Comprueba qué recuerda una semana más tarde.",
-  retention30: "Después del primer dominio. Comprueba qué conserva al mes.",
-};
+const assessmentIcons = { diagnostic: ClipboardText, unit_gate: ListChecks, checkpoint: Stack, final: FlagCheckered, retention7: Clock, retention30: Clock };
 const questionPresets: readonly ActivityPresetV2[] = ["single_choice", "short_answer", "match", "comparison", "causal_map", "sequence", "image_target"];
 const isDeferred = (kind: Assessment["kind"]) => kind === "retention7" || kind === "retention30";
 const isReserved = (kind: Assessment["kind"]) => ["diagnostic", "final", "retention7", "retention30"].includes(kind);
@@ -81,57 +77,218 @@ export function prepareAssessments(pkg: RoutePackage) {
 }
 function toggle(keys: string[], key: string, checked: boolean) { return checked ? [...new Set([...keys, key])] : keys.filter(item => item !== key); }
 
-export function AssessmentEditorV2({ draft, disabled, onChange, issues = [] }: FormPropsV2) {
+export function AssessmentEditorV2({ draft, disabled, onChange, issues = [], selectedKey, onSelect }: FormPropsV2 & {
+  selectedKey: string | null; onSelect: (key: string | null) => void;
+}) {
   const pkg = draft.package;
-  const [newKind, setNewKind] = useState<Assessment["kind"]>("final");
-  const [creatingFor, setCreatingFor] = useState<string | null>(null);
-  const [editingQuestion, setEditingQuestion] = useState<string | null>(null);
+  const menuSelection = useRef(false);
+  const [prepared, setPrepared] = useState<RoutePackage | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [editingQuestion, setEditingQuestion] = useState("");
   const surface = useRef<HTMLDivElement>(null);
   const pendingFocus = useRef<string | null>(null);
-  useLayoutEffect(() => { if (pendingFocus.current) { focusFieldIssueV2(surface.current, pendingFocus.current); pendingFocus.current = null; } });
+  useLayoutEffect(() => {
+    if (pendingFocus.current) {
+      const path = pendingFocus.current;
+      pendingFocus.current = null;
+      requestAnimationFrame(() => focusFieldIssueV2(surface.current, path));
+    }
+  });
   function update(next: RoutePackage) { if (!disabled) onChange({ ...draft, package: next }); }
-  function patch(key: string, values: Partial<Assessment>) { update({ ...pkg, assessments: pkg.assessments.map(item => item.key === key ? { ...item, ...values } : item) }); }
-  const target = pkg.assessments.find(item => item.key === creatingFor);
+  function select(key: string | null) {
+    setEditingQuestion("");
+    onSelect(key);
+  }
+  function add(kind: Assessment["kind"]) {
+    const next = addAssessmentV2(pkg, kind);
+    if (next === pkg) return;
+    pendingFocus.current = `package.assessments.${pkg.assessments.length}.objectiveKeys`;
+    select(next.assessments.at(-1)!.key);
+    update(next);
+  }
   const coverage = validateRoutePackage(pkg).issues.filter(issue => ["OBJECTIVE_COVERAGE", "BANK_TOO_SMALL", "RESERVE_LEAK", "CRITICAL_GATE_MISSING"].includes(issue.code));
-  function renderAssessment(item: Assessment, index: number) {
-    const path = `package.assessments.${index}`;
+  const stages = [
+    { title: "Inicio", items: pkg.assessments.filter(a => a.kind === "diagnostic") },
+    { title: "Por unidad", items: pkg.assessments.filter(a => a.kind === "unit_gate" || a.kind === "checkpoint")
+      .sort((a, b) => pkg.units.findIndex(u => u.key === a.afterUnitKey) - pkg.units.findIndex(u => u.key === b.afterUnitKey)) },
+    { title: "Cierre", items: pkg.assessments.filter(a => a.kind === "final") },
+    { title: "Retención", items: pkg.assessments.filter(a => isDeferred(a.kind)).sort((a, b) => a.kind === b.kind ? 0 : a.kind === "retention7" ? -1 : 1) },
+  ];
+  const plan = selectedKey === null;
+  const current = plan ? undefined : pkg.assessments.find(a => a.key === selectedKey) ?? stages.find(stage => stage.items.length)?.items[0];
+  const prepare = <button className={styles.secondaryButton} type="button" disabled={disabled || prepared === pkg || !pkg.objectives.length} onClick={() => {
+    const next = prepareAssessments(pkg);
+    if (next.assessments.length !== pkg.assessments.length || next.reviewPlan.objectiveKeys.length !== pkg.reviewPlan.objectiveKeys.length) {
+      update(next);
+      if (!current) select(next.assessments[0]?.key ?? "");
+    }
+    else setPrepared(pkg);
+  }}><MagicWand size={16} aria-hidden /> {prepared === pkg ? "Plan preparado" : "Preparar pendientes"}</button>;
+
+  function objectives(item?: Assessment) {
+    const selected = (item ?? pkg.reviewPlan).objectiveKeys;
+    const path = item ? `package.assessments.${pkg.assessments.indexOf(item)}.objectiveKeys` : "package.reviewPlan.objectiveKeys";
+    return <div className={local.objectiveSelection} role="group" aria-label={item ? "Objetivos evaluados" : "Objetivos para repasar"}
+      tabIndex={-1} data-field-path={path}>
+      {pkg.units.map(unit => {
+        const entries = pkg.objectives.filter(o => o.unitKey === unit.key);
+        return entries.length > 0 && <div key={unit.key}>
+          <h4>{unit.title || "Unidad sin título"}</h4>
+          {entries.map(objective => <label key={objective.key} className={local.checkOption}>
+            <input type="checkbox" checked={selected.includes(objective.key)} onChange={event => {
+              const objectiveKeys = toggle(selected, objective.key, event.target.checked);
+              if (!item) update({ ...pkg, reviewPlan: { objectiveKeys } });
+              else patch(item, { objectiveKeys, candidateActivityKeys: item.candidateActivityKeys.filter(key =>
+                objectiveKeys.includes(pkg.activities.find(activity => activity.key === key)?.objectiveKey ?? "")) });
+            }} />{objective.title || "Objetivo sin título"}
+          </label>)}
+        </div>;
+      })}
+      {!pkg.objectives.length && <p className={styles.fieldHint}>Añade objetivos en Unidades.</p>}
+    </div>;
+  }
+  function patch(item: Assessment, values: Partial<Assessment>) {
+    update({ ...pkg, assessments: pkg.assessments.map(entry => entry === item ? { ...item, ...values } : entry) });
+  }
+  function renderAssessment(item: Assessment) {
+    const path = `package.assessments.${pkg.assessments.indexOf(item)}`;
     const candidates = assessmentCandidatesV2(pkg, item);
     const unavailable = item.candidateActivityKeys.filter(key => !candidates.some(activity => activity.key === key));
-    const unit = pkg.units.find(entry => entry.key === item.afterUnitKey);
-    return <section className={`${styles.card} ${local.assessmentCard}`} key={item.key} aria-label={`${assessmentLabelsV2[item.kind]} ${index + 1}`}><EditorDisclosureV2 card title={unit ? `${assessmentLabelsV2[item.kind]} · ${unit.title}` : assessmentLabelsV2[item.kind]} description={`${item.objectiveKeys.length} ${item.objectiveKeys.length === 1 ? "objetivo" : "objetivos"} · ${item.candidateActivityKeys.length} ${item.candidateActivityKeys.length === 1 ? "pregunta" : "preguntas"}`} initiallyOpen={index === 0 || !item.objectiveKeys.length}>
-      <p className={local.contextNote}>{purposes[item.kind]}</p><fieldset disabled={disabled} className={styles.fieldset}><legend className={local.visuallyHidden}>Configurar {assessmentLabelsV2[item.kind]}</legend>
-        {item.kind === "unit_gate" || item.kind === "checkpoint" ? <FieldV2 label="Después de la unidad" path={`${path}.afterUnitKey`} issues={issues}>{input => <select {...input} value={item.afterUnitKey ?? ""} onChange={event => patch(item.key, { afterUnitKey: event.target.value || null })}><option value="">Selecciona una unidad</option>{pkg.units.map(entry => <option key={entry.key} value={entry.key}>{entry.title || entry.key}</option>)}</select>}</FieldV2> : null}
-        <EditorDisclosureV2 title="Qué se evalúa" description={`${item.objectiveKeys.length} ${item.objectiveKeys.length === 1 ? "objetivo seleccionado" : "objetivos seleccionados"}`} initiallyOpen={!item.objectiveKeys.length}><FieldV2 label="Objetivos evaluados" path={`${path}.objectiveKeys`} issues={issues} wide>{input => <div {...input} tabIndex={-1} className={local.objectiveTags}>{pkg.objectives.map(objective => <label key={objective.key} data-selected={item.objectiveKeys.includes(objective.key)}><input type="checkbox" checked={item.objectiveKeys.includes(objective.key)} onChange={event => { const objectiveKeys = toggle(item.objectiveKeys, objective.key, event.target.checked); patch(item.key, { objectiveKeys, candidateActivityKeys: item.candidateActivityKeys.filter(key => objectiveKeys.includes(pkg.activities.find(activity => activity.key === key)?.objectiveKey ?? "")) }); }} />{objective.title || objective.key}</label>)}</div>}</FieldV2></EditorDisclosureV2>
-        <div className={local.questionBankHeading}><h3>Preguntas y respuestas</h3><button className={styles.secondaryButton} type="button" disabled={!item.objectiveKeys.length || pkg.activities.length >= 2000} onClick={() => setCreatingFor(item.key)}><Plus size={16} aria-hidden /> Crear pregunta</button></div>
-        <p className={local.contextNote}>{isReserved(item.kind) ? "Usa preguntas exclusivas que exijan razonar de otra manera." : "Puedes reutilizar actividades de práctica."}</p>
-        <FieldV2 label="Banco de preguntas" path={`${path}.candidateActivityKeys`} issues={issues} wide hint="Marca las preguntas que participarán. Abre «Ver respuesta y editar» para cambiar el enunciado, las opciones y la solución.">{input => <div {...input} tabIndex={-1} className={local.questionBank}>
-          {!candidates.length ? <div className={local.bankEmpty}><Exam size={26} weight="light" aria-hidden /><p>Aún no hay preguntas para estos objetivos.</p></div> : candidates.map(activity => {
-            const activityPath = `package.activities.${pkg.activities.indexOf(activity)}`;
-            const questionEditorKey = `${item.key}:${activity.key}`;
-            return <div className={local.bankQuestion} key={activity.key}><label className={local.bankQuestionTitle}><input type="checkbox" checked={item.candidateActivityKeys.includes(activity.key)} onChange={event => patch(item.key, { candidateActivityKeys: toggle(item.candidateActivityKeys, activity.key, event.target.checked) })} /><span><strong>{activity.prompt || "Pregunta por redactar"}</strong><small>{activityTypesV2[activity.kind]} · {pkg.objectives.find(objective => objective.key === activity.objectiveKey)?.title}</small></span></label>
-              <details className={local.bankQuestionEditor} open={editingQuestion === questionEditorKey} onToggle={event => { if (event.currentTarget.open) setEditingQuestion(questionEditorKey); else if (editingQuestion === questionEditorKey) setEditingQuestion(null); }}><summary data-field-path={activityPath} data-lazy-activity="true">Ver respuesta y editar</summary>{editingQuestion === questionEditorKey ? <ActivityContentV2 activity={activity} pkg={pkg} path={activityPath} issues={issues} onChange={next => update(replaceActivityV2(pkg, next))} /> : null}</details>
-            </div>;
-          })}
-          {unavailable.map(key => <label className={local.checkOption} key={key}><input type="checkbox" checked onChange={() => patch(item.key, { candidateActivityKeys: item.candidateActivityKeys.filter(entry => entry !== key) })} />Pregunta incompatible: {pkg.activities.find(activity => activity.key === key)?.prompt || key} · retira el vínculo</label>)}
-        </div>}</FieldV2>
-        <EditorDisclosureV2 title="Criterio para aprobar" description={item.kind === "diagnostic" ? "Sin calificación de aprobación" : `${item.thresholdPercent} % de aciertos`}><div className={styles.fieldGrid}><FieldV2 label="Umbral de producto (%)" path={`${path}.thresholdPercent`} issues={issues} hint={item.kind === "diagnostic" ? "El diagnóstico no acredita dominio; este número no se utiliza." : "Entre 80 y 100. Es una decisión editorial, no una constante científica."}>{input => <input {...input} type="number" min={80} max={100} step={1} disabled={item.kind === "diagnostic"} value={item.thresholdPercent} onChange={event => patch(item.key, { thresholdPercent: event.target.valueAsNumber || 0 })} />}</FieldV2><FieldV2 label="Justificación del umbral" path={`${path}.thresholdRationale`} issues={issues} wide hint="Explica por qué este criterio es adecuado para la ruta. El texto inicial describe el valor de producto predeterminado.">{input => <textarea {...input} required rows={3} minLength={40} maxLength={2000} value={item.thresholdRationale} onChange={event => patch(item.key, { thresholdRationale: event.target.value })} />}</FieldV2></div></EditorDisclosureV2>
-      </fieldset><div className={local.sourceFooter}><button className={styles.dangerButton} type="button" disabled={disabled} onClick={() => update({ ...pkg, assessments: pkg.assessments.filter(entry => entry.key !== item.key) })}><Trash size={15} aria-hidden /> Eliminar evaluación {index + 1}</button></div>
-    </EditorDisclosureV2></section>;
+    const diagnostic = item.kind === "diagnostic";
+    return <>
+      <div className={local.assessmentHeading}>
+        <h2>{assessmentLabelsV2[item.kind]}</h2>
+        <button className={styles.dangerButton} type="button" aria-label="Eliminar evaluación" title="Eliminar evaluación" disabled={disabled}
+          onClick={() => { update({ ...pkg, assessments: pkg.assessments.filter(entry => entry !== item) }); select(""); }}>
+          <Trash size={17} aria-hidden />
+        </button>
+      </div>
+      <fieldset className={styles.fieldset} disabled={disabled}>
+        <legend className={local.visuallyHidden}>Configurar {assessmentLabelsV2[item.kind]}</legend>
+        <div className={local.assessmentColumns}>
+          <section className={styles.card}>
+            <div className={local.assessmentHeading}>
+              <h3>Preguntas <span>{item.candidateActivityKeys.length}</span></h3>
+              <button className={styles.primaryAction} type="button" disabled={!item.objectiveKeys.length || pkg.activities.length >= 2000}
+                onClick={() => setCreating(true)}><Plus size={16} aria-hidden /> Crear pregunta</button>
+            </div>
+            <div role="group" aria-label="Banco de preguntas" data-field-path={`${path}.candidateActivityKeys`} tabIndex={-1}>
+              {!candidates.length ? <div className={local.bankEmpty}>
+                <Exam size={36} weight="light" aria-hidden />
+                <p>{item.objectiveKeys.length ? "Aún no hay preguntas para estos objetivos." : "Selecciona un objetivo para añadir preguntas."}</p>
+                {!!item.objectiveKeys.length && <span>{isReserved(item.kind) ? "Crea preguntas exclusivas para esta evaluación." : "También puedes usar actividades de práctica compatibles."}</span>}
+              </div> : candidates.map(activity => {
+                const activityPath = `package.activities.${pkg.activities.indexOf(activity)}`;
+                const editing = editingQuestion === activity.key;
+                return <div className={local.bankQuestion} key={activity.key}>
+                  <div className={local.questionRow}>
+                    <label className={local.checkOption}>
+                      <input type="checkbox" checked={item.candidateActivityKeys.includes(activity.key)} onChange={event =>
+                        patch(item, { candidateActivityKeys: toggle(item.candidateActivityKeys, activity.key, event.target.checked) })} />
+                      <span><strong>{activity.prompt || "Pregunta por redactar"}</strong>
+                        <small>{activityTypesV2[activity.kind]} · {pkg.objectives.find(objective => objective.key === activity.objectiveKey)?.title}</small>
+                      </span>
+                    </label>
+                    <button className={styles.textButton} type="button" aria-expanded={editing} onClick={() => setEditingQuestion(editing ? "" : activity.key)}>
+                      {editing ? <CaretDown size={15} /> : <PencilSimple size={15} />}{editing ? "Cerrar" : "Editar"}
+                    </button>
+                  </div>
+                  {editing && <div className={local.disclosureBody}><ActivityContentV2 activity={activity} pkg={pkg} path={activityPath}
+                    issues={issues} onChange={next => update(replaceActivityV2(pkg, next))} /></div>}
+                </div>;
+              })}
+              {unavailable.map(key => <label className={local.checkOption} key={key}>
+                <input type="checkbox" checked onChange={() => patch(item, { candidateActivityKeys: item.candidateActivityKeys.filter(entry => entry !== key) })} />
+                Pregunta incompatible: {pkg.activities.find(activity => activity.key === key)?.prompt || key} · retira el vínculo
+              </label>)}
+            </div>
+          </section>
+          <section className={`${styles.card} ${local.assessmentOptions}`}>
+            {item.kind === "unit_gate" || item.kind === "checkpoint" ? <FieldV2 label="Después de la unidad" path={`${path}.afterUnitKey`} issues={issues}>
+              {input => <select {...input} value={item.afterUnitKey ?? ""} onChange={event => patch(item, { afterUnitKey: event.target.value || null })}>
+                <option value="">Selecciona una unidad</option>
+                {pkg.units.map(entry => <option key={entry.key} value={entry.key}>{entry.title || "Unidad sin título"}</option>)}
+              </select>}
+            </FieldV2> : null}
+            <h3>Objetivos <span>{item.objectiveKeys.length}</span></h3>
+            {objectives(item)}
+            {diagnostic ? <p className={local.contextNote}>El diagnóstico es opcional y no afecta la aprobación.</p> :
+              <FieldV2 label="Aciertos para aprobar (%)" path={`${path}.thresholdPercent`} issues={issues}>
+                {input => <input {...input} type="number" min={80} max={100} step={1} value={item.thresholdPercent}
+                  onChange={event => patch(item, { thresholdPercent: event.target.valueAsNumber || 0 })} />}
+              </FieldV2>}
+            {isDeferred(item.kind) && <p className={local.contextNote}>Se programa automáticamente tras el primer dominio. No bloquea el cierre de la ruta.</p>}
+            <EditorDisclosureV2 title={diagnostic ? "Criterio del diagnóstico" : "Justificación del umbral"}>
+              <FieldV2 label="Justificación" path={`${path}.thresholdRationale`} issues={issues}>
+                {input => <textarea {...input} required rows={3} minLength={40} maxLength={2000} value={item.thresholdRationale}
+                  onChange={event => patch(item, { thresholdRationale: event.target.value })} />}
+              </FieldV2>
+            </EditorDisclosureV2>
+          </section>
+        </div>
+      </fieldset>
+    </>;
   }
-  return <div ref={surface} className={local.stack}>
-    <section className={local.assessmentIntro}><h2>Evaluación y repaso</h2>
-      <button type="button" className={styles.secondaryButton} disabled={disabled || !pkg.objectives.length}
-        onClick={() => update(prepareAssessments(pkg))}>Preparar evaluaciones y repasos pendientes</button>
-      <details><summary>Añadir una evaluación manualmente</summary>
-      <div className={local.inlineForm}><FieldV2 label="Tipo de evaluación" path="assessment.newKind">{input => <select {...input} disabled={disabled} value={newKind} onChange={event => setNewKind(event.target.value as Assessment["kind"])}>{Object.entries(assessmentLabelsV2).map(([kind, label]) => <option key={kind} value={kind}>{label}</option>)}</select>}</FieldV2><button className={styles.secondaryButton} disabled={disabled || pkg.assessments.length >= 200} type="button" onClick={() => { pendingFocus.current = `package.assessments.${pkg.assessments.length}.objectiveKeys`; update(addAssessmentV2(pkg, newKind)); }}><Plus size={16} aria-hidden /> Añadir evaluación</button></div>
-      </details>
-    </section>
-    {pkg.assessments.map((item, index) => !isDeferred(item.kind) ? renderAssessment(item, index) : null)}
-    <section className={`${styles.card} ${local.longTermCard}`}><EditorDisclosureV2 card title="Conservar lo aprendido" badge={<Clock size={20} aria-hidden />} description="Controles posteriores a 7 y 30 días"><p className={local.contextNote}>Sirven para comprobar retención a largo plazo. No necesitas esperar a estos controles para completar la ruta y preparar tu examen. El sistema programa los repasos; estos días no son campos que debas configurar.</p>
-      {pkg.assessments.map((item, index) => isDeferred(item.kind) ? renderAssessment(item, index) : null)}
-      <EditorDisclosureV2 title="Objetivos para repasar"><fieldset disabled={disabled} className={styles.fieldset}><legend className={local.visuallyHidden}>Plan de repaso</legend><div data-field-path="package.reviewPlan.objectiveKeys" tabIndex={-1}>{pkg.objectives.map(objective => <label className={local.checkOption} key={objective.key}><input type="checkbox" checked={pkg.reviewPlan.objectiveKeys.includes(objective.key)} onChange={event => update({ ...pkg, reviewPlan: { objectiveKeys: toggle(pkg.reviewPlan.objectiveKeys, objective.key, event.target.checked) } })} />{objective.title || objective.key}</label>)}</div></fieldset></EditorDisclosureV2>
-    </EditorDisclosureV2></section>
-    <p className={local.contextNote}>{coverage.length ? `${coverage.length} pendientes de cobertura. Revisión te llevará a cada punto.` : "La cobertura local no presenta incidencias. El servidor verificará las fuentes y los permisos."}</p>
-    {target ? <ActivityPickerV2 key={target.key} pkg={{ ...pkg, objectives: pkg.objectives.filter(objective => target.objectiveKeys.includes(objective.key)) }} disabled={disabled} open onOpenChange={open => { if (!open) setCreatingFor(null); }} presets={questionPresets} onCreate={(preset, objectiveKey) => { const next = addAssessmentQuestionV2(pkg, target.key, preset, objectiveKey); if (next === pkg) return; const created = next.activities[pkg.activities.length]!; setEditingQuestion(`${target.key}:${created.key}`); pendingFocus.current = `package.activities.${pkg.activities.length}.prompt`; update(next); setCreatingFor(null); }} /> : null}
+  return <div ref={surface} className={local.activityWorkspace}>
+    <UnitNavigator title="Evaluaciones" count={pkg.assessments.length} action={
+      <DropdownMenu.Root>
+        <DropdownMenu.Trigger className={styles.textButton} aria-label="Añadir evaluación" data-field-path="assessment.newKind"
+          disabled={disabled || pkg.assessments.length >= 200}><Plus size={16} aria-hidden /> Añadir</DropdownMenu.Trigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content className={ui.popup} onCloseAutoFocus={event => {
+              if (menuSelection.current) event.preventDefault();
+              menuSelection.current = false;
+            }} align="start" sideOffset={5}>
+            {(Object.keys(assessmentLabelsV2) as Assessment["kind"][]).map(kind => {
+              const Icon = assessmentIcons[kind];
+              return <DropdownMenu.Item key={kind} onSelect={() => { menuSelection.current = true; add(kind); }}><Icon size={17} aria-hidden />{assessmentLabelsV2[kind]}</DropdownMenu.Item>;
+            })}
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>}>
+      {stages.map(stage => stage.items.length > 0 && <section key={stage.title} className={local.stage}>
+        <h3>{stage.title}</h3>
+        {stage.items.map(item => {
+          const Icon = assessmentIcons[item.kind];
+          const unit = pkg.units.find(entry => entry.key === item.afterUnitKey);
+          return <button key={item.key} type="button" aria-current={current === item ? "true" : undefined} onClick={() => select(item.key)}>
+            <Icon size={18} aria-hidden />
+            <span>{item.kind === "unit_gate" && unit ? unit.title || "Unidad sin título" : assessmentLabelsV2[item.kind]}
+              {item.kind === "checkpoint" && unit && <small>Tras {unit.title}</small>}
+            </span>
+            <small title="Preguntas seleccionadas">{item.candidateActivityKeys.length}</small>
+          </button>;
+        })}
+      </section>)}
+      <section className={local.stage}>
+        <h3>Repaso</h3>
+        <button type="button" aria-current={plan ? "true" : undefined} onClick={() => select(null)}>
+          <Target size={18} aria-hidden />Objetivos para repasar
+        </button>
+      </section>
+      {(plan || !!pkg.assessments.length) && <div className={local.prepare}>{prepare}
+        {coverage.length > 0 && <p>{coverage.length} {coverage.length === 1 ? "pendiente" : "pendientes"} de cobertura en Publicar</p>}
+      </div>}
+    </UnitNavigator>
+    <div key={plan ? "plan" : "assessment-" + current?.key} className={ui.contentCanvas}>
+      {plan ? <section className={styles.card}>
+        <h2>Objetivos para repasar</h2>
+        <fieldset disabled={disabled} className={styles.fieldset}>{objectives()}</fieldset>
+      </section> : current ? renderAssessment(current) : <div className={local.activityWelcome}>
+        <Exam size={40} weight="light" aria-hidden />
+        <h2>Prepara las evaluaciones</h2>
+        <p>{pkg.objectives.length ? "Genera los controles y el plan de repaso a partir de los objetivos obligatorios o añade una evaluación individual." : "Añade objetivos en Unidades para preparar la ruta."}</p>
+        {prepare}
+      </div>}
+    </div>
+    {creating && current && <ActivityPickerV2 pkg={{ ...pkg, objectives: pkg.objectives.filter(objective => current.objectiveKeys.includes(objective.key)) }}
+      disabled={disabled} open onOpenChange={setCreating} presets={questionPresets} onCreate={(preset, objectiveKey) => {
+        const next = addAssessmentQuestionV2(pkg, current.key, preset, objectiveKey);
+        if (next === pkg) return;
+        setEditingQuestion(next.activities[pkg.activities.length]!.key);
+        pendingFocus.current = `package.activities.${pkg.activities.length}.prompt`;
+        update(next);
+        setCreating(false);
+      }} />}
   </div>;
 }

@@ -51,8 +51,8 @@ describe("activity examples and student preview", () => {
   it("keeps the result visible while editing without accepting a student response", () => {
     const activity = activityExampleV2("short_answer")[0]!;
     const html = renderToStaticMarkup(<ActivityStudentPreviewV2 activity={activity} interactive={false} />);
-    expect(html).toContain("Vista previa");
-    expect(html).toContain("En directo");
+    expect(html).not.toContain("Vista previa");
+    expect(html).not.toContain("En directo");
     expect(html).toMatch(/<textarea[^>]*disabled=""/);
     expect(html).not.toContain("Reiniciar");
     expect(html).not.toContain("Respuesta modelo");

@@ -1,9 +1,9 @@
 .top,.filters,.heading,.row,.controls,.add,.wrap,.search,.tabs {display:flex;align-items:center;gap:10px;min-width:0}
 .top {justify-content:space-between;flex-wrap:wrap;margin-bottom:22px}
 .top h1 {margin:0;font-size:clamp(24px,3vw,32px);letter-spacing:-.035em}
-.top a,.add button,.studio>button,.form .top button {display:inline-flex;align-items:center;gap:6px;text-decoration:none}
+.top a,.split button,.unitBody>button,.form .top button {display:inline-flex;align-items:center;gap:6px;text-decoration:none}
 .filters {flex-wrap:wrap;margin:0 0 20px}
-.search,.filters select,.form select,.add select {box-sizing:border-box;background:var(--koraz-surface);border:1px solid var(--koraz-line-strong);border-radius:10px;padding:8px 12px;min-height:42px;min-width:0;max-width:100%;color:var(--koraz-ink);font:inherit;font-size:14px}
+.search,.filters select,.form select,.add>details>div>select {box-sizing:border-box;background:var(--koraz-surface);border:1px solid var(--koraz-line-strong);border-radius:10px;padding:8px 12px;min-height:42px;min-width:0;max-width:100%;color:var(--koraz-ink);font:inherit;font-size:14px}
 .search {flex:1 1 320px;color:var(--koraz-slate)}
 .search input {flex:1;border:0;min-width:0;color:inherit;background:transparent;font:inherit}
 .search:focus-within {outline:2px solid var(--koraz-blue)}
@@ -25,23 +25,17 @@
 .menu>div :is(a,button):hover,.menu summary:hover,.controls button:hover,.heading>button:hover,.wrap button:hover {background:#eff5ff;color:#0056b8}
 .tabs {gap:0}
 .tabs button {min-width:0;white-space:nowrap}
-.mainFields {display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:14px}
-.basics,.studio {min-width:0}
+.studio {min-width:0}
 .more>summary {display:flex;align-items:center;gap:8px;width:fit-content;padding-block:12px;list-style:none;color:var(--koraz-slate);font-size:13px;font-weight:550;cursor:pointer}
 .more[open]>summary,.more>summary:hover {color:var(--koraz-blue)}
 .more[open]>summary {font-weight:650}
 .contentCanvas {min-width:0;background:#f8fafd;padding:clamp(20px,2.3vw,40px);overflow-y:auto;scrollbar-width:thin}
 .unitBody {max-width:1100px;margin:auto}
-.basics {border-bottom:1px solid var(--koraz-line);padding-bottom:6px}
-.unitHeading {display:flex;align-items:center;justify-content:space-between;gap:12px;margin:18px 0 12px}
+.unitHeading {display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 16px}
 .unitHeading h2 {margin:0}
 .unitHeading button {display:inline-flex;align-items:center;gap:6px;flex:none}
 .shell .unitHeading input {flex:1;min-width:0;color:var(--koraz-ink);font-weight:650;font-size:21px;letter-spacing:-.025em;padding:5px 8px;background:transparent;border:1px solid transparent;margin-left:-8px;text-overflow:ellipsis}
 .shell .unitHeading input:hover,.shell .unitHeading input:focus {background:white;border-color:var(--koraz-line-strong)}
-.objective>details {border-top:0;margin:0 20px}
-.objective>details>summary {font-size:13px;padding:4px 6px 12px;justify-content:flex-start}
-.objective>details>summary>svg:last-child {margin-left:0}
-.objective>details>summary strong {font-weight:500}
 .studio {margin:0;padding:0;border:0;width:100%}
 .objective {margin:0 0 14px;background:var(--koraz-surface);border:1px solid var(--koraz-line);border-radius:14px;min-width:0}
 .heading {padding:10px;gap:4px}
@@ -49,6 +43,7 @@
 .heading>button:first-child[aria-expanded=false]:not(.prompt) {transform:rotate(-90deg)}
 .shell .heading textarea {flex:1;min-width:0;font-size:16px;font-weight:600;line-height:1.5;padding:8px;field-sizing:content;resize:none;max-height:12rem;overflow-wrap:anywhere;border:1px solid transparent;background:transparent;text-overflow:ellipsis}
 .shell .heading textarea:hover {border-color:var(--koraz-line)}
+.shell .heading textarea:focus {outline:1px solid #b3cef2;outline-offset:0;background:#fbfdff}
 .heading small {white-space:nowrap;margin-right:8px}
 .controls {margin-left:auto;position:relative}
 .controls>button {display:none}
@@ -75,11 +70,20 @@
   .controls button:last-child:hover {color:#b22b30;background:#fff1f1}
 }
 
-.wrap,.add {flex-wrap:wrap;gap:8px;padding-block:6px}
-.add {padding:10px 0 14px}
-.add select {min-height:36px;font-size:13px;padding:5px 8px;max-width:185px;border-color:transparent;color:var(--koraz-blue);font-weight:550;cursor:pointer;text-overflow:ellipsis}
-.add select:hover {background:#eff5ff}
-.add select option {color:var(--koraz-ink);background:white}
+.wrap {flex-wrap:wrap;gap:8px;padding-block:6px}
+.add {display:grid;grid-template-columns:auto 1fr;gap:0 20px;padding:12px 0 16px;border-top:1px solid var(--koraz-line)}
+.add>details {display:contents}
+.add>details>summary {justify-self:end;font-size:13px;padding:8px 0;gap:8px}
+.add>details::details-content {grid-column:1/-1;min-width:0}
+.add>details>div {grid-column:1/-1;margin:14px 0 0}
+.add>details>div>select {margin-top:12px;cursor:pointer}
+.split {display:inline-flex;align-items:stretch;justify-self:start}
+.split button {border:1px solid #c7daf5;background:#f2f7ff;color:var(--koraz-blue);min-height:36px;padding:6px 12px;font:inherit;font-size:13px;font-weight:600;border-radius:9px 0 0 9px;cursor:pointer}
+.split button+button {border-left:0;border-radius:0 9px 9px 0;padding-inline:9px}
+.split button:hover,.split button[data-state=open] {background:#e2eeff}
+.popup {z-index:100;max-height:var(--radix-dropdown-menu-content-available-height);overflow-y:auto;background:white;border:1px solid var(--koraz-line);border-radius:12px;padding:5px;box-shadow:0 8px 28px #14284324;color:var(--koraz-ink);font:500 13px/1.5 var(--font-plus-jakarta),sans-serif}
+.popup [role=menuitem] {display:flex;gap:10px;align-items:center;cursor:pointer;padding:8px 12px;border-radius:7px}
+.popup [data-highlighted] {outline:0;background:#edf4ff;color:#075fc4}
 .wrap span {display:inline-flex;align-items:center;background:#eef5ff;border-radius:10px;max-width:100%}
 .shell :is(button,summary,select):focus-visible,.row :focus-visible {outline:2px solid #0067ce;outline-offset:2px}
 @media(max-width:740px) {
@@ -89,15 +93,15 @@
   .status {justify-self:start}
   .filters select {flex:1;font-size:13px;padding-inline:6px}
   .filters {gap:6px}
-  .mainFields {grid-template-columns:1fr}
   .contentCanvas {padding:16px 12px;overflow:visible}
   .unitHeading {flex-wrap:wrap;gap:6px}
   .shell .unitHeading input {font-size:17px;min-width:110px}
   .heading small {display:none}
-  .objective>details {margin-inline:10px}
+  .add {grid-template-columns:1fr;gap:4px}
+  .add>details>summary {justify-self:start}
   .tabs {flex-wrap:wrap;gap:0}
-  .tabs button {padding:6px 3px;flex:1;min-height:44px;white-space:normal}
-  .tabs button strong {font-size:12px}
+  .shell .tabs button {padding:6px 2px;flex:1 0 auto;min-height:44px;white-space:normal}
+  .shell .tabs button strong {font-size:clamp(10px,3.1vw,12px)}
   .tabs button small {display:none}
   .content {margin-inline:10px}
   .heading {flex-wrap:wrap;padding:6px}
@@ -110,6 +114,5 @@
   .form {padding:12px 10px}
   .handle {display:none}
   .shell .heading textarea {font-size:15px;padding:6px}
-  .add select {max-width:145px}
   .top h1 {font-size:23px}
 }

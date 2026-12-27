@@ -1,20 +1,18 @@
 import type { Positions } from "./map-layout";
 
 /** One column of children, branching horizontally from the group's midpoint. */
-export function horizontalLevelLayout(ids: string[], width: number, height: number, compact: boolean) {
-  const cardWidth = compact ? Math.min(320, Math.max(192, width - 120)) : 300;
-  const cardHeight = 144;
-  const originWidth = compact ? 72 : 156;
-  const originHeight = 60;
-  const gap = compact ? 24 : 112;
-  const margin = compact ? 12 : 40;
-  const rowGap = compact ? 16 : 24;
+export function horizontalLevelLayout(ids: string[], width: number, height: number, compact: boolean, cardHeight = 112) {
+  const margin = compact ? 12 : 28;
+  const originWidth = compact ? 44 : 164;
+  const originHeight = compact ? 44 : 64;
+  const gap = compact ? 32 : 112;
+  const cardWidth = Math.min(348, Math.max(208, width - margin * 2 - originWidth - gap));
+  const rowGap = compact ? 14 : 20;
   const groupHeight = ids.length * cardHeight + Math.max(0, ids.length - 1) * rowGap;
   const contentWidth = Math.max(width, margin * 2 + originWidth + gap + cardWidth);
-  const contentHeight = Math.max(height, groupHeight + margin * 2 + 64);
+  const contentHeight = Math.max(height, groupHeight + margin * 2);
   const left = Math.max(margin, (contentWidth - originWidth - gap - cardWidth) / 2);
-  // The extra bottom space leaves the last card clear of the fixed zoom controls.
-  const top = Math.max(margin, (contentHeight - 64 - groupHeight) / 2);
+  const top = Math.max(margin, (contentHeight - groupHeight) / 2);
   const centerY = top + groupHeight / 2;
   const positions: Positions = Object.fromEntries(ids.map((id, index) => [id, {
     x: left + originWidth + gap,

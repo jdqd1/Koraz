@@ -1,7 +1,8 @@
 "use client";
 import { memo, useEffect, useRef } from "react";
+import { Popover } from "radix-ui";
 import { Handle, Position, type NodeProps, type Node } from "@xyflow/react";
-import { CaretRight, DotsThree, DotsSixVertical } from "@phosphor-icons/react";
+import { ArrowRight, DotsThree, DotsSixVertical, Info, Palette } from "@phosphor-icons/react";
 import type { MapItem } from "@cediah/contracts";
 import { MedicalMapIcon } from "../medical-map-icon";
 import styles from "../learning-map.module.css";
@@ -23,7 +24,7 @@ export type FlowMapNode = Node<ItemData>;
 export const statusLabels = {
   not_started: "No iniciado",
   in_progress: "En progreso",
-  completed: "✓ Completado",
+  completed: "Completado",
   empty: "Sin actividades",
   unavailable: "Progreso no disponible",
 };
@@ -36,8 +37,11 @@ export const LearningMapItem = memo(function LearningMapItem({
 }) {
   const { item } = data;
   const v2 = v2MapItem(item), group = v2MapGroup(item);
-  const stateLabel = v2 ? v2.unitKey ? "Unidad" : "Ruta" : group ? "Rutas" : statusLabels[item.progress.status];
-  const v2Summary = v2 ? v2MapSummary(v2) : group ? `${group.length} ${group.length === 1 ? "ruta por unidades" : "rutas por unidades"}` : null;
+  const { percentage, status } = item.progress;
+  const hasChildren = item.kind !== "lesson" && item.childCount > 0;
+  const stateLabel = v2 ? v2MapSummary(v2) : group ? "Práctica por objetivos"
+    : status === "empty" && item.kind === "node" && hasChildren ? null : statusLabels[status];
+  const trigger = useRef<HTMLButtonElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null),
     cancel = useRef<(() => void) | null>(null);
   const clear = () => {
@@ -63,7 +67,7 @@ export const LearningMapItem = memo(function LearningMapItem({
       data-kind={item.kind}
       data-selected={data.selected}
       data-status={item.progress.status}
-      aria-label={`${item.title}, ${v2Summary ?? statusLabels[item.progress.status]}, ${item.childCountLabel}`}
+      aria-label={[item.title, stateLabel, item.childCountLabel].filter(Boolean).join(", ")}
     >
       {handles ? (
         <>
@@ -86,39 +90,6 @@ export const LearningMapItem = memo(function LearningMapItem({
           <DotsSixVertical size={18} />
         </span>
       ) : null}
-      <details
-        className={`${styles.menu} nodrag nopan`}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") {
-            e.currentTarget.open = false;
-            e.stopPropagation();
-            e.currentTarget.querySelector("summary")?.focus();
-          }
-        }}
-      >
-        <summary aria-label={`Opciones de ${item.title}`}>
-          <DotsThree size={22} />
-        </summary>
-        <div className={styles.menuItems}>
-          {(
-            [
-              "info",
-              "color",
-            ] as MapItemAction[]
-          ).map((action) => (
-            <button
-              type="button"
-              key={action}
-              onClick={(e) => {
-                e.currentTarget.closest("details")!.open = false;
-                data.onAction(item, action);
-              }}
-            >
-              {{ info: "Ver información", color: "Cambiar color del icono" }[action]}
-            </button>
-          ))}
-        </div>
-      </details>
       <button
         type="button"
         className={`${styles.openButton} nodrag nopan`}
@@ -127,12 +98,6 @@ export const LearningMapItem = memo(function LearningMapItem({
         onFocus={prefetch}
         onMouseLeave={clear}
         onBlur={clear}
-        onPointerDown={(e) => {
-          if (e.pointerType === "touch") {
-            clear();
-            cancel.current = data.onPrefetch(item);
-          }
-        }}
         onClick={() => data.onOpen(item)}
         aria-pressed={data.selecting ? data.selected : undefined}
         aria-label={`${data.selecting ? "Seleccionar" : "Abrir"} ${item.title}`}
@@ -144,27 +109,45 @@ export const LearningMapItem = memo(function LearningMapItem({
           <span className={styles.iconWell} style={data.iconColor ? { color: data.iconColor } : undefined}>
             <MedicalMapIcon iconKey={item.iconKey} />
           </span>
-          <span className={styles.badge} data-status={item.progress.status} title={stateLabel}>
-            {stateLabel}
+          <span className={styles.cardHeading}>
+            <strong title={item.title}>{item.title}</strong>
+            {hasChildren ? <span>{item.childCountLabel}</span> : null}
           </span>
         </span>
         <span className={styles.cardContent}>
-          <span className={styles.cardHeading}>
-            <strong title={item.title}>{item.title}</strong>
-          </span>
+          {v2 && !v2.unitKey ? <V2MapStatus meta={v2} /> : null}
           <span className={styles.cardMetric}>
-            <span className={styles.percentage}>
-              {v2?.unitKey || group ? item.childCountLabel : item.progress.percentage === null ? "—" : `${item.progress.percentage} %${v2 ? " de avance" : ""}`}
-            </span>
-            {item.kind !== "lesson" && !v2?.unitKey && !group ? <small>{item.childCountLabel}</small> : null}
-            <CaretRight className={styles.cardChevron} size={14} aria-hidden="true" />
-          </span>
-          {v2 && !v2.unitKey ? <V2MapStatus meta={v2} /> : v2Summary ? <span className={styles.cardSignals} title={v2Summary}>{v2Summary}</span> : null}
-          <span className={styles.progressTrack} aria-hidden="true">
-            <span data-status={item.progress.status} style={{ width: `${item.progress.percentage ?? 0}%` }} />
+            {v2 && !v2.unitKey ? null : stateLabel ? (
+              <span className={styles.badge} title={stateLabel}>{stateLabel}</span>
+            ) : <span className={styles.openHint}>Ver {item.childCount === 1 ? "ruta" : "rutas"}</span>}
+            {percentage !== null ? <>
+              <span className={styles.progressTrack} aria-hidden="true">
+                <span data-status={status} style={{ width: `${percentage}%` }} />
+              </span>
+              <span className={styles.percentage}>{percentage} %</span>
+            </> : null}
+            <ArrowRight className={styles.cardChevron} size={17} weight="bold" aria-hidden="true" />
           </span>
         </span>
       </button>
+      <Popover.Root>
+        <Popover.Trigger ref={trigger} className={`${styles.menu} nodrag nopan`} aria-label={`Opciones de ${item.title}`}>
+          <DotsThree size={24} weight="bold" />
+        </Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Content className={styles.menuItems} align="end" collisionPadding={12} aria-label={`Acciones de ${item.title}`}
+            onEscapeKeyDown={event => event.stopPropagation()}>
+            {(["info", "color"] as const).map(action => (
+              <Popover.Close key={action} onClick={() => {
+                trigger.current?.focus({ preventScroll: true });
+                data.onAction(item, action);
+              }}>
+                {action === "info" ? <><Info size={18} />Ver información</> : <><Palette size={18} />Cambiar color del icono</>}
+              </Popover.Close>
+            ))}
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>
     </article>
   );
 });

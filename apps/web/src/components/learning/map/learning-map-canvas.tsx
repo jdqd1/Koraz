@@ -1,11 +1,12 @@
 "use client";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
-import { ReactFlow, Handle, Position, getBezierPath, useReactFlow, type EdgeProps, type Node, type NodeProps, type Viewport } from "@xyflow/react";
+import { ReactFlow, Handle, Position, getSmoothStepPath, useReactFlow, type EdgeProps, type Node, type NodeProps, type Viewport } from "@xyflow/react";
 import { ArrowLeft, ArrowsOut, Minus, Plus, Stack } from "@phosphor-icons/react";
 import type { LearningMapLevelResponse, MapItem } from "@cediah/contracts";
 import { LearningNode, BlockNode, LessonNode, type FlowMapNode, type MapItemAction } from "./nodes/learning-map-item";
 import { horizontalLevelLayout, visibleLevelRange } from "./map-horizontal-layout";
 import { readSpatialSnapshot, writeSpatialSnapshot, spatialKey, type SpatialSnapshot } from "./map-spatial-state";
+import { v2MapItem } from "./v2-adapter";
 import styles from "./learning-map.module.css";
 
 type OriginNode = Node<{ title: string; root: boolean; onBack: () => void }, "origin">;
@@ -14,13 +15,13 @@ const ORIGIN_ID = "level-origin";
 
 const LevelOrigin = memo(function LevelOrigin({ data }: NodeProps<OriginNode>) {
   return (
-    <div className={styles.levelOrigin} data-root={data.root} aria-label={`Origen del nivel: ${data.title}`}>
+    <div className={styles.levelOrigin} data-root={data.root} role="group" aria-label={`Origen del nivel: ${data.title}`}>
       {!data.root ? <Handle type="target" position={Position.Left} isConnectable={false} /> : null}
       {data.root ? (
-        <span className={styles.originLabel}><Stack size={18} /><strong title={data.title}>{data.title}</strong></span>
+        <span className={styles.originLabel}><Stack size={22} weight="duotone" /><strong title={data.title}>{data.title}</strong></span>
       ) : (
         <button className={`${styles.originLabel} nodrag nopan`} onClick={data.onBack} aria-label={`Volver desde ${data.title}`} title="Volver al nivel anterior">
-          <ArrowLeft size={16} /><strong title={data.title}>{data.title}</strong>
+          <ArrowLeft size={20} /><strong title={data.title}>{data.title}</strong>
         </button>
       )}
       <Handle type="source" position={Position.Right} isConnectable={false} />
@@ -29,10 +30,10 @@ const LevelOrigin = memo(function LevelOrigin({ data }: NodeProps<OriginNode>) {
 });
 
 const ConnectionEdge = memo(function ConnectionEdge(props: EdgeProps) {
-  const [path] = getBezierPath({
+  const [path] = getSmoothStepPath({
     sourceX: props.sourceX, sourceY: props.sourceY, sourcePosition: Position.Right,
     targetX: props.targetX, targetY: props.targetY, targetPosition: Position.Left,
-    curvature: 0.45,
+    offset: 6, borderRadius: 14,
   });
   return <path id={props.id} className={`react-flow__edge-path ${styles.connectionPath}`} d={path} pathLength={1} fill="none" style={props.style} />;
 });
@@ -65,11 +66,16 @@ export default function LearningMapCanvas({
   const pendingSnapshot = useRef<{ key: string; value: SpatialSnapshot } | null>(null);
   const drag = useRef<{ id: number; x: number; y: number; left: number; top: number } | null>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
-  const compact = size.width > 0 && size.width < 768;
+  const compact = size.width > 0 && size.width < 640;
   const root = level.levelKey === "root";
+  const cardHeight = useMemo(() => {
+    if (level.items.some(item => v2MapItem(item) && !item.unitStableKey)) return 160;
+    if (level.items.some(item => v2MapItem(item))) return 132;
+    return 112;
+  }, [level.items]);
   const layout = useMemo(() => horizontalLevelLayout(
-    level.items.map((item) => item.occurrenceId), size.width, size.height, compact,
-  ), [level.items, size.width, size.height, compact]);
+    level.items.map((item) => item.occurrenceId), size.width, size.height, compact, cardHeight,
+  ), [level.items, size.width, size.height, compact, cardHeight]);
   const key = spatialKey(account, level.mapId, `${level.levelKey}:horizontal-v2`, compact);
   const [zoom, setZoom] = useState(1);
   const [windowRange, setWindowRange] = useState({ key: "", start: 0, end: 0 });
@@ -264,7 +270,7 @@ export default function LearningMapCanvas({
           />
         </div>
       </div>
-      <div className={styles.controls} aria-label="Controles del mapa">
+      <div className={styles.controls} role="group" aria-label="Controles del mapa">
         <button className={styles.iconButton} aria-label="Alejar" title="Alejar" disabled={zoom <= 0.65} onClick={() => changeZoom(zoom - 0.1)}><Minus size={18} /></button>
         <button className={styles.button} aria-label="Restablecer zoom al 100 %" title="Restablecer zoom" onClick={() => changeZoom(1)}>{Math.round(zoom * 100)} %</button>
         <button className={styles.iconButton} aria-label="Acercar" title="Acercar" disabled={zoom >= 1.35} onClick={() => changeZoom(zoom + 0.1)}><Plus size={18} /></button>

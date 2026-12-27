@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import type { RoutePackage } from "@cediah/contracts";
 import { DependenciesV2 } from "./dependencies";
 import { FieldV2, type FormIssueV2 } from "./sources-fields";
@@ -26,7 +27,8 @@ export function moveObjectiveV2(pkg: RoutePackage, key: string, unitKey: string)
   const activityKeys = pkg.activities.filter((activity) => activity.objectiveKey === key).map((activity) => activity.key);
   return { ...pkg, objectives: pkg.objectives.map((item) => item.key === key ? { ...item, unitKey } : item), units: pkg.units.map((unit) => ({ ...unit, objectiveKeys: [...unit.objectiveKeys.filter((value) => value !== key), ...(unit.key === unitKey ? [key] : [])], activityKeys: [...unit.activityKeys.filter((value) => !activityKeys.includes(value)), ...(unit.key === unitKey ? activityKeys : [])] })) };
 }
-export function ObjectiveSettingsV2({ pkg, objective, path, issues, disabled, change, selectUnit }: {
+export function ObjectiveSettingsV2({ pkg, objective, path, issues, disabled, change, selectUnit, children }: {
+  children: ReactNode;
   pkg: RoutePackage; objective: Objective; path: string; issues: FormIssueV2[]; disabled: boolean;
   change: (next: RoutePackage) => void; selectUnit: (key: string) => void;
 }) {
@@ -43,6 +45,7 @@ export function ObjectiveSettingsV2({ pkg, objective, path, issues, disabled, ch
         <FieldV2 label="Prioridad" path={`${path}.criticality`} issues={issues}>{(input) => <select {...input} value={objective.criticality} onChange={(event) => { const criticality = event.target.value as Objective["criticality"]; patch({ criticality, required: criticality === "core" || objective.required }); }}>{Object.entries(importance).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>}</FieldV2>
         <label className={`${styles.checkboxRow} ${local.objectiveRequired}`}><input data-field-path={`${path}.required`} disabled={disabled || objective.criticality === "core"} type="checkbox" checked={objective.required} onChange={(event) => patch({ required: event.target.checked })} />Obligatorio{objective.criticality === "core" ? " (objetivo esencial)" : ""}</label>
       </div>
+      {children}
       <EditorDisclosureV2 title="Fuentes del objetivo" initiallyOpen={!objective.sourceKeys.length}>
         <p className={local.contextNote}>Las nuevas actividades heredarán estas fuentes.</p>
         <fieldset className={`${local.choices} ${local.objectiveSources}`} data-field-path={`${path}.sourceKeys`} tabIndex={-1}>
@@ -53,7 +56,7 @@ export function ObjectiveSettingsV2({ pkg, objective, path, issues, disabled, ch
             })} />
             <span>{sourceLabelV2(pkg.sources, source)}{source.locator.heading && !source.title.includes(source.locator.heading) ? <small>{source.locator.heading}</small> : null}</span>
           </label>)}
-          {!pkg.sources.length ? <p className={styles.fieldHint}>Añade una fuente en «Detalles de la ruta».</p> : null}
+          {!pkg.sources.length ? <p className={styles.fieldHint}>Añade una fuente en «Detalles».</p> : null}
           {objective.sourceKeys.some(key => !pkg.sources.some(source => source.key === key)) ? <p role="alert" className={styles.fieldError}>Hay una fuente ausente. <button className={styles.textButton} type="button" onClick={() => patch({ sourceKeys: objective.sourceKeys.filter(key => pkg.sources.some(source => source.key === key)) })}>Retirar referencias ausentes</button></p> : null}
         </fieldset>
       </EditorDisclosureV2>

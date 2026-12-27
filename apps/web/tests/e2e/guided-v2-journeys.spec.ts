@@ -77,10 +77,10 @@ test("E01 creates a new persisted v2 draft using UI and keyboard",async({page},i
   await expect(page.locator('[data-engine-version="guided-v2"]')).toBeVisible();
   const press=async(l:Locator)=>{await l.focus();await l.press("Enter");};
   const type=async(l:Locator,value:string)=>{await l.focus();await l.pressSequentially(value);};
-  await type(page.getByLabel("Título",{exact:true}),`Creación UI T035 ${info.project.name}`);
+  await type(page.getByLabel("Título de la ruta",{exact:true}),`Creación UI T035 ${info.project.name}`);
+  await press(page.getByRole("tab", { name: "Detalles" }));
   const topic = page.getByLabel("Tema del catálogo", { exact: true });
   await topic.selectOption({ label: "Tema T035" });
-  await press(page.locator("summary").filter({ hasText: "Detalles de la ruta" }));
   await expect(page.getByLabel("Descripción",{exact:true})).toHaveValue(`Creación UI T035 ${info.project.name}`);
   await press(page.getByRole("button",{name:"Añadir fuente",exact:true}));
   const guide = page.getByLabel("Guía del catálogo", { exact: true });
@@ -90,12 +90,14 @@ test("E01 creates a new persisted v2 draft using UI and keyboard",async({page},i
   await press(sections.getByRole("button", { name: "Fixture", exact: true }));
   await expect(sections.getByLabel("Vista previa de la sección")).toHaveValue("Contenido sintético para comprobar el software.");
   await press(sections.getByRole("button", { name: "Usar esta sección", exact: true }));
+  await press(page.getByRole("tab", { name: "Unidades" }));
   await press(page.getByRole("button", { name: "Añadir objetivo", exact: true }));
   await type(page.getByRole("textbox", { name: "Objetivo de aprendizaje", exact: true }), "Aplicar una relación sintética");
   await expect(page.getByLabel("Buscar o añadir concepto")).toHaveCount(0);
-  await page.getByLabel("Reutilizar lectura").selectOption({index:1});
+  await press(page.locator("summary").filter({ hasText: "Ajustes del objetivo" }));
+  await page.getByLabel("Usar fragmento").selectOption({index:1});
   await expect(page.getByRole("textbox", { name: "Contenido de estudio", exact: true })).toHaveValue("Contenido sintético para comprobar el software.");
-  await page.getByLabel("Consigna", {exact:true}).fill("Lee el ejemplo sintético.");
+  await page.getByLabel("Título", {exact:true}).fill("Lee el ejemplo sintético.");
   const saved=page.waitForResponse(r=>r.request().method()==="POST" && r.url().endsWith("/api/v2/editor/learning-paths"));
   await page.getByRole("textbox", { name: "Explicación de la respuesta", exact: true }).fill("La lectura se registra y el dominio se comprobará con práctica.");
   const response=await saved;expect(response.status(),await response.text()).toBe(200);
@@ -109,14 +111,14 @@ test("E01 creates a new persisted v2 draft using UI and keyboard",async({page},i
   });
   expect(activities[0].sourceKeys).toEqual([sources[0].key]);
   expect(activities[0].feedback.sourceKeys).toEqual([sources[0].key]);
-  await expect(page).toHaveURL(new RegExp(`/panel/rutas/${body.pathId}`));await page.reload();await expect(page.getByLabel("Título",{exact:true})).toHaveValue(`Creación UI T035 ${info.project.name}`);
+  await expect(page).toHaveURL(new RegExp(`/panel/rutas/${body.pathId}`));await page.reload();await expect(page.getByLabel("Título de la ruta",{exact:true})).toHaveValue(`Creación UI T035 ${info.project.name}`);
   expect(persisted.route.definition.objectives[0].sourceKeys).toEqual([sources[0].key]);
 });
 
 test("E02 editorial preview has no learner effects, then publishes with current approval",async({page},info)=>{
   await actor(page,"editor");const f=await fixture(page,info.project.name==="mobile"?"editorial-mobile":"editorial");
   await page.goto(`/panel/rutas/${f.pathId}`);
-  const title = page.getByRole("textbox", { name: "Título", exact: true });
+  const title = page.getByRole("textbox", { name: "Título de la ruta", exact: true });
   await title.fill(`Ruta corregida T042 ${info.project.name}`);
   await page.getByRole("button",{name:"Guardar borrador",exact:true}).click();
   await expect.poll(async()=>(await server(page,`/v2/editor/learning-paths/${f.pathId}`)).route.definition.route.title).toBe(`Ruta corregida T042 ${info.project.name}`);

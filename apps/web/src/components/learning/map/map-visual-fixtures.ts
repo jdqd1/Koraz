@@ -126,6 +126,9 @@ export function mapVisualLevel(
             i === 0 ? 124 : 30,
           ),
         );
+  if (mode === "single" && !inNode) {
+    items = [{ ...item(mapFixtureId(1), "Anatomía", "node", "folder", 0, 0), childCount: 1, childCountLabel: "1 ruta" }];
+  }
   if (mode === "empty") items = [];
   if (mode === "large")
     items = Array.from({ length: 200 }, (_, i) =>
@@ -268,11 +271,11 @@ export function mapVisualLevel(
           ? direct
             ? "Fisiología"
             : "Anatomía"
-          : "Mi mapa de aprendizaje",
+          : mode === "single" ? "Rutas de aprendizaje" : "Mi mapa de aprendizaje",
       description: inBlock
         ? "Explora las estructuras y relaciones de este bloque."
         : "Conecta conocimientos y construye tu ruta de aprendizaje.",
-      progress: inBlock ? progress(15, 40) : progress(15, 124),
+      progress: inBlock ? progress(15, 40) : mode === "single" && !inNode ? progress(0, 0) : progress(15, 124),
     },
     nextActivity: selected
       ? {
