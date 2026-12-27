@@ -9,7 +9,7 @@ import { FieldV2, focusFieldIssueV2, type FormPropsV2 } from "./sources-fields";
 import styles from "../route-editor.module.css";
 import local from "./styles.module.css";
 import { EditorDisclosureV2 } from "./editor-disclosure";
-import { BookOpen, MagnifyingGlass, Plus, Trash } from "@phosphor-icons/react";
+import { MagnifyingGlass, Plus, Trash } from "@phosphor-icons/react";
 import { SourceSectionsV2 } from "./source-sections";
 import { sourceLabelV2 } from "./source-labels";
 
@@ -84,13 +84,12 @@ export function SourcesV2({ draft, disabled, onChange, issues = [], catalog, loa
     } catch { setFileError("No se pudo leer la huella del documento."); }
   }
   return <div ref={surface} className={local.sourcesArea}>
-    <section className={`${styles.card} ${local.sourcesPanel}`}><div className={`${styles.sectionHeading} ${local.sourcesHeading}`}><h2>Fuentes de estudio <span>{pkg.sources.length}</span></h2><button ref={addRef} className={styles.primaryAction} disabled={disabled || pkg.sources.length >= 200} onClick={add} type="button" data-field-path="package.sources"><Plus size={17} aria-hidden /> Añadir fuente</button></div>
+    <section className={local.sourcesPanel}><div className={`${styles.sectionHeading} ${local.sourcesHeading}`}><h2>Fuentes <span>{pkg.sources.length}</span></h2><button ref={addRef} className={styles.textButton} disabled={disabled || pkg.sources.length >= 200} onClick={add} type="button" data-field-path="package.sources"><Plus size={17} aria-hidden /> Añadir fuente</button></div>
       <div className={local.catalogSearch}><EditorDisclosureV2 title="Buscar una guía"><div className={local.inlineForm}><FieldV2 label="Buscar guías del catálogo" path="catalog.search">{(input) => <input {...input} type="search" placeholder="Nombre de la guía…" value={query} maxLength={120} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); search(); } }} />}</FieldV2><button className={styles.secondaryButton} disabled={loading} type="button" onClick={search}><MagnifyingGlass size={16} aria-hidden /> Buscar guías</button></div>
       {catalog.nextCursor ? <button className={styles.textButton} disabled={loading} type="button" onClick={more}>Mostrar más guías</button> : null}
       {!loading && !error && !catalog.items.length ? <p className={styles.fieldHint}>No encontramos guías con esta búsqueda. Prueba otro nombre o añade una referencia externa.</p> : null}</EditorDisclosureV2></div>
       {loading ? <p role="status" className={local.catalogStatus}>Cargando guías…</p> : null}
       {error ? <p role="alert" className={styles.fieldError}>{error} <button className={styles.textButton} type="button" onClick={retry}>Reintentar catálogo</button></p> : null}
-      {!pkg.sources.length ? <div className={local.sourcesEmpty}><BookOpen size={36} weight="light" aria-hidden /><h3>Añade el material de estudio</h3><p>Usa una guía del catálogo o una referencia externa para respaldar el contenido de la ruta.</p></div> : null}
       {fileError ? <p role="alert" className={styles.fieldError}>{fileError}</p> : null}
     <div className={local.sourceList}>
     {pkg.sources.map((source, index) => { const path = `package.sources.${index}`; const binding = draft.bindings.sources.find((item) => item.key === source.key); const block = sourceDeletionBlockV2(pkg, source.key); const selected = catalog.items.find((item) => item.revision?.resourceRevisionId === binding?.resourceRevisionId); const needsBinding = source.kind === "guide" && (!binding?.resourceRevisionId || !source.documentSha256); return <section className={local.sourceRow} key={source.key} aria-label={`Fuente ${index + 1}`}><EditorDisclosureV2 card title={source.title ? sourceLabelV2(pkg.sources, source) : `Fuente ${index + 1}`} badge={<span className={local.sourceBadges}><span>{source.kind === "guide" ? "Guía" : "Referencia"}</span><span data-pending={needsBinding || (source.kind === "reference" && source.verification !== "verified")}>{source.kind === "guide" ? needsBinding ? "Por vincular" : "Vinculada" : source.verification === "verified" ? "Verificada" : "Por revisar"}</span></span>} initiallyOpen={!source.title}>

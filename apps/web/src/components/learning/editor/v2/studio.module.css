@@ -17,7 +17,7 @@
 .status {color:#535967;background:#eef0f4;border-radius:8px;padding:5px 9px;font-size:12px;font-weight:550}
 .status[data-live=true] {color:#126448;background:#e1f5ec}
 .menu {position:relative}
-.menu summary,.controls button,.heading>button,.wrap button {display:inline-flex;align-items:center;justify-content:center;cursor:pointer;background:transparent;color:var(--koraz-slate);border:0;border-radius:8px;min-width:36px;min-height:36px;padding:6px;font:inherit}
+.menu summary,.controls button,.heading>button[aria-expanded],.wrap button {display:inline-flex;align-items:center;justify-content:center;cursor:pointer;background:transparent;color:var(--koraz-slate);border:0;border-radius:8px;min-width:36px;min-height:36px;padding:6px;font:inherit}
 .menu summary {display:flex;list-style:none}
 .menu summary::-webkit-details-marker {display:none}
 .menu>div {display:grid;position:absolute;right:0;z-index:12;top:100%;width:196px;border-radius:12px;background:var(--koraz-surface);box-shadow:0 8px 24px #14284318;border:1px solid var(--koraz-line);padding:6px}
@@ -29,23 +29,26 @@
 .basics,.studio {min-width:0}
 .more>summary {display:flex;align-items:center;gap:8px;width:fit-content;padding-block:12px;list-style:none;color:var(--koraz-slate);font-size:13px;font-weight:550;cursor:pointer}
 .more[open]>summary,.more>summary:hover {color:var(--koraz-blue)}
-.more[open] {padding-bottom:20px}
-.outline {scroll-margin-top:calc(var(--toolbar-height) + 18px);display:flex;align-items:start;gap:clamp(18px,3vw,48px);border-top:1px solid var(--koraz-line);margin-top:10px;padding-top:24px}
-.outline h2 {margin:0 0 16px;line-height:28px;overflow-wrap:anywhere}
-.units {position:sticky;top:calc(var(--toolbar-height) + 18px);width:23%;max-height:calc(100dvh - var(--toolbar-height) - 36px);overflow:auto;padding:4px;margin:-4px}
-.units h2 {font-size:16px}
-.units button {display:flex;width:100%;align-items:baseline;gap:10px;border:0;border-radius:9px;background:none;color:var(--koraz-slate);padding:12px 10px;cursor:pointer;text-align:left;line-height:1.6;overflow-wrap:anywhere}
-.units span {font-size:12px;width:20px;flex:none;text-align:center;font-variant-numeric:tabular-nums}
-.units button:hover {background:var(--koraz-surface)}
-.units button[aria-pressed=true] {background:#e7f0ff;color:#104fa8;font-weight:650}
-.unitBody {flex:1;min-width:0}
+.more[open]>summary {font-weight:650}
+.contentCanvas {min-width:0;background:#f8fafd;padding:clamp(20px,2.3vw,40px);overflow-y:auto;scrollbar-width:thin}
+.unitBody {max-width:1100px;margin:auto}
+.basics {border-bottom:1px solid var(--koraz-line);padding-bottom:6px}
+.unitHeading {display:flex;align-items:center;justify-content:space-between;gap:12px;margin:18px 0 12px}
+.unitHeading h2 {margin:0}
+.unitHeading button {display:inline-flex;align-items:center;gap:6px;flex:none}
+.shell .unitHeading input {flex:1;min-width:0;color:var(--koraz-ink);font-weight:650;font-size:21px;letter-spacing:-.025em;padding:5px 8px;background:transparent;border:1px solid transparent;margin-left:-8px;text-overflow:ellipsis}
+.shell .unitHeading input:hover,.shell .unitHeading input:focus {background:white;border-color:var(--koraz-line-strong)}
+.objective>details {border-top:0;margin:0 20px}
+.objective>details>summary {font-size:13px;padding:4px 6px 12px;justify-content:flex-start}
+.objective>details>summary>svg:last-child {margin-left:0}
+.objective>details>summary strong {font-weight:500}
 .studio {margin:0;padding:0;border:0;width:100%}
 .objective {margin:0 0 14px;background:var(--koraz-surface);border:1px solid var(--koraz-line);border-radius:14px;min-width:0}
 .heading {padding:10px;gap:4px}
 .handle {display:grid;place-items:center;cursor:grab;color:var(--koraz-slate)}
-.heading>button[aria-expanded=false]:not(.prompt) {transform:rotate(-90deg)}
+.heading>button:first-child[aria-expanded=false]:not(.prompt) {transform:rotate(-90deg)}
 .shell .heading textarea {flex:1;min-width:0;font-size:16px;font-weight:600;line-height:1.5;padding:8px;field-sizing:content;resize:none;max-height:12rem;overflow-wrap:anywhere;border:1px solid transparent;background:transparent;text-overflow:ellipsis}
-.heading textarea:hover {border-color:var(--koraz-line)}
+.shell .heading textarea:hover {border-color:var(--koraz-line)}
 .heading small {white-space:nowrap;margin-right:8px}
 .controls {margin-left:auto;position:relative}
 .controls>button {display:none}
@@ -57,15 +60,17 @@
 
 .activity {border-top:1px solid var(--koraz-line);min-width:0}
 .activity .heading {padding:5px 0;gap:8px}
-.heading .prompt {flex:1;min-width:0;justify-content:flex-start;color:var(--koraz-ink);gap:10px;text-align:left;font-size:14px}
+.heading button.prompt {flex:1;min-width:0;justify-content:flex-start;color:var(--koraz-ink);gap:10px;text-align:left;font-size:14px}
 .prompt span {display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
-.prompt svg {color:var(--koraz-blue)}
-.form {max-width:780px;margin:auto;padding:12px 14px 22px 36px;min-width:0;overflow-wrap:anywhere}
+
+.form {background:var(--panel-fill);border:1px solid var(--panel-edge);border-radius:10px;margin:2px 0 14px;padding:clamp(14px,2vw,24px);min-width:0;overflow-wrap:anywhere}
 .form .top {margin-bottom:12px}
+.form details[open]>div {background:var(--koraz-surface)}
+.form details details[open]>div {background:var(--panel-fill)}
 .activity:has(.prompt[aria-expanded=true]) {border-color:#a8c7f0}
 .heading .prompt[aria-expanded=true] {color:var(--koraz-blue);background:#f0f6ff}
 @media (hover:hover) and (pointer:fine) and (min-width:741px) {
-  .heading:not(:hover,:focus-within) :is(.handle,.controls) {opacity:0}
+  .heading:not(:hover,:focus-within) :is(.handle,.controls,button[aria-label^="Ayuda"]) {opacity:0}
   .heading:not(:hover,:focus-within) .controls {pointer-events:none}
   .controls button:last-child:hover {color:#b22b30;background:#fff1f1}
 }
@@ -85,11 +90,11 @@
   .filters select {flex:1;font-size:13px;padding-inline:6px}
   .filters {gap:6px}
   .mainFields {grid-template-columns:1fr}
-  .outline {display:block;padding-top:16px}
-  .units {position:static;display:flex;width:100%;gap:6px;margin-bottom:12px}
-  .units h2,.heading small {display:none}
-  .units button {flex:none;width:auto;max-width:80%;padding:8px;gap:4px}
-  .outline h2 {font-size:18px}
+  .contentCanvas {padding:16px 12px;overflow:visible}
+  .unitHeading {flex-wrap:wrap;gap:6px}
+  .shell .unitHeading input {font-size:17px;min-width:110px}
+  .heading small {display:none}
+  .objective>details {margin-inline:10px}
   .tabs {flex-wrap:wrap;gap:0}
   .tabs button {padding:6px 3px;flex:1;min-height:44px;white-space:normal}
   .tabs button strong {font-size:12px}
@@ -102,7 +107,7 @@
   .controls>div {position:absolute;right:0;top:100%;background:var(--koraz-surface);border:1px solid var(--koraz-line);border-radius:10px;z-index:10;box-shadow:0 6px 14px #16243912}
   .controls button {min-width:40px;min-height:40px}
 
-  .form {padding:8px 4px 16px}
+  .form {padding:12px 10px}
   .handle {display:none}
   .shell .heading textarea {font-size:15px;padding:6px}
   .add select {max-width:145px}

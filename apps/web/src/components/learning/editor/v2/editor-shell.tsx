@@ -14,14 +14,13 @@ import { Studio } from "./studio";
 import { PreviewV2 } from "./preview";
 import ui from "./studio.module.css";
 import { RouteBasicsV2 } from "./route-basics";
-import { ObjectivesV2 } from "./objectives";
 import { ActivityEditorV2 } from "./activity-editor";
 import { AssessmentEditorV2 } from "./assessment-editor";
 import { ReviewWorkflowV2 } from "./review-workflow";
 import { ImportWizardV2 } from "./import-wizard";
 import { activitySaveIssuesV2 } from "./activity-model";
 import { sourceBindingIssuesV2 } from "./sources";
-import { ArrowCounterClockwise, ArrowLeft, FloppyDisk, House, UploadSimple } from "@phosphor-icons/react";
+import { ArrowCounterClockwise, ArrowLeft, FloppyDisk, UploadSimple } from "@phosphor-icons/react";
 import { focusFieldIssueV2, normalizeFieldPathV2 } from "./sources-fields";
 import styles from "../route-editor.module.css";
 import local from "./styles.module.css";
@@ -74,11 +73,16 @@ export function EditorShellV2(props: {
     }
   });
   const pkg = state.draft.package;
-  const [unitKey, selectUnit] = useState("");
+  const [unitKey, setUnitKey] = useState("");
+  const [expandedUnits, setExpandedUnits] = useState<Record<string, boolean>>({});
+  function selectUnit(key: string, expanded = true) {
+    if (expanded) setUnitKey(key);
+    setExpandedUnits(prev => prev[key] === expanded ? prev : { ...prev, [key]: expanded });
+  }
   const [activityKey, selectActivity] = useState("");
   const unit = pkg.units.find(item => item.activityKeys.includes(activityKey))
     ?? pkg.units.find(item => item.key === unitKey) ?? pkg.units.at(0);
-  const mobileStepLabels = ["Contenido", "Unidades", "Banco", "Evaluar", "Publicar"];
+  const mobileStepLabels = ["Contenido", "Actividades", "Evaluar", "Publicar"];
   const saveNotice = ["", "Cambios sin guardar. La revisión anterior ya no acredita esta copia.", "Borrador confirmado por el servidor."].includes(state.notice) ? "" : state.notice;
   const published = state.confirmed?.status === "published";
   const saveStatus = busy ? state.operation === "loading" ? "Procesando…" : "Guardando…" : disabled ? "Solo lectura" : state.dirty ? "Sin guardar" : "Borrador al día";
@@ -111,8 +115,20 @@ export function EditorShellV2(props: {
   function locate(path: string) {
     const normalized = normalizeFieldPathV2(path);
     if (!path) { pendingFocus.current = "review.note"; controller.dispatch({ type: "section", section: "review" }); return; }
-    pendingFocus.current = path;
-    controller.dispatch({ type: "section", section: normalized.startsWith("package.assessments") || normalized.startsWith("package.reviewPlan") || normalized.startsWith("assessment.") ? "assessment" : normalized.startsWith("package.editorial") || normalized.startsWith("package.assets") || normalized.startsWith("review.") ? "review" : normalized.startsWith("package.activities") || normalized.startsWith("activity.") ? "journey" : normalized.startsWith("package.objectives") || normalized.startsWith("package.units") ? "objectives" : "sources" });
+    const target = /^package\.(objectives|units)\.(\d+)/.exec(normalized);
+    if (target) {
+      const index = Number(target[2]);
+      const key = target[1] === "units" ? pkg.units[index]?.key : pkg.objectives[index]?.unitKey;
+      if (key) { selectUnit(key); selectActivity(""); }
+    }
+    const activityTarget = /^package\.activities\.(\d+)/.exec(normalized);
+    if (activityTarget) {
+      const id = pkg.activities[Number(activityTarget[1])]?.key;
+      const owner = id && pkg.units.find(item => item.activityKeys.includes(id));
+      if (owner) { selectUnit(owner.key); selectActivity(id); }
+    }
+    pendingFocus.current = target && target[0] === normalized ? `${normalized}.title` : path;
+    controller.dispatch({ type: "section", section: normalized.startsWith("package.assessments") || normalized.startsWith("package.reviewPlan") || normalized.startsWith("assessment.") ? "assessment" : normalized.startsWith("package.editorial") || normalized.startsWith("package.assets") || normalized.startsWith("review.") ? "review" : normalized.startsWith("package.activities") || normalized.startsWith("activity.") ? "journey" : "sources" });
   }
   async function save() { setShowErrors(true); const blocking = [...analyzeRouteGraph(pkg).issues, ...sourceBindingIssuesV2(state.draft), ...activitySaveIssuesV2(pkg)]; if (blocking.length) { locate(blocking[0]!.path); return; } if (await controller.save()) setShowErrors(false); }
   function download() { editor.downloadDraft(); setCopyDownloaded(true); }
@@ -127,8 +143,7 @@ export function EditorShellV2(props: {
     }}>
       <header className={local.header}>
         <div className={local.headerTitle}>
-          <Link className={local.iconButton} title="Volver a rutas de aprendizaje" aria-label="Volver a rutas de aprendizaje" href="/panel/rutas"><ArrowLeft size={18} aria-hidden /><span>Rutas</span></Link>
-          <Link className={local.iconButton} title="Ir al inicio" aria-label="Ir al inicio" href="/dashboard"><House size={18} aria-hidden /><span>Inicio</span></Link>
+          <Link className={local.iconButton} title="Volver a rutas de aprendizaje" aria-label="Volver a rutas de aprendizaje" href="/panel/rutas"><ArrowLeft size={18} aria-hidden /></Link>
           <h1 title={pkg.route.title}>{!state.confirmed ? "Nueva ruta" : pkg.route.title || "Editar ruta"}</h1>
           {state.confirmed && (state.confirmed.trashedAt || state.confirmed.archivedAt || state.confirmed.status !== "draft") &&
             <span className={local.statusBadge}>{state.confirmed.trashedAt ? "Papelera" : state.confirmed.archivedAt ? "Archivada" : editorStatusLabels[state.confirmed.status]}</span>}
@@ -163,11 +178,12 @@ export function EditorShellV2(props: {
     {preview && state.confirmed ? <div className={local.stepContent}><button className={styles.textButton} type="button" onClick={() => setPreview(false)}>Volver al editor</button><PreviewV2 state={state} /></div> :
       <div className={local.stepContent}>
       <Tabs.Content className={styles.panel} value="sources">
-        <RouteBasicsV2 draft={state.draft} disabled={disabled} onChange={editDraft} issues={errors} preserveSlug={Boolean(state.confirmed)} />
-        <Studio unit={unit} selectUnit={selectUnit} active={activityKey} select={selectActivity} draft={state.draft} disabled={disabled} onChange={editDraft} issues={errors} />
+        <Studio unit={unit} selectUnit={selectUnit} expandedUnits={expandedUnits} active={activityKey} select={selectActivity}
+          draft={state.draft} disabled={disabled} onChange={editDraft} issues={errors} onLocate={locate}>
+          <RouteBasicsV2 draft={state.draft} disabled={disabled} onChange={editDraft} issues={errors} preserveSlug={Boolean(state.confirmed)} />
+        </Studio>
       </Tabs.Content>
-      <Tabs.Content className={styles.panel} value="objectives"><ObjectivesV2 draft={state.draft} disabled={disabled} onChange={editDraft} issues={errors} /></Tabs.Content>
-      <Tabs.Content className={styles.panel} value="journey"><ActivityEditorV2 selectedKey={activityKey || unit?.activityKeys[0]} setSelectedKey={selectActivity} draft={state.draft} disabled={disabled} onChange={editDraft} issues={errors} /></Tabs.Content>
+      <Tabs.Content className={styles.panel} value="journey"><ActivityEditorV2 unit={unit} selectUnit={selectUnit} expandedUnits={expandedUnits} selectedKey={activityKey} setSelectedKey={selectActivity} draft={state.draft} disabled={disabled} onChange={editDraft} issues={errors} /></Tabs.Content>
       <Tabs.Content className={styles.panel} value="assessment"><AssessmentEditorV2 draft={state.draft} disabled={disabled} onChange={editDraft} issues={errors} /></Tabs.Content>
       <Tabs.Content className={styles.panel} value="review">{showImport || editor.recoveryCandidate ? <p>Cierra la importación o resuelve la copia local para continuar la revisión.</p> : <ReviewWorkflowV2 state={state} controller={controller} canReview={props.canReview} canPublish={props.canPublish} onLocate={locate} />}</Tabs.Content>
       </div>}

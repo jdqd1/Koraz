@@ -6,7 +6,7 @@ import { resolve } from "node:path";
 const api = "http://127.0.0.1:41035";
 const root = "/api/v2/guided-learning/";
 const slug = "/aprendizaje/rutas/t035-small";
-const tabs = ["Contenido", "Unidades y requisitos", "Banco de actividades", "Evaluar y repasar", "Publicar"];
+const tabs = ["Contenido", "Actividades", "Evaluar y repasar", "Publicar"];
 const kinds = ["study", "constructed", "choice", "short", "match", "sequence", "image", "case"];
 async function actor(page: Page, name: string) {
   await page.context().addCookies([{ name: "t035", value: name, domain: "127.0.0.1", path: "/" }]);
@@ -243,7 +243,7 @@ test("T037 V02/V05 keyboard, touch, letterbox, zoom and accessible alternative",
   test.setTimeout(360000); await actor(page, "editor");
   const ready = await (await page.request.get(api + "/__test/ready")).json();
   await page.goto(`/panel/rutas/${ready.fixtures[info.project.name === "desktop" ? "editorial" : "editorial-mobile"].pathId}`);
-  const journey = page.getByRole("tab", { name: "Banco de actividades", exact: true }); await hydrated(journey); await keyboard(journey);
+  const journey = page.getByRole("tab", { name: "Actividades", exact: true }); await hydrated(journey); await keyboard(journey);
   const matchSummary = page.locator("summary").filter({ hasText: "match-1: actividad sintética" }); await keyboard(matchSummary);
   const presentation = page.getByLabel("Presentación de relaciones", { exact: true });
   await presentation.focus(); await presentation.press("Home"); await presentation.press("ArrowDown"); await presentation.press("Tab");
@@ -335,11 +335,11 @@ test("T037 V02 tab order, field reachability and modal focus restoration", async
   const list = page.getByRole("tablist", { name: "Secciones del editor de rutas" });
   const first = list.getByRole("tab", { name: "Contenido", exact: true }); await first.focus();
   await first.press("ArrowRight");
-  const objective = list.getByRole("tab", { name: "Unidades y requisitos", exact: true }); await expect(objective).toBeFocused();
-  await objective.press("Enter"); await expect(objective).toHaveAttribute("aria-selected", "true");
+  const activitiesTab = list.getByRole("tab", { name: "Actividades", exact: true }); await expect(activitiesTab).toBeFocused();
+  await activitiesTab.press("Enter"); await expect(activitiesTab).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("Tab");
   expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe("BODY");
-  await capture(page, info, "keyboard-objectives");
+  await capture(page, info, "keyboard-activities");
   await keyboard(back);
   const dialog = page.getByRole("alertdialog"); await expect(dialog).toBeVisible();
   for (let i = 0; i < 8; i++) {

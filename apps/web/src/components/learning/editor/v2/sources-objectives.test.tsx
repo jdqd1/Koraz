@@ -4,7 +4,8 @@ import { analyzeRouteGraph, RoutePackageSchema } from "@cediah/contracts";
 import { editorV2FixturePackage, editorV2FixtureRoute, fixtureV2Id } from "./editor-fixtures";
 import { draftFromRouteV2 } from "./editor-model";
 import { tryPrerequisiteV2, DependencyOrderV2 } from "./dependencies";
-import { deleteObjectiveV2, moveObjectiveV2, objectiveDeletionBlockV2, ObjectivesV2 } from "./objectives";
+import { Studio } from "./studio";
+import { deleteObjectiveV2, moveObjectiveV2, objectiveDeletionBlockV2 } from "./objectives";
 import { bindCatalogSourceV2, sourceBindingIssuesV2, sourceDeletionBlockV2, SourcesV2 } from "./sources";
 import { FieldV2, normalizeFieldPathV2 } from "./sources-fields";
 import { RouteBasicsV2 } from "./route-basics";
@@ -64,24 +65,22 @@ describe("T024 objective forms and shared DAG rules", () => {
   });
   it("renders named accessible controls, immutable CORE requirement and no UUID tasks", () => {
     const draft = draftFromRouteV2(editorV2FixtureRoute());
-    const html = renderToStaticMarkup(<ObjectivesV2 draft={draft} disabled={false} onChange={() => {}} />);
+    const html = renderToStaticMarkup(<Studio unit={draft.package.units[0]} draft={draft} disabled={false} onChange={() => {}} selectUnit={() => {}} select={() => {}} active="" onLocate={() => {}}>{null}</Studio>);
     for (const label of ["Objetivo de aprendizaje", "Prioridad", "Acción del estudiante", "Unidad", "Fuentes del objetivo", "Objetivo previo", "Vincular objetivo"]) expect(html).toContain(label);
     expect(html).toContain("objetivo esencial"); expect(html).toContain("checked");
     expect(html).not.toContain(fixtureV2Id(1)); expect(html).not.toContain('type="hidden"');
     expect(RoutePackageSchema.safeParse({ ...draft.package, objectives: [{ ...draft.package.objectives[0]!, required: false }] }).success).toBe(false);
   });
-  it("keeps objectives from every unit mounted for navigation and exact validation focus", () => {
+  it("lists all units but mounts only the selected unit’s objective fields", () => {
     const draft = draftFromRouteV2(editorV2FixtureRoute());
     draft.package.units.push({ ...draft.package.units[0]!, key: "other", title: "Otra unidad", objectiveKeys: ["second"], activityKeys: [] });
     draft.package.objectives.push({ ...draft.package.objectives[0]!, key: "second", title: "Explicar otro tema", unitKey: "other", prerequisiteKeys: ["objective"] });
     const before = JSON.stringify(draft);
-    const html = renderToStaticMarkup(<ObjectivesV2 draft={draft} disabled={false} onChange={() => {}} />);
-    expect(html).toContain('aria-label="Ver objetivos de Otra unidad"');
-    for (const index of [0, 1]) {
-      expect(html.match(new RegExp(`data-field-path="package.objectives.${index}.title"`, "g"))).toHaveLength(1);
-      expect(html).toContain(`data-field-path="package.objectives.${index}.sourceKeys"`);
-      expect(html).toContain(`data-field-path="package.objectives.${index}.prerequisiteKeys"`);
-    }
+    const html = renderToStaticMarkup(<Studio unit={draft.package.units[0]} draft={draft} disabled={false} onChange={() => {}} selectUnit={() => {}} select={() => {}} active="" onLocate={() => {}}>{null}</Studio>);
+    expect(html).toContain("Otra unidad");
+    expect(html).toContain('data-field-path="package.objectives.0.title"');
+    expect(html).toContain('data-field-path="package.objectives.0.prerequisiteKeys"');
+    expect(html).not.toContain('data-field-path="package.objectives.1.title"');
     expect(html).toContain("Explicar otro tema");
     expect(JSON.stringify(draft)).toBe(before);
   });

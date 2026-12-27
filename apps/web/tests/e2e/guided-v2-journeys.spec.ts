@@ -80,7 +80,7 @@ test("E01 creates a new persisted v2 draft using UI and keyboard",async({page},i
   await type(page.getByLabel("Título",{exact:true}),`Creación UI T035 ${info.project.name}`);
   const topic = page.getByLabel("Tema del catálogo", { exact: true });
   await topic.selectOption({ label: "Tema T035" });
-  await press(page.locator("summary").filter({ hasText: "Descripción, disciplina y fuentes" }));
+  await press(page.locator("summary").filter({ hasText: "Detalles de la ruta" }));
   await expect(page.getByLabel("Descripción",{exact:true})).toHaveValue(`Creación UI T035 ${info.project.name}`);
   await press(page.getByRole("button",{name:"Añadir fuente",exact:true}));
   const guide = page.getByLabel("Guía del catálogo", { exact: true });

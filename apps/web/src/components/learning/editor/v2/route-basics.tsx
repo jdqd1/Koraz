@@ -37,17 +37,18 @@ export function RouteBasicsV2(props: FormPropsV2 & { preserveSlug: boolean }) {
     </div>
     </fieldset>
     {catalog.error && <p role="alert">{catalog.error} <button className={styles.textButton} type="button" onClick={catalog.retry}>Reintentar</button></p>}
-    <details className={ui.more}><summary><SlidersHorizontal size={17} aria-hidden />Descripción, disciplina y fuentes{draft.package.sources.length ? " · " + draft.package.sources.length : ""}</summary>
+    <details className={ui.more}><summary><SlidersHorizontal size={17} aria-hidden />Detalles de la ruta</summary>
+    <div className={local.disclosureBody}>
     <fieldset className={styles.fieldset} disabled={disabled}><div className={local.routeBasicsFields}>
-    <FieldV2 label="Descripción" path="package.route.summary" issues={issues} wide>{(input) => <textarea {...input} maxLength={2000} placeholder="¿Qué aprenderá el estudiante en esta ruta?" required rows={2} value={route.summary} onChange={(event) => patch({ summary: event.target.value })} />}</FieldV2>
+    <FieldV2 label="Descripción" path="package.route.summary" issues={issues}>{(input) => <textarea {...input} maxLength={2000} placeholder="¿Qué aprenderá el estudiante en esta ruta?" required rows={2} value={route.summary} onChange={(event) => patch({ summary: event.target.value })} />}</FieldV2>
     <FieldV2 label="Disciplina" path="package.route.discipline" issues={issues}>{(input) => <select {...input} value={route.discipline} onChange={(event) => patch({ discipline: event.target.value as typeof route.discipline })}>{Object.entries(disciplines).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>}</FieldV2>
   </div></fieldset>
     {unused.length > 0 && <details className={ui.more}><summary>Conceptos sin asignar · {unused.length}</summary>
-      {unused.map(item => <div key={item.id} className={ui.wrap}>{item.title} <button type="button" disabled={disabled}
-        onClick={() => onChange({ ...draft, package: { ...pkg, concepts: pkg.concepts?.filter(c => c.id !== item.id) } })}>Eliminar</button></div>)}
+      <div className={local.disclosureBody}>{unused.map(item => <div key={item.id} className={ui.wrap}>{item.title} <button type="button" disabled={disabled}
+        onClick={() => onChange({ ...draft, package: { ...pkg, concepts: pkg.concepts?.filter(c => c.id !== item.id) } })}>Eliminar</button></div>)}</div>
     </details>}
     {source && (pkg.activities.some(a => !a.sourceKeys.length || !a.feedback.sourceKeys.length) || pkg.objectives.some(o => !o.sourceKeys.length)) &&
       <button type="button" className={styles.textButton} disabled={disabled} onClick={() => applySource(source.key)}>Usar «{source.title || "Fuente 1"}» donde falte una referencia</button>}
     <SourcesV2 {...props} {...catalog} />
-    </details></div>;
+    </div></details></div>;
 }

@@ -13,13 +13,14 @@ import local from "./styles.module.css";
 
 export const activityIconsV2 = { study: BookOpen, single_choice: CheckCircle, short_answer: TextT, constructed_response: ChatText, card: Cards, match: ArrowsLeftRight, image_target: Image, sequence: ListNumbers, case: Stethoscope, comparison: Table, causal_map: Graph, mechanism: FlowArrow, error: MagnifyingGlass };
 
-export function ActivityPickerV2({ pkg, disabled, open, onOpenChange, onCreate, presets }: {
+export function ActivityPickerV2({ pkg, disabled, open, onOpenChange, onCreate, presets, defaultObjective }: {
+  defaultObjective?: string;
   pkg: RoutePackage; disabled: boolean; open: boolean; onOpenChange: (open: boolean) => void;
   onCreate: (preset: ActivityPresetV2, objectiveKey: string) => void; presets?: readonly ActivityPresetV2[];
 }) {
   const [preset, setPreset] = useState<ActivityPresetV2>(presets?.[0] ?? "study");
   const creating = useRef(false);
-  const [objectiveKey, setObjectiveKey] = useState("");
+  const [objectiveKey, setObjectiveKey] = useState(defaultObjective ?? "");
   const selectedObjective = pkg.objectives.some(item => item.key === objectiveKey) ? objectiveKey : pkg.objectives[0]?.key ?? "";
   const info = activityCatalogV2[preset];
   const examples = activityExampleV2(preset);

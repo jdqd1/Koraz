@@ -3,8 +3,7 @@ import { z } from "zod";
 
 export const editorV2Sections = [
   { key: "sources", label: "Contenido" },
-  { key: "objectives", label: "Unidades y requisitos" },
-  { key: "journey", label: "Banco de actividades" },
+  { key: "journey", label: "Actividades" },
   { key: "assessment", label: "Evaluar y repasar" },
   { key: "review", label: "Publicar" },
 ] as const;
