@@ -151,7 +151,7 @@
     padding: 2px 0;
     border: 0;
     border-radius: 999px;
-    transition: background-color 160ms ease, color 160ms ease;
+    transition: color 160ms ease;
     background: transparent;
     color: #52617a;
     font: inherit;
@@ -163,8 +163,25 @@
     cursor: pointer;
   }
 
-  .mobile-primary-nav .is-active {
+  /* The first grid track gives the indicator its width with either three or four destinations. */
+  .mobile-nav-indicator {
+    position: absolute;
+    z-index: -1;
+    grid-column: 1 / 2;
+    inset: 5px 0;
+    border-radius: 999px;
     background-color: rgb(178 207 255 / 48%);
+    pointer-events: none;
+    opacity: 0;
+    transform: translateX(0);
+    transition: transform 340ms cubic-bezier(.22, 1, .36, 1), opacity 140ms ease;
+  }
+  .mobile-primary-nav:has(.is-active) .mobile-nav-indicator { opacity: 1; }
+  .mobile-primary-nav > a:nth-child(2).is-active ~ .mobile-nav-indicator { transform: translateX(100%); }
+  .mobile-materials-nav:has(> button.is-active) ~ .mobile-nav-indicator { transform: translateX(200%); }
+  .mobile-primary-nav > a:nth-child(4).is-active ~ .mobile-nav-indicator { transform: translateX(300%); }
+
+  .mobile-primary-nav .is-active {
     color: #084cbf;
     font-weight: 700;
   }
@@ -214,6 +231,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .mobile-nav-indicator,
   .mobile-primary-nav > a,
   .mobile-materials-nav > button { transition: none; }
 }

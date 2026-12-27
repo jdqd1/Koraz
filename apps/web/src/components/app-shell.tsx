@@ -658,6 +658,7 @@ function ShellChrome({
           {guidedLearningEnabled && <Link className={mobileSelection === "learning" ? "is-active" : ""} href="/aprendizaje" prefetch={prefetch} aria-current={activeKey === "learning" ? "page" : undefined} onClick={() => setMobileMaterialsOpen(false)}>
             <Path aria-hidden="true" size={24} weight={mobileSelection === "learning" ? "fill" : "regular"} /><span>Rutas<span className="sr-only"> de aprendizaje</span></span>
           </Link>}
+          <span className="mobile-nav-indicator" aria-hidden="true" />
         </nav>
       </div>
     </div>
