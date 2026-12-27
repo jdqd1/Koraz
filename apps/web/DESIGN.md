@@ -26,7 +26,7 @@ En la [prueba del mapa](tests/e2e/learning-map-navigation.spec.ts), revisar una 
 
 ## Navegación inferior móvil
 
-Hasta 960 px, la barra inferior y la cabecera flotan sobre el contenido. Ambas usan un degradado translúcido con desenfoque y un fondo sólido si el usuario prefiere reducir la transparencia. La barra inferior respeta el área segura. Inicio, Guías y Materiales conservan su orden. Rutas aparece cuando la sesión habilita el aprendizaje guiado. Se adaptó la recomendación de [Android sobre destinos estables](https://developer.android.com/develop/ui/compose/components/navigation-bar) a la navegación web existente. Materiales es un botón desplegable y no sustituye a la página actual.
+Hasta 960 px, la barra inferior y la cabecera flotan sobre el contenido. Ambas usan fondo blanco sólido sin degradado ni desenfoque. La barra inferior respeta el área segura. Inicio, Guías y Materiales conservan su orden. Rutas aparece cuando la sesión habilita el aprendizaje guiado. Se adaptó la recomendación de [Android sobre destinos estables](https://developer.android.com/develop/ui/compose/components/navigation-bar) a la navegación web existente. Materiales es un botón desplegable y no sustituye a la página actual.
 
 La selección visual pasa al botón al abrir Materiales. Escape cierra el panel y devuelve el foco al botón. El lector conserva su barra propia. Probar el menú con teclado y tacto en 320, 360, 390, 768 y 960 px, además del cambio a escritorio en 961 px.
 La cápsula compartida se desplaza en 340 ms al cambiar la selección. Toma el ancho de la primera columna para adaptarse a tres o cuatro destinos. Con movimiento reducido, el cambio es inmediato.
@@ -44,3 +44,9 @@ El título se edita en la cabecera. Detalles reúne catálogo, descripción, dis
 En Evaluar y repasar, la navegación lateral agrupa los controles por momento de la ruta y separa el plan de repaso. Se adaptó [Side Navigation de Ant Design](https://ant.design/docs/spec/navigation/), revisión local cb7d537, a la selección de una evaluación a la vez. En escritorio se pueden comparar las preguntas y los objetivos sin abrir paneles. Solo la justificación se despliega bajo demanda, según [Accordion de Carbon](https://carbondesignsystem.com/components/accordion/usage/), revisión local 8d9c1b6.
 
 En la [prueba del editor](tests/e2e/route-editor-v2-usability.spec.ts), comprobar la salida con cambios, el foco al volver, la conservación de vínculos y la amplitud de la vista previa a 1440 px. Revisar también títulos largos, contadores de dos cifras, cambio de unidad, teclado, repetición del tipo de actividad y edición independiente de los controles y del plan de repaso.
+
+## Navegación y lectura
+
+El 27 de diciembre de 2026 se adoptó la interacción de [acordeón de Fluent](https://github.com/microsoft/fluentui/blob/master/packages/react-components/react-accordion/stories/src/Accordion/AccordionDescription.md) para los grupos laterales. En Koraz se permite un solo grupo abierto. Comprobar que al colapsar el panel los iconos conservan su posición horizontal durante toda la transición.
+
+En el [lector](src/components/content-detail-screen.tsx), la cabecera incluye búsqueda e Inicio. Al bajar desaparece y al subir vuelve. El foco en la cabecera la mantiene visible. El control de la barra lateral permanece en la propia barra. Probar ambas direcciones en [escritorio y móvil](tests/e2e/publishing-guide.spec.ts).

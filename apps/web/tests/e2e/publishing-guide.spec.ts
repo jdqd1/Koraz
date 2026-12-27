@@ -113,6 +113,15 @@ test("conserva la navegación del lector y centra la hoja con los paneles contra
   await page.addInitScript(() => localStorage.setItem("cediah:sidebar-collapsed", "false"));
   await page.goto(`${fixture}?reader=1`);
   await expect(page.locator(".app-topbar")).toBeVisible();
+  const header = page.locator(".app-topbar");
+  await expect(header.getByRole("combobox")).toBeVisible();
+  await expect(header.getByRole("link", { name: "Ir al inicio" })).toBeVisible();
+  await expect(header.getByRole("button")).toHaveCount(0);
+  await page.mouse.wheel(0, 260);
+  await expect(header).not.toBeInViewport();
+  await page.mouse.wheel(0, -80);
+  await expect(header).toBeInViewport({ ratio: 0.99 });
+  await page.evaluate(() => window.scrollTo(0, 0));
   if (isMobile) {
     await expect(page.locator(".published-reader-mobile-toolbar")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
@@ -120,7 +129,7 @@ test("conserva la navegación del lector y centra la hoja con los paneles contra
   }
   await expect(page.locator(".app-sidebar")).toBeVisible();
   await expect(page.locator(".app-shell")).toHaveClass(/sidebar-collapsed/);
-  await page.locator(".menu-trigger").click();
+  await page.locator(".sidebar-menu-trigger").click();
   await expect(page.locator(".app-shell")).not.toHaveClass(/sidebar-collapsed/);
   await page.locator(".sidebar-menu-trigger").click();
   expect(await page.evaluate(() => localStorage.getItem("cediah:sidebar-collapsed"))).toBe("false");

@@ -66,12 +66,9 @@
   }
 }
 
-/* Use independent glass layers so popovers remain anchored to the viewport. */
 @media (max-width: 960px) {
   .app-shell {
-    --glass-fill: linear-gradient(140deg, rgb(255 255 255 / 91%), rgb(236 244 255 / 75%));
-    --glass-edge: 1px solid rgb(255 255 255 / 95%);
-    --glass-shadow: 0 4px 22px rgb(22 52 106 / 12%), 0 0 0 1px rgb(54 92 157 / 8%);
+    --navigation-shadow: 0 4px 22px rgb(22 52 106 / 12%), 0 0 0 1px rgb(54 92 157 / 8%);
   }
 
   .app-shell .app-body > .app-topbar.app-topbar-simplified {
@@ -88,30 +85,13 @@
     position: absolute;
     z-index: -1;
     inset: 0;
-    border: var(--glass-edge);
     border-radius: 999px;
-    background: var(--glass-fill);
-    box-shadow: var(--glass-shadow);
-    -webkit-backdrop-filter: blur(20px) saturate(150%);
-    backdrop-filter: blur(20px) saturate(150%);
+    background: white;
+    box-shadow: var(--navigation-shadow);
     pointer-events: none;
   }
 
   .app-shell .app-topbar.app-topbar-simplified::before { inset: 7px 12px; }
-  .app-shell .app-topbar.app-topbar-simplified::after,
-  .mobile-primary-nav::after {
-    content: "";
-    position: absolute;
-    z-index: -2;
-    display: block;
-    pointer-events: none;
-    background: linear-gradient(var(--fade-direction), rgb(245 248 253 / 93%), transparent);
-  }
-  .app-shell .app-topbar.app-topbar-simplified::after {
-    --fade-direction: to bottom;
-    inset: 0 0 -18px;
-    height: auto;
-  }
   .app-shell .app-topbar.app-topbar-simplified .global-content-search-form {
     border-radius: 999px;
   }
@@ -134,11 +114,6 @@
     grid-auto-columns: minmax(0, 1fr);
     padding: 5px;
   }
-  .mobile-primary-nav::after {
-    --fade-direction: to top;
-    inset: -30px calc(50% - 50vw) calc(-12px - env(safe-area-inset-bottom));
-  }
-
   .mobile-primary-nav > a,
   .mobile-materials-nav > button {
     display: flex;
@@ -201,12 +176,10 @@
     margin: auto;
     padding: 8px;
     gap: 4px;
-    background: var(--glass-fill);
-    border: var(--glass-edge);
+    background: white;
+    border: 1px solid #e3e9f3;
     border-radius: 22px;
-    box-shadow: var(--glass-shadow);
-    -webkit-backdrop-filter: blur(20px);
-    backdrop-filter: blur(20px);
+    box-shadow: var(--navigation-shadow);
   }
 
   .mobile-materials-menu a {
@@ -236,6 +209,47 @@
   .mobile-materials-nav > button { transition: none; }
 }
 
-@media (prefers-reduced-transparency: reduce) {
-  .app-shell { --glass-fill: #f8fbff; }
+@media (min-width: 961px) {
+  /* Keep the icon on the same axis while the grid column shrinks. */
+  .app-shell.sidebar-collapsed .sidebar-nav { padding-inline: 12px; }
+  .app-shell.sidebar-collapsed .sidebar-nav :is(.sidebar-link, .sidebar-group-link) {
+    margin-inline: 0;
+    min-height: 44px;
+    justify-content: flex-start;
+    padding-inline: 12px 0;
+  }
+  .app-shell.sidebar-collapsed:has(.published-rich-guide-reader) .app-sidebar {
+    padding-top: 0;
+    z-index: 121;
+  }
+  .app-shell.sidebar-collapsed:has(.published-rich-guide-reader) .sidebar-topline {
+    display: flex;
+    padding-inline: 0;
+    justify-content: center;
+  }
+  .app-shell.sidebar-collapsed:has(.published-rich-guide-reader) .sidebar-brand { display: none; }
+  .app-shell.sidebar-collapsed:has(.published-rich-guide-reader) .sidebar-menu-trigger { margin: 0; }
+}
+
+.app-shell:has(.published-rich-guide-reader) .app-topbar :is(.topbar-leading, .topbar-popover-wrap) {
+  display: none;
+}
+
+@media (max-width: 960px) {
+  .app-shell:has(.published-rich-guide-reader) .app-body > .app-topbar.app-topbar-simplified {
+    grid-template-columns: minmax(0, 1fr) 44px;
+  }
+  .app-shell:has(.published-rich-guide-reader) .app-topbar .global-content-search { grid-column: 1; }
+  .app-shell:has(.published-rich-guide-reader) .app-topbar .topbar-guide-home { grid-column: 2; }
+}
+
+.app-shell:has(.published-rich-guide-reader[data-header-hidden]):not(:has(.app-topbar:focus-within)) {
+  --guide-topbar-height: 0px;
+}
+.app-shell:has(.published-rich-guide-reader[data-header-hidden]) .app-topbar:not(:focus-within) {
+  translate: 0 -120%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .app-shell:has(.published-rich-guide-reader) .app-topbar { transition: translate 180ms ease; }
+  .published-reader-actionbar { transition: top 180ms ease; }
 }

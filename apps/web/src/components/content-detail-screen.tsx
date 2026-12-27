@@ -200,6 +200,18 @@ export function PublishedGuideReader({
   const articleRef = useRef<HTMLElement>(null);
   const [fontScale, setFontScale] = useState(100);
   const [highlightImportant, setHighlightImportant] = useState(false);
+  const [headerHidden, setHeaderHidden] = useState(false);
+  useEffect(() => {
+    let previous = window.scrollY;
+    function onScroll() {
+      const y = Math.max(0, window.scrollY);
+      if (y > 0 && Math.abs(y - previous) < 6) return;
+      setHeaderHidden(y > 0 && y > previous);
+      previous = y;
+    }
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
   const [outlineExpanded, setOutlineExpanded] = useState(true);
   const [expandedHeadingIds, setExpandedHeadingIds] = useState<Set<string>>(() => new Set());
   const [supportExpanded, setSupportExpanded] = useState(true);
@@ -340,6 +352,7 @@ export function PublishedGuideReader({
   return (
     <div
       className={`published-rich-guide-reader${highlightImportant ? " is-highlighting" : ""}`}
+      data-header-hidden={headerHidden || undefined}
       style={readerStyle}
     >
       <section className="published-reader-actionbar" aria-label="Herramientas de lectura">

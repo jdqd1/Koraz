@@ -255,11 +255,9 @@ export function GlobalContentSearch() {
             <p className="global-search-status is-error">No pudimos cargar la búsqueda. Inténtalo de nuevo.</p>
           ) : (
             <>
-              <p className="global-search-summary">
-                {response.guides.length === 0
-                  ? "No encontramos coincidencias."
-                  : `${response.guides.length} coincidencias principales`}
-              </p>
+              {response.guides.length === 0 && (
+                <p className="global-search-summary">No encontramos coincidencias.</p>
+              )}
               <SearchSection
                 icon={<BookOpen size={17} />}
                 label="Guías"

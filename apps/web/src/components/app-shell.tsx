@@ -230,12 +230,11 @@ function ShellChrome({
 }: AppShellProps) {
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [studyMenuOpen, setStudyMenuOpen] = useState(
-    activeKey === "study" || studyNavigation.some((item) => item.key === activeKey),
-  );
-  const [adminMenuOpen, setAdminMenuOpen] = useState(
-    activeKey === "editor" || activeKey === "roles",
-  );
+  const [openGroup, setOpenGroup] = useState<"study" | "admin" | null>(() => {
+    if (activeKey === "study" || studyNavigation.some((item) => item.key === activeKey)) return "study";
+    if (["editor", "learning-editor", "roles"].includes(activeKey)) return "admin";
+    return null;
+  });
   const [isDesktopSidebar, setIsDesktopSidebar] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -307,15 +306,10 @@ function ShellChrome({
       ? "Cerrar menú principal"
       : "Abrir menú principal";
 
-  function toggleNavigationGroup(
-    setOpen: (updater: (current: boolean) => boolean) => void,
-  ) {
-    if (window.matchMedia("(min-width: 961px)").matches && sidebarCollapsed) {
-      setSidebarCollapsed(false);
-      setOpen(() => true);
-      return;
-    }
-    setOpen((current) => !current);
+  function toggleNavigationGroup(group: "study" | "admin") {
+    const expanding = window.matchMedia("(min-width: 961px)").matches && sidebarCollapsed;
+    if (expanding) setSidebarCollapsed(false);
+    setOpenGroup((current) => !expanding && current === group ? null : group);
   }
 
   function togglePrimaryMenu() {
@@ -325,7 +319,8 @@ function ShellChrome({
       const nextCollapsed = !sidebarCollapsed;
       setSidebarCollapsed(nextCollapsed);
       window.requestAnimationFrame(() => {
-        (nextCollapsed ? menuTriggerRef : sidebarMenuTriggerRef).current?.focus();
+        const trigger = nextCollapsed && menuTriggerRef.current?.offsetWidth ? menuTriggerRef : sidebarMenuTriggerRef;
+        trigger.current?.focus();
       });
     } else {
       if (sidebarOpen) {
@@ -485,8 +480,8 @@ function ShellChrome({
               icon={BookOpen}
               label="Material de estudio"
               onNavigate={closeSidebar}
-              onToggle={() => toggleNavigationGroup(setStudyMenuOpen)}
-              open={studyMenuOpen}
+              onToggle={() => toggleNavigationGroup("study")}
+              open={openGroup === "study"}
               prefetch={prefetch}
             />
 
@@ -499,8 +494,8 @@ function ShellChrome({
                 icon={ShieldCheck}
                 label="Administrar"
                 onNavigate={closeSidebar}
-                onToggle={() => toggleNavigationGroup(setAdminMenuOpen)}
-                open={adminMenuOpen}
+                onToggle={() => toggleNavigationGroup("admin")}
+                open={openGroup === "admin"}
                 prefetch={prefetch}
               />
             )}

@@ -72,11 +72,10 @@ export function DashboardScreen({
       <h1 className="sr-only">Inicio</h1>
       <div className={styles.home}>
         <section className={styles.reading} aria-labelledby="dashboard-resume-title">
-          <h2 id="dashboard-resume-title" className="sr-only">Seguir leyendo</h2>
+          <h2 id="dashboard-resume-title" className="sr-only">Lectura</h2>
           <Link className={styles.banner} href={resumeGuide ? publishedContentHref(resumeGuide) : "/guias"}>
             <span className={styles.meta}>
-              <BookOpen size={19} aria-hidden />
-              {resumeGuide ? <>Seguir leyendo <span aria-hidden>·</span> {guideSubject(resumeGuide, subjects)}</> : "Guías de estudio"}
+              {resumeGuide ? guideSubject(resumeGuide, subjects) : "Guías de estudio"}
             </span>
             <strong>{resumeGuide?.title ?? "Elige tu primera lectura"}</strong>
             <span className={styles.action}>

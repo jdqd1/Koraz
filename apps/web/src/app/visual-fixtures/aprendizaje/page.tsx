@@ -101,6 +101,7 @@ const supportedModes = new Set([
   "complete",
   "completion",
   "dashboard",
+  "dashboard-admin",
   "dashboard-mixed",
   "dashboard-empty",
   "dashboard-error",
@@ -141,6 +142,7 @@ export default async function LearningVisualFixturePage({ searchParams }: {
     const mixed = mode === "dashboard-mixed" ? routeDesignFixture() : null;
     return (
       <DashboardScreen
+        isAdministrator={mode === "dashboard-admin"}
         available
         guidedLearningEnabled
         lastReadGuide={mode === "dashboard-no-guide" ? null : dashboardGuides[1]}
