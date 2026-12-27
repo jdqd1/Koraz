@@ -92,12 +92,7 @@ test("E01 creates a new persisted v2 draft using UI and keyboard",async({page},i
   await press(sections.getByRole("button", { name: "Usar esta sección", exact: true }));
   await press(page.getByRole("button", { name: "Añadir objetivo", exact: true }));
   await type(page.getByRole("textbox", { name: "Objetivo de aprendizaje", exact: true }), "Aplicar una relación sintética");
-  await press(page.locator("summary").filter({hasText:"Conceptos y recursos"}));
-  const concept = page.getByRole("textbox", {name:"Buscar o añadir concepto"});
-  for (const label of ["Arteria maxilar", "Carótida externa"]) {
-    await type(concept, label);
-    await concept.press("Enter");
-  }
+  await expect(page.getByLabel("Buscar o añadir concepto")).toHaveCount(0);
   await page.getByLabel("Reutilizar lectura").selectOption({index:1});
   await expect(page.getByRole("textbox", { name: "Contenido de estudio", exact: true })).toHaveValue("Contenido sintético para comprobar el software.");
   await page.getByLabel("Consigna", {exact:true}).fill("Lee el ejemplo sintético.");
@@ -115,7 +110,6 @@ test("E01 creates a new persisted v2 draft using UI and keyboard",async({page},i
   expect(activities[0].sourceKeys).toEqual([sources[0].key]);
   expect(activities[0].feedback.sourceKeys).toEqual([sources[0].key]);
   await expect(page).toHaveURL(new RegExp(`/panel/rutas/${body.pathId}`));await page.reload();await expect(page.getByLabel("Título",{exact:true})).toHaveValue(`Creación UI T035 ${info.project.name}`);
-  expect(persisted.route.definition.objectives[0].conceptIds).toHaveLength(2);
   expect(persisted.route.definition.objectives[0].sourceKeys).toEqual([sources[0].key]);
 });
 

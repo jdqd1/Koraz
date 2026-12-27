@@ -21,7 +21,7 @@ import { ReviewWorkflowV2 } from "./review-workflow";
 import { ImportWizardV2 } from "./import-wizard";
 import { activitySaveIssuesV2 } from "./activity-model";
 import { sourceBindingIssuesV2 } from "./sources";
-import { ArrowCounterClockwise, ArrowLeft, ArrowRight, FloppyDisk, UploadSimple } from "@phosphor-icons/react";
+import { ArrowCounterClockwise, ArrowLeft, FloppyDisk, House, UploadSimple } from "@phosphor-icons/react";
 import { focusFieldIssueV2, normalizeFieldPathV2 } from "./sources-fields";
 import styles from "../route-editor.module.css";
 import local from "./styles.module.css";
@@ -66,35 +66,22 @@ export function EditorShellV2(props: {
   const surfaceRef = useRef<HTMLElement>(null);
   const importTrigger = useRef<HTMLButtonElement>(null);
   const pendingFocus = useRef<string | null>(null);
-  const pendingStepFocus = useRef(false);
   useLayoutEffect(() => {
     if (pendingFocus.current) {
       const path = pendingFocus.current;
       pendingFocus.current = null;
       requestAnimationFrame(() => focusFieldIssueV2(surfaceRef.current, path));
     }
-    else if (pendingStepFocus.current) {
-      pendingStepFocus.current = false;
-      // Radix mounts the panel through Presence. Focus after that commit is complete.
-      requestAnimationFrame(() => {
-        const panel = surfaceRef.current?.querySelector<HTMLElement>('[role="tabpanel"][data-state="active"]');
-        panel?.focus(); panel?.scrollIntoView({ block: "start" });
-      });
-    }
   });
   const pkg = state.draft.package;
-  const stepIndex = editorV2Sections.findIndex((section) => section.key === state.section);
+  const [unitKey, selectUnit] = useState("");
+  const [activityKey, selectActivity] = useState("");
+  const unit = pkg.units.find(item => item.activityKeys.includes(activityKey))
+    ?? pkg.units.find(item => item.key === unitKey) ?? pkg.units.at(0);
   const mobileStepLabels = ["Contenido", "Unidades", "Banco", "Evaluar", "Publicar"];
-  const stepDescriptions = ["", String(pkg.objectives.length), String(pkg.activities.length), String(pkg.assessments.length), ""];
   const saveNotice = ["", "Cambios sin guardar. La revisión anterior ya no acredita esta copia.", "Borrador confirmado por el servidor."].includes(state.notice) ? "" : state.notice;
   const published = state.confirmed?.status === "published";
   const saveStatus = busy ? state.operation === "loading" ? "Procesando…" : "Guardando…" : disabled ? "Solo lectura" : state.dirty ? "Sin guardar" : "Borrador al día";
-  function goToStep(index: number) {
-    const section = editorV2Sections[index];
-    if (!section) return;
-    pendingStepFocus.current = true;
-    controller.dispatch({ type: "section", section: section.key });
-  }
   const serialized = showErrors ? serializeEditorV2(state) : null;
   const graphIssues = showErrors ? analyzeRouteGraph(pkg).issues : [];
   const bindingIssues = showErrors ? sourceBindingIssuesV2(state.draft) : [];
@@ -134,10 +121,35 @@ export function EditorShellV2(props: {
       if (event.key.toLowerCase() === "s") { event.preventDefault(); void save(); }
       if (event.key.toLowerCase() === "z" && !(event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)) { event.preventDefault(); undo(); }
     }} className={`${styles.editor} ${local.editor} ${ui.shell}`} data-editor-surface data-engine-version="guided-v2" data-current-section={state.section}>
-    <header className={local.header}>
-      <div className={local.headerTitle}><Link className={local.iconButton} aria-label="Volver a rutas de aprendizaje" href="/panel/rutas"><ArrowLeft size={20} aria-hidden /></Link><h1>{!state.confirmed ? "Nueva ruta" : published ? "Ver ruta" : "Editar ruta"}</h1></div>
-      <div className={local.headerTools}>{state.confirmed ? <span className={local.statusBadge}>{state.confirmed.trashedAt ? "Papelera" : state.confirmed.archivedAt ? "Archivada" : editorStatusLabels[state.confirmed.status]}</span> : null}<button ref={importTrigger} aria-label="Importar archivo de ruta" className={styles.secondaryButton} disabled={busy || Boolean(editor.recoveryCandidate)} type="button" onClick={() => setShowImport(true)}><UploadSimple size={18} aria-hidden /><span className={local.desktopLabel}>Importar archivo de ruta</span><span className={local.mobileLabel}>Importar</span></button></div>
-    </header>
+    <Tabs.Root activationMode="manual" className={local.workspace} value={state.section} onValueChange={(section) => {
+      controller.dispatch({ type: "section", section: section as EditorV2Section });
+      window.scrollTo({ top: 0, behavior: "instant" });
+    }}>
+      <header className={local.header}>
+        <div className={local.headerTitle}>
+          <Link className={local.iconButton} title="Volver a rutas de aprendizaje" aria-label="Volver a rutas de aprendizaje" href="/panel/rutas"><ArrowLeft size={18} aria-hidden /><span>Rutas</span></Link>
+          <Link className={local.iconButton} title="Ir al inicio" aria-label="Ir al inicio" href="/dashboard"><House size={18} aria-hidden /><span>Inicio</span></Link>
+          <h1 title={pkg.route.title}>{!state.confirmed ? "Nueva ruta" : pkg.route.title || "Editar ruta"}</h1>
+          {state.confirmed && (state.confirmed.trashedAt || state.confirmed.archivedAt || state.confirmed.status !== "draft") &&
+            <span className={local.statusBadge}>{state.confirmed.trashedAt ? "Papelera" : state.confirmed.archivedAt ? "Archivada" : editorStatusLabels[state.confirmed.status]}</span>}
+        </div>
+        {!preview && <Tabs.List aria-label="Secciones del editor de rutas" className={ui.tabs}>
+          {editorV2Sections.map((section, index) => <Tabs.Trigger className={local.step} aria-label={section.label} key={section.key} value={section.key}><strong><span className={local.desktopLabel}>{section.label}</span><span className={local.mobileLabel}>{mobileStepLabels[index]}</span></strong></Tabs.Trigger>)}
+        </Tabs.List>}
+        <div className={local.headerTools}>
+          <div className={local.saveStatus} aria-live="polite" data-dirty={state.dirty} title={state.confirmedAt ? `Último guardado: ${formatPlatformDateTime(state.confirmedAt)} (hora de Venezuela)` : saveStatus}><strong>{saveStatus}</strong></div>
+          <button ref={importTrigger} aria-label="Importar archivo de ruta" title="Importar archivo de ruta" className={local.iconButton} disabled={busy || Boolean(editor.recoveryCandidate)} type="button" onClick={() => setShowImport(true)}><UploadSimple size={18} aria-hidden /></button>
+          <button className={local.iconButton} type="button" aria-label="Deshacer" title="Deshacer" disabled={disabled || !history.length} onClick={undo}><ArrowCounterClockwise size={18} aria-hidden /></button>
+          <button className={styles.primaryAction} aria-label={state.operation === "saving" ? "Guardando…" : "Guardar borrador"} title="Guardar borrador" disabled={busy || showImport || !controller.canSave() || Boolean(editor.recoveryCandidate) || Boolean(state.confirmed && !state.dirty)} onClick={() => void save()} type="button">
+            <FloppyDisk size={18} className={local.mobileIcon} aria-hidden /><span className={local.desktopLabel}>Guardar</span>
+          </button>
+        </div>
+      </header>
+    {errors.length ? <section className={styles.recoveryBanner} aria-live="polite"><div><strong>Revisa estos campos</strong><ul>{errors.map((issue, index) => <li key={`${issue.path}:${index}`}>{fieldIssueLabel(normalizeFieldPathV2(issue.path), state.draft)} <button className={styles.textButton} type="button" onClick={() => locate(issue.path)}>Ir al campo</button></li>)}</ul></div></section> : null}
+    {editor.recoveryCandidate ? <section aria-live="polite" className={styles.recoveryBanner}><div><strong>{editor.recoveryConflict ? "Hay una copia local de otra revisión" : "Hay cambios de esta pestaña sin guardar"}</strong><p>{editor.recoveryConflict ? "Descarga la copia para conservarla; no se aplicará sobre la nueva revisión." : "Puedes recuperar esta copia o descartarla."}</p></div><div className={styles.inlineActions}>{editor.recoveryConflict ? <button className={styles.secondaryButton} onClick={() => editor.downloadDraft(editor.recoveryCandidate!)} type="button">Descargar copia local</button> : <button className={styles.primaryAction} disabled={busy} onClick={editor.recover} type="button">Recuperar</button>}<button className={styles.textButton} disabled={busy} onClick={editor.discardRecovery} type="button">Descartar</button></div></section> : null}
+    {state.conflict ? <section aria-live="polite" className={styles.conflictBanner}><div><strong>La ruta cambió en otra sesión</strong><p>Conserva tus cambios antes de abrir la versión guardada.</p></div><div className={styles.inlineActions}><button className={styles.secondaryButton} onClick={download} type="button">Descargar mis cambios</button><button className={styles.textButton} disabled={busy || !copyDownloaded} onClick={() => { setUndoStack({ version, drafts: [] }); void controller.openSavedVersion(); }} type="button">Abrir versión guardada</button></div></section> : null}
+    {!editor.recoveryAvailable ? <p role="status" className={styles.recoveryWarning}>La recuperación local no está disponible; descarga una copia antes de salir.</p> : null}
+    {saveNotice ? <p role="status" className={local.saveNotice}>{saveNotice}</p> : null}
     {!preview && !showImport && !editor.recoveryCandidate && (state.confirmed?.trashedAt ?
       <p role="status">Recupera la ruta desde la papelera para editarla.</p> :
       published && state.section !== "review" ? <div className={styles.editPublished}>
@@ -148,35 +160,18 @@ export function EditorShellV2(props: {
       </div> : state.confirmed?.archivedAt ?
         <p role="status">La ruta sigue archivada. Desarchívala desde el panel antes de enviarla a revisión.</p> : null)}
     {showImport ? <ImportWizardV2 api={controller.api} state={state} onClose={() => { setShowImport(false); importTrigger.current?.focus(); }} /> : null}
-    {preview && state.confirmed ? <><button className={styles.textButton} type="button" onClick={() => setPreview(false)}>Volver al editor</button><PreviewV2 state={state} /></> :
-    <Tabs.Root activationMode="manual" className={local.workspace} value={state.section} onValueChange={(section) => controller.dispatch({ type: "section", section: section as EditorV2Section })}>
-      <Tabs.List aria-label="Secciones del editor de rutas" className={ui.tabs}>
-        {editorV2Sections.map((section, index) => <Tabs.Trigger className={local.step} aria-label={section.label} key={section.key} value={section.key}><strong><span className={local.desktopLabel}>{section.label}</span><span className={local.mobileLabel}>{mobileStepLabels[index]}</span></strong>{stepDescriptions[index] ? <small>{stepDescriptions[index]}</small> : null}</Tabs.Trigger>)}
-      </Tabs.List>
+    {preview && state.confirmed ? <div className={local.stepContent}><button className={styles.textButton} type="button" onClick={() => setPreview(false)}>Volver al editor</button><PreviewV2 state={state} /></div> :
       <div className={local.stepContent}>
       <Tabs.Content className={styles.panel} value="sources">
         <RouteBasicsV2 draft={state.draft} disabled={disabled} onChange={editDraft} issues={errors} preserveSlug={Boolean(state.confirmed)} />
-        <Studio draft={state.draft} disabled={disabled} onChange={editDraft} issues={errors} />
+        <Studio unit={unit} selectUnit={selectUnit} active={activityKey} select={selectActivity} draft={state.draft} disabled={disabled} onChange={editDraft} issues={errors} />
       </Tabs.Content>
       <Tabs.Content className={styles.panel} value="objectives"><ObjectivesV2 draft={state.draft} disabled={disabled} onChange={editDraft} issues={errors} /></Tabs.Content>
-      <Tabs.Content className={styles.panel} value="journey"><ActivityEditorV2 draft={state.draft} disabled={disabled} onChange={editDraft} issues={errors} /></Tabs.Content>
+      <Tabs.Content className={styles.panel} value="journey"><ActivityEditorV2 selectedKey={activityKey || unit?.activityKeys[0]} setSelectedKey={selectActivity} draft={state.draft} disabled={disabled} onChange={editDraft} issues={errors} /></Tabs.Content>
       <Tabs.Content className={styles.panel} value="assessment"><AssessmentEditorV2 draft={state.draft} disabled={disabled} onChange={editDraft} issues={errors} /></Tabs.Content>
       <Tabs.Content className={styles.panel} value="review">{showImport || editor.recoveryCandidate ? <p>Cierra la importación o resuelve la copia local para continuar la revisión.</p> : <ReviewWorkflowV2 state={state} controller={controller} canReview={props.canReview} canPublish={props.canPublish} onLocate={locate} />}</Tabs.Content>
-      </div>
-    </Tabs.Root>}
-    {errors.length ? <section className={styles.recoveryBanner} aria-live="polite"><div><strong>Revisa estos campos</strong><ul>{errors.map((issue, index) => <li key={`${issue.path}:${index}`}>{fieldIssueLabel(normalizeFieldPathV2(issue.path), state.draft)} <button className={styles.textButton} type="button" onClick={() => locate(issue.path)}>Ir al campo</button></li>)}</ul></div></section> : null}
-    {editor.recoveryCandidate ? <section aria-live="polite" className={styles.recoveryBanner}><div><strong>{editor.recoveryConflict ? "Hay una copia local de otra revisión" : "Hay cambios de esta pestaña sin guardar"}</strong><p>{editor.recoveryConflict ? "Descarga la copia para conservarla; no se aplicará sobre la nueva revisión." : "Puedes recuperar esta copia o descartarla."}</p></div><div className={styles.inlineActions}>{editor.recoveryConflict ? <button className={styles.secondaryButton} onClick={() => editor.downloadDraft(editor.recoveryCandidate!)} type="button">Descargar copia local</button> : <button className={styles.primaryAction} disabled={busy} onClick={editor.recover} type="button">Recuperar</button>}<button className={styles.textButton} disabled={busy} onClick={editor.discardRecovery} type="button">Descartar</button></div></section> : null}
-    {state.conflict ? <section aria-live="polite" className={styles.conflictBanner}><div><strong>La ruta cambió en otra sesión</strong><p>Conserva tus cambios antes de abrir la versión guardada.</p></div><div className={styles.inlineActions}><button className={styles.secondaryButton} onClick={download} type="button">Descargar mis cambios</button><button className={styles.textButton} disabled={busy || !copyDownloaded} onClick={() => { setUndoStack({ version, drafts: [] }); void controller.openSavedVersion(); }} type="button">Abrir versión guardada</button></div></section> : null}
-    {!editor.recoveryAvailable ? <p role="status" className={styles.recoveryWarning}>La recuperación local no está disponible; descarga una copia antes de salir.</p> : null}
-    {saveNotice ? <p role="status" className={local.saveNotice}>{saveNotice}</p> : null}
-    <div className={`${styles.saveBar} ${local.saveBar}`} data-last-step={stepIndex === 4}>
-      <div className={local.saveStatus} aria-live="polite" data-dirty={state.dirty} title={state.confirmedAt ? `Último guardado: ${formatPlatformDateTime(state.confirmedAt)} (hora de Venezuela)` : saveStatus}><strong>{saveStatus}</strong></div>
-      <div className={local.footerActions}>
-        <button className={styles.textButton} type="button" aria-label="Deshacer" title="Deshacer" disabled={disabled || !history.length} onClick={undo}><ArrowCounterClockwise size={17} aria-hidden /><span className={local.desktopLabel}>Deshacer</span></button>
-        <button className={`${stepIndex === 4 ? styles.primaryAction : styles.secondaryButton} ${local.saveControl}`} aria-label={state.operation === "saving" ? "Guardando…" : "Guardar borrador"} title="Guardar borrador" disabled={busy || showImport || !controller.canSave() || Boolean(editor.recoveryCandidate) || Boolean(state.confirmed && !state.dirty)} onClick={() => void save()} type="button"><FloppyDisk size={17} className={local.mobileIcon} aria-hidden /><span className={local.desktopLabel}>{state.operation === "saving" ? "Guardando…" : "Guardar borrador"}</span><span className={local.mobileLabel}>{state.operation === "saving" ? "Guardando…" : "Guardar"}</span></button>
-        {stepIndex < 4 && !preview && !published && !state.confirmed?.trashedAt ? <button className={styles.primaryAction} type="button" onClick={() => goToStep(stepIndex < 3 ? 3 : 4)}>{stepIndex < 3 ? "Evaluar" : "Revisar"} <ArrowRight size={18} aria-hidden /></button> : null}
-      </div>
-    </div>
+      </div>}
+    </Tabs.Root>
     <AlertDialog.Root open={Boolean(editor.pendingNavigation)} onOpenChange={(open) => { if (!open) editor.setPendingNavigation(null); }}><AlertDialog.Portal><AlertDialog.Overlay className={`${styles.dialogOverlay} ${local.dialogOverlay}`} /><AlertDialog.Content className={`${styles.dialog} ${local.dialog}`} data-editor-surface onCloseAutoFocus={(event) => { event.preventDefault(); editor.restoreNavigationFocus(); }}><AlertDialog.Title className={styles.dialogTitle}>¿Salir con cambios sin guardar?</AlertDialog.Title><AlertDialog.Description className={styles.dialogDescription}>Puedes guardar, conservar la copia local o seguir editando.</AlertDialog.Description><div className={styles.dialogActions}><AlertDialog.Cancel asChild><button className={styles.secondaryButton} type="button">Seguir editando</button></AlertDialog.Cancel><button className={styles.textButton} disabled={busy} onClick={editor.leave} type="button">Salir sin guardar</button><button className={styles.primaryAction} disabled={busy || state.conflict} onClick={() => void editor.saveAndLeave()} type="button">Guardar y salir</button></div></AlertDialog.Content></AlertDialog.Portal></AlertDialog.Root>
   </section>;
 }

@@ -65,7 +65,7 @@ describe("activity examples and student preview", () => {
       const unit = draft.package.units[0]!;
       unit.activityKeys = [activity.key, ...unit.activityKeys.filter(key => key !== activity.key)];
       const before = JSON.stringify(draft);
-      const html = renderToStaticMarkup(<ActivityEditorV2 draft={draft} disabled={false} onChange={() => {}} />);
+      const html = renderToStaticMarkup(<ActivityEditorV2 setSelectedKey={() => {}} draft={draft} disabled={false} onChange={() => {}} />);
       const configuration = /<aside[^>]*aria-label="Configuración de la actividad"[^>]*>([\s\S]*?)<\/aside>/.exec(html)?.[1];
       expect(configuration).toContain('data-field-path="package.activities.8.prompt"');
       expect(configuration).toContain('data-field-path="package.activities.8.feedback.explanation"');

@@ -105,7 +105,7 @@ describe("T025 feedback, objective verification and private solutions", () => {
     const deleted = deleteActivityV2(added, key); expect(deleted.activities).toEqual(pkg.activities); expect(deleted.units[0]!.activityKeys).not.toContain(key);
   });
   it("renders the first activity in configuration with a live preview and defers other activity forms", () => {
-    const html = renderToStaticMarkup(<ActivityEditorV2 draft={draftFromRouteV2(editorV2FixtureRoute())} disabled={false} onChange={() => {}} />);
+    const html = renderToStaticMarkup(<ActivityEditorV2 setSelectedKey={() => {}} draft={draftFromRouteV2(editorV2FixtureRoute())} disabled={false} onChange={() => {}} />);
     for (const label of ["Estudio", "Elección única", "Respuesta breve", "Respuesta construida", "Validación por objetivo", "Vista previa"]) expect(html).toContain(label);
     expect(html.match(/data-lazy-activity="true"/g)).toHaveLength(7);
     expect(html.match(/data-activity-form=/g)).toHaveLength(1);

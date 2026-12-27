@@ -1,5 +1,6 @@
 "use client";
 
+import { SlidersHorizontal } from "@phosphor-icons/react";
 import ui from "./studio.module.css";
 import { makeSlug } from "../editor-model";
 import { FieldV2, type FormPropsV2 } from "./sources-fields";
@@ -36,7 +37,7 @@ export function RouteBasicsV2(props: FormPropsV2 & { preserveSlug: boolean }) {
     </div>
     </fieldset>
     {catalog.error && <p role="alert">{catalog.error} <button className={styles.textButton} type="button" onClick={catalog.retry}>Reintentar</button></p>}
-    <details className={ui.more}><summary>Descripción, disciplina y fuentes{draft.package.sources.length ? " · " + draft.package.sources.length : ""}</summary>
+    <details className={ui.more}><summary><SlidersHorizontal size={17} aria-hidden />Descripción, disciplina y fuentes{draft.package.sources.length ? " · " + draft.package.sources.length : ""}</summary>
     <fieldset className={styles.fieldset} disabled={disabled}><div className={local.routeBasicsFields}>
     <FieldV2 label="Descripción" path="package.route.summary" issues={issues} wide>{(input) => <textarea {...input} maxLength={2000} placeholder="¿Qué aprenderá el estudiante en esta ruta?" required rows={2} value={route.summary} onChange={(event) => patch({ summary: event.target.value })} />}</FieldV2>
     <FieldV2 label="Disciplina" path="package.route.discipline" issues={issues}>{(input) => <select {...input} value={route.discipline} onChange={(event) => patch({ discipline: event.target.value as typeof route.discipline })}>{Object.entries(disciplines).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>}</FieldV2>

@@ -8,7 +8,7 @@
 }
 
 /* The editor shares the persistent shell with the list, but owns the viewport. */
-.app-shell:has(.guide-editor-main) {
+.app-shell:has(.guide-editor-main, [data-editor-surface][data-engine-version='guided-v2']) {
   display: block;
   --guide-editor-topbar-height: 64px;
   --guide-editor-formatbar-height: 48px;
@@ -16,16 +16,16 @@
   --guide-topbar-height: 0px;
 }
 
-.app-shell:has(.guide-editor-main) :is(.app-sidebar, .sidebar-backdrop, .app-topbar.app-topbar-simplified, .mobile-primary-nav) {
+.app-shell:has(.guide-editor-main, [data-editor-surface][data-engine-version='guided-v2']) :is(.app-sidebar, .sidebar-backdrop, .app-topbar.app-topbar-simplified, .mobile-primary-nav) {
   display: none !important;
 }
 
-.app-shell .app-body > .app-main.guide-editor-main {
+.app-shell .app-body > .app-main:is(.guide-editor-main, :has([data-editor-surface][data-engine-version='guided-v2'])) {
   min-height: 100svh;
   margin: 0;
   padding: 0;
   border-radius: 0;
-  background: var(--guide-desk);
+  background: var(--guide-desk, #f8fafd);
 }
 
 .guide-editor-workspace, .published-rich-guide-layout {

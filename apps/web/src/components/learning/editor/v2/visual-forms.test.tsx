@@ -121,7 +121,7 @@ describe("T026 geometry, invalid mappings and public privacy", () => {
     expect(JSON.stringify(toV2PublicActivity(wrapper, 0))).not.toContain("Etapa 2");
   });
   it("renders all eight kinds, composition presets and keyboard alternatives in the existing shell", () => {
-    const html = renderToStaticMarkup(<ActivityEditorV2 draft={draftFromRouteV2(editorV2FixtureRoute())} disabled={false} onChange={() => {}} />);
+    const html = renderToStaticMarkup(<ActivityEditorV2 setSelectedKey={() => {}} draft={draftFromRouteV2(editorV2FixtureRoute())} disabled={false} onChange={() => {}} />);
     for (const label of ["Relaciones", "Imagen: señalar o etiquetar", "Secuencia", "Caso progresivo"]) expect(html).toContain(label);
     const pkg = editorV2FixturePackage();
     const fields = pkg.activities.flatMap((activity, index) => [false, true].map((solution) => renderToStaticMarkup(<VisualActivityV2 activity={activity} pkg={pkg} path={`package.activities.${index}`} issues={[]} onChange={() => {}} solution={solution} />))).join("");
@@ -130,7 +130,7 @@ describe("T026 geometry, invalid mappings and public privacy", () => {
     expect(html.match(/data-activity-form=/g)).toHaveLength(1);
     const image = complete(editorV2FixturePackage().activities.find((item) => item.kind === "image_target")!);
     const next = replaceActivityV2(editorV2FixturePackage(), image);
-    const markup = renderToStaticMarkup(<ActivityEditorV2 draft={{...draftFromRouteV2(editorV2FixtureRoute()),package:next}} disabled={false} onChange={() => {}} />);
+    const markup = renderToStaticMarkup(<ActivityEditorV2 setSelectedKey={() => {}} draft={{...draftFromRouteV2(editorV2FixtureRoute()),package:next}} disabled={false} onChange={() => {}} />);
     expect(markup).not.toContain('alt="Solución privada"');
   });
 });

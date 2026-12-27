@@ -94,7 +94,7 @@ export function RouteMain({ children, className }: { children: ReactNode; classN
     const main = mainRef.current;
     if (!main || !main.animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     // Readers/editors own fixed controls: never give their ancestors a transform.
-    const hasFixedControls = main.matches(".guide-editor-main, .route-loading-main") || main.querySelector(".published-rich-guide-reader");
+    const hasFixedControls = main.matches(".guide-editor-main, .route-loading-main") || main.querySelector(".published-rich-guide-reader, [data-editor-surface][data-engine-version='guided-v2']");
     const offset = navigationDirection === "back" ? "-10px" : "10px";
     const frames = hasFixedControls
       ? [{ opacity: 0.75 }, { opacity: 1 }]

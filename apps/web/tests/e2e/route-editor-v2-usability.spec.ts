@@ -14,6 +14,51 @@ async function noOverflow(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 }
 
+test("editor owns the viewport and guards both exits when a draft has changed", async ({ page }) => {
+  await openEditor(page, "new");
+  await expect(page.locator(".app-sidebar:visible, .app-topbar:visible, .mobile-primary-nav:visible")).toHaveCount(0);
+  const title = page.getByLabel("Título", { exact: true });
+  await title.fill("Ruta sin guardar");
+  for (const [name, href] of [["Volver a rutas de aprendizaje", "/panel/rutas"], ["Ir al inicio", "/dashboard"]] as const) {
+    const link = page.getByRole("link", { name, exact: true });
+    await expect(link).toHaveAttribute("href", href);
+    await link.press("Enter");
+    await expect(page.getByRole("alertdialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(link).toBeFocused();
+    await expect(title).toHaveValue("Ruta sin guardar");
+  }
+});
+
+test("content and bank share the selected activity without exposing objective drag handles", async ({ page, isMobile }) => {
+  await openEditor(page);
+  const objective = page.getByRole("region", { name: "Relacionar los ejemplos" });
+  await expect(objective.locator('[draggable="true"]')).toHaveCount(8);
+  await expect(page.getByText("Conceptos y recursos")).toHaveCount(0);
+  const row = objective.getByRole("button", { name: "Pregunta sintética", exact: true }).nth(1);
+  if (!isMobile) {
+    const actions = objective.getByRole("button", { name: "Duplicar actividad" }).nth(1).locator("../..");
+    await expect(actions).toHaveCSS("opacity", "0");
+    await row.hover();
+    await expect(actions).toHaveCSS("opacity", "1");
+    await page.mouse.move(0, 0);
+    await row.focus();
+    await expect(actions).toHaveCSS("opacity", "1");
+  }
+  await row.click();
+  await page.getByRole("tab", { name: "Banco de actividades" }).click();
+  await expect(page.locator("[data-activity-form]")).toHaveAttribute("data-activity-form", "choice");
+  const preview = page.locator("[data-student-preview]");
+  if (!isMobile) expect((await preview.boundingBox())!.width).toBeGreaterThan(540);
+  await page.getByRole("button", { name: "Probar", exact: true }).click();
+  await expect(page.getByLabel("Configuración de la actividad")).toHaveCount(0);
+  if (!isMobile) expect((await preview.boundingBox())!.width).toBeGreaterThan(800);
+  await page.locator('summary[aria-label="Estudio · Pregunta sintética"]').click();
+  await page.getByRole("tab", { name: "Contenido" }).click();
+  await expect(page.locator("[data-activity-form]")).toHaveAttribute("data-activity-form", "study");
+  await noOverflow(page);
+});
+
 test("activity picker explains and previews every type before creating blank content", async ({ page }) => {
   await openEditor(page);
   await page.getByRole("tab", { name: "Banco de actividades", exact: true }).click();
@@ -83,12 +128,12 @@ test("new route stays focused on essentials and keeps edits across content, eval
   await page.getByLabel("Añadir actividad", {exact:true}).selectOption("study");
   await expect(page.getByLabel("Consigna", { exact: true })).toBeFocused();
   await page.getByLabel("Consigna", { exact: true }).fill("Lee la sección de estructuras");
-  await page.getByRole("button", { name: "Evaluar", exact: true }).click();
+  await page.getByRole("tab", { name: "Evaluar y repasar", exact: true }).click();
   await page.getByText("Añadir una evaluación manualmente", {exact:true}).click();
   await page.getByLabel("Tipo de evaluación").selectOption("final");
   await page.getByRole("button", { name: "Añadir evaluación", exact: true }).click();
   await expect(page.locator('[data-field-path="package.assessments.0.objectiveKeys"]')).toBeFocused();
-  await page.getByRole("button", { name: "Revisar", exact: true }).click();
+  await page.getByRole("tab", { name: "Publicar", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Revisión de la ruta" })).toBeVisible();
   await page.getByRole("tab", { name: "Contenido", exact: true }).click();
   await expect(page.getByLabel("Título", { exact: true })).toHaveValue("Ruta nueva de ejemplo");
@@ -122,8 +167,22 @@ test("editing collapsed options preserves the package and saves the confirmed ve
   expect(saved.definition.objectives).toHaveLength(1);
   expect(saved.definition.activities).toHaveLength(8);
   expect(saved.bindings.sources[0].resourceRevisionId).toBe(id(6));
+  const concept = { id: id(81), title: "Concepto existente", resources: [{ contentId: id(82), sectionId: null }] };
+  await page.evaluate(({ saved, concept }) => {
+    saved.definition.concepts = [concept];
+    saved.definition.objectives[0].conceptIds = [concept.id];
+    saved.definition.activities[0].conceptIds = [concept.id];
+    sessionStorage.setItem("t023:fixture-server:ready", JSON.stringify(saved));
+  }, { saved, concept });
   await page.reload();
   await expect(page.getByLabel("Título", { exact: true })).toHaveValue("Ruta editada con el nuevo flujo");
+  await page.getByLabel("Título", { exact: true }).fill("Ruta con vínculos conservados");
+  await page.getByRole("button", { name: "Guardar borrador", exact: true }).click();
+  await expect(page.getByText("Borrador al día", { exact: true })).toBeVisible();
+  const persisted = await page.evaluate(() => JSON.parse(sessionStorage.getItem("t023:fixture-server:ready")!).definition);
+  expect(persisted.concepts).toEqual([concept]);
+  expect(persisted.objectives[0].conceptIds).toEqual([concept.id]);
+  expect(persisted.activities[0].conceptIds).toEqual([concept.id]);
   await noOverflow(page);
   const audit = await new AxeBuilder({ page }).include("[data-editor-surface]").analyze();
   expect(audit.violations).toEqual([]);
@@ -230,6 +289,9 @@ test("assessment questions can be authored with answers in place and remain excl
   await dialog.getByRole("button", { name: "Crear actividad", exact: true }).click();
   await expect(page.getByLabel("Consigna", { exact: true })).toBeFocused();
   await page.getByLabel("Consigna", { exact: true }).fill("¿Qué relación permite distinguir los dos territorios?");
+  await expect(page.getByRole("button", { name: /Eliminar opción/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Añadir opción", exact: true }).click();
+  await page.getByRole("button", { name: "Eliminar opción 3", exact: true }).click();
   await page.getByLabel("Opción 1", { exact: true }).fill("Relación sustentada");
   await page.getByLabel("Opción 2", { exact: true }).fill("Relación intercambiada");
   await page.getByLabel("Opción correcta", { exact: true }).selectOption("opcion-1");

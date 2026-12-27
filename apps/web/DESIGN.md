@@ -22,3 +22,11 @@ Hasta 960 px, la barra inferior y la cabecera flotan sobre el contenido. Ambas u
 
 La selección visual pasa al botón al abrir Materiales. Escape cierra el panel y devuelve el foco al botón. El lector conserva su barra propia. Probar el menú con teclado y tacto en 320, 360, 390, 768 y 960 px, además del cambio a escritorio en 961 px.
 La cápsula compartida se desplaza en 340 ms al cambiar la selección. Toma el ancho de la primera columna para adaptarse a tres o cuatro destinos. Con movimiento reducido, el cambio es inmediato.
+
+## Editor de rutas V2
+
+El [editor](src/components/learning/editor/v2/editor-shell.tsx) comparte con el de guías el [modo de pantalla completa](src/app/guide-workspace.css). La barra conserva las salidas a Rutas e Inicio, las cinco secciones y el estado del borrador. En Contenido, los comandos de cada fila se muestran con puntero o foco y se agrupan en pantallas estrechas. El banco mantiene la actividad seleccionada y permite probarla sin el panel de configuración.
+
+Se aplicaron los criterios de visibilidad de [Carbon, Accordion, Overview](https://carbondesignsystem.com/components/accordion/usage/) y la agrupación de comandos de [Fluent, Toolbar](https://github.com/microsoft/fluentui/blob/55f124b509338a3000a68f6a57176282e0a96f98/packages/react-components/react-toolbar/stories/src/Toolbar/ToolbarDescription.md). Se mantienen visibles la consigna, la solución y los errores. Las opciones secundarias se agrupan por función y la validación puede abrirlas. Se conservan los colores, la tipografía y los iconos de Koraz.
+
+En la [prueba del editor](tests/e2e/route-editor-v2-usability.spec.ts), comprobar la salida con cambios, el foco al volver, la conservación de vínculos y la amplitud de la vista previa a 1440 px. Revisar también contenido largo, varias unidades, interacción táctil y teclado.
