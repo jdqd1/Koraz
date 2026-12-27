@@ -41,6 +41,7 @@ export const LearningMapItem = memo(function LearningMapItem({
   const hasChildren = item.kind !== "lesson" && item.childCount > 0;
   const stateLabel = v2 ? v2MapSummary(v2) : group ? "Práctica por objetivos"
     : status === "empty" && item.kind === "node" && hasChildren ? null : statusLabels[status];
+  const compact = !handles && hasChildren && (group || !v2 && (status === "not_started" || !stateLabel));
   const trigger = useRef<HTMLButtonElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null),
     cancel = useRef<(() => void) | null>(null);
@@ -111,10 +112,10 @@ export const LearningMapItem = memo(function LearningMapItem({
           </span>
           <span className={styles.cardHeading}>
             <strong title={item.title}>{item.title}</strong>
-            {hasChildren ? <span>{item.childCountLabel}</span> : null}
+            {hasChildren && !compact ? <span>{item.childCountLabel}</span> : null}
           </span>
         </span>
-        <span className={styles.cardContent}>
+        {compact ? <span className={styles.cardMetric}>{item.childCountLabel}</span> : <span className={styles.cardContent}>
           {v2 && !v2.unitKey ? <V2MapStatus meta={v2} /> : null}
           <span className={styles.cardMetric}>
             {v2 && !v2.unitKey ? null : stateLabel ? (
@@ -128,7 +129,7 @@ export const LearningMapItem = memo(function LearningMapItem({
             </> : null}
             <ArrowRight className={styles.cardChevron} size={17} weight="bold" aria-hidden="true" />
           </span>
-        </span>
+        </span>}
       </button>
       <Popover.Root>
         <Popover.Trigger ref={trigger} className={`${styles.menu} nodrag nopan`} aria-label={`Opciones de ${item.title}`}>

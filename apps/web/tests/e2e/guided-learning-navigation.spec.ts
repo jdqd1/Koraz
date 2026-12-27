@@ -242,7 +242,7 @@ test("F06 map summary opens V2 detail and retains context through study and auth
   await expect(page.getByRole("region", { name: "Lectura de consulta" })).toBeVisible();
   expect(await (await page.request.get(api + "/__test/counts")).json()).toEqual(before);
   await page.getByRole("link", { name: "Volver a los recursos de la unidad" }).click();
-  await page.getByRole("link", { name: "Volver al mapa", exact: true }).click();
+  await page.getByRole("link", { name: "Volver a mis rutas", exact: true }).click();
   await expect(panel).toBeVisible();
   await page.screenshot({ path: info.outputPath("mapa-retorno-v2.png"), fullPage: true });
 });
@@ -276,6 +276,7 @@ test("F06 H19 records map nodes after activity return, resizing and reload", asy
   const ready = await (await page.request.get(api + "/__test/ready")).json(), pathId = ready.fixtures.navigation.pathId;
   await page.request.post(api + `/__test/map/f06-${info.project.name}`, { data: {} });
   await page.goto(`/aprendizaje/mapa?node=${pathId}&item=${pathId}`);
+  await page.getByRole("button", { name: "Vista de mapa", exact: true }).click();
   const canvas = page.getByRole("region", { name: /Mapa del nivel/ });
   await canvas.evaluate(element => { element.scrollTop = 0; });
   const firstLesson = page.getByRole("button", { name: "Abrir Lectura y comprobación", exact: true });
@@ -293,9 +294,10 @@ test("F06 H19 records map nodes after activity return, resizing and reload", asy
   await (await savedResult.isVisible() ? savedResult : startReading).click();
   await expect(page).toHaveURL(/\/aprendizaje\/sesiones\//);
   await page.getByRole("link", { name: "Volver a la unidad", exact: true }).first().click();
-  await page.getByRole("link", { name: "Volver al mapa", exact: true }).click();
+  await page.getByRole("link", { name: "Volver a mis rutas", exact: true }).click();
   await expect(detail).toBeVisible();
   await detail.getByRole("button", { name: "Cerrar lección" }).click();
+  await page.getByRole("button", { name: "Vista de mapa", exact: true }).click();
   const scrollTopBeforeReset = await canvas.evaluate(element => {
     const previous = element.scrollTop;
     element.scrollTop = 0;
@@ -340,6 +342,7 @@ test("F06 H19 records map nodes after activity return, resizing and reload", asy
     await expect(page.getByRole("button", { name: "Abrir Lectura y comprobación", exact: true })).toBeVisible();
   }
   await page.reload();
+  await page.getByRole("button", { name: "Vista de mapa", exact: true }).click();
   await canvas.evaluate(element => { element.scrollTop = 0; });
   await expect(page.getByRole("button", { name: "Abrir Lectura y comprobación", exact: true })).toBeVisible();
   const trace: { method: string; path: string; status: number; durationMs: number; bytes: number }[] = await (await page.request.get(traceUrl)).json();

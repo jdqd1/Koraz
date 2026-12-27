@@ -22,6 +22,7 @@ test("a topic with one route and no progress stays actionable without a false ze
 test("touch scrolling starts on a card and leaves the page and hierarchy still", async ({ page, isMobile }) => {
   test.skip(!isMobile, "Native touch gesture in the mobile Chromium project.");
   await page.goto(root);
+  await page.getByRole("button", { name: "Vista de mapa", exact: true }).click();
   const card = page.getByRole("button", { name: "Abrir Anatomía", exact: true });
   await expect(card).toBeVisible();
   const canvas = page.getByRole("region", { name: /Mapa del nivel/ });
@@ -54,6 +55,7 @@ test("touch scrolling starts on a card and leaves the page and hierarchy still",
 test("back, list view and reload restore the zoom and scroll position", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(`${root}?node=${anatomy}`);
+  await page.getByRole("button", { name: "Vista de mapa", exact: true }).click();
   const canvas = page.getByRole("region", { name: "Mapa del nivel Anatomía" });
   await expect(page.getByRole("button", { name: "Abrir Tórax", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Acercar", exact: true }).click();
@@ -74,12 +76,14 @@ test("back, list view and reload restore the zoom and scroll position", async ({
   await page.getByRole("button", { name: "Vista de mapa" }).click();
   await expect.poll(() => canvas.evaluate(el => el.scrollTop)).toBe(offset);
   await page.reload();
+  await page.getByRole("button", { name: "Vista de mapa", exact: true }).click();
   await expect(page.getByRole("button", { name: "Restablecer zoom al 100 %" })).toContainText("110");
   await expect.poll(() => canvas.evaluate(el => el.scrollTop)).toBe(offset);
 });
 
 test("large maps keep first and last cards reachable with a bounded DOM", async ({ page }) => {
   await page.goto(`${root}?estado=large`);
+  await page.getByRole("button", { name: "Vista de mapa", exact: true }).click();
   const canvas = page.getByRole("region", { name: /Mapa del nivel/ });
   await expect(page.getByRole("button", { name: "Abrir Contenido 1", exact: true })).toBeVisible();
   await expect.poll(() => page.locator(".react-flow__node article").count()).toBeLessThan(15);
@@ -94,9 +98,9 @@ test("large maps keep first and last cards reachable with a bounded DOM", async 
 test("map and lesson details have no serious accessibility violations", async ({ page }, testInfo) => {
   for (const query of ["", `?node=${anatomy}&item=b1000000-0000-4000-8000-000000000022&unit=leccion-2`]) {
     await page.goto(`${root}${query}`);
-    await expect(page.locator(".react-flow__node article").first()).toBeAttached();
+    await expect(page.locator("article").first()).toBeAttached();
     if (query) await expect(page.getByRole("heading", { name: "Corazón", exact: true })).toBeVisible();
-    const results = await new AxeBuilder({ page }).include('[aria-label="Mapa de aprendizaje"]').analyze();
+    const results = await new AxeBuilder({ page }).include('[aria-label="Aprendizaje guiado"]').analyze();
     const violations = results.violations.filter(result => ["serious", "critical"].includes(result.impact ?? ""));
     await testInfo.attach(query ? "lesson-axe" : "map-axe", { body: JSON.stringify(results), contentType: "application/json" });
     expect(violations).toEqual([]);
@@ -106,6 +110,7 @@ test("map and lesson details have no serious accessibility violations", async ({
 test("mouse dragging pans the background without opening a route", async ({ page, isMobile }) => {
   test.skip(isMobile, "Mouse interaction on desktop.");
   await page.goto(`${root}?estado=large`);
+  await page.getByRole("button", { name: "Vista de mapa", exact: true }).click();
   const canvas = page.getByRole("region", { name: /Mapa del nivel/ });
   await expect(page.locator(".react-flow__node article").first()).toBeVisible();
   const box = await canvas.boundingBox();
@@ -120,6 +125,7 @@ test("mouse dragging pans the background without opening a route", async ({ page
 
 test("v2 cards fit their signals and open the confirmed objective details", async ({ page }) => {
   await page.goto("/visual-fixtures/aprendizaje-v2?surface=map&estado=critical");
+  await page.getByRole("button", { name: "Vista de mapa", exact: true }).click();
   for (let level = 0; level < 3; level++) {
     const cards = page.locator(".react-flow__node article");
     await expect(cards.first()).toBeVisible();
@@ -138,4 +144,24 @@ test("v2 cards fit their signals and open the confirmed objective details", asyn
   await expect(panel.getByText(/^Por reforzar/).first()).toBeVisible();
   await expect(panel.getByRole("button", { name: "Reforzar", exact: true })).toBeVisible();
   await expect(panel.getByRole("button", { name: "Cerrar detalle" })).toBeVisible();
+});
+
+test("catalog filters without accents and restores the search after returning", async ({ page }) => {
+  await page.goto(root);
+  await expect(page.getByRole("heading", { name: "Mis rutas" })).toBeVisible();
+  await expect(page.getByLabel("Controles del mapa")).toHaveCount(0);
+  const search = page.getByRole("searchbox", { name: "Buscar en la lista" });
+  await expect(page.getByRole("article", { name: /Bioquímica/ })).toContainText("8 bloques");
+  await search.fill("sin coincidencias");
+  await page.getByRole("button", { name: "Limpiar búsqueda" }).click();
+  await search.fill("anatomia");
+  await expect(page.getByRole("article")).toHaveCount(1);
+  await page.getByRole("button", { name: "Abrir Anatomía" }).click();
+  await page.getByRole("button", { name: "Volver", exact: true }).click();
+  await expect(search).toHaveValue("anatomia");
+});
+
+test("catalog links directly to a grouped active route", async ({ page }) => {
+  await page.goto("/visual-fixtures/aprendizaje-v2?surface=map&estado=critical");
+  await expect(page.getByRole("link", { name: "Reforzar" })).toHaveAttribute("href", /^\/aprendizaje\/rutas\//);
 });

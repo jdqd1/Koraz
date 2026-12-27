@@ -69,5 +69,5 @@ export function learningSessionHref(attemptId: string, returnTo?: string | null)
   return `/aprendizaje/sesiones/${encodeURIComponent(attemptId)}${safe ? `?${new URLSearchParams({ returnTo: safe })}` : ""}`;
 }
 export function learningReturnLabel(href: string) {
-  return href.startsWith("/aprendizaje/rutas/") ? "Volver a la unidad" : href.startsWith("/aprendizaje/mapa") ? "Volver al mapa" : href === "/aprendizaje/repaso" ? "Volver al repaso" : "Volver al aprendizaje";
+  return href.startsWith("/aprendizaje/rutas/") ? "Volver a la unidad" : href.startsWith("/aprendizaje/mapa") ? "Volver a mis rutas" : href === "/aprendizaje/repaso" ? "Volver al repaso" : "Volver al aprendizaje";
 }

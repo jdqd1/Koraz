@@ -1,5 +1,9 @@
 "use client";
 import { ReviewLink } from "../learning-today-panel";
+import Link from "next/link";
+import { normalizeSearchText } from "@/lib/content-search";
+import { actionLabel, routeHref } from "../v2/model";
+import { RouteAction } from "../v2/route-action";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ReactFlowProvider } from "@xyflow/react";
@@ -7,7 +11,7 @@ import "@xyflow/react/dist/style.css";
 import {
   ArrowLeft,
   CaretRight,
-  ListBullets,
+  ListBullets, ArrowRight, MagnifyingGlass,
   MapTrifold,
   X,
 } from "@phosphor-icons/react";
@@ -50,7 +54,9 @@ function Workspace() {
   const root = useRef<HTMLDivElement>(null),
     heading = useRef<HTMLHeadingElement>(null);
   const [wide, setWide] = useState(false),
-    [list, setList] = useState(false);
+    [list, setList] = useState(true);
+  const [queries, setQueries] = useState<Record<string, string>>({});
+  const offsets = useRef(new Map<string, number>());
   const selecting = false;
   const
     [info, setInfo] = useState<MapItem | "container" | null>(null),
@@ -202,6 +208,24 @@ function Workspace() {
   const v2Selection = v2MapLevel(level);
   const v2Info = info && info !== "container" ? v2MapItem(info) : null;
   const progress = level?.items.length ? level.containerSummary.progress : null;
+  const key = level?.levelKey ?? "";
+  const restoreScroll = useCallback((el: HTMLDivElement | null) => {
+    if (el) el.scrollTop = offsets.current.get(key) ?? 0;
+  }, [key]);
+  const searchable = (level?.items.length ?? 0) > 4;
+  const query = searchable ? queries[key] ?? "" : "";
+  const term = normalizeSearchText(query.trim());
+  const items = level?.items ?? [];
+  const matches = term ? items.filter(item => normalizeSearchText(item.title).includes(term)) : items;
+  const routes = items.flatMap(item => {
+    const route = v2MapItem(item);
+    return (v2MapGroup(item) ?? (route ? [route] : [])).map(meta => ({ ...meta, item }));
+  });
+  const available = routes.filter(({ state }) => state && state.availability !== "maintenance" && state.nextAction.kind !== "none");
+  const active = available.find(({ state }) => state?.nextAction.kind === "resume") ?? available[0];
+  const ongoing = items.find(item => !v2MapItem(item) && item.availability === "available" && item.progress.status === "in_progress");
+  const featured = active?.item ?? ongoing;
+  const next = active?.state?.nextAction;
   const progressLabel = progress && progress.percentage !== null ? (
     <span className={styles.levelStatus}>
       <span className={styles.levelProgress} aria-hidden="true"><span style={{ width: `${progress.percentage}%` }} /></span>
@@ -318,7 +342,7 @@ function Workspace() {
     </aside>
   ) : null;
   return (
-    <section className={styles.workspace} ref={root} aria-label="Mapa de aprendizaje">
+    <section className={styles.workspace} data-catalog={list} ref={root} aria-label={list ? "Aprendizaje guiado" : "Mapa de aprendizaje"}>
       <div
         data-map-background
         style={{
@@ -333,7 +357,7 @@ function Workspace() {
             {level?.route.nodeId ? (
               <button
                 className={`${styles.iconButton} ${styles.backButton}`}
-                aria-label="Atrás en el mapa"
+                aria-label={list ? "Volver" : "Atrás en el mapa"}
                 onClick={backToParent}
               >
                 <ArrowLeft size={20} />
@@ -341,9 +365,9 @@ function Workspace() {
             ) : null}
             <div className={styles.headerText}>
               <h1 ref={heading} tabIndex={-1}>
-                {level?.containerSummary.title ?? "Mi mapa de aprendizaje"}
+                {list && !level?.route.nodeId ? "Mis rutas" : level?.containerSummary.title ?? "Mi mapa de aprendizaje"}
               </h1>
-              {!level?.route.nodeId ? progressLabel : null}
+              {!level?.route.nodeId && (!list || !featured) ? progressLabel : null}
             </div>
           </div>
           <div className={styles.headerActions}>
@@ -359,7 +383,7 @@ function Workspace() {
         {level?.route.nodeId ? <div className={styles.navigationLine}>
           <nav className={styles.breadcrumbs} aria-label="Ruta del mapa">
             {level.ancestry.slice(0, -1).map((ancestor, index) => <span key={index}>
-              <button onClick={() => { setInfo(null); navigate(ancestor.route); }}>{ancestor.route.nodeId ? ancestor.title : "Mi mapa"}</button>
+              <button onClick={() => { setInfo(null); navigate(ancestor.route); }}>{ancestor.route.nodeId ? ancestor.title : list ? "Mis rutas" : "Mi mapa"}</button>
               {index < level.ancestry.length - 2 ? <CaretRight size={12} aria-hidden="true" /> : null}
             </span>)}
           </nav>
@@ -379,7 +403,7 @@ function Workspace() {
               className={styles.button}
               onClick={() => navigate(ROOT_MAP_ROUTE)}
             >
-              Ir a mi mapa
+              Ver mis rutas
             </button>
           </div>
         ) : null}
@@ -420,29 +444,60 @@ function Workspace() {
         ) : null}
         <div className={styles.body}>
           {!level ? (
-            loading && <div className={styles.empty}><h2>Preparando tu mapa</h2></div>
+            loading && <div className={styles.empty}><h2>Cargando rutas…</h2></div>
           ) : !level.items.length ? (
             <div className={styles.empty}>
               <MedicalMapIcon iconKey="folder" size={56} />
               <h2>No hay rutas disponibles</h2>
             </div>
           ) : list ? (
-            <div className={styles.list}>
-              {level.items.map((item) => (
-                <LearningMapItem
-                  key={item.occurrenceId}
-                  data={{
-                    item,
-                    iconColor: iconColors[item.occurrenceId],
-                    selected: selected.includes(item.occurrenceId),
-                    selecting,
-                    organizing: false,
-                    onOpen: open,
-                    onAction: action,
-                    onPrefetch: intention,
-                  }}
-                />
-              ))}
+            <div className={styles.catalog} key={key}
+              ref={restoreScroll}
+              onScroll={event => offsets.current.set(key, event.currentTarget.scrollTop)}>
+              <div className={styles.collection}>
+                {!term && featured && !v2Selection && !level.selectedLesson ? (
+                  <div className={styles.feature}>
+                    <div>
+                      <strong>{active ? active.card.title : featured.title}</strong>
+                      {active?.state ? <span>{active.state.completedActivities} de {active.state.plannedRequiredActivities} actividades obligatorias</span>
+                        : featured.progress.percentage !== null ? <span>{featured.progress.percentage} % de avance</span> : null}
+                      {active ? <Link prefetch={false} href={routeHref(active.card.slug, active.state?.nextActionContext?.unitKey ?? undefined, buildMapHref(level.route))}>
+                        {next?.kind === "resume" ? "Retomar sesión" : actionLabel(next ?? null)} <ArrowRight aria-hidden size={18} />
+                      </Link> : <button onClick={() => open(featured)}>Continuar <ArrowRight aria-hidden size={18} /></button>}
+                    </div>
+                    <MedicalMapIcon iconKey={featured.iconKey} size={88} />
+                  </div>
+                ) : null}
+                {v2Selection?.path && !panel ? (
+                  <div className={styles.routeStart}>
+                    <Link href={routeHref(v2Selection.card.slug, undefined, buildMapHref(level.route))}>Ver ruta completa <ArrowRight size={16} aria-hidden /></Link>
+                    <RouteAction path={v2Selection.path} state={v2Selection.state} returnTo={buildMapHref(level.route)} showReason={false} />
+                  </div>
+                ) : null}
+                {searchable ? <label className={styles.search}>
+                  <MagnifyingGlass size={20} aria-hidden />
+                  <input type="search" aria-label="Buscar en la lista" placeholder={level.levelKey.startsWith("block:") ? "Buscar unidad" : items.every(item => item.kind === "node") ? "Buscar materia" : "Buscar en la lista"}
+                    value={query} onChange={event => setQueries({ ...queries, [key]: event.target.value })} />
+                </label> : null}
+                {!matches.length ? <p role="status">Sin resultados. <button className={styles.button} onClick={() => setQueries({ ...queries, [key]: "" })}>Limpiar búsqueda</button></p> : null}
+                <div className={styles.list}>
+                  {matches.map((item) => (
+                    <LearningMapItem
+                      key={item.occurrenceId}
+                      data={{
+                        item,
+                        iconColor: iconColors[item.occurrenceId],
+                        selected: selected.includes(item.occurrenceId),
+                        selecting,
+                        organizing: false,
+                        onOpen: open,
+                        onAction: action,
+                        onPrefetch: intention,
+                      }}
+                    />
+                  ))}
+                </div>
+              </div>
             </div>
           ) : (
             <Canvas

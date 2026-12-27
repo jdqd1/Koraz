@@ -149,10 +149,10 @@ test("T037 V01/V03/V04 admin and learner viewport gallery, 200 percent zoom", as
   for (const [label, url] of [["map", "/aprendizaje/mapa"],
     ["review-empty", "/aprendizaje/repaso?motor=guided-v2&ruta=t035-small"]] as const) {
     await page.goto(url); await expect(page.locator("main").first()).toBeVisible();
-    if (label === "map") await expect(page.getByRole("button", { name: "Vista de lista", exact: true })).toBeVisible();
+    if (label === "map") await expect(page.getByRole("button", { name: "Vista de mapa", exact: true })).toBeVisible();
     await capture(page, info, label);
-    if (label === "map") { await keyboard(page.getByRole("button", { name: "Vista de lista", exact: true }));
-      await capture(page, info, "map-list"); }
+    if (label === "map") { await keyboard(page.getByRole("button", { name: "Vista de mapa", exact: true }));
+      await capture(page, info, "map-diagram"); }
   }
   await launch(page, enrollmentId, "study-1");
   await page.evaluate(() => { document.documentElement.style.zoom = "2"; });
@@ -377,6 +377,7 @@ test("T037 V01 stable map geometry and connections", async ({ page }, info) => {
   const expectedRoutes = editorialPublished ? 3 : 2;
   await page.request.post(api + `/__test/map/${name}`, { data: {} });
   await page.goto("/aprendizaje/mapa");
+  await page.getByRole("button", { name: "Vista de mapa", exact: true }).click();
   const folder = page.getByRole("button", { name: "Abrir Tema T035", exact: true });
   await expect(folder).toBeVisible(); await expect(page.locator(".react-flow__node")).toHaveCount(2);
   await expect(page.locator(".react-flow__edge-path")).toHaveCount(1);

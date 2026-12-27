@@ -1,8 +1,8 @@
 "use client";
 
 import { conceptName, type LearningPathDetail, type LearningPathStatus, type V2EditorPathSummary } from "@cediah/contracts";
-import { DotsThree, MagnifyingGlass, Plus } from "@phosphor-icons/react";
-import Link from "next/link";
+import { CaretDown, DotsThree, MagnifyingGlass, Path, Plus, SpinnerGap } from "@phosphor-icons/react";
+import Link, { useLinkStatus } from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { editorApi } from "./editor-api";
@@ -21,6 +21,12 @@ const dateFormat = new Intl.DateTimeFormat("es-VE", { day: "numeric", month: "sh
 const actions = { archive: "Archivar", restore: "Desarchivar", trash: "Eliminar", recover: "Recuperar" };
 type Action = keyof typeof actions;
 type Row = V2EditorPathSummary & { legacy?: LearningPathDetail };
+
+function OpeningRoute({ label }: { label?: string }) {
+  const { pending } = useLinkStatus();
+  if (!pending) return label ?? null;
+  return <span className={ui.opening} role="status"><SpinnerGap size={18} aria-hidden />Abriendo ruta…</span>;
+}
 
 function legacyRow(path: LearningPathDetail): Row {
   return { pathId: path.id, versionId: path.version.id, editVersion: path.version.editVersion,
@@ -116,23 +122,31 @@ export function LearningPathsEditorIndex({ canArchive = false, paths, v2Paths = 
       notify("No se pudo duplicar la ruta. Revisa sus recursos y permisos.");
     } finally { lock(false); }
   }
-  return <main className={styles.editor} data-editor-surface>
+  return <section className={styles.editor} data-editor-surface onKeyDown={event => {
+    if (event.key !== "Escape") return;
+    const menu = (event.target as HTMLElement).closest("details[open]");
+    menu?.removeAttribute("open");
+    menu?.querySelector("summary")?.focus();
+  }}>
     <header className={ui.top}><h1>Rutas de aprendizaje</h1>
+      <div className={ui.create}>
       <Link className={styles.primaryAction} href={modern ? "/panel/rutas/nueva?mode=v2" : "/panel/rutas/nueva"}><Plus size={18} /> Crear ruta</Link>
+      <details className={ui.menu} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false; }}>
+        <summary aria-label="Más opciones de creación"><CaretDown size={16} weight="bold" aria-hidden /></summary>
+        <div><Link href="/panel/rutas/nueva?mode=import">Importar ruta</Link>
+          {modern && <Link href="/panel/rutas/nueva">Crear con materiales</Link>}</div>
+      </details>
+      </div>
     </header>
+    <div className={ui.catalog}>
     <div className={ui.filters}>
       <label className={ui.search}><MagnifyingGlass size={18} /><input type="search" aria-label="Buscar rutas" placeholder="Buscar por ruta o tema" value={query} onChange={event => search(event.target.value)} /></label>
       <select aria-label="Filtrar por estado" value={status} onChange={event => filter(event.target.value)}><option value="all">Estado</option>
         {Object.entries(labels).map(([key, title]) => <option key={key} value={key}>{title}</option>)}<option value="trash">Papelera</option></select>
       <select aria-label="Ordenar por" value={sort} onChange={event => order(event.target.value)}><option value="updated">Recientes</option><option value="title">Nombre</option><option value="topic">Tema</option></select>
-      <details className={ui.menu} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false; }}>
-        <summary aria-label="Más opciones de creación"><DotsThree size={24} weight="bold" /></summary>
-        <div><Link href="/panel/rutas/nueva?mode=import">Importar ruta</Link>
-          {modern && <Link href="/panel/rutas/nueva">Crear con materiales</Link>}</div>
-      </details>
     </div>
-    {message && <p role="status">{message}</p>}
-    {v2Unavailable && <p role="status">No pudimos cargar todas tus rutas. Actualiza la página para volver a intentarlo.</p>}
+    {message && <p className={ui.feedback} role="status">{message}</p>}
+    {v2Unavailable && <p className={ui.feedback} role="status">No pudimos cargar todas tus rutas. Actualiza la página para volver a intentarlo.</p>}
     {!visible.length ? <p className={styles.emptyState}>{rows.length ? "No hay rutas con estos filtros." : "Aún no hay rutas"}</p> :
     <ul className={ui.list}>{visible.map(row => {
       const href = "/panel/rutas/" + row.pathId;
@@ -140,31 +154,35 @@ export function LearningPathsEditorIndex({ canArchive = false, paths, v2Paths = 
         ...canArchive ? [row.archivedAt ? "restore" as const : "archive" as const] : [], "trash"];
       const editable = canArchive || (row.versionNumber === 1 && row.status !== "published");
       return <li className={ui.row} key={row.pathId}>
-        <Link href={href} prefetch={false} className={ui.name}><strong>{row.title}</strong>
+        <Link href={href} prefetch={false} className={ui.name}>
+          <span className={ui.icon}><Path size={23} aria-hidden /></span>
+          <span className={ui.details}><strong>{row.title}</strong>
+          <OpeningRoute />
           <small>{row.topicTitle} · {row.objectiveCount == null ? row.unitCount + " unidades" :
-            row.objectiveCount + (row.objectiveCount === 1 ? " objetivo" : " objetivos") + " · " + row.activityCount + (row.activityCount === 1 ? " actividad" : " actividades")}</small></Link>
+            row.objectiveCount + (row.objectiveCount === 1 ? " objetivo" : " objetivos") + " · " + row.activityCount + (row.activityCount === 1 ? " actividad" : " actividades")}</small></span></Link>
         {row.updatedAt && <time className={ui.date} dateTime={row.updatedAt}>{dateFormat.format(new Date(row.updatedAt))}</time>}
-        <span className={ui.status} data-live={row.status === "published" && !row.archivedAt}>{row.trashedAt ? "Papelera" : row.archivedAt ? "Archivada" : row.status === "draft" && row.versionNumber > 1 ? "Borrador de ruta publicada" : labels[row.status]}</span>
-        <details className={ui.menu} onKeyDown={event => { if (event.key === "Escape") { event.currentTarget.open = false; event.currentTarget.querySelector("summary")?.focus(); } }}
+        <span className={ui.status} data-state={row.trashedAt || row.archivedAt ? undefined : row.status}>{row.trashedAt ? "Papelera" : row.archivedAt ? "Archivada" : row.status === "draft" && row.versionNumber > 1 ? "Borrador de ruta publicada" : labels[row.status]}</span>
+        <details className={ui.menu}
           onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false; }}>
           <summary aria-label={"Acciones de " + row.title}><DotsThree size={24} weight="bold" /></summary>
           <div>
             {!row.trashedAt && <>{row.status === "published" && row.editVersion ?
                 <button type="button" disabled={busy} onClick={() => void editPublished(row)}>Editar ruta</button> :
-                <Link href={href}>Editar ruta</Link>}
-              {row.legacy ? <RoutePreview draft={editorDraftFromDetail(row.legacy)} /> : <Link href={href + "?view=preview"}>Vista previa</Link>}
+                <Link href={href}><OpeningRoute label="Editar ruta" /></Link>}
+              {row.legacy ? <RoutePreview draft={editorDraftFromDetail(row.legacy)} /> : <Link href={href + "?view=preview"}><OpeningRoute label="Vista previa" /></Link>}
               <button type="button" disabled={busy} onClick={() => void duplicate(row)}>Duplicar</button>
-              {!row.legacy && <Link href={href + "?view=review"}>Revisar y publicar</Link>}</>}
+              {!row.legacy && <Link href={href + "?view=review"}><OpeningRoute label="Revisar y publicar" /></Link>}</>}
             {available.map(action => <button key={action} type="button" aria-label={actions[action] + " ruta " + row.title}
               disabled={!editable || busy || !row.versionId} onClick={event => { trigger.current = event.currentTarget.closest("details")?.querySelector("summary") ?? event.currentTarget; confirm({ row, action }); }}>{actions[action]}</button>)}
           </div>
         </details>
       </li>;
     })}</ul>}
+    </div>
     <EditorAlertDialog open={!!target} returnFocusRef={trigger} onOpenChange={open => { if (!open && !busy) confirm(null); }}
       title={target ? actions[target.action] + " «" + target.row.title + "»" : "Cambiar estado"}
       description={target?.action === "trash" ? "Podrás recuperar la ruta desde la papelera. Las versiones y el progreso se conservan." :
         target?.action === "restore" ? "Si tiene una versión publicada, volverá a estar disponible." : "La ruta quedará archivada. Se conservan las inscripciones y el progreso."}
       confirmLabel={busy ? "Guardando…" : target ? actions[target.action] : "Continuar"} onConfirm={() => void organize()} />
-  </main>;
+  </section>;
 }

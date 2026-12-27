@@ -11,6 +11,7 @@ test("renders a bounded canvas, scrolls without changing levels and measures war
   );
   test.setTimeout(90_000);
   await page.goto("/visual-fixtures/mapa?estado=large");
+  await page.getByRole("button", { name: "Vista de mapa", exact: true }).click();
   await expect(page.locator(".react-flow__node").first()).toBeVisible();
   expect(await page.locator(".react-flow__node").count()).toBeLessThan(200);
   const canvas = page.getByRole("region", { name: "Mapa del nivel Mi mapa de aprendizaje" });
@@ -24,6 +25,7 @@ test("renders a bounded canvas, scrolls without changing levels and measures war
     .click();
   await expect(page.getByRole("article")).toHaveCount(200);
   await page.goto("/visual-fixtures/mapa");
+  await page.getByRole("button", { name: "Vista de mapa", exact: true }).click();
   // Both synthetic datasets reuse a map ID; discard the 200-item encuadre explicitly.
   await page
     .getByRole("button", { name: "Ajustar vista", exact: true })

@@ -14,7 +14,7 @@ export default async function LearningMapPage() {
     notFound();
   return (
     <AppShell activeKey="learning" headerTitle="Aprendizaje guiado" guidedLearningEnabled mainClassName="learning-map-main">
-      <Suspense fallback={<p>Preparando mapa…</p>}>
+      <Suspense fallback={<p>Cargando rutas…</p>}>
         <LearningMapWorkspace account={current.user.id} />
       </Suspense>
     </AppShell>

@@ -16,7 +16,7 @@ test("card colors persist locally without a views panel", async ({ page }, testI
   await expect(page.getByRole("complementary", { name: "Resumen de aprendizaje" })).toHaveCount(0);
   if (testInfo.project.name === "desktop") {
     await page.setViewportSize({ width: 1024, height: 900 });
-    await expect(page.locator('[data-mobile="false"]')).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Mis rutas" })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   }
   await page.screenshot({ path: testInfo.outputPath("routes.png"), fullPage: true });
@@ -31,6 +31,7 @@ test("card colors persist locally without a views panel", async ({ page }, testI
 });
 test("large levels scroll inside a horizontal map on desktop and mobile", async ({ page }) => {
   await page.goto(`${root}?estado=large`);
+  await page.getByRole("button", { name: "Vista de mapa", exact: true }).click();
   const cards = page.locator(".react-flow__node article[data-kind]");
   await expect(cards.first()).toBeVisible();
   expect(await cards.count()).toBeLessThan(200);
@@ -45,6 +46,7 @@ test("large levels scroll inside a horizontal map on desktop and mobile", async 
 
 test("one level at a time keeps its incoming line and a centered origin", async ({ page }) => {
   await page.goto(root);
+  await page.getByRole("button", { name: "Vista de mapa", exact: true }).click();
   await expect(page.locator(".react-flow__node-origin")).toHaveCount(1);
   await expect(page.locator(".react-flow__edge-connection")).toHaveCount(6);
   await expect(page.getByLabel("Conexión con el nivel anterior")).toHaveCount(0);
@@ -79,6 +81,7 @@ test("horizontal branches meet the source and card sides after resizing, scrolli
   test.setTimeout(90_000);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(`${root}?node=${node}&item=${block}`);
+  await page.getByRole("button", { name: "Vista de mapa", exact: true }).click();
   await expect(page.locator('[data-phase="idle"]')).toBeVisible();
   const checkEndpoints = async () => {
     await expect.poll(() => page.locator(".react-flow__edge-connection path").evaluateAll((paths) => {
@@ -115,6 +118,7 @@ test("horizontal branches meet the source and card sides after resizing, scrolli
 });
 test("prefetched or slow level navigation updates the URL immediately and settles the diagram", async ({ page }) => {
   await page.goto(`${root}?estado=slow`);
+  await page.getByRole("button", { name: "Vista de mapa", exact: true }).click();
   await expect(page.getByRole("button", { name: "Abrir Anatomía" })).toBeVisible();
   await page.getByRole("button", { name: "Abrir Anatomía" }).click();
   await expect(page).toHaveURL(/node=/, { timeout: 500 });
@@ -123,6 +127,7 @@ test("prefetched or slow level navigation updates the URL immediately and settle
 });
 test("opening unit activities leaves the map still", async ({ page }) => {
   await page.goto(`${root}?node=${node}&item=${block}`);
+  await page.getByRole("button", { name: "Vista de mapa", exact: true }).click();
   await expect(page.getByRole("button", { name: "Abrir Corazón", exact: true })).toBeVisible();
   await expect(page.locator('[data-phase="idle"]')).toBeVisible();
   await page.getByRole("button", { name: "Abrir Corazón", exact: true }).click();
@@ -147,7 +152,7 @@ test("six visual states and responsive widths remain readable", async ({
     await page.goto(`${root}?${query}`);
     await expect(
       page.getByRole("button", {
-        name: "Vista de lista",
+        name: "Vista de mapa",
         exact: true,
         includeHidden: true,
       }),
@@ -155,7 +160,7 @@ test("six visual states and responsive widths remain readable", async ({
     await expect(page.locator(".app-topbar")).toBeVisible();
     await expect(page.locator(".app-sidebar")).toBeAttached();
     await expect(page.getByText("Posiciones guardadas", { exact: true })).toHaveCount(0);
-    await expect(page.locator(".react-flow__node").first()).toBeAttached();
+    await expect(page.locator("article").first()).toBeAttached();
     await page.screenshot({
       path: testInfo.outputPath(`${name}.png`),
       fullPage: true,
@@ -169,6 +174,7 @@ test("six visual states and responsive widths remain readable", async ({
   for (const width of [320, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(`${root}?estado=long`);
+    await page.getByRole("button", { name: "Vista de mapa", exact: true }).click();
     await expect(page.locator(".react-flow__node").first()).toBeVisible();
     const cards = await page
       .locator(".react-flow__node article")
@@ -228,10 +234,6 @@ test("hierarchy, deep links, back/forward and lesson panel", async ({
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(root);
-  if (isMobile)
-    await page
-      .getByRole("button", { name: "Vista de lista", exact: true })
-      .click();
   await expect(
     page.getByRole("button", { name: "Abrir Anatomía", exact: true }),
   ).toBeVisible();
@@ -270,7 +272,7 @@ test("hierarchy, deep links, back/forward and lesson panel", async ({
     .click();
   await expect(page).not.toHaveURL(/unit=/);
   await page
-    .getByRole("button", { name: "Atrás en el mapa", exact: true })
+    .getByRole("button", { name: "Volver", exact: true })
     .click();
   await expect(
     page.getByRole("heading", { name: "Anatomía", exact: true }),
@@ -290,12 +292,6 @@ test("icon-only list control aligns right and list reflows", async ({
 }, testInfo) => {
   await page.goto(`${root}?node=${node}&item=${block}`);
   await expect(page.getByRole("button", { name: "Abrir Corazón", exact: true })).toBeVisible();
-  await page
-    .getByRole("button", { name: "Vista de lista", exact: true })
-    .click();
-  await expect(
-    page.getByRole("button", { name: "Abrir Corazón", exact: true }),
-  ).toBeVisible();
   const list = page.getByRole("button", { name: "Vista de mapa" });
   await expect(list).toBeVisible();
   await expect(list).toHaveText("");
@@ -319,6 +315,7 @@ test("manual zoom keeps hierarchy and reduced motion stays usable", async ({
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(root);
+  await page.getByRole("button", { name: "Vista de mapa", exact: true }).click();
   await expect(page.getByRole("button", { name: "Abrir Anatomía", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Restablecer zoom al 100 %" }).click();
   await expect(

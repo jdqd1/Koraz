@@ -6,7 +6,13 @@ En [Inicio](src/components/dashboard-screen.tsx), el estudiante puede retomar la
 
 [Mis rutas](src/components/learning/learning-dashboard-routes.tsx) conserva los destinos, actividades y progreso del servidor. El acceso al repaso distingue una cuenta de cero de un dato no disponible. Las secciones de aprendizaje dependen de la función habilitada para la sesión.
 
-## Mapa de aprendizaje guiado
+## Mis rutas
+
+La [entrada de aprendizaje](src/components/learning/map/learning-map-workspace.tsx) abre el catálogo. Se prioriza una sesión pendiente de retomar y después la primera ruta con acción disponible en el orden que devuelve el servicio. El acceso destacado lleva a la ruta y a la unidad cuando se conoce. En los niveles clásicos abre el contenido en curso. Repasos permanece en la cabecera. Se conserva el mapa como vista opcional.
+
+El 27 de diciembre de 2026 se aplicó el criterio de [Carbon, Accordion, When not to use](https://carbondesignsystem.com/components/accordion/usage/) (revisión 8d9c1b6). Las opciones del nivel están visibles sin desplegar grupos. La lista usa una columna hasta que dispone de 700 px para dos. Con más de cuatro elementos se puede buscar por título dentro del nivel. Verificar en [Playwright](tests/e2e/learning-map-navigation.spec.ts) las búsquedas sin tildes, el regreso al filtro, el acceso directo a una ruta agrupada y los datos de progreso ausentes.
+
+## Mapa opcional de aprendizaje guiado
 
 El [mapa](src/components/learning/map/learning-map-workspace.tsx) muestra un nivel por vez. Cada rama lleva a un tema, una ruta o una unidad. La tarjeta abre el contenido y el botón de opciones permite consultar información o cambiar el color. Si solo se conoce la cantidad de rutas, se muestra esa cantidad. Una barra vacía se reserva para un avance confirmado del 0 %. Las actividades completadas y los objetivos por reforzar pueden coexistir.
 
@@ -50,3 +56,9 @@ En la [prueba del editor](tests/e2e/route-editor-v2-usability.spec.ts), comproba
 El 27 de diciembre de 2026 se adoptó la interacción de [acordeón de Fluent](https://github.com/microsoft/fluentui/blob/master/packages/react-components/react-accordion/stories/src/Accordion/AccordionDescription.md) para los grupos laterales. En Koraz se permite un solo grupo abierto. Comprobar que al colapsar el panel los iconos conservan su posición horizontal durante toda la transición.
 
 En el [lector](src/components/content-detail-screen.tsx), la cabecera incluye búsqueda e Inicio. Al bajar desaparece y al subir vuelve. El foco en la cabecera la mantiene visible. El control de la barra lateral permanece en la propia barra. Probar ambas direcciones en [escritorio y móvil](tests/e2e/publishing-guide.spec.ts).
+
+## Administración de rutas
+
+El 27 de diciembre de 2026 se agruparon búsqueda, estado y orden en el [listado](src/components/learning/editor/learning-paths-editor-index.tsx), siguiendo la sección Toolbar de [Carbon Data table](https://carbondesignsystem.com/components/data-table/usage/) (024d1f2). La creación y la importación comparten cabecera. Hasta 700 px de ancho disponible, el estado y la fecha pasan debajo del nombre.
+
+Mientras Next.js prepara la navegación, la fila conserva su altura y muestra el aviso de [carga en línea](https://carbondesignsystem.com/components/inline-loading/usage/) (Overview, 1b0ddf2). Con movimiento reducido se conserva el texto sin giro. La [prueba del índice](tests/e2e/route-editor.spec.ts) mantiene pendiente la navegación con teclado y comprueba el aviso y la altura en móvil y escritorio.

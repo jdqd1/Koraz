@@ -68,13 +68,27 @@ async function auditEditor(page: Page, testInfo: TestInfo, state: string) {
 }
 
 test.describe("editor cotidiano con transporte fixture en memoria", () => {
+  test("el índice indica qué ruta se está abriendo", async ({ page }) => {
+    await page.goto("/visual-fixtures/editor-rutas?estado=legacy&vista=indice");
+    const link = page.locator("[data-editor-surface] li a").first();
+    const height = (await link.boundingBox())?.height;
+    // Keep navigation pending until Playwright closes this isolated page.
+    await page.route("**/panel/rutas/**", () => {});
+    await link.press("Enter");
+    await expect(link.getByRole("status")).toHaveText("Abriendo ruta…");
+    expect((await link.boundingBox())?.height).toBe(height);
+  });
+
   test("desarchiva una ruta desde el índice y recupera su estado publicado", async ({ page }) => {
     await page.goto("/visual-fixtures/editor-rutas?estado=archived&vista=indice");
-    await expect(page.getByText("Archivada", { exact: true })).toBeVisible();
+    const actions = page.locator("[data-editor-surface] li summary");
+    await expect(page.locator("[data-editor-surface] li").getByText("Archivada", { exact: true })).toBeVisible();
+    await actions.click();
     await page.getByRole("button", { name: /Desarchivar ruta/ }).click();
-    await expect(page.getByRole("alertdialog")).toContainText("última versión publicada");
-    await page.getByRole("alertdialog").getByRole("button", { name: "Desarchivar ruta" }).click();
-    await expect(page.getByText("Publicada", { exact: true })).toBeVisible();
+    await expect(page.getByRole("alertdialog")).toContainText("una versión publicada");
+    await page.getByRole("alertdialog").getByRole("button", { name: "Desarchivar" }).click();
+    await expect(page.locator("[data-editor-surface] li").getByText("Publicada", { exact: true })).toBeVisible();
+    await actions.click();
     await expect(page.getByRole("button", { name: /Archivar ruta/ })).toBeVisible();
   });
 
@@ -82,14 +96,17 @@ test.describe("editor cotidiano con transporte fixture en memoria", () => {
     await page.goto("/visual-fixtures/editor-rutas?estado=legacy&vista=indice");
     await expect(page.getByRole("heading", { name: "Rutas de aprendizaje" })).toBeVisible();
     await expect(page.getByText("Borrador de ruta publicada", { exact: true })).toBeVisible();
+    const actions = page.locator("[data-editor-surface] li summary");
+    await actions.click();
     await expect(page.getByRole("button", { name: /Archivar ruta/ })).toBeVisible();
     await expect(page.getByRole("button", { name: /Eliminar ruta/ })).toBeVisible();
     await page.getByRole("button", { name: /Eliminar ruta/ }).click();
-    await expect(page.getByRole("alertdialog")).toContainText("progreso de los usuarios");
+    await expect(page.getByRole("alertdialog")).toContainText("progreso se conservan");
     await page.getByRole("button", { name: "Cancelar" }).click();
+    await actions.click();
     await page.getByRole("button", { name: /Eliminar ruta/ }).click();
-    await page.getByRole("alertdialog").getByRole("button", { name: "Eliminar ruta" }).click();
-    await expect(page.getByText("Aún no hay rutas")).toBeVisible();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Eliminar" }).click();
+    await expect(page.getByText("No hay rutas con estos filtros.")).toBeVisible();
   });
 
   test("crea la ruta nominal y respeta guardar → validar → enviar", async ({ page }) => {
@@ -340,7 +357,7 @@ test.describe("editor cotidiano con transporte fixture en memoria", () => {
     await expect(page.getByText("Borrador al día", { exact: true })).toBeVisible();
     await selectSection(page, "Revisión");
     await expect(page.getByRole("button", { name: "Enviar a revisión" })).toHaveCount(0);
-    await page.getByRole("button", { name: "Desarchivar ruta" }).click();
+    await page.getByRole("button", { name: "Desarchivar" }).click();
     await expect(page.getByRole("button", { name: "Enviar a revisión" })).toBeVisible();
   });
 

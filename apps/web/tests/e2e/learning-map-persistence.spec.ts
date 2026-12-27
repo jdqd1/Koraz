@@ -16,6 +16,7 @@ test.describe("disposable API/SQL persistence", () => {
   test("published routes are visible before enrollment and have no incoming root lines", async ({ page, context }) => {
     await context.addCookies([studentCookie]);
     await page.goto(map);
+    await page.getByRole("button", { name: "Vista de mapa", exact: true }).click();
     const subject = page.getByRole("button", { name: "Abrir Tema E2E", exact: true });
     await expect(subject).toBeVisible();
     await expect(page.getByLabel("Conexión con el nivel anterior")).toHaveCount(0);
@@ -74,9 +75,9 @@ test.describe("disposable API/SQL persistence", () => {
     await expect(page).toHaveURL(returnUrl);
     await expect(page.getByRole("heading", { name: "Lección E2E 1", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Cerrar lección", exact: true }).click();
-    await page.getByRole("button", { name: "Atrás en el mapa", exact: true }).click();
+    await page.getByRole("button", { name: "Volver", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Tema E2E", exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Atrás en el mapa", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Rutas de aprendizaje", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Volver", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Mis rutas", exact: true })).toBeVisible();
   });
 });
