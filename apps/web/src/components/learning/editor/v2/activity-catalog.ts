@@ -1,20 +1,20 @@
 import type { RouteActivity } from "@cediah/contracts";
 import type { ActivityPresetV2 } from "./activity-model";
 
-export const activityCatalogV2: Record<ActivityPresetV2, { purpose: string; when: string; count: number }> = {
-  study: { purpose: "Presenta una lectura, explicación o ejemplo antes de practicar.", when: "Úsala para introducir un concepto o mostrar un ejemplo resuelto. La lectura no comprueba dominio.", count: 1 },
-  single_choice: { purpose: "El estudiante elige una respuesta entre varias opciones.", when: "Úsala para distinguir conceptos y detectar errores frecuentes con una corrección objetiva.", count: 1 },
-  short_answer: { purpose: "Pide recordar una respuesta breve, sin opciones que den pistas.", when: "Úsala para nombres, términos o datos concretos. Define las variantes válidas de la respuesta.", count: 1 },
-  constructed_response: { purpose: "Pide explicar con palabras propias y comparar con una respuesta modelo.", when: "Úsala para razonamientos y explicaciones. Añade criterios y una verificación objetiva cuando el objetivo lo requiera.", count: 1 },
-  card: { purpose: "Presenta una pregunta y permite revelar su respuesta después de intentar recordarla.", when: "Úsala para recuperación y repaso. El estudiante escribe antes de ver el reverso y valorar su respuesta.", count: 1 },
-  match: { purpose: "Relaciona elementos de dos conjuntos.", when: "Úsala para asociar estructuras, funciones, términos o categorías.", count: 1 },
-  image_target: { purpose: "Pide señalar una zona o asignar etiquetas sobre una imagen.", when: "Úsala para reconocimiento visual y localización. Necesita una imagen revisada, zonas y una alternativa de texto.", count: 1 },
-  sequence: { purpose: "El estudiante ordena los pasos de un proceso.", when: "Úsala para trayectos, etapas y procedimientos donde el orden importa.", count: 1 },
-  case: { purpose: "Presenta una situación por etapas, con una pregunta en cada una.", when: "Úsala para aplicar conocimientos con información progresiva. Vincula una actividad a cada etapa.", count: 1 },
-  comparison: { purpose: "Presenta relaciones en una tabla de comparación.", when: "Úsala para contrastar características de conceptos que suelen confundirse.", count: 1 },
-  causal_map: { purpose: "Pide completar relaciones entre conceptos en forma de mapa.", when: "Úsala para conectar causas, efectos y funciones. Define las relaciones correctas en la solución.", count: 1 },
-  mechanism: { purpose: "Combina ordenar un proceso con explicar por qué ocurre.", when: "Úsala cuando recordar la secuencia y explicar el mecanismo son partes del mismo aprendizaje. Crea dos actividades vinculadas.", count: 2 },
-  error: { purpose: "Combina detectar un error con explicar cómo corregirlo.", when: "Úsala para trabajar errores frecuentes. Crea un caso y dos preguntas vinculadas.", count: 3 },
+export const activityCatalogV2: Record<ActivityPresetV2, { purpose: string; count: number }> = {
+  study: { purpose: "Introduce un concepto o muestra un ejemplo resuelto antes de que el estudiante practique.", count: 1 },
+  single_choice: { purpose: "Pide elegir entre alternativas parecidas para detectar una confusión concreta.", count: 1 },
+  short_answer: { purpose: "Comprueba si recuerda un término o dato sin pistas. Indica qué variantes aceptarás.", count: 1 },
+  constructed_response: { purpose: "Pide que explique su razonamiento y lo compare con un modelo y criterios de revisión.", count: 1 },
+  card: { purpose: "Para repasar de memoria, el estudiante escribe la respuesta, revela el modelo y se autoevalúa.", count: 1 },
+  match: { purpose: "Pide asociar elementos de dos grupos, como estructuras y funciones.", count: 1 },
+  image_target: { purpose: "Pide localizar o etiquetar estructuras en una imagen.", count: 1 },
+  sequence: { purpose: "Pide ordenar las etapas de un proceso cuando importa qué ocurre antes y qué ocurre después.", count: 1 },
+  case: { purpose: "Presenta datos por etapas y vincula una pregunta a cada una para practicar decisiones.", count: 1 },
+  comparison: { purpose: "Para contrastar conceptos parecidos, pide elegir un rasgo para cada fila de la tabla.", count: 1 },
+  causal_map: { purpose: "Pide asociar cada causa con su efecto mediante pares unidos por flechas.", count: 1 },
+  mechanism: { purpose: "Crea dos actividades para ordenar un proceso y explicar por qué un paso lleva al siguiente.", count: 2 },
+  error: { purpose: "Crea un caso con dos preguntas para identificar un error frecuente y explicar cómo corregirlo.", count: 3 },
 };
 
 export const activityPresetGroupsV2: { label: string; presets: ActivityPresetV2[] }[] = [
@@ -37,10 +37,33 @@ export function activityExampleV2(preset: ActivityPresetV2): RouteActivity[] {
     case "single_choice": return [choice];
     case "short_answer": return [{ ...base, kind: "short_answer", prompt: "¿Cómo se llama el material de preguntas con anverso y reverso?", payload: { acceptedAnswers: ["tarjeta", "flashcard"], maxChars: 100, modelAnswer: "Tarjeta o flashcard", normalization: "nfkc-lower-space" } }];
     case "card": case "constructed_response": return [constructed];
-    case "match": case "comparison": case "causal_map": return [{ ...base, kind: "match", prompt: "Relaciona cada material con su uso.", payload: { presentation: preset === "comparison" ? "comparison_table" : preset === "causal_map" ? "causal_map" : "pairs", prompts: [{ key: "guide", text: "Guía de estudio" }, { key: "card", text: "Tarjeta" }], choices: [{ key: "understand", text: "Comprender un tema" }, { key: "recall", text: "Recuperar de memoria" }], correctByPrompt: { guide: "understand", card: "recall" }, allowReuse: false, edges: [] } }];
-    case "image_target": return [{ ...base, kind: "image_target", representation: "image", prompt: "Señala una zona sobre la imagen de ejemplo.", payload: { assetKey: "example-image", mode: "hotspot", targets: [{ key: "zone", prompt: "Señala una zona", polygon: [], label: "" }], labels: [], correctLabelByTarget: {}, accessibleAlternativeKey: choice.key, masking: "no_labels" } }];
+    case "causal_map": return [{ ...base, kind: "match", prompt: "Relaciona cada acción con su efecto.", payload: { presentation: "causal_map",
+      prompts: [{ key: "hide", text: "Ocultar la respuesta" }, { key: "check", text: "Comparar con el modelo" }],
+      choices: [{ key: "gaps", text: "Detectar omisiones" }, { key: "recall", text: "Recordar sin pistas" }],
+      correctByPrompt: { hide: "recall", check: "gaps" }, allowReuse: false, edges: [] } }];
+    case "comparison": return [{ ...base, kind: "match", prompt: "¿Qué distingue a estas dos preguntas?", payload: { presentation: "comparison_table",
+      prompts: [{ key: "short", text: "Respuesta breve" }, { key: "choice", text: "Elección única" }],
+      choices: [{ key: "choose", text: "Se elige una opción" }, { key: "write", text: "Se escribe sin opciones" }],
+      correctByPrompt: { short: "write", choice: "choose" }, allowReuse: false, edges: [] } }];
+    case "match": return [{ ...base, kind: "match", prompt: "Relaciona cada material con su uso.", payload: { presentation: "pairs", prompts: [{ key: "guide", text: "Guía de estudio" }, { key: "card", text: "Tarjeta" }], choices: [{ key: "understand", text: "Comprender un tema" }, { key: "recall", text: "Recuperar de memoria" }], correctByPrompt: { guide: "understand", card: "recall" }, allowReuse: false, edges: [] } }];
+    case "image_target": return [{ ...base, kind: "image_target", representation: "image", prompt: "Señala una zona de la imagen.", payload: { assetKey: "example-image", mode: "hotspot", targets: [{ key: "zone", prompt: "Señala una zona", polygon: [], label: "" }], labels: [], correctLabelByTarget: {}, accessibleAlternativeKey: choice.key, masking: "no_labels" } }];
     case "sequence": return [sequence];
-    case "mechanism": return [sequence, constructed];
-    case "case": case "error": return [{ ...base, kind: "case", representation: "case", prompt: preset === "error" ? "Detecta el error y propón una corrección." : "Ayuda a organizar una sesión de estudio.", payload: { stages: [{ key: "first", narrative: "Una estudiante vuelve a leer la guía y siente que recuerda todo, pero aún no ha intentado responder sin verla.", childActivityKey: choice.key }, { key: "second", narrative: "Ahora quiere comprobar lo que recuerda y decidir qué necesita repasar.", childActivityKey: constructed.key }] } }, choice, constructed];
+    case "mechanism": return [sequence, {
+      ...constructed, prompt: "¿Por qué conviene intentar responder antes de revisar la explicación?",
+      payload: { ...constructed.payload, modelAnswer: "Sin la explicación a la vista puedes distinguir lo que recuerdas de lo que solo reconoces al leer. Después puedes corregir lo que faltó.",
+        rubric: [{ key: "criterion", criterion: "Distingue recordar sin pistas de reconocer al leer", example: "Ver la respuesta puede dar una falsa sensación de dominio." }] },
+    }];
+    case "error": return [
+      { ...base, kind: "case", representation: "case", prompt: "Revisa el razonamiento de Ana.", payload: { stages: [
+        { key: "first", narrative: "Ana dice «Al releer la guía todo me resulta familiar, así que ya puedo explicarlo sin mirar».", childActivityKey: choice.key },
+        { key: "second", narrative: "Ana quiere comprobar si puede explicar el tema por sí sola.", childActivityKey: constructed.key },
+      ] } },
+      { ...choice, prompt: "¿En qué se equivoca?", payload: { ...choice.payload,
+        options: [{ key: "a", text: "Confunde reconocer con recordar" }, { key: "b", text: "Usa una guía para estudiar" }],
+        distractorFeedback: { b: "La guía ayuda a estudiar. La duda es qué recuerda sin mirarla." } } },
+      { ...constructed, prompt: "¿Qué le propondrías hacer y por qué?", payload: { ...constructed.payload,
+        modelAnswer: "Que cierre la guía, explique el tema de memoria y luego compare. Así descubrirá qué ideas aún necesita repasar." } },
+    ];
+    case "case": return [{ ...base, kind: "case", representation: "case", prompt: "Ayuda a organizar una sesión de estudio.", payload: { stages: [{ key: "first", narrative: "Una estudiante vuelve a leer la guía y siente que recuerda todo, pero aún no ha intentado responder sin verla.", childActivityKey: choice.key }, { key: "second", narrative: "Ahora quiere comprobar lo que recuerda y decidir qué necesita repasar.", childActivityKey: constructed.key }] } }, choice, constructed];
   }
 }

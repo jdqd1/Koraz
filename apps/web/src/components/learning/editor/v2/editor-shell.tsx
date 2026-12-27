@@ -11,6 +11,7 @@ import type { EditorV2Api } from "./editor-api";
 import { serializeEditorV2 } from "./editor-serialization";
 import { useRouteEditorV2 } from "./use-route-editor";
 import { Studio } from "./studio";
+import { planRemoval, type RemovalTarget } from "./studio-model";
 import { PreviewV2 } from "./preview";
 import ui from "./studio.module.css";
 import { RouteBasicsV2, RouteTitleV2 } from "./route-basics";
@@ -84,6 +85,11 @@ export function EditorShellV2(props: {
   const [assessmentKey, setAssessmentKey] = useState<string | null>("");
   const [showActivities, setShowActivities] = useState(false);
   const [activityKey, selectActivity] = useState("");
+  const [removal, setRemoval] = useState<RemovalTarget | null>(null);
+  const plan = removal && planRemoval(pkg, removal);
+  const onRemove = disabled ? undefined : setRemoval;
+  const removedObjectives = plan ? pkg.objectives.length - plan.next.objectives.length : 0;
+  const removedActivities = plan ? pkg.activities.length - plan.next.activities.length : 0;
   const unit = pkg.units.find(item => item.activityKeys.includes(activityKey))
     ?? pkg.units.find(item => item.key === unitKey) ?? pkg.units.at(0);
   function switchView() {
@@ -213,12 +219,39 @@ export function EditorShellV2(props: {
       </Tabs.Content>
       <Tabs.Content className={styles.panel} value="sources">
         {showActivities
-          ? <ActivityEditorV2 unit={unit} selectUnit={selectUnit} expandedUnits={expandedUnits} onSwitch={switchView}
+          ? <ActivityEditorV2 unit={unit} selectUnit={selectUnit} expandedUnits={expandedUnits} onSwitch={switchView} onRemove={onRemove}
               selectedKey={activityKey} setSelectedKey={selectActivity} setLastPreset={setLastPreset}
               draft={state.draft} disabled={disabled} onChange={editDraft} issues={errors} />
-          : <Studio unit={unit} selectUnit={selectUnit} expandedUnits={expandedUnits} onSwitch={switchView}
+          : <Studio unit={unit} selectUnit={selectUnit} expandedUnits={expandedUnits} onSwitch={switchView} onRemove={onRemove}
               active={activityKey} select={openActivity} folded={folded} fold={fold} lastPreset={lastPreset} setLastPreset={setLastPreset}
               draft={state.draft} disabled={disabled} onChange={editDraft} issues={errors} onLocate={locate} />}
+        {plan && removal && <AlertDialog.Root open onOpenChange={open => { if (!open) setRemoval(null); }}>
+          <AlertDialog.Portal>
+            <AlertDialog.Overlay className={`${styles.dialogOverlay} ${local.dialogOverlay}`} />
+            <AlertDialog.Content className={`${styles.dialog} ${local.dialog}`} data-editor-surface>
+              <AlertDialog.Title className={styles.dialogTitle}>Eliminar {removal.kind}</AlertDialog.Title>
+              <AlertDialog.Description className={styles.dialogDescription}>
+                <strong className={local.removalName}>{plan.title}</strong>
+                {plan.block ?? <>
+                  Se eliminará del borrador.
+                  {removal.kind === "unidad" && removedObjectives > 0 && ` Incluye ${removedObjectives} ${removedObjectives === 1 ? "objetivo" : "objetivos"}.`}
+                  {removal.kind !== "actividad" && removedActivities > 0 && ` También se ${removedActivities === 1 ? "eliminará 1 actividad" : `eliminarán ${removedActivities} actividades`}.`}
+                </>}
+              </AlertDialog.Description>
+              <div className={styles.dialogActions}>
+                <AlertDialog.Cancel className={styles.secondaryButton}>{plan.block ? "Entendido" : "Cancelar"}</AlertDialog.Cancel>
+                {!plan.block && <AlertDialog.Action className={styles.dangerButton} disabled={disabled} onClick={() => {
+                  editDraft({ ...state.draft, package: plan.next });
+                  if (unit && !plan.next.units.some(u => u.key === unit.key)) {
+                    selectUnit(plan.next.units[Math.min(pkg.units.indexOf(unit), plan.next.units.length - 1)]?.key ?? "");
+                  }
+                  if (!plan.next.activities.some(a => a.key === activityKey)) selectActivity("");
+                  requestAnimationFrame(() => surfaceRef.current?.querySelector<HTMLButtonElement>('[data-unit-view] [aria-pressed="true"]')?.focus());
+                }}>Confirmar eliminación</AlertDialog.Action>}
+              </div>
+            </AlertDialog.Content>
+          </AlertDialog.Portal>
+        </AlertDialog.Root>}
       </Tabs.Content>
       <Tabs.Content className={styles.panel} value="assessment"><AssessmentEditorV2 selectedKey={assessmentKey} onSelect={setAssessmentKey} draft={state.draft} disabled={disabled} onChange={editDraft} issues={errors} /></Tabs.Content>
       <Tabs.Content className={styles.panel} value="review">{showImport || editor.recoveryCandidate ? <p>Cierra la importación o resuelve la copia local para continuar la revisión.</p> : <ReviewWorkflowV2 state={state} controller={controller} canReview={props.canReview} canPublish={props.canPublish} onLocate={locate} />}</Tabs.Content>

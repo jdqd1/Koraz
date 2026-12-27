@@ -17,7 +17,6 @@ describe("activity examples and student preview", () => {
     expect(new Set(presets)).toEqual(new Set(Object.keys(activityTypesV2)));
     for (const preset of presets) {
       expect(activityCatalogV2[preset].purpose.length).toBeGreaterThan(30);
-      expect(activityCatalogV2[preset].when.length).toBeGreaterThan(30);
     }
     expect(activityCatalogV2.mechanism.count).toBe(2);
     expect(activityCatalogV2.error.count).toBe(3);
@@ -26,8 +25,8 @@ describe("activity examples and student preview", () => {
     const examples = activityExampleV2(preset);
     for (const item of examples) expect(V2PublicActivitySchema.safeParse(toV2PublicActivity(item)).success).toBe(true);
     const html = renderToStaticMarkup(<ActivityStudentPreviewV2 activity={examples[0]!} activities={examples} example />);
-    expect(html).toContain("Ejemplo interactivo");
-    expect(html).toContain("Reiniciar");
+    expect(html).not.toContain("Ejemplo interactivo");
+    expect(html).not.toContain("Reiniciar");
     expect(html).toContain(examples[0]!.prompt.replace(/&/g, "&amp;"));
     expect(html).not.toContain("Respuesta modelo");
     expect(html).not.toContain("Criterios para comparar");
@@ -43,6 +42,7 @@ describe("activity examples and student preview", () => {
     const before = JSON.stringify(pkg);
     for (const item of pkg.activities) {
       const html = renderToStaticMarkup(<ActivityStudentPreviewV2 activity={item} activities={pkg.activities} assets={pkg.assets} />);
+      expect(html).toContain("Reiniciar");
       expect(html).not.toContain("Opción correcta");
       expect(html).not.toContain("Respuesta modelo");
     }

@@ -63,7 +63,7 @@ test("the same navigator groups objectives and activities by unit", async ({ pag
   await page.getByRole("button", { name: "Cerrar selector de actividades" }).click();
   const colors = await activities.locator("svg[data-kind]").evaluateAll(items => items.map(item => getComputedStyle(item).color));
   expect(new Set(colors).size).toBeGreaterThan(1);
-  await expect(activities.locator("h3 svg[data-color]")).toHaveCount(0);
+  await expect(activities.locator("h2 svg[data-color]")).toHaveCount(0);
   const other = activities.getByRole("button", { name: /Otra unidad/ });
   await expect(other).toHaveAttribute("aria-expanded", "true");
   await other.click();
@@ -158,6 +158,55 @@ test("content and bank share the selected activity without exposing objective dr
   await noOverflow(page);
 });
 
+test("unit navigation keeps Add fixed and confirms removal of each kind of content", async ({page}) => {
+  await openEditor(page);
+  const button = (name: string) => page.getByRole("button", {name, exact:true});
+  const units = page.getByRole("complementary", {name:"Unidades"});
+  await expect(units.getByRole("heading", {name:/^(Unidades|Objetivos)\b/})).toHaveCount(0);
+  await button("Añadir unidad").click();
+  await page.getByLabel("Nombre de la unidad").fill("Unidad temporal");
+  await button("Añadir objetivo").click();
+  await page.getByLabel("Objetivo de aprendizaje", {exact:true}).fill("Objetivo temporal");
+  const remove = async (name: string) => {
+    const trigger = page.getByRole("complementary").getByRole("button", {name, exact:true}).last();
+    await trigger.focus();
+    await trigger.press("Enter");
+    await expect(page.getByRole("alertdialog")).toBeVisible();
+  };
+  await remove("Eliminar objetivo");
+  await button("Confirmar eliminación").click();
+  await expect(page.getByLabel("Objetivo de aprendizaje", {exact:true})).toHaveCount(0);
+  await button("Deshacer").click();
+  await expect(page.getByLabel("Objetivo de aprendizaje", {exact:true})).toHaveValue("Objetivo temporal");
+  await remove("Eliminar unidad");
+  await expect(page.getByRole("alertdialog")).toContainText("1 objetivo");
+  await button("Cancelar").click();
+  await expect(page.getByLabel("Nombre de la unidad")).toHaveValue("Unidad temporal");
+  await remove("Eliminar unidad");
+  await button("Confirmar eliminación").click();
+  await expect(page.getByLabel("Nombre de la unidad")).toHaveValue("Unidad de ejemplo");
+  await remove("Eliminar unidad");
+  await expect(page.getByRole("alertdialog")).toContainText("evaluaciones");
+  await button("Entendido").click();
+  await button("Actividades").click();
+  const nav = page.getByRole("complementary", {name:"Actividades por unidad"});
+  const add = nav.getByRole("button", {name:"Añadir actividad"});
+  await expect(nav.getByRole("heading", {name:/^Actividades\b/})).toHaveCount(0);
+  const before = await add.boundingBox();
+  await nav.locator("summary").last().evaluate(el => {
+    const list = el.closest("section")!.parentElement!;
+    list.scrollTop = list.scrollHeight;
+  });
+  expect(await add.boundingBox()).toEqual(before);
+  const trash = nav.getByRole("button", { name: "Eliminar actividad", exact: true });
+  await trash.first().focus();
+  await trash.first().press("Enter");
+  await button("Confirmar eliminación").click();
+  await expect(trash).toHaveCount(7);
+  await expect(nav.locator('summary[aria-label^="Estudio ·"]')).toHaveCount(0);
+  await noOverflow(page);
+});
+
 test("activity picker explains and previews every type before creating blank content", async ({ page }) => {
   await openEditor(page);
   await page.getByRole("button", { name: "Actividades", exact: true }).click();
@@ -168,8 +217,15 @@ test("activity picker explains and previews every type before creating blank con
   for (const button of await types.all()) {
     await button.click();
     await expect(button).toHaveAttribute("aria-pressed", "true");
-    await expect(dialog.getByText("Cuándo usarla", { exact: true })).toBeVisible();
-    await expect(dialog.locator("[data-student-preview]")).toBeVisible();
+    await expect(dialog.getByText(/Cuándo usarla|Ejemplo interactivo|Reiniciar/)).toHaveCount(0);
+    await expect(dialog).toHaveAccessibleDescription(/.{30}/);
+    await expect(dialog.locator(`[id="${await dialog.getAttribute("aria-describedby")}"]`)).toBeVisible();
+    const preview = dialog.locator("[data-student-preview]");
+    await expect(preview).toBeInViewport({ ratio: 1 });
+    expect(await preview.evaluate(el => {
+      const panel = el.parentElement!;
+      return panel.scrollTop === 0 && panel.scrollHeight <= panel.clientHeight + 1;
+    })).toBe(true);
   }
   await dialog.getByRole("button", { name: "Respuesta breve", exact: true }).click();
   await dialog.getByLabel("Tu respuesta", { exact: true }).fill("tarjeta");

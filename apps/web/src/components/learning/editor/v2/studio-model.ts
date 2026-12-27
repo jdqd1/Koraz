@@ -1,7 +1,7 @@
 import type { RouteActivity, RoutePackage } from "@cediah/contracts";
 import { nextLocalKeyV2 } from "./editor-model";
-import { activityDeletionBlockV2, replaceActivityV2 } from "./activity-model";
-import { deleteObjectiveV2 } from "./objectives";
+import { activityDeletionBlockV2, deleteActivityV2, replaceActivityV2 } from "./activity-model";
+import { deleteObjectiveV2, objectiveDeletionBlockV2 } from "./objectives";
 
 export function addObjective(pkg: RoutePackage, unitKey = pkg.units.at(-1)?.key) {
   const next = structuredClone(pkg);
@@ -53,14 +53,39 @@ export function copyContent(pkg: RoutePackage, owner: string, activityKey?: stri
   return next;
 }
 
-export function removeObjective(pkg: RoutePackage, key: string) {
-  const own = new Set(pkg.activities.filter(a => a.objectiveKey === key).map(a => a.key));
-  const partial = { ...pkg, objectives: pkg.objectives.filter(o => o.key !== key),
+export type RemovalTarget = { kind: "unidad" | "objetivo" | "actividad"; key: string };
+
+export function planRemoval(pkg: RoutePackage, { kind, key }: RemovalTarget) {
+  if (kind === "actividad") {
+    const item = pkg.activities.find(a => a.key === key);
+    if (!item) return null;
+    return { title: item.displayTitle || item.prompt || "Actividad sin título", block: activityDeletionBlockV2(pkg, key),
+      next: deleteActivityV2(pkg, key) };
+  }
+  const unit = kind === "unidad" ? pkg.units.find(u => u.key === key) : undefined;
+  const objective = kind === "objetivo" ? pkg.objectives.find(o => o.key === key) : undefined;
+  if (!unit && !objective) return null;
+  const title = (unit ?? objective)?.title || (unit ? "Unidad sin título" : "Objetivo sin título");
+  if (unit && pkg.assessments.some(a => a.afterUnitKey === key)) {
+    return { title, block: "Hay una evaluación programada después de esta unidad. Cambia su ubicación en Evaluación y repaso.", next: pkg };
+  }
+  const owners = new Set(unit ? pkg.objectives.filter(o => o.unitKey === key).map(o => o.key) : [key]);
+  const own = new Set(pkg.activities.filter(a => owners.has(a.objectiveKey)).map(a => a.key));
+  // References within the deleted branch disappear together. Only external ones can block it.
+  const remaining = { ...pkg, objectives: pkg.objectives.filter(o => !owners.has(o.key)),
     activities: pkg.activities.filter(a => !own.has(a.key)) };
-  if ([...own].some(id => activityDeletionBlockV2(partial, id))) return pkg;
-  const result = deleteObjectiveV2({ ...pkg, activities: partial.activities }, key);
-  if (result.objectives.length === pkg.objectives.length) return pkg;
-  return { ...result, units: result.units.map(u => ({ ...u, activityKeys: u.activityKeys.filter(id => !own.has(id)) })) };
+  for (const id of owners) {
+    const block = objectiveDeletionBlockV2(remaining, id);
+    if (block) return { title, block, next: pkg };
+  }
+  for (const id of own) {
+    const block = activityDeletionBlockV2(remaining, id);
+    if (block) return { title, block, next: pkg };
+  }
+  let next = { ...pkg, activities: remaining.activities };
+  for (const id of owners) next = deleteObjectiveV2(next, id);
+  next.units = next.units.filter(u => !unit || u.key !== key).map(u => ({ ...u, activityKeys: u.activityKeys.filter(id => !own.has(id)) }));
+  return { title, block: null, next };
 }
 
 function reorder<T>(list: T[], key: T, target: T) {

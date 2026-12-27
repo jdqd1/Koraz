@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { RoutePackageSchema } from "@cediah/contracts";
-import { addObjective, copyContent, moveContent, removeObjective } from "./studio-model";
+import { addObjective, copyContent, moveContent, planRemoval } from "./studio-model";
 import { editorV2FixturePackage } from "./editor-fixtures";
 import { addActivityV2 } from "./activity-model";
 import { prepareAssessments } from "./assessment-editor";
@@ -17,7 +17,7 @@ describe("objective authoring", () => {
     expect(moved.activities[0]!.objectiveKey).toBe(two);
     expect(moved.units[0]!.activityKeys).toHaveLength(1);
     expect(moveContent(moved, two!, one!, undefined, true).units[0]!.objectiveKeys).toEqual([two, one]);
-    expect(removeObjective(moved, two!).activities).toHaveLength(0);
+    expect(planRemoval(moved, {kind: "objetivo", key: two!})?.next.activities).toHaveLength(0);
   });
   it("copies nested references without creating independent evidence or changing existing controls", () => {
     const original = editorV2FixturePackage();
@@ -30,8 +30,31 @@ describe("objective authoring", () => {
     expect(clinical.payload.stages.map(stage => stage.childActivityKey)).toEqual([items[1]!.key, items[2]!.key]);
     expect(pkg.assessments).toEqual(original.assessments);
     expect(RoutePackageSchema.safeParse(pkg).success).toBe(true);
-    expect(removeObjective(pkg, "objective")).toBe(pkg);
-    expect(removeObjective(pkg, copy.key).activities).toEqual(original.activities);
+    expect(planRemoval(pkg, {kind: "objetivo", key: "objective"})?.next).toBe(pkg);
+    expect(planRemoval(pkg, {kind: "objetivo", key: copy.key})?.next.activities).toEqual(original.activities);
+  });
+  it("removes a complete unit atomically and preserves external dependencies", () => {
+    const pkg = editorV2FixturePackage();
+    const target = { kind: "unidad", key: "unit" } as const;
+    expect(planRemoval(pkg, target)?.next).toBe(pkg);
+    expect(planRemoval(pkg, { kind: "actividad", key: "choice" })?.next).toBe(pkg);
+    pkg.assessments = [];
+    pkg.units.push({ ...pkg.units[0]!, key: "other", objectiveKeys: [], activityKeys: [] });
+    const next = addObjective(pkg, "other");
+    const other = next.objectives[1]!;
+    other.prerequisiteKeys = ["objective"];
+    const before = structuredClone(next);
+    const result = planRemoval(next, target)!.next;
+    expect(next).toEqual(before);
+    expect(result.units.map(u => u.key)).toEqual(["other"]);
+    expect(result.objectives).toEqual([{ ...other, prerequisiteKeys: [] }]);
+    expect(result.reviewPlan.objectiveKeys).toEqual([other.key]);
+    expect(result.activities).toEqual([]);
+    const linked = addActivityV2(next, "study", other.key);
+    linked.activities.at(-1)!.alternativeActivityKey = "study";
+    expect(planRemoval(linked, target)?.next).toBe(linked);
+    const scheduled = prepareAssessments(next);
+    expect(planRemoval(scheduled, target)?.block).toContain("después de esta unidad");
   });
   it("prepares only missing controls without fabricating questions or overwriting editorial choices", () => {
     const original = editorV2FixturePackage();
