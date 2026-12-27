@@ -2,11 +2,8 @@
 
 import { useRef, useState, type DragEvent, type Dispatch, type SetStateAction } from "react";
 import { DropdownMenu } from "radix-ui";
-import { DotsThree, ArrowDown, ArrowUp, CaretDown, Copy, DotsSixVertical, Eye, Plus, Target, Trash } from "@phosphor-icons/react";
+import { DotsThree, ArrowDown, ArrowUp, CaretDown, Copy, DotsSixVertical, Plus, Target, Trash } from "@phosphor-icons/react";
 import type { RoutePackage } from "@cediah/contracts";
-import { ActivityContentV2 } from "./activity-content";
-import { ActivitySettingsV2 } from "./activity-fields";
-import { ActivityStudentPreviewV2 } from "./activity-student-preview";
 import { activityTypesV2, addActivityV2, deleteActivityV2, replaceActivityV2, type ActivityPresetV2 } from "./activity-model";
 import { activityIconsV2 } from "./activity-picker";
 import { addObjective, copyContent, moveContent, removeObjective } from "./studio-model";
@@ -20,7 +17,7 @@ import local from "./styles.module.css";
 import styles from "../route-editor.module.css";
 import ui from "./studio.module.css";
 
-export function Studio({ draft, onChange, disabled, issues = [], unit, selectUnit, expandedUnits, active, select, onLocate, folded, fold, lastPreset, setLastPreset }: FormPropsV2 & UnitNavigation & {
+export function Studio({ draft, onChange, disabled, issues = [], unit, selectUnit, expandedUnits, onSwitch, active, select, onLocate, folded, fold, lastPreset, setLastPreset }: FormPropsV2 & UnitNavigation & {
   selectUnit: NonNullable<UnitNavigation["selectUnit"]>;
   folded: string[]; fold: Dispatch<SetStateAction<string[]>>;
   lastPreset: ActivityPresetV2; setLastPreset: (preset: ActivityPresetV2) => void;
@@ -29,7 +26,6 @@ export function Studio({ draft, onChange, disabled, issues = [], unit, selectUni
 }) {
   const pkg = draft.package;
   const menuSelection = useRef(false);
-  const [preview, show] = useState(false);
   const [menu, setMenu] = useState("");
   const [message, notify] = useState("");
   const unitTitle = useRef<HTMLInputElement>(null);
@@ -45,8 +41,7 @@ export function Studio({ draft, onChange, disabled, issues = [], unit, selectUni
     const title = source.locator.heading || source.title;
     change(replaceActivityV2(next, { ...item, prompt: title, sourceKeys: [source.key],
       payload: { ...item.payload, body: source.excerpt }, feedback: { ...item.feedback, sourceKeys: [source.key] } }));
-    setLastPreset("study"); select(item.key); show(false);
-    focusActivity();
+    setLastPreset("study"); select(item.key);
   }
   function change(next: RoutePackage) {
     if (disabled) return;
@@ -57,7 +52,7 @@ export function Studio({ draft, onChange, disabled, issues = [], unit, selectUni
   }
   function focus(id: string) { requestAnimationFrame(() => document.getElementById(id)?.focus()); }
   function chooseUnit(key: string) {
-    selectUnit(key); select(""); notify(""); show(false);
+    selectUnit(key); select(""); notify("");
     requestAnimationFrame(() => unitTitle.current?.scrollIntoView({ block: "nearest" }));
   }
   function createUnit() {
@@ -80,16 +75,11 @@ export function Studio({ draft, onChange, disabled, issues = [], unit, selectUni
     fold(prev => prev.filter(id => id !== key));
     change(next); focus("name-" + key);
   }
-  function focusActivity() {
-    requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-activity-form] textarea')?.focus());
-  }
   function create(owner: string, kind: ActivityPresetV2) {
     const next = addActivityV2(pkg, kind, owner);
     change(next);
     const id = next.activities[pkg.activities.length]?.key;
-    if (id) {
-      setLastPreset(kind); select(id); show(false); focusActivity();
-    }
+    if (id) { setLastPreset(kind); select(id); }
   }
   function move(key: string, owner: string, target?: string, isObjective = false) {
     change(moveContent(pkg, key, owner, target, isObjective));
@@ -120,7 +110,7 @@ export function Studio({ draft, onChange, disabled, issues = [], unit, selectUni
       </>}
       {owner && <button type="button" aria-label="Duplicar actividad" onClick={() => {
         const next = copyContent(pkg, owner, key); change(next);
-        if (next !== pkg) { select(next.activities.at(-1)!.key); show(false); }
+        if (next !== pkg) select(next.activities.at(-1)!.key);
       }}><Copy /></button>}
       <button type="button" aria-label={"Eliminar " + label} onClick={() => change(owner ? deleteActivityV2(pkg, key) : removeObjective(pkg, key))}><Trash /></button>
     </div></div>;
@@ -132,7 +122,7 @@ export function Studio({ draft, onChange, disabled, issues = [], unit, selectUni
   }
   const unitPath = unit ? `package.units.${pkg.units.indexOf(unit)}.title` : "";
   return <div className={local.activityWorkspace}>
-    <UnitNavigator title="Unidades" count={pkg.units.length}
+    <UnitNavigator title="Unidades" onSwitch={onSwitch} count={pkg.units.length}
       action={<button className={styles.textButton} type="button" data-field-path="package.units" aria-label="Añadir unidad"
         disabled={disabled || pkg.units.length >= 30} onClick={createUnit}><Plus size={16} aria-hidden /> Añadir</button>}>
       {pkg.units.map(item => <UnitGroup key={item.key} title={item.title} count={item.objectiveKeys.length} current={item === unit}
@@ -176,22 +166,12 @@ export function Studio({ draft, onChange, disabled, issues = [], unit, selectUni
               {keys.map(id => {
                 const activity = activities.get(id)!;
                 const Icon = activityIconsV2[activity.kind];
-                const fields = { activity, pkg, issues, path: "package.activities." + pkg.activities.indexOf(activity),
-                  onChange: (item: typeof activity) => change(replaceActivityV2(pkg, item)) };
                 return <div key={id} className={ui.activity} onDragOver={e => { if (drag.current) e.preventDefault(); }} onDrop={e => drop(e, key, id)}>
                   <div className={ui.heading}>{handle(id)}
-                    <button type="button" className={ui.prompt} aria-expanded={active === id} onClick={() => { selectUnit(unit.key); select(active === id ? "" : id); show(false); }}>
+                    <button type="button" className={ui.prompt} data-selected={active === id} onClick={() => select(id)}>
                       <Icon size={18} data-kind={activity.kind} aria-hidden /><span>{activity.displayTitle || activity.prompt || activityTypesV2[activity.kind]}</span></button>
                     {actions(keys, id, key)}
                   </div>
-                  {active === id && <div className={ui.form} data-activity-form={id}>
-                    <div className={ui.top}><strong>{activityTypesV2[activity.kind]}</strong>
-                      <button type="button" className={styles.textButton} onClick={() => show(!preview)}><Eye /> {preview ? "Editar" : "Vista previa"}</button></div>
-                    {preview ? <ActivityStudentPreviewV2 activity={activity} assets={pkg.assets} activities={pkg.activities} /> : <>
-                      <ActivityContentV2 {...fields} />
-                      <ActivitySettingsV2 {...fields} />
-                    </>}
-                  </div>}
                 </div>;
               })}
               <div className={ui.add}>

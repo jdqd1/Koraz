@@ -4,8 +4,7 @@ import { z } from "zod";
 export const editorV2Sections = [
   { key: "details", label: "Detalles" },
   { key: "sources", label: "Unidades" },
-  { key: "journey", label: "Actividades" },
-  { key: "assessment", label: "Evaluar y repasar" },
+  { key: "assessment", label: "Evaluación y repaso" },
   { key: "review", label: "Publicar" },
 ] as const;
 export type EditorV2Section = typeof editorV2Sections[number]["key"];

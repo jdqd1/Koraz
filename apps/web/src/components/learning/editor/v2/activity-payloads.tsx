@@ -24,18 +24,45 @@ export function ActivityStudyV2({ activity, pkg, path, issues, onChange }: Activ
     </div></EditorDisclosureV2>
   </div>;
 }
-export function ActivityChoiceOptionsV2({ activity, path, issues, onChange }: ActivityFieldsPropsV2<Extract<RouteActivity, { kind: "single_choice" }>>) {
+type ChoiceFields = ActivityFieldsPropsV2<Extract<RouteActivity, { kind: "single_choice" }>>;
+function DistractorFeedback({ activity, path, issues, onChange, index }: ChoiceFields & { index: number }) {
+  const payload = activity.payload;
+  const option = payload.options[index]!;
+  return <FieldV2 label={`Por qué es incorrecta: opción ${index + 1}`} path={`${path}.payload.distractorFeedback.${option.key}`} issues={issues} hint="La corrección se fundamenta en las fuentes del feedback seleccionadas abajo.">{(input) => <textarea {...input} required rows={2} maxLength={2000} value={payload.distractorFeedback[option.key] ?? ""} onChange={(event) => onChange({ ...activity, payload: { ...payload, distractorFeedback: { ...payload.distractorFeedback, [option.key]: event.target.value } } })} />}</FieldV2>;
+}
+export function ActivityChoiceOptionsV2(props: ChoiceFields & { question?: boolean }) {
+  const { activity, path, issues, onChange, question } = props;
   const payload = activity.payload;
   const addRef = useRef<HTMLButtonElement>(null);
-  return <div className={local.stack}><h4>Opciones de respuesta</h4>{payload.options.map((option, index) => <div className={local.activityOption} key={option.key}>
-    <FieldV2 label={`Opción ${index + 1}`} path={`${path}.payload.options.${index}.text`} issues={issues}>{(input) => <textarea {...input} rows={2} maxLength={2000} required value={option.text} onChange={(event) => onChange({ ...activity, payload: { ...payload, options: payload.options.map((item) => item.key === option.key ? { ...item, text: event.target.value } : item) } })} />}</FieldV2>
-    {payload.options.length > 2 && <button className={styles.textButton} title="Eliminar opción" type="button" disabled={activity.misconceptionMappings.some((item) => item.responseKey === option.key)} aria-label={`Eliminar opción ${index + 1}`} onClick={() => { const options = payload.options.filter((item) => item.key !== option.key); const correctKey = payload.correctKey === option.key ? options[0]!.key : payload.correctKey; onChange(choiceCorrectV2({ ...activity, payload: { ...payload, options } }, correctKey)); addRef.current?.focus(); }}><Trash size={16} aria-hidden /></button>}
-  </div>)}<button ref={addRef} className={styles.secondaryButton} type="button" disabled={payload.options.length >= 6} onClick={() => { const key = nextLocalKeyV2("opcion", payload.options.map((item) => item.key)); onChange({ ...activity, payload: { ...payload, options: [...payload.options, { key, text: "" }], distractorFeedback: { ...payload.distractorFeedback, [key]: "" } } }); }}>Añadir opción</button></div>;
+  const previousFeedback = useRef<Record<string, string>>({});
+  function markCorrect(key: string) {
+    previousFeedback.current[key] = payload.distractorFeedback[key] ?? "";
+    const distractorFeedback = { ...payload.distractorFeedback, [payload.correctKey]: previousFeedback.current[payload.correctKey] ?? "" };
+    onChange(choiceCorrectV2({ ...activity, payload: { ...payload, distractorFeedback } }, key));
+  }
+  return <div className={local.stack}>
+    <h4>{question ? "Marca la respuesta correcta" : "Opciones de respuesta"}</h4>
+    {payload.options.map((option, index) => {
+      const correct = option.key === payload.correctKey;
+      return <div className={question ? local.answerOption : local.activityOption} key={option.key}>
+        {question && <label>
+          <input type="radio" name={`${path}.payload.correctKey`} checked={correct} onChange={() => markCorrect(option.key)}
+            data-field-path={correct || !index && !payload.options.some(o => o.key === payload.correctKey) ? `${path}.payload.correctKey` : undefined}
+            aria-label={`Marcar opción ${index + 1} como correcta`} />
+          {correct ? "Correcta" : "Marcar como correcta"}
+        </label>}
+        <FieldV2 label={`Opción ${index + 1}`} path={`${path}.payload.options.${index}.text`} issues={issues}>{(input) => <textarea {...input} placeholder={question ? "Escribe una respuesta…" : undefined} rows={2} maxLength={2000} required value={option.text} onChange={(event) => onChange({ ...activity, payload: { ...payload, options: payload.options.map((item) => item.key === option.key ? { ...item, text: event.target.value } : item) } })} />}</FieldV2>
+        {payload.options.length > 2 && <button className={styles.textButton} title="Eliminar opción" type="button" disabled={activity.misconceptionMappings.some((item) => item.responseKey === option.key)} aria-label={`Eliminar opción ${index + 1}`} onClick={() => { const options = payload.options.filter((item) => item.key !== option.key); const correctKey = payload.correctKey === option.key ? options[0]!.key : payload.correctKey; onChange(choiceCorrectV2({ ...activity, payload: { ...payload, options } }, correctKey)); addRef.current?.focus(); }}><Trash size={16} aria-hidden /></button>}
+        {question && !correct && <DistractorFeedback {...props} index={index} />}
+      </div>;
+    })}
+    <button ref={addRef} className={styles.secondaryButton} type="button" disabled={payload.options.length >= 6} onClick={() => { const key = nextLocalKeyV2("opcion", payload.options.map((item) => item.key)); onChange({ ...activity, payload: { ...payload, options: [...payload.options, { key, text: "" }], distractorFeedback: { ...payload.distractorFeedback, [key]: "" } } }); }}>Añadir opción</button></div>;
 }
-export function ActivityChoiceSolutionV2({ activity, path, issues, onChange }: ActivityFieldsPropsV2<Extract<RouteActivity, { kind: "single_choice" }>>) {
+export function ActivityChoiceSolutionV2(props: ChoiceFields) {
+  const { activity, path, issues, onChange } = props;
   const payload = activity.payload;
   return <div className={local.stack}><FieldV2 label="Opción correcta" path={`${path}.payload.correctKey`} issues={issues}>{(input) => <select {...input} value={payload.correctKey} onChange={(event) => onChange(choiceCorrectV2(activity, event.target.value))}>{payload.options.map((option, index) => <option key={option.key} value={option.key}>{`Opción ${index + 1}: ${option.text || "sin texto"}`}</option>)}</select>}</FieldV2>
-    {payload.options.filter((option) => option.key !== payload.correctKey).map((option) => <FieldV2 key={option.key} label={`Por qué es incorrecta: opción ${payload.options.indexOf(option) + 1}`} path={`${path}.payload.distractorFeedback.${option.key}`} issues={issues} hint="La corrección se fundamenta en las fuentes del feedback seleccionadas abajo.">{(input) => <textarea {...input} required rows={2} maxLength={2000} value={payload.distractorFeedback[option.key] ?? ""} onChange={(event) => onChange({ ...activity, payload: { ...payload, distractorFeedback: { ...payload.distractorFeedback, [option.key]: event.target.value } } })} />}</FieldV2>)}
+    {payload.options.map((option, index) => option.key !== payload.correctKey && <DistractorFeedback key={option.key} {...props} index={index} />)}
   </div>;
 }
 export function ActivityShortSolutionV2({ activity, path, issues, onChange }: ActivityFieldsPropsV2<Extract<RouteActivity, { kind: "short_answer" }>>) {

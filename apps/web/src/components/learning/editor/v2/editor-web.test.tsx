@@ -45,14 +45,15 @@ describe("T023 web dispatch and BFF", () => {
     mocks.session.mockResolvedValue({ status: "ready", cookie: "test=session" }); mocks.request.mockResolvedValue({ status: 200, body: { ...body, payload: "private" } });
     expect((await sourceCatalog(new Request("http://localhost/api/v2/editor/learning-paths/source-catalog"))).status).toBe(502);
   });
-  it("dispatches a bound v2 route to five sections and keeps v1 in its existing shell", () => {
+  it("dispatches a bound v2 route to four sections and keeps v1 in its existing shell", () => {
     const fixture = editorFixture("ready");
     const v1 = renderToString(<LearningRouteEditor {...fixture} />);
     expect(v1).toContain('data-engine-version="guided-v1"');
-    expect(v1).not.toContain("Evaluar y repasar");
+    expect(v1).not.toContain("Evaluación y repaso");
     const v2 = renderToString(<LearningRouteEditor {...fixture} initialPath={editorV2FixtureRoute()} />);
     expect(v2).toContain('data-engine-version="guided-v2"');
-    for (const label of ["Detalles", "Unidades", "Actividades", "Evaluar y repasar", "Publicar"]) expect(v2).toContain(label);
+    expect(v2.match(/role="tab"/g)).toHaveLength(4);
+    for (const label of ["Detalles", "Unidades", "Objetivos", "Actividades", "Evaluación y repaso", "Publicar"]) expect(v2).toContain(label);
   });
   it("loads v2 only on the explicit legacy engine mismatch", async () => {
     const route = editorV2FixtureRoute();

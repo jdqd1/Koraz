@@ -61,43 +61,86 @@
 .stage button { display: flex; width: 100%; align-items: center; gap: 10px; padding: 11px 10px; border: 0; border-radius: 8px; background: transparent; font: inherit; font-weight: 550; font-size: 13px; color: var(--koraz-ink); text-align: left; cursor: pointer; overflow-wrap: anywhere; }
 .stage button:hover { background: #f5f7fb; }
 .stage button[aria-current=true] { background: #e7effe; color: #124993; }
-.stage button > small, .assessmentColumns h3 span { margin-left: auto; flex: none; white-space: nowrap; font-size: 12px; font-weight: 500; color: var(--koraz-slate); }
+.stage button > small, .assessmentHeading > span { margin-left: auto; flex: none; white-space: nowrap; font-size: 12px; font-weight: 500; color: var(--koraz-slate); }
 .stage button span small { display: block; margin-top: 4px; }
 .prepare { margin: 20px 4px; padding-top: 18px; border-top: 1px solid var(--koraz-line); font-size: 12px; color: var(--koraz-slate); }
 .prepare button, .activityWelcome button, .assessmentHeading button, .questionRow button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
 .prepare p { margin: 10px 0 0; line-height: 1.5; }
 .prepare button { width: 100%; padding-inline: 6px; font-size: 13px; }
-.assessmentColumns { display: grid; grid-template-columns: minmax(0, 1fr) clamp(320px, 26vw, 430px); gap: 20px; align-items: start; }
-.assessmentColumns > section { padding: 20px; border-radius: 14px; }
-.assessmentHeading, .questionRow { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-.assessmentHeading { margin-bottom: 16px; }
-.assessmentHeading h2, .assessmentColumns h3 { margin: 0; }
-.assessmentHeading h2 { font-size: 21px; letter-spacing: -.025em; }
-.assessmentColumns h3 { font-size: 16px; }
-.assessmentColumns h3 span { margin-left: 6px; }
-.assessmentHeading button { min-height: 36px; padding: 7px 11px; font-size: 13px; }
-@media (min-width: 1091px) {
-  .assessmentOptions { position: sticky; top: 0; max-height: calc(100dvh - var(--toolbar-height) - 60px); overflow-y: auto; scrollbar-width: thin; }
-}
-.assessmentOptions > div + h3 { margin-top: 20px; }
-.assessmentOptions .objectiveSelection { margin: 16px 0; padding-bottom: 14px; border-bottom: 1px solid var(--koraz-line); max-height: 38vh; overflow-y: auto; scrollbar-width: thin; }
-.objectiveSelection > div + div { margin-top: 12px; }
-.editor .objectiveSelection label.checkOption { min-height: 32px; padding-block: 6px; cursor: pointer; font-size: 13px; }
-.assessmentOptions input[type=number] { max-width: 110px; }
-.assessmentOptions > details > summary { font-size: 13px; }
-.assessmentOptions > details > div { margin-bottom: 0; }
+.assessmentColumns { display: grid; min-width: 0; min-height: 0; grid-template-columns: minmax(0, 1fr) clamp(310px, 26vw, 420px); }
+.assessmentHeading, .unitTitle, .objectiveRow, .questionRow, .threshold { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.assessmentHeading { flex-wrap: wrap; margin-bottom: 16px; }
+.assessmentHeading :is(h2, h3), .activityToolbar > button { margin: 0; display: inline-flex; align-items: center; gap: 9px; }
+.assessmentHeading svg, .questionRow svg { flex: none; }
+.assessmentHeading :is(h2, h3) svg { color: var(--koraz-blue); }
+.assessmentHeading button { min-height: 40px; padding: 7px 12px; font-size: 13px; }
+.assessmentHeading button[data-show-objectives] { display: none; }
+.assessmentOptions { min-width: 0; padding: clamp(16px, 1.6vw, 28px); border-left: 1px solid var(--koraz-line); overflow: auto; scrollbar-width: thin; font-size: 13px; }
+.assessmentOptions .objectiveSelection:not(:first-child) { margin-top: 24px; }
+.assessmentOptions .criteria { margin-top: 20px; border-top: 1px solid var(--koraz-line); padding-top: 18px; }
+.criteria p { margin-block: 0 10px; }
+.threshold input[type=range] { accent-color: var(--koraz-blue); padding: 0; cursor: pointer; }
+.threshold input[type=number] { max-width: 75px; }
+.objectiveSelection, .questionBank { accent-color: var(--koraz-blue); }
+.objectiveSelection { scroll-margin-top: calc(var(--toolbar-height) + 14px); }
+.objectiveSelection > section { margin-top: 16px; }
+.unitTitle h4 { margin: 0; }
+.unitTitle button { flex: none; font-size: 12px; }
+.objectiveRow { border-radius: 9px; margin-top: 4px; gap: 0; }
+.objectiveRow:hover, .questionRow:hover { background: #f5f8fd; }
+.objectiveRow[data-selected=true] { color: #124993; background: #edf4ff; }
+.editor .objectiveRow label { padding: 10px; font-weight: 500; font-size: 13px; cursor: pointer; flex: 1; }
+.objectiveRow small { display: block; margin-top: 4px; font-size: 12px; font-weight: 500; color: var(--koraz-blue); }
+.objectiveRow button { flex: none; display: grid; place-items: center; width: 44px; min-height: 44px; padding: 0; }
+.reviewPlan { max-width: 820px; margin-inline: auto; }
+.reviewPlan .objectiveSelection > section, .questionBank { padding: 18px; border: 1px solid var(--koraz-line); background: white; border-radius: 12px; }
+.reviewPlan .unitTitle h4 { color: var(--koraz-ink); font-size: 14px; }
+.reviewPlan .objectiveRow { border: 1px solid var(--koraz-line); }
+.reviewPlan .objectiveRow[data-selected=true] { border-color: #c2dafa; }
+.questionBank { padding-bottom: 4px; }
+.questionBank > label { margin-bottom: 14px; }
+.questionRow { gap: 0; border-top: 1px solid var(--koraz-line); }
+.editor .questionRow label { align-self: stretch; padding-right: 12px; cursor: pointer; }
+.questionRow button { flex: 1; min-width: 0; padding: 15px 3px; border: 0; background: transparent; text-align: left; color: var(--koraz-blue); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.questionRow button > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.questionRow strong { color: var(--koraz-ink); font-size: 14px; font-weight: 600; }
+.questionRow small { display: flex; align-items: center; gap: 5px; margin-top: 5px; color: var(--koraz-slate); font-size: 12px; font-weight: 450; }
 .bankEmpty { display: grid; justify-items: center; gap: 7px; background: #f8fafd; padding: 46px 18px; text-align: center; font-size: 13px; color: var(--koraz-slate); border-radius: 10px; }
 .bankEmpty p { margin: 6px 0 0; font-weight: 600; color: var(--koraz-ink); }
-.bankQuestion { border-top: 1px solid var(--koraz-line); }
-.questionRow { padding-block: 6px; }
-.questionRow label { flex: 1; cursor: pointer; min-width: 130px; }
-.questionRow strong { font-size: 14px; font-weight: 550; }
-.questionRow small { display: block; margin-top: 4px; font-size: 12px; color: var(--koraz-slate); }
-.questionRow button { font-size: 13px; padding-inline: 6px; }
-.bankQuestion .disclosureBody { margin-top: 6px; }
-@media (max-width: 1090px) {
+.bankEmpty { margin-bottom: 14px; }
+.answerOption { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 10px 14px 14px; border-radius: 10px; background: #f6f8fc; border: 1px solid var(--koraz-line); }
+.answerOption:has(:checked) { background: #effaf6; border-color: #a4dbcb; }
+.answerOption > div { grid-column: 1 / -1; }
+.answerOption > button { grid-column: 2; grid-row: 1; padding: 6px; }
+.editor .answerOption > label { display: flex; gap: 8px; align-items: center; min-height: 36px; color: var(--koraz-slate); cursor: pointer; }
+.editor .answerOption > label:has(:checked) { color: #08715e; font-weight: 650; }
+.editor .answerOption input[type=radio] { margin: 0; width: 18px; height: 18px; accent-color: #087663; }
+.editor .answerOption textarea { field-sizing: content; min-height: 44px; max-height: 14rem; }
+.activityInspector .stack:has(.answerOption) > h4 { margin: 0; }
+@media (max-width: 1000px) {
   .assessmentColumns { grid-template-columns: minmax(0, 1fr); }
-  .assessmentOptions { grid-row: 1; }
+  .assessmentHeading button[data-show-objectives] { display: inline-flex; }
+  .assessmentOptions { overflow: visible; border-left: 0; }
+  .assessmentColumns > div:first-child { overflow: visible; }
+  .questionBank { padding: 14px 12px 4px; }
+  .questionRow button { padding-block: 12px; }
+  .assessmentHeading button { min-height: 44px; padding-inline: 9px; }
+  .activityWorkspace:has(.stage) .activityToolbar { gap: 6px; }
+  .activityWorkspace:has(.stage) .activityToolbar > h3 { font-size: 13px; }
+  .activityWorkspace:has(.stage) .modeSwitch button { min-height: 38px; }
+  .editor .answerOption > label { min-height: 44px; }
+}
+@media (max-width: 767px) {
+  .activityWorkspace:has(.stage) .activityNavigator { padding-block: 6px; }
+  .activityWorkspace:has(.stage) .activitiesHeading { margin-bottom: 0; }
+  .activityWorkspace:has(.stage) .activityList { display: flex; align-items: center; overflow-x: auto; padding-block: 4px; }
+  .activityList .stage, .activityList .stage + .stage { display: flex; flex: none; margin: 0; }
+  .stage h3 { display: none; }
+  .stage button { width: auto; max-width: 75vw; min-height: 44px; }
+  .activityList .prepare { flex: none; margin: 0; padding: 0 6px; border: none; }
+  .activityList .prepare p { margin-top: 2px; font-size: 11px; }
+  .editor .assessmentHeading h2 { font-size: 18px; }
+  .activityWorkspace:has(.stage) .activityToolbar .modeSwitch { margin-left: auto; }
 }
 .editor .reviewOverview { padding: clamp(16px, 2.5vw, 32px); }
 .editor .reviewStats { margin-bottom: 14px; padding-block: 14px; }
@@ -426,6 +469,10 @@
 .modeSwitch { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: 9px; background: #efeff2; }
 .modeSwitch button { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 5px 11px; border: 0; border-radius: 6px; background: transparent; color: var(--koraz-slate); font: inherit; font-size: 12px; cursor: pointer; }
 .modeSwitch button[aria-pressed='true'] { background: #fff; color: var(--koraz-ink); box-shadow: 0 1px 3px #00000014; }
+.activityNavigator > .modeSwitch { display: flex; margin-bottom: 12px; background: #f2f5fa; }
+.activityNavigator > .modeSwitch button { flex: 1; justify-content: center; padding-inline: 4px; min-height: 34px; font-weight: 550; }
+.activityNavigator > .modeSwitch button[aria-pressed=true] { color: #124993; }
+.activitiesHeading button svg { flex: none; }
 .activityColumns {
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(395px, 35vw, 620px);

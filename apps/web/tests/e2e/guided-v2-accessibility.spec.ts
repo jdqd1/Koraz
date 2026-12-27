@@ -6,7 +6,7 @@ import { resolve } from "node:path";
 const api = "http://127.0.0.1:41035";
 const root = "/api/v2/guided-learning/";
 const slug = "/aprendizaje/rutas/t035-small";
-const tabs = ["Detalles", "Unidades", "Actividades", "Evaluar y repasar", "Publicar"];
+const tabs = ["Detalles", "Unidades", "Evaluación y repaso", "Publicar"];
 const kinds = ["study", "constructed", "choice", "short", "match", "sequence", "image", "case"];
 async function actor(page: Page, name: string) {
   await page.context().addCookies([{ name: "t035", value: name, domain: "127.0.0.1", path: "/" }]);
@@ -121,6 +121,10 @@ test("T037 V01/V03/V04 admin and learner viewport gallery, 200 percent zoom", as
     const tab = page.getByRole("tab", { name, exact: true }); await hydrated(tab); await keyboard(tab);
     await expect(tab).toHaveAttribute("aria-selected", "true");
     await capture(page, info, `admin-${tabs.indexOf(name)}`);
+    if (name === "Unidades") {
+      await keyboard(page.getByRole("button", { name: "Actividades", exact: true }));
+      await capture(page, info, "admin-activities");
+    }
   }
   await keyboard(page.getByRole("button", { name: "Abrir vista previa", exact: true }));
   for (const key of kinds) {
@@ -243,7 +247,7 @@ test("T037 V02/V05 keyboard, touch, letterbox, zoom and accessible alternative",
   test.setTimeout(360000); await actor(page, "editor");
   const ready = await (await page.request.get(api + "/__test/ready")).json();
   await page.goto(`/panel/rutas/${ready.fixtures[info.project.name === "desktop" ? "editorial" : "editorial-mobile"].pathId}`);
-  const journey = page.getByRole("tab", { name: "Actividades", exact: true }); await hydrated(journey); await keyboard(journey);
+  const journey = page.getByRole("button", { name: "Actividades", exact: true }); await hydrated(journey); await keyboard(journey);
   const matchSummary = page.locator("summary").filter({ hasText: "match-1: actividad sintética" }); await keyboard(matchSummary);
   const presentation = page.getByLabel("Presentación de relaciones", { exact: true });
   await presentation.focus(); await presentation.press("Home"); await presentation.press("ArrowDown"); await presentation.press("Tab");
@@ -333,10 +337,16 @@ test("T037 V02 tab order, field reachability and modal focus restoration", async
   }
   await expect(title).toBeFocused(); await title.pressSequentially(`T037 teclado ${info.project.name}`);
   const list = page.getByRole("tablist", { name: "Secciones del editor de rutas" });
-  const first = list.getByRole("tab", { name: "Unidades", exact: true }); await first.focus();
+  const first = list.getByRole("tab", { name: "Detalles", exact: true }); await first.focus();
   await first.press("ArrowRight");
-  const activitiesTab = list.getByRole("tab", { name: "Actividades", exact: true }); await expect(activitiesTab).toBeFocused();
-  await activitiesTab.press("Enter"); await expect(activitiesTab).toHaveAttribute("aria-selected", "true");
+  const units = list.getByRole("tab", { name: "Unidades", exact: true });
+  await expect(units).toBeFocused();
+  await units.press("Enter");
+  await expect(units).toHaveAttribute("aria-selected", "true");
+  const activities = page.getByRole("button", { name: "Actividades", exact: true });
+  await keyboard(activities);
+  await expect(activities).toHaveAttribute("aria-pressed", "true");
+  await expect(activities).toBeFocused();
   await page.keyboard.press("Tab");
   expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe("BODY");
   await capture(page, info, "keyboard-activities");

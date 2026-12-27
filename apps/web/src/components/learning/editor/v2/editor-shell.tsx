@@ -82,10 +82,28 @@ export function EditorShellV2(props: {
   const [folded, fold] = useState<string[]>([]);
   const [lastPreset, setLastPreset] = useState<ActivityPresetV2>("single_choice");
   const [assessmentKey, setAssessmentKey] = useState<string | null>("");
+  const [showActivities, setShowActivities] = useState(false);
   const [activityKey, selectActivity] = useState("");
   const unit = pkg.units.find(item => item.activityKeys.includes(activityKey))
     ?? pkg.units.find(item => item.key === unitKey) ?? pkg.units.at(0);
-  const mobileStepLabels = ["Detalles", "Unidades", "Actividades", "Evaluar", "Publicar"];
+  function switchView() {
+    setShowActivities(!showActivities);
+    requestAnimationFrame(() => {
+      const surface = surfaceRef.current;
+      surface?.querySelector<HTMLButtonElement>('[data-unit-view] [aria-pressed="true"]')?.focus();
+      if (showActivities && window.matchMedia("(min-width: 1001px)").matches) {
+        surface?.querySelector("button[data-selected=true]")?.scrollIntoView({ block: "nearest" });
+      }
+    });
+  }
+  function openActivity(key: string) {
+    selectActivity(key);
+    if (!key) return;
+    if (unit) selectUnit(unit.key);
+    setShowActivities(true);
+    requestAnimationFrame(() => surfaceRef.current?.querySelector<HTMLTextAreaElement>("[data-activity-form] textarea")?.focus());
+  }
+  const mobileStepLabels = ["Detalles", "Unidades", "Evaluación y repaso", "Publicar"];
   const saveNotice = ["", "Cambios sin guardar. La revisión anterior ya no acredita esta copia.", "Borrador confirmado por el servidor."].includes(state.notice) ? "" : state.notice;
   const published = state.confirmed?.status === "published";
   const saveStatus = busy ? state.operation === "loading" ? "Procesando…" : "Guardando…" : disabled ? "Solo lectura" : state.dirty ? "Sin guardar" : "Borrador al día";
@@ -118,6 +136,8 @@ export function EditorShellV2(props: {
   function locate(path: string) {
     const normalized = normalizeFieldPathV2(path);
     if (!path) { pendingFocus.current = "review.note"; controller.dispatch({ type: "section", section: "review" }); return; }
+    if (normalized.startsWith("package.activities") || normalized.startsWith("activity.")) setShowActivities(true);
+    if (normalized.startsWith("package.units") || normalized.startsWith("package.objectives")) setShowActivities(false);
     const target = /^package\.(objectives|units)\.(\d+)/.exec(normalized);
     if (target) {
       const index = Number(target[2]);
@@ -138,7 +158,7 @@ export function EditorShellV2(props: {
       if (owner) { selectUnit(owner.key); selectActivity(id); }
     }
     pendingFocus.current = target && target[0] === normalized ? `${normalized}.title` : path;
-    controller.dispatch({ type: "section", section: normalized.startsWith("package.assessments") || normalized.startsWith("package.reviewPlan") || normalized.startsWith("assessment.") ? "assessment" : normalized.startsWith("package.editorial") || normalized.startsWith("package.assets") || normalized.startsWith("review.") ? "review" : normalized.startsWith("package.activities") || normalized.startsWith("activity.") ? "journey"
+    controller.dispatch({ type: "section", section: normalized.startsWith("package.assessments") || normalized.startsWith("package.reviewPlan") || normalized.startsWith("assessment.") ? "assessment" : normalized.startsWith("package.editorial") || normalized.startsWith("package.assets") || normalized.startsWith("review.") ? "review"
       : /^(bindings\.|package\.(sources|route|concepts))/.test(normalized) && normalized !== "package.route.title" ? "details" : "sources" });
   }
   async function save() { setShowErrors(true); const blocking = [...analyzeRouteGraph(pkg).issues, ...sourceBindingIssuesV2(state.draft), ...activitySaveIssuesV2(pkg)]; if (blocking.length) { locate(blocking[0]!.path); return; } if (await controller.save()) setShowErrors(false); }
@@ -192,11 +212,14 @@ export function EditorShellV2(props: {
         <RouteBasicsV2 draft={state.draft} disabled={disabled} onChange={editDraft} issues={errors} />
       </Tabs.Content>
       <Tabs.Content className={styles.panel} value="sources">
-        <Studio unit={unit} selectUnit={selectUnit} expandedUnits={expandedUnits} active={activityKey} select={selectActivity}
-          folded={folded} fold={fold} lastPreset={lastPreset} setLastPreset={setLastPreset}
-          draft={state.draft} disabled={disabled} onChange={editDraft} issues={errors} onLocate={locate} />
+        {showActivities
+          ? <ActivityEditorV2 unit={unit} selectUnit={selectUnit} expandedUnits={expandedUnits} onSwitch={switchView}
+              selectedKey={activityKey} setSelectedKey={selectActivity} setLastPreset={setLastPreset}
+              draft={state.draft} disabled={disabled} onChange={editDraft} issues={errors} />
+          : <Studio unit={unit} selectUnit={selectUnit} expandedUnits={expandedUnits} onSwitch={switchView}
+              active={activityKey} select={openActivity} folded={folded} fold={fold} lastPreset={lastPreset} setLastPreset={setLastPreset}
+              draft={state.draft} disabled={disabled} onChange={editDraft} issues={errors} onLocate={locate} />}
       </Tabs.Content>
-      <Tabs.Content className={styles.panel} value="journey"><ActivityEditorV2 setLastPreset={setLastPreset} unit={unit} selectUnit={selectUnit} expandedUnits={expandedUnits} selectedKey={activityKey} setSelectedKey={selectActivity} draft={state.draft} disabled={disabled} onChange={editDraft} issues={errors} /></Tabs.Content>
       <Tabs.Content className={styles.panel} value="assessment"><AssessmentEditorV2 selectedKey={assessmentKey} onSelect={setAssessmentKey} draft={state.draft} disabled={disabled} onChange={editDraft} issues={errors} /></Tabs.Content>
       <Tabs.Content className={styles.panel} value="review">{showImport || editor.recoveryCandidate ? <p>Cierra la importación o resuelve la copia local para continuar la revisión.</p> : <ReviewWorkflowV2 state={state} controller={controller} canReview={props.canReview} canPublish={props.canPublish} onLocate={locate} />}</Tabs.Content>
       </div>}

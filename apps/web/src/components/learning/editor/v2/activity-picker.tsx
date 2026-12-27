@@ -30,9 +30,9 @@ export function ActivityPickerV2({ pkg, disabled, open, onOpenChange, onCreate, 
   return <Dialog.Root open={open} onOpenChange={onOpenChange}><Dialog.Portal>
     <Dialog.Overlay className={`${styles.dialogOverlay} ${local.dialogOverlay}`} />
     <Dialog.Content className={local.pickerDialog} data-editor-surface aria-describedby={undefined} onCloseAutoFocus={event => { if (creating.current) { event.preventDefault(); creating.current = false; } }}>
-      <header className={local.pickerHeader}><Dialog.Title>Elegir actividad</Dialog.Title><Dialog.Close asChild><button className={local.iconButton} type="button" aria-label="Cerrar selector de actividades"><X size={22} aria-hidden /></button></Dialog.Close></header>
+      <header className={local.pickerHeader}><Dialog.Title>{presets ? "Elegir tipo de pregunta" : "Elegir actividad"}</Dialog.Title><Dialog.Close asChild><button className={local.iconButton} type="button" aria-label={presets ? "Cerrar selector de preguntas" : "Cerrar selector de actividades"}><X size={22} aria-hidden /></button></Dialog.Close></header>
       <div className={local.pickerBody}>
-        <nav className={local.pickerTypes} aria-label="Tipos de actividad">{activityPresetGroupsV2.filter(group => group.presets.some(value => !presets || presets.includes(value))).map(group => <div key={group.label}><h3>{group.label}</h3>{group.presets.filter(value => !presets || presets.includes(value)).map(value => {
+        <nav className={local.pickerTypes} aria-label={presets ? "Tipos de pregunta" : "Tipos de actividad"}>{activityPresetGroupsV2.filter(group => group.presets.some(value => !presets || presets.includes(value))).map(group => <div key={group.label}><h3>{group.label}</h3>{group.presets.filter(value => !presets || presets.includes(value)).map(value => {
           const Icon = activityIconsV2[value];
           return <button type="button" key={value} aria-pressed={preset === value} onClick={() => { setPreset(value); setExampleIndex(0); }}><Icon size={20} aria-hidden /><span>{activityTypesV2[value]}</span></button>;
         })}</div>)}</nav>
@@ -43,8 +43,8 @@ export function ActivityPickerV2({ pkg, disabled, open, onOpenChange, onCreate, 
         </div>
       </div>
       <footer className={local.pickerFooter}>
-        <FieldV2 label="Objetivo de nueva actividad" path="activity.newObjective">{input => <select {...input} value={selectedObjective} disabled={disabled} onChange={event => setObjectiveKey(event.target.value)}>{!selectedObjective ? <option value="">Añade un objetivo primero</option> : null}{pkg.objectives.map(objective => <option key={objective.key} value={objective.key}>{objective.title || "Objetivo sin título"}</option>)}</select>}</FieldV2>
-        <button className={styles.primaryAction} type="button" disabled={cannotCreate} onClick={() => { creating.current = true; onCreate(preset, selectedObjective); }}>{info.count === 1 ? "Crear actividad" : `Crear ${info.count} actividades`}</button>
+        <FieldV2 label={presets ? "Objetivo de la pregunta" : "Objetivo de nueva actividad"} path="activity.newObjective">{input => <select {...input} value={selectedObjective} disabled={disabled} onChange={event => setObjectiveKey(event.target.value)}>{!selectedObjective ? <option value="">Añade un objetivo primero</option> : null}{pkg.objectives.map(objective => <option key={objective.key} value={objective.key}>{objective.title || "Objetivo sin título"}</option>)}</select>}</FieldV2>
+        <button className={styles.primaryAction} type="button" disabled={cannotCreate} onClick={() => { creating.current = true; onCreate(preset, selectedObjective); }}>{presets ? "Crear pregunta" : info.count === 1 ? "Crear actividad" : `Crear ${info.count} actividades`}</button>
       </footer>
     </Dialog.Content>
   </Dialog.Portal></Dialog.Root>;
