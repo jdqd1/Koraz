@@ -53,6 +53,21 @@ describe("T024 editorial source catalogue", () => {
     expect(JSON.stringify(catalog)).not.toContain(payload.content.sections[0]!.body);
     expect((await pg.query("select count(*)::int n from learning_resource_revisions")).rows).toEqual(before);
   });
+  it("compares the complete canonical document, title and identity when the publication version changes", async () => {
+    const current = async () => (await provider.listEditorSourceCatalog({ actorUserId: v2Id(1), canEditAll: false, limit: 100 }))
+      .items.find(item => item.sourceContentId === v2Id(10))?.revision;
+    try {
+      await pg.query("update content_items set version=3, content=$2 where id=$1", [v2Id(10), payload.content]);
+      expect(await current()).toMatchObject({ documentSha256: hash });
+      await pg.query("update content_items set title='Nueva guía', version=4 where id=$1", [v2Id(10)]);
+      expect(await current()).toBeNull();
+      await pg.query("update content_items set title=$2,content=$3,version=5 where id=$1",
+        [v2Id(10), payload.title, { sections: payload.content.sections.slice(0, 1) }]);
+      expect(await current()).toBeNull();
+    } finally {
+      await pg.query("update content_items set title=$2,content='{}',version=1 where id=$1", [v2Id(10), payload.title]);
+    }
+  });
   it("finds specific sections without disclosing private or premium resources", async () => {
     const input = { actorUserId: v2Id(1), canEditAll: true, scope: "resources" as const, limit: 1 };
     await pg.query("insert into guide_sections(content_item_id,anchor,heading,heading_key,node_path,ordinal,level) values($1,'arteria-maxilar','Arteria maxilar','arteria maxilar','0',0,2)", [v2Id(10)]);

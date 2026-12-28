@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { validateRoutePackage } from "@cediah/contracts";
-import { editorV2FixturePackage } from "./editor-fixtures";
+import { editorV2FixturePackage, editorV2FixtureRoute } from "./editor-fixtures";
 import { reviewTaskV2 } from "./review-issues";
 import { ReviewTasksV2 } from "./review-tasks";
 
@@ -57,6 +57,22 @@ describe("friendly review tasks", () => {
     expect(reviewTaskV2(diagnostic, pkg).path).toBe("assessment.newKind");
     pkg.assessments.push({ ...pkg.assessments[0]!, key: "diagnostic", kind: "diagnostic" });
     expect(reviewTaskV2(diagnostic, pkg).path).toBe("/assessments/1/candidateActivityKeys");
+  });
+  it("opens the actual archived guide, even if the original citation has another title", () => {
+    const { definition, bindings } = editorV2FixtureRoute();
+    const problem = {
+      ...issue("SOURCE_UNRESOLVED", "/sources/0/binding", "La guía «Edición revisada» está archivada."),
+      suggestedFix: "Desarchiva la guía en Publicar contenido y vuelve a comprobar la ruta.",
+    };
+    const html = renderToStaticMarkup(<ReviewTasksV2 issues={[problem]} pkg={definition} bindings={bindings} onLocate={() => {}} />);
+    expect(html).toContain("Edición revisada");
+    expect(html).toContain("Desarchiva la guía");
+    expect(html).toContain(`href="/panel/contenido?id=${bindings.sources[0]!.sourceContentId}"`);
+    expect(html).not.toContain("Completa la fuente");
+    const topic = reviewTaskV2(issue("SOURCE_UNRESOLVED", "/bindings/topicContentId"), definition, bindings);
+    expect(topic.href).toBe(`/panel/contenido?id=${bindings.topicContentId}`);
+    expect(reviewTaskV2(issue("SOURCE_UNRESOLVED", "/bindings"), definition).title).toContain("estudiantes");
+    expect(reviewTaskV2(issue("SOURCE_UNRESOLVED", "/sources/0/citation"), definition).title).toContain("referencia bibliográfica");
   });
   it("does not change validators, issue severity, content or publication requirements", () => {
     const pkg = editorV2FixturePackage();

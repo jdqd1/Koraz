@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { readEditorSourceSectionsV2 } from "../guided-learning/v2/source-sections.js";
+import { matchesGuideRevisionV2, readEditorSourceSectionsV2 } from "../guided-learning/v2/source-sections.js";
 import { learningEventTime } from "../guided-learning/time-zone.js";
 import type { S3ObjectStorage } from "./s3-object-storage.js";
 import { academicResources, referenceKey } from "../guided-learning/v2/concepts.js";
@@ -304,6 +304,7 @@ async function validateImportCatalog(
   transaction: Tx, definition: RoutePackage, bindings: GuidedV2Bindings,
   actorUserId: string, canEditAll: boolean,
   assetStorage?: GuidedV2AssetStorage,
+  requirePublished = false,
 ): Promise<RouteValidationIssue[]> {
   const blockers: RouteValidationIssue[] = [];
   const references = definition.concepts?.flatMap(item => item.resources) ?? [];
@@ -318,7 +319,12 @@ async function validateImportCatalog(
   if (!topic || topic.kind !== "topic" || (topic.status !== "published" && topic.author_user_id !== actorUserId && !canEditAll)) blockers.push(
     importIssue("SOURCE_UNRESOLVED", "/bindings/topicContentId", "El tema no está disponible para este editor.", "Selecciona un tema autorizado del catálogo."),
   );
+  else if (requirePublished && (topic.status !== "published" || topic.catalog_visibility !== "catalog")) blockers.push(
+    importIssue("SOURCE_UNRESOLVED", "/bindings/topicContentId", "El tema no está disponible para estudiantes.",
+      "Publica el tema en el catálogo antes de publicar la ruta."),
+  );
   const sourceBindings = new Map(bindings.sources.map((item) => [item.key, item]));
+  const checkedSources = new Set<string>();
   for (const [index, source] of definition.sources.entries()) {
     const binding = sourceBindings.get(source.key);
     if (!binding && source.kind === "reference" && source.url && source.verification === "verified") continue;
@@ -326,6 +332,11 @@ async function validateImportCatalog(
       blockers.push(importIssue("SOURCE_UNRESOLVED", `/sources/${index}`, `Falta vincular la fuente ${source.key} a una revisión de guía.`, "Selecciona una guía y revisión explícitas."));
       continue;
     }
+    // A single pinned guide can supply many excerpts. Check each distinct
+    // binding and declared digest once, without skipping any per-excerpt checks.
+    const identity = [binding.sourceContentId, binding.resourceRevisionId, source.documentSha256].join(":");
+    if (checkedSources.has(identity)) continue;
+    checkedSources.add(identity);
     await v2LockCatalog(transaction, "source", binding.resourceRevisionId);
     const revision = await transaction.selectFrom("learning_resource_revisions")
       .innerJoin("learning_resources", "learning_resources.id", "learning_resource_revisions.resource_id")
@@ -335,7 +346,9 @@ async function validateImportCatalog(
         "learning_resource_revisions.source_version", "learning_resources.projection",
         "learning_resources.retired_at", "learning_resources.source_content_id",
         "content_items.kind", "content_items.status", "content_items.author_user_id",
-        "content_items.version", "content_items.catalog_visibility",
+        "content_items.version", "content_items.catalog_visibility", "content_items.title",
+        sql<JsonValue>`case when learning_resource_revisions.source_version <> content_items.version
+          then content_items.content end`.as("current_content"),
       ]).where("learning_resource_revisions.id", "=", binding.resourceRevisionId).executeTakeFirst();
     if (!revision || revision.source_content_id !== binding.sourceContentId || revision.projection !== "guide"
       || revision.retired_at || revision.kind !== "guide"
@@ -344,9 +357,19 @@ async function validateImportCatalog(
       blockers.push(importIssue("SOURCE_UNRESOLVED", `/sources/${index}`, `La guía ${source.key} no coincide con el binding o no es accesible.`, "Elige la guía y revisión autorizadas por ID."));
       continue;
     }
-    if (revision.source_version !== revision.version || hashLearningSnapshot(revision.payload_json) !== revision.payload_hash
-      || revision.payload_hash.toLowerCase() !== source.documentSha256.toLowerCase()) blockers.push(
-      importIssue("SOURCE_CHANGED", `/sources/${index}/documentSha256`, `El hash de la guía ${source.key} no coincide con la revisión vigente.`, "Actualiza el paquete desde la revisión actual y repite el dry-run."),
+    if (requirePublished && (revision.status !== "published" || revision.catalog_visibility !== "catalog")) {
+      const archived = revision.status === "archived";
+      blockers.push(importIssue("SOURCE_UNRESOLVED", `/sources/${index}/binding`,
+        archived ? `La guía «${revision.title}» está archivada.` : `La guía «${revision.title}» no está disponible para estudiantes.`,
+        archived ? "Desarchiva la guía en Publicar contenido y vuelve a comprobar la ruta."
+          : "Publica la guía en el catálogo y vuelve a comprobar la ruta."));
+      continue;
+    }
+    if (revision.payload_hash.toLowerCase() !== source.documentSha256.toLowerCase()
+      || !matchesGuideRevisionV2(revision, { id: binding.sourceContentId, version: revision.version,
+        title: revision.title, content: revision.current_content })) blockers.push(
+      importIssue("SOURCE_CHANGED", `/sources/${index}/documentSha256`, `La guía «${revision.title}» no coincide con la versión vinculada.`,
+        "Comprueba los fragmentos y vincula la versión actual de la guía antes de solicitar otra revisión."),
     );
   }
   for (const [index, asset] of definition.assets.entries()) {
@@ -366,6 +389,11 @@ async function validateImportCatalog(
       || (row.owner_user_id !== actorUserId && row.content_status !== "published" && !canEditAll)
       || (row.catalog_visibility !== "catalog" && row.owner_user_id !== actorUserId && !canEditAll)) {
       blockers.push(importIssue("ASSET_REQUIRED", `/assets/${index}`, `El asset ${asset.key} no está disponible para este editor.`, "Selecciona un asset accesible y listo."));
+      continue;
+    }
+    if (requirePublished && (row.content_status !== "published" || row.catalog_visibility !== "catalog")) {
+      blockers.push(importIssue("ASSET_REQUIRED", `/assets/${index}/binding`,
+        "El archivo no está disponible para estudiantes.", "Publica en el catálogo el material que contiene este archivo."));
       continue;
     }
     const ownFile = row.owner_user_id === actorUserId;
@@ -459,7 +487,7 @@ async function boundDefinition(transaction: Tx, path: Path, version: Version): P
 }
 
 async function publicationIssues(transaction: Tx, route: V2BoundRouteDefinition, actorUserId: string, canEditAll: boolean, canPublish: boolean, assetStorage?: GuidedV2AssetStorage) {
-  const catalog = await validateImportCatalog(transaction, route.definition, route.bindings, actorUserId, canEditAll, assetStorage);
+  const catalog = await validateImportCatalog(transaction, route.definition, route.bindings, actorUserId, canEditAll, assetStorage, true);
   const bound = validateBoundRoutePackage(route.definition, route.bindings, {
     actorCanPublish: canPublish,
     topicAvailable: !catalog.some((issue) => issue.path === "/bindings/topicContentId"),
@@ -486,7 +514,7 @@ async function publicationIssues(transaction: Tx, route: V2BoundRouteDefinition,
       "La ruta tiene recursos que los estudiantes no pueden abrir.",
       "Publica el tema y los materiales vinculados en el catálogo o cambia los vínculos."));
   }
-  return [...bound.issues, ...catalog];
+  return [...catalog, ...bound.issues.filter(issue => !catalog.some(item => item.code === issue.code && item.path === issue.path))];
 }
 
 
@@ -606,12 +634,23 @@ export function createPostgresGuidedLearningV2Provider(database: DatabaseClient,
         .select(["learning_resources.source_content_id", "learning_resource_revisions.id", "learning_resource_revisions.source_version", "learning_resource_revisions.revision_number", "learning_resource_revisions.payload_hash", "learning_resource_revisions.payload_json"])
         .where("learning_resources.source_content_id", "in", visible.map((item) => item.id)).where("learning_resources.projection", "=", "guide").where("learning_resources.retired_at", "is", null)
         .orderBy("learning_resource_revisions.revision_number", "desc").orderBy("learning_resource_revisions.id").execute() : [];
+      // Fetch full guide content only for candidates that may have been restored.
+      const stale = visible.filter(item => {
+        const latest = revisions.find(entry => entry.source_content_id === item.id);
+        return latest && latest.source_version < item.version;
+      });
+      const restored = stale.length ? await database.selectFrom("content_items")
+        .select(["id", "version", "content"]).where("id", "in", stale.map(item => item.id))
+        .where("status", "=", "published").where("catalog_visibility", "=", "catalog").execute() : [];
       const topics = await database.selectFrom("content_items").select(["id", "title"]).where("kind", "=", "topic").where("status", "!=", "archived")
         .where((eb) => eb.or([eb("status", "=", "published"), eb("author_user_id", "=", input.actorUserId), ...(input.canEditAll ? [eb.val(true)] : [])]))
         .where((eb) => eb.or([eb("catalog_visibility", "=", "catalog"), eb("author_user_id", "=", input.actorUserId), ...(input.canEditAll ? [eb.val(true)] : [])]))
         .orderBy("title").orderBy("id").limit(500).execute();
       return V2EditorSourceCatalogSchema.parse({ topics, items: visible.map((item) => {
-        const revision = revisions.find((entry) => entry.source_content_id === item.id && entry.source_version === item.version && hashLearningSnapshot(entry.payload_json) === entry.payload_hash);
+        const current = restored.find(row => row.id === item.id && row.version === item.version);
+        const revision = revisions.find(entry => entry.source_content_id === item.id
+          && (entry.source_version === item.version || current)
+          && matchesGuideRevisionV2(entry, { ...item, content: current?.content }));
         return { sourceContentId: item.id, title: item.title, sourceVersion: item.version, revision: revision ? { resourceRevisionId: revision.id, revisionNumber: revision.revision_number, documentSha256: revision.payload_hash } : null };
       }), nextCursor: rows.length > input.limit ? visible[visible.length - 1]!.id : null });
     },
@@ -1053,7 +1092,7 @@ export function createPostgresGuidedLearningV2Provider(database: DatabaseClient,
           const route = await boundDefinition(transaction, path, version);
           if (input.status === "in_review" || input.status === "approved") {
             const issues = [...validateRoutePackage(route.definition).issues,
-              ...await validateImportCatalog(transaction, route.definition, route.bindings, input.actorUserId, input.canEditAll, options.assetStorage)];
+              ...await validateImportCatalog(transaction, route.definition, route.bindings, input.actorUserId, input.canEditAll, options.assetStorage, input.status === "approved")];
             if (issues.some((issue) => issue.severity === "error")) return { status: "invalid" as const, issues };
           }
           if (input.status === "published") {

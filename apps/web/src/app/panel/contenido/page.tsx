@@ -6,7 +6,7 @@ import { getContentWorkspace } from "@/lib/server/content-api";
 
 export const dynamic = "force-dynamic";
 
-export default async function ContentStudioPage() {
+export default async function ContentStudioPage({ searchParams }: { searchParams: Promise<{ id?: string | string[] }> }) {
   // The protected editorial request already authenticates the session and resolves
   // editor roles, so a separate /v1/auth/me request only adds duplicated work.
   const result = await getContentWorkspace();
@@ -44,9 +44,11 @@ export default async function ContentStudioPage() {
     );
   }
 
+  const { id } = await searchParams;
+  const requestedId = typeof id === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id) ? id : undefined;
   return (
     <>
-      <ContentStudio initialWorkspace={result.workspace} />
+      <ContentStudio key={requestedId} initialWorkspace={result.workspace} requestedId={requestedId} />
       <GuideEditorCopyAction />
     </>
   );

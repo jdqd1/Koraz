@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import Fastify from "fastify";
@@ -201,6 +202,51 @@ describe("guided v2 editorial workflow and v1 guards", () => {
     } finally {
       await pg.query("update public.learning_resources set retired_at=null where id=$1", [id(6)]);
     }
+  }, 60_000);
+
+  it("publishes five excerpts after restoring the identical legacy guide and rejects edits or withdrawal", async () => {
+    const text = "# Guía de prueba\n\nTexto sintético verificable\n";
+    const payload = { title: "Guía de prueba", text, originalDocumentSha256: createHash("sha256").update(text).digest("hex") };
+    const content = { document: null, sections: [{ heading: "Guía de prueba", body: text.trim() }] };
+    await pg.query(`insert into content_items (id,kind,slug,title,summary,topic,content,author_user_id,status,published_at,published_by)
+      values ($1,'guide','restore-guide','Edición revisada','Prueba','Tema',$2,$3,'published',now(),$3)`, [id(51), content, id(1)]);
+    await pg.query("insert into learning_resources(id,source_content_id,projection,adapter_key) values ($1,$2,'guide','guide')", [id(52), id(51)]);
+    await pg.query(`insert into learning_resource_revisions(id,resource_id,revision_number,source_version,adapter_version,schema_version,payload_json,payload_hash)
+      values ($1,$2,1,1,1,1,$3,$4)`, [id(53), id(52), payload, hashLearningSnapshot(payload)]);
+    const pkg = fixture(++number);
+    pkg.sources = Array.from({ length: 5 }, (_, i) => ({ ...pkg.sources[0]!, key: i ? "section-" + i : "guide", documentSha256: hashLearningSnapshot(payload) }));
+    const sources = pkg.sources.map(({ key }) => ({ key, sourceContentId: id(51), resourceRevisionId: id(53) }));
+    const draft = await provider.createDraft({ actorUserId: id(1), canCreate: true, package: pkg, bindings: { ...bindings, sources } });
+    if (draft.status !== "success") throw new Error(JSON.stringify(draft));
+    const { pathId, pathVersionId } = draft.value;
+    expect((await transition(pathId, 1, "in_review", id(1), false, false)).status).toBe("success");
+    expect((await transition(pathId, 2, "approved")).status).toBe("success");
+    const validate = () => provider.validatePath({ actorUserId: id(2), canEdit: true, canEditAll: true, canPublish: true, pathId, expectedVersion: 3 });
+    const publish = () => transition(pathId, 3, "published");
+    await pg.query("update content_items set status='archived', version=version+1 where id=$1", [id(51)]);
+    const report = await validate();
+    expect(report).toMatchObject({ status: "success", value: { ready: false } });
+    if (report.status !== "success") throw new Error("Expected validation report");
+    expect(report.value.issues.filter(issue => issue.severity === "error")).toMatchObject([
+      { path: "/sources/0/binding", code: "SOURCE_UNRESOLVED", message: expect.stringMatching(/Edición revisada.*archivada/) },
+    ]);
+    expect((await publish()).status).toBe("invalid");
+    await pg.query("update content_items set status='published',version=version+1 where id=$1", [id(51)]);
+    expect(await validate()).toMatchObject({ status: "success", value: { ready: true } });
+    const catalog = await provider.listEditorSourceCatalog({ actorUserId: id(1), canEditAll: false, limit: 100 });
+    expect(catalog.items.find(item => item.sourceContentId === id(51))?.revision?.resourceRevisionId).toBe(id(53));
+    await pg.query("update content_items set content=$2, version=version+1 where id=$1",
+      [id(51), { sections: [{ ...content.sections[0], body: text + "Otro texto" }] }]);
+    expect(await publish()).toMatchObject({ status: "invalid", issues: expect.arrayContaining([expect.objectContaining({ code: "SOURCE_CHANGED" })]) });
+    await pg.query("update content_items set content=$2,version=version+1 where id=$1", [id(51), content]);
+    expect(await publish()).toMatchObject({ status: "success", value: { pathVersionId, contentHash: draft.value.contentHash } });
+    const learnerCatalog = () => createGuidedV2HttpProvider(database).invoke("catalog", id(3), {}, {}, "");
+    const item = expect.objectContaining({ id: pathId, enrollmentId: null, pathVersionId });
+    expect(await learnerCatalog()).toMatchObject({ value: { items: expect.arrayContaining([item]) } });
+    await pg.query("update content_items set status='archived',version=version+1 where id=$1", [id(51)]);
+    expect(await learnerCatalog()).toMatchObject({ value: { items: expect.not.arrayContaining([item]) } });
+    await pg.query("update content_items set status='published',version=version+1 where id=$1", [id(51)]);
+    expect(await learnerCatalog()).toMatchObject({ value: { items: expect.arrayContaining([item]) } });
   }, 60_000);
 
   it("M02 invalidates review after requested changes and never edits an approved version", async () => {

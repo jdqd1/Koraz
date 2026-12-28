@@ -2,7 +2,7 @@
 import { GuideStorage } from "./guide-storage";
 
 import type { FormEvent } from "react";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import {
   Archive,
   ArrowsDownUp,
@@ -66,7 +66,7 @@ const GuideEditorScreen = dynamic(
   },
 );
 
-type Props = { initialWorkspace: ContentWorkspaceResponse };
+type Props = { initialWorkspace: ContentWorkspaceResponse; requestedId?: string };
 type GuideItem = Extract<ContentItem, { kind: "guide" }>;
 type QuizFocusRequest = { issue: QuizFieldIssue; sequence: number };
 type TargetStatus = Exclude<ContentStatus, "draft">;
@@ -523,7 +523,7 @@ function StudioSidebarPreference() {
   return null;
 }
 
-export function ContentStudio({ initialWorkspace }: Props) {
+export function ContentStudio({ initialWorkspace, requestedId }: Props) {
   const [items, setItems] = useState(initialWorkspace.items);
   const [subjects, setSubjects] = useState(initialWorkspace.subjects);
   const [draft, setDraft] = useState<ContentDraft | null>(null);
@@ -538,7 +538,7 @@ export function ContentStudio({ initialWorkspace }: Props) {
   const [order, setOrder] = useState("recent");
   const [subjectFilter, setSubjectFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | ContentStatus>("all");
-  const [busy, setBusy] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(requestedId ? "open" : null);
   const [notice, setNotice] = useState<PlatformNotice | null>(null);
   const [quizFocus, setQuizFocus] = useState<QuizFocusRequest | null>(null);
   const [guideEditing, setGuideEditing] = useState(false);
@@ -654,6 +654,26 @@ export function ContentStudio({ initialWorkspace }: Props) {
     setSubjectRenameName("");
   }
 
+  function upsert(current: ContentItem) {
+    setItems((existing) => [current, ...existing.filter((value) => value.id !== current.id)]);
+  }
+
+  function showPublication(ready: ContentItem, direct: boolean) {
+    const next = itemDraft(ready);
+    upsert(ready);
+    setDraft(next);
+    setEditingId(ready.id);
+    setIsNew(false);
+    resetFeedback();
+    if (ready.kind === "guide") {
+      guideEntryDraftRef.current = structuredClone(next);
+    }
+    if (window.matchMedia("(max-width: 760px)").matches) {
+      setPublicationsCollapsed(true);
+    }
+    setGuideEditing(direct);
+  }
+
   async function open(current: ContentItem, editContent = false) {
     if (busy) return;
     if (!isNew && current.id === editingId) return;
@@ -666,19 +686,7 @@ export function ContentStudio({ initialWorkspace }: Props) {
       if (loaded.id !== current.id) throw new Error(errors.content_unavailable);
       const direct = editContent && loaded.kind === "guide";
       const ready = direct ? await archiveForEditing(loaded) : loaded;
-      const next = itemDraft(ready);
-      upsert(ready);
-      setDraft(next);
-      setEditingId(loaded.id);
-      setIsNew(false);
-      resetFeedback();
-      if (loaded.kind === "guide") {
-        guideEntryDraftRef.current = structuredClone(next);
-      }
-      if (window.matchMedia("(max-width: 760px)").matches) {
-        setPublicationsCollapsed(true);
-      }
-      setGuideEditing(direct);
+      showPublication(ready, direct);
       if (direct && loaded.status === "published") {
         setNotice({ text: "Guía archivada automáticamente para editarla.", tone: "success" });
       }
@@ -693,6 +701,26 @@ export function ContentStudio({ initialWorkspace }: Props) {
       setBusy(null);
     }
   }
+
+  // Links from a route open the publication settings only. Going straight to
+  // guide editing would archive the published material.
+  const showRequested = useEffectEvent((item: ContentItem) => showPublication(item, false));
+  useEffect(() => {
+    if (!requestedId) return;
+    const request = new AbortController();
+    const { signal } = request;
+    void contentItemJson(`/api/editor/content/${encodeURIComponent(requestedId)}`, { signal })
+      .then(item => {
+        if (signal.aborted) return;
+        if (item.id !== requestedId) throw new Error(errors.content_unavailable);
+        showRequested(item);
+      })
+      .catch(() => {
+        if (!signal.aborted) setNotice({ text: "No se pudo abrir la publicación vinculada.", tone: "error" });
+      })
+      .finally(() => { if (!signal.aborted) setBusy(null); });
+    return () => request.abort();
+  }, [requestedId]);
 
   function create(kind: ContentKind = "guide") {
     if (busy) return;
@@ -756,10 +784,6 @@ export function ContentStudio({ initialWorkspace }: Props) {
     setIsNew(false);
     setGuideEditing(false);
     resetFeedback();
-  }
-
-  function upsert(current: ContentItem) {
-    setItems((existing) => [current, ...existing.filter((value) => value.id !== current.id)]);
   }
 
   async function createSubject() {

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { V2EditorSourceSectionsSchema } from "@cediah/contracts";
 import type { DatabaseClient } from "../../db/database.js";
 import { guideAdapter, type GuidePayload } from "../adapters/guide.js";
@@ -41,6 +42,37 @@ export function guideSectionsV2(content: GuidePayload) {
 
 const legacySnapshot = z.strictObject({ title: z.string().min(1).max(500), text: z.string().max(3_000_000), originalDocumentSha256: z.string().regex(/^[a-fA-F0-9]{64}$/) });
 const canonicalSnapshot = z.object({ title: z.string().min(1).max(500), projection: z.literal("guide"), sourceContentId: z.uuid(), content: z.unknown() });
+// Archiving and restoring increment content_items.version even if the guide did not change.
+// Keep the pinned revision only when its original payload can still be verified.
+export function matchesGuideRevisionV2(revision: {
+  source_version: number; payload_json: unknown; payload_hash: string;
+}, guide: { id: string; version: number; title: string; content: unknown }) {
+  if (hashLearningSnapshot(revision.payload_json) !== revision.payload_hash) return false;
+  if (revision.source_version === guide.version) return true;
+  if (revision.source_version > guide.version) return false;
+
+  let current: GuidePayload;
+  try { current = guideAdapter.parse(guide.content); }
+  catch { return false; }
+  const legacy = legacySnapshot.safeParse(revision.payload_json);
+  if (legacy.success) {
+    // Legacy imports stored the original Markdown in a single section. The editor
+    // trims its trailing newline. Never accept an excerpt or a partial match.
+    const { text, originalDocumentSha256 } = legacy.data;
+    const section = current.sections[0];
+    if (current.document || current.sections.length !== 1 || !section?.body) return false;
+    return createHash("sha256").update(text).digest("hex") === originalDocumentSha256.toLowerCase()
+      && (text === section.body || text === section.body + "\n")
+      && (!text.startsWith("# ") || text.split("\n", 1)[0] === "# " + section.heading);
+  }
+  // Only substitute the earlier version counter. The guide ID, title, rich text
+  // and every section must reproduce the exact reviewed snapshot.
+  return hashLearningSnapshot({
+    projection: "guide", sourceContentId: guide.id, sourceVersion: revision.source_version,
+    title: guide.title, content: current,
+  }) === revision.payload_hash;
+}
+
 export function guideSnapshotSectionsV2(payload: unknown, sourceContentId: string) {
   // Early v2 imports pinned a text snapshot. Its checksum and access are checked by the same reader.
   const legacy = legacySnapshot.safeParse(payload);

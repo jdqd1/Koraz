@@ -1,8 +1,8 @@
-import type { RoutePackage, V2IssueSchema } from "@cediah/contracts";
+import type { RoutePackage, V2BoundRouteDefinition, V2IssueSchema } from "@cediah/contracts";
 import type { z } from "zod";
 
 type Issue = { code: string; path: string; message: string; suggestedFix: string; severity: "error" | "warning" };
-export type ReviewTaskV2 = { title: string; detail: string; action: string; path: string; context: string; group: string };
+export type ReviewTaskV2 = { title: string; detail: string; action: string; path: string; context: string; group: string; href?: string };
 type Copy = Pick<ReviewTaskV2, "title" | "detail">;
 type IssueCode = z.infer<typeof V2IssueSchema>["code"];
 
@@ -58,7 +58,7 @@ const fieldCopy: Record<string, Copy> = {
 };
 
 /** Presentation only: validator codes, severity and the package are never changed. */
-export function reviewTaskV2(issue: Issue, pkg: RoutePackage): ReviewTaskV2 {
+export function reviewTaskV2(issue: Issue, pkg: RoutePackage, bindings?: V2BoundRouteDefinition["bindings"]): ReviewTaskV2 {
   const parts = issue.path.startsWith("/") ? issue.path.slice(1).split("/").map(part => part.replace(/~1/g, "/").replace(/~0/g, "~")) : issue.path.replace(/^package\./, "").split(".");
   const owner = parts[0];
   const index = Number(parts[1]);
@@ -149,6 +149,33 @@ export function reviewTaskV2(issue: Issue, pkg: RoutePackage): ReviewTaskV2 {
     else if (parts.includes("unitKey")) copy("Asigna el objetivo a una unidad", "Selecciona una unidad existente y comprueba que el objetivo aparezca solo en ella.");
     else if (parts.includes("objectiveKey")) copy("Selecciona el objetivo de la actividad", "Vincula un objetivo existente. La actividad y su objetivo deben pertenecer a la misma unidad.");
     else if (parts.includes("prerequisiteKeys")) copy("Revisa los requisitos previos", "Selecciona objetivos que existan en esta ruta o retira los vínculos que ya no se utilizan.");
+  }
+  if (issue.code === "SOURCE_UNRESOLVED" && owner === "bindings") {
+    if (parts[1] === "topicContentId") {
+      copy("El tema no está disponible", "Comprueba que el tema esté publicado y visible en el catálogo.");
+      task.context = pkg.route.topicLabel;
+      task.action = "Revisar tema";
+      if (bindings?.topicContentId) task.href = `/panel/contenido?id=${encodeURIComponent(bindings.topicContentId)}`;
+    } else {
+      copy("Hay materiales que los estudiantes no pueden abrir", "Comprueba en Publicar contenido que el tema y las guías estén publicados y visibles en el catálogo.");
+      task.href = "/panel/contenido";
+      task.action = "Ver publicaciones";
+    }
+  }
+  if (source && issue.code === "SOURCE_UNRESOLVED" && parts[2] === "binding") {
+    // A catalog title can differ from the original citation in an imported route.
+    copy(issue.message, issue.suggestedFix);
+    task.context = "";
+    task.action = "Revisar guía";
+    const id = bindings?.sources.find(item => item.key === source.key)?.sourceContentId;
+    if (id) task.href = `/panel/contenido?id=${encodeURIComponent(id)}`;
+  }
+  if (source && issue.code === "SOURCE_CHANGED") {
+    task.path = `/sources/${index}/binding`;
+    task.action = "Revisar versión";
+  }
+  if (asset && issue.code === "ASSET_REQUIRED" && parts[2] === "binding") {
+    copy("El archivo no está disponible para estudiantes", "Publica en el catálogo el material al que pertenece el archivo.");
   }
   if (issue.code === "SOURCE_UNRESOLVED" && parts.includes("citation")) copy("Completa la referencia bibliográfica", "Indica el título, los autores y un enlace o DOI que permita encontrar el material.");
   if (issue.code === "REVIEW_STALE" || issue.code === "VALIDATION_PENDING") { task.path = "review.note"; task.action = "Abrir revisión"; }
