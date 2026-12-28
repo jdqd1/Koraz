@@ -14,6 +14,7 @@ import { editorV2FixturePackage, editorV2FixtureRoute } from "./editor-fixtures"
 function complete(activity: RouteActivity): RouteActivity {
   const base = { ...activity, prompt: `Ejemplo ${activity.key}`, feedback: { ...activity.feedback, explanation: "Explicación sintética" } };
   switch (base.kind) {
+    case "study": return { ...base, payload: { ...base.payload, body: "Ejemplo sintético" } };
     case "match": return { ...base, payload: { ...base.payload, prompts: [{ key: "p1", text: "Contraste A" }, { key: "p2", text: "Contraste B" }], choices: [{ key: "c1", text: "Relación A" }, { key: "c2", text: "Relación B" }], correctByPrompt: { p1: "c2", p2: "c1" }, edges: base.payload.presentation === "causal_map" ? [{ from: "p1", to: "c2", label: "produce" }] : [] } };
     case "sequence": return { ...base, payload: { ...base.payload, items: base.payload.items.map((item, i) => ({ ...item, text: `Paso ${i + 1}` })), acceptedOrders: [base.payload.items.map((item) => item.key).reverse(), base.payload.items.map((item) => item.key)] } };
     case "image_target": return { ...base, payload: { ...base.payload, assetKey: "image", accessibleAlternativeKey: "match", mode: "labeling", targets: [{ key: "zone", prompt: "Identifica", polygon: [{ x: .125, y: .15 }, { x: .625, y: .15 }, { x: .3, y: .675 }], label: "Solución privada" }], labels: [{ key: "label", text: "Opción A" }], correctLabelByTarget: { zone: "label" } } };
@@ -25,8 +26,11 @@ function complete(activity: RouteActivity): RouteActivity {
 }
 
 describe("T026 complete builder and composition round-trip", () => {
-  it.each(["match", "image_target", "sequence", "case", "comparison", "causal_map", "mechanism", "error"] as VisualPresetV2[])("creates and serializes %s with stable geometry, order and references", (preset) => {
-    const route = editorV2FixtureRoute(); const before = structuredClone(route.definition);
+  it.each(["match", "image_target", "sequence", "case", "comparison", "causal_map", "mechanism", "error", "guided", "prediction", "reasoning"] as VisualPresetV2[])("creates and serializes %s with stable geometry, order and references", (preset) => {
+    const route = editorV2FixtureRoute();
+    // Put the fixture's own case children in presentation order before checking new cases.
+    route.definition = replaceActivityV2(route.definition, route.definition.activities.find(item => item.kind === "case")!);
+    const before = structuredClone(route.definition);
     let pkg = addActivityV2(route.definition, preset, "objective");
     const added = pkg.activities.slice(before.activities.length);
     for (const item of added) pkg = replaceActivityV2(pkg, complete(item));
@@ -40,15 +44,21 @@ describe("T026 complete builder and composition round-trip", () => {
     expect(pkg.activities.slice(0, before.activities.length)).toEqual(before.activities);
     expect(route.definition).toEqual(before);
     if (preset === "mechanism") {
-      expect(added.map((item) => item.kind)).toEqual(["sequence", "constructed_response"]);
+      expect(added.map((item) => item.kind)).toEqual(["sequence", "constructed_response", "single_choice"]);
       const seq = pkg.activities.find((item) => item.key === added[0]!.key)!;
       expect(seq.kind === "sequence" && seq.payload.whyActivityKey).toBe(added[1]!.key);
     }
-    if (preset === "error") {
-      expect(added.map((item) => item.kind)).toEqual(["case", "single_choice", "constructed_response"]);
+    if (["error", "reasoning", "guided", "prediction", "mechanism"].includes(preset)) {
+      if (preset === "reasoning") expect(added[1]!.equivalenceKey).toBe(added[2]!.equivalenceKey);
+      const explanation = added.find(item => item.kind === "constructed_response")!;
+      expect(added.at(-1)?.kind).toBe("single_choice");
+      expect(explanation.payload.verificationActivityKey).toBe(added.at(-1)?.key);
+      expect(pkg.units[0]!.activityKeys.slice(-added.length)).toEqual(added.map(item => item.key));
+    }
+    if (["error", "reasoning", "guided", "prediction"].includes(preset)) {
       const wrapper = pkg.activities.find((item) => item.key === added[0]!.key)!;
       expect(wrapper.kind === "case" && wrapper.payload.stages.map((stage) => stage.childActivityKey)).toEqual(added.slice(1).map((item) => item.key));
-      expect(pkg.units[0]!.activityKeys.slice(-3)).toEqual(added.map((item) => item.key));
+      expect(validateRoutePackage(pkg).issues.filter(issue => issue.path.includes("/stages") && issue.message.includes("secuencia"))).toEqual([]);
     }
   });
   it("does not invent content, asset keys or case children; incomplete fields remain recoverable", () => {

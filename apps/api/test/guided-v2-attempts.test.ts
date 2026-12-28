@@ -412,6 +412,30 @@ describe("guided v2 attempt persistence", () => {
     expect(stored.rows[0]).toMatchObject({ assisted: true, score01: 1 });
   });
 
+  it("resumes short-answer comparison, locks the original wording and saves one formative rating", async () => {
+    const created = await create(id(246), id(247), { kind: "activity", key: "short" });
+    if (created.status !== "success") throw new Error("create failed");
+    expect(JSON.stringify(created.value)).not.toContain("15 mg");
+    const { attemptId } = created.value;
+    const text = "quince miligramos";
+    const request = { userId, attemptId, idempotencyKey: id(248), activityKey: "short",
+      answer: { kind: "short_answer", text, selfRating: null }, confidence: null, expectedVersion: 1 };
+    const pending = await service.respond(request);
+    expect(pending).toMatchObject({ status: "success", value: { accepted: false, attempt: { rowVersion: 2 } } });
+    expect(await service.respond(request)).toEqual(pending);
+    expect(await service.read({ userId, attemptId })).toMatchObject({ status: "success", value: { acceptedResponses: [],
+      constructedResponse: { stage: "revealed", activityKey: "short", text, modelAnswer: "15 mg" } } });
+    expect(await service.respond({ ...request, expectedVersion: 2, idempotencyKey: id(249),
+      answer: { kind: "short_answer", text: "15 mg", selfRating: "good" } })).toMatchObject({ status: "invalid_answer" });
+    const rating = { ...request, expectedVersion: 2, idempotencyKey: id(250), answer: { ...request.answer, selfRating: "good" } };
+    const accepted = await service.respond(rating);
+    expect(accepted).toMatchObject({ status: "success", value: { accepted: true, feedback: { score01: null },
+      attempt: { activeActivity: null, constructedResponse: null, acceptedResponses: [{ answer: rating.answer }] } } });
+    expect(await service.respond(rating)).toEqual(accepted);
+    expect((await pg.query("select grading_source, score01 from learning_v2_responses where attempt_id=$1", [attemptId])).rows)
+      .toEqual([{ grading_source: "self", score01: null }]);
+  });
+
   it("keeps constructed text pending until a persisted reveal and self-rating", async () => {
     const created = await create(id(24), id(25), { kind: "activity", key: "constructed" });
     if (created.status !== "success") throw new Error("create failed");

@@ -3,15 +3,29 @@ import { nextLocalKeyV2 } from "./editor-model";
 
 export const visualPresetsV2 = {
   match: "Relaciones", image_target: "Imagen: señalar o etiquetar", sequence: "Secuencia", case: "Caso progresivo",
-  comparison: "Tabla de comparación", causal_map: "Micro-mapa de relaciones", mechanism: "Mecanismo y explicación", error: "Detección y corrección de errores",
+  comparison: "Tabla de comparación", causal_map: "Micro-mapa de relaciones", mechanism: "Explicar el mecanismo", error: "Detectar y corregir errores",
+  guided: "Ejemplo guiado", reasoning: "Razonamiento por pasos", prediction: "Predicción y consecuencias",
 } as const;
 export type VisualPresetV2 = keyof typeof visualPresetsV2;
 export function isVisualPresetV2(preset: string): preset is VisualPresetV2 { return preset in visualPresetsV2; }
 
+// Each guided case ends in a new decision, separate from the supported steps.
+export const caseTemplatesV2 = {
+  guided: [["worked_example", "Ejemplo resuelto"], ["partial_example", "Ejemplo parcial"], ["explain", "Completar el paso pendiente"], ["apply", "Resolver sin ayuda"]],
+  reasoning: [["choice", "Identificar el dato clave"], ["choice", "Elegir la relación"], ["explain", "Justificar el resultado"], ["apply", "Interpretar un caso nuevo"]],
+  prediction: [["choice", "Predecir el efecto"], ["explain", "Justificar la predicción"], ["apply", "Revisar ante un dato nuevo"]],
+  error: [["retrieve", "Detectar el error"], ["explain", "Corregir el razonamiento"], ["apply", "Comprobar en otro caso"]],
+} as const;
+
+export function presetSizeV2(preset: string) {
+  if (preset === "mechanism") return 3;
+  return Object.hasOwn(caseTemplatesV2, preset) ? caseTemplatesV2[preset as keyof typeof caseTemplatesV2].length + 1 : 1;
+}
+
 // Presets only compose the existing eight families. Content and solutions remain empty.
 export function addVisualPresetV2(pkg: RoutePackage, preset: VisualPresetV2, objectiveKey: string): RoutePackage {
   const objective = pkg.objectives.find((item) => item.key === objectiveKey);
-  const count = preset === "mechanism" ? 2 : preset === "error" ? 3 : 1;
+  const count = presetSizeV2(preset);
   if (!objective || !pkg.units.some((unit) => unit.key === objective.unitKey) || pkg.activities.length + count > 2000) return pkg;
   const usedKeys = pkg.activities.map((item) => item.key);
   const usedFamilies = pkg.activities.map((item) => item.equivalenceKey);
@@ -26,6 +40,9 @@ export function addVisualPresetV2(pkg: RoutePackage, preset: VisualPresetV2, obj
   } });
   const sequence = (): RouteActivity => ({ ...base("apply", "diagram"), kind: "sequence", payload: { items: [1, 2, 3].map((i) => ({ key: `paso-${i}`, text: "" })), acceptedOrders: [["paso-1", "paso-2", "paso-3"]], whyActivityKey: null } });
   const constructed = (): Extract<RouteActivity, {kind: "constructed_response"}> => ({ ...base("elaborate", "text"), kind: "constructed_response", payload: { modelAnswer: "", rubric: [{ key: "criterio-1", criterion: "", example: "" }], verificationActivityKey: null } });
+  const choice = (phase: RouteActivity["phase"]): RouteActivity => ({ ...base(phase, "case"), kind: "single_choice", payload: {
+    options: [1, 2].map(i => ({ key: `opcion-${i}`, text: "" })), correctKey: "opcion-1", distractorFeedback: { "opcion-2": "" },
+  } });
   let created: RouteActivity[];
   switch (preset) {
     case "match": created = [relation("pairs")]; break;
@@ -34,13 +51,30 @@ export function addVisualPresetV2(pkg: RoutePackage, preset: VisualPresetV2, obj
     case "image_target": created = [{ ...base("apply", "image"), kind: "image_target", payload: { assetKey: "", mode: "hotspot", targets: [{ key: "zona-1", prompt: "", polygon: [], label: "" }], labels: [], correctLabelByTarget: {}, accessibleAlternativeKey: "", masking: "no_labels" } }]; break;
     case "sequence": created = [sequence()]; break;
     case "case": created = [{ ...base("apply", "case"), kind: "case", payload: { stages: [1, 2].map((i) => ({ key: `etapa-${i}`, narrative: "", childActivityKey: "" })) } }]; break;
-    case "mechanism": { const first = sequence(); const why = constructed(); if (first.kind === "sequence") first.payload.whyActivityKey = why.key; created = [first, why]; break; }
-    case "error": {
-      const wrapper: Extract<RouteActivity, { kind: "case" }> = { ...base("apply", "case"), kind: "case", payload: { stages: [] } };
-      const detect: RouteActivity = { ...base("retrieve", "case"), kind: "single_choice", payload: { options: [1, 2].map((i) => ({ key: `opcion-${i}`, text: "" })), correctKey: "opcion-1", distractorFeedback: { "opcion-2": "" } } };
-      const correct = constructed(); correct.payload.verificationActivityKey = detect.key;
-      wrapper.payload.stages = [{ key: "deteccion", narrative: "", childActivityKey: detect.key }, { key: "correccion", narrative: "", childActivityKey: correct.key }];
-      created = [wrapper, detect, correct]; break;
+    case "mechanism": {
+      const first = sequence(), why = constructed(), verify = choice("apply");
+      if (first.kind === "sequence") first.payload.whyActivityKey = why.key;
+      why.payload.verificationActivityKey = verify.key;
+      created = [first, { ...why, displayTitle: "Explicar el mecanismo" }, { ...verify, displayTitle: "Predecir qué cambia al interrumpir un paso" }];
+      break;
+    }
+    case "guided": case "reasoning": case "prediction": case "error": {
+      const wrapper = base("apply", "case");
+      const children = caseTemplatesV2[preset].map(([step, displayTitle]): RouteActivity => {
+        if (step === "worked_example" || step === "partial_example") return {
+          ...base("learn", "case"), kind: "study", displayTitle,
+          payload: { body: "", focusSpans: [], assetKey: null, scaffold: step },
+        };
+        if (step === "explain") return { ...constructed(), representation: "case", displayTitle };
+        return { ...choice(step === "choice" ? "elaborate" : step), displayTitle };
+      });
+      // Two decisions about the same problem are one piece of evidence.
+      if (preset === "reasoning") children[1]!.equivalenceKey = children[0]!.equivalenceKey;
+      const verification = children.at(-1)!;
+      for (const child of children) if (child.kind === "constructed_response") child.payload.verificationActivityKey = verification.key;
+      const stages = children.map((child, i) => ({ key: `etapa-${i + 1}`, narrative: "", childActivityKey: child.key }));
+      created = [{ ...wrapper, displayTitle: visualPresetsV2[preset], kind: "case", payload: { stages } }, ...children];
+      break;
     }
   }
   return { ...pkg, activities: [...pkg.activities, ...created], units: pkg.units.map((unit) => unit.key === objective.unitKey ? { ...unit, activityKeys: [...unit.activityKeys, ...created.map((item) => item.key)] } : unit) };

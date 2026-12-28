@@ -1485,7 +1485,7 @@ export async function v2RebuildEvidence(transaction: Tx, userId: string, enrollm
         gradingSource: event.gradingSource,
         score01: event.gradingSource === "server" && partial !== undefined && partial > 0 && partial < 1 ? partial : event.score01,
         assisted: event.assisted || grading.status === "practice",
-        selfRating: answer.success && answer.data.kind === "constructed_response" ? answer.data.selfRating : null,
+        selfRating: answer.success && "selfRating" in answer.data ? answer.data.selfRating ?? null : null,
         purpose: event.purpose, phase: event.phase, valid: event.valid };
       const next = scheduleReviewV2(agenda, receipt, history, objective.firstMasteredAt);
       if (next !== agenda) history.push(receipt);
@@ -1849,6 +1849,7 @@ export function createPostgresGuidedV2AttemptService(database: DatabaseClient, o
             if (row.row_version !== input.expectedVersion) return { status: "version_conflict" };
             const activity = snapshot.activities.find((item) => item.key === input.activityKey)!;
             const graded = gradeBasicActivity(activity, answer.data, {
+              assessment: row.purpose === "assessment",
               revealed: resume.revealedKeys.includes(activity.key),
               submittedText: resume.submittedTextByActivity[activity.key],
               confidence: input.confidence,

@@ -58,7 +58,15 @@ describe("T033 isolated editorial simulator", () => {
     expect(JSON.stringify(r.sim.read())).not.toContain("Etapa 2");
     r.answer({ kind: "single_choice", optionKey: "a" });
     expect(r.sim.read().attempt?.activeActivity?.prompt).toContain("Etapa 2");
-    r.answer({ kind: "short_answer", text: "respuesta" }); r.run("complete");
+    const answer = { kind: "short_answer", text: "Con otras palabras" };
+    const pending = V2HttpContracts.attemptResponse.response.parse(r.answer({ ...answer, selfRating: null }));
+    expect(pending.accepted).toBe(false);
+    expect(pending.attempt.constructedResponse).toMatchObject({ stage: "revealed", modelAnswer: "respuesta" });
+    expect(() => r.answer({ ...answer, text: "respuesta", selfRating: "good" })).toThrow("invalid_answer");
+    const rated = V2HttpContracts.attemptResponse.response.parse(r.answer({ ...answer, selfRating: "hard" }));
+    expect(rated.accepted).toBe(true);
+    expect(rated.feedback.score01).toBeNull();
+    r.run("complete");
     expect(r.sim.read().attempt?.status).toBe("completed");
     expect(r.sim.read().state.nextAction.key).not.toBe("case");
   });

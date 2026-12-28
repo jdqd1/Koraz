@@ -84,11 +84,11 @@ async function answerPreview(p: Locator, key: string) {
   if (key === "study") { await keyboard(p.getByRole("button", { name: "Guardar lectura", exact: true })); return; }
   if (key === "choice" || key === "apply") await choice();
   if (key === "short") { await p.getByLabel("Tu respuesta", { exact: true }).pressSequentially("respuesta");
-    await keyboard(p.getByRole("button", { name: "Comprobar respuesta", exact: true })); }
+    await keyboard(p.getByRole("button", { name: "Comprobar respuesta", exact: true }));
+    await keyboard(p.getByRole("button", { name: "Correcta", exact: true })); }
   if (key === "constructed") { await p.getByLabel("Explica con tus palabras").pressSequentially("Una relación sintética.");
     await keyboard(p.getByRole("button", { name: "Guardar mi respuesta", exact: true }));
-    await keyboard(p.getByRole("button", { name: "Comparar con el modelo", exact: true }));
-    await keyboard(p.getByRole("button", { name: "Lo recuperé", exact: true })); }
+    await keyboard(p.getByRole("button", { name: "Correcta", exact: true })); }
   if (key === "match") { const select = p.getByRole("combobox", { name: "Origen", exact: true });
     await select.focus(); await select.press("End"); await select.press("Tab");
     await keyboard(p.getByRole("button", { name: "Comprobar relaciones", exact: true })); }
@@ -311,6 +311,10 @@ test("T037 V02/V05 keyboard, touch, letterbox, zoom and accessible alternative",
   await expect(p.getByRole("heading", { name: "Respuesta correcta", exact: true })).toBeFocused();
   await keyboard(p.getByRole("button", { name: "Continuar", exact: true })); await finishPreview(p);
   await previewPoint(page, "sequence");
+  for (const name of ["Dos", "Uno"]) {
+    const up = p.getByRole("button", {name: "Subir: " + name, exact: true});
+    while (await up.isEnabled()) await keyboard(up);
+  }
   await keyboard(p.getByRole("button", { name: "Bajar: Uno", exact: true }));
   await expect(p.getByRole("button", { name: "Bajar: Uno", exact: true })).toBeFocused();
   await keyboard(p.getByRole("button", { name: "Subir: Uno", exact: true }));

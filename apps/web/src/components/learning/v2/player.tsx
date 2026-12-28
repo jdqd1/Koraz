@@ -80,7 +80,7 @@ function Session({ onNext, initialAttempt, initialState, returnTo, preview = fal
     if (result.operation === "help") {
       setHelp({ activityKey: result.body.activityKey, ...result.value.help });
       setHelpExpanded(true);
-      setMessage("Consulta registrada por el servidor. Esta actividad se practica con ayuda.");
+      setMessage(result.body.kind === "reveal" ? "Compara tu respuesta con el modelo." : "Consulta registrada por el servidor. Esta actividad se practica con ayuda.");
     } else if (result.operation === "alternative") {
       setState(result.value.state); setFeedback(null); setHelp(null); setMessage("Variante de texto o tabla confirmada. Es práctica formativa; la actividad espacial sigue pendiente.");
     } else {
@@ -93,7 +93,7 @@ function Session({ onNext, initialAttempt, initialState, returnTo, preview = fal
           else if (result.value.attempt.placement) setFeedback(null);
           else setFeedback({ activityKey: result.body.activityKey, ...result.value.feedback });
           setMessage(preview ? "Respuesta simulada. No guarda progreso." : "Respuesta confirmada y guardada.");
-        } else if (result.body.answer.kind === "constructed_response" && result.body.answer.selfRating === null) {
+        } else if ("selfRating" in result.body.answer && result.body.answer.selfRating === null) {
           setMessage("Texto guardado para comparar. Aún falta tu valoración formativa.");
         } else throw new Error("La respuesta sigue sin confirmarse.");
       } else { setFeedback(null); setHelp(null); setMessage("Progreso guardado."); }
@@ -105,6 +105,10 @@ function Session({ onNext, initialAttempt, initialState, returnTo, preview = fal
     try {
       const result = action ? await client.execute(action) : await client.retry();
       apply(result);
+      if (result.operation === "response" && !result.value.accepted && result.body.answer.kind === "constructed_response"
+        && result.value.attempt.constructedResponse?.stage === "submitted" && result.value.attempt.rowVersion >= attempt.rowVersion) {
+        apply(await client.execute({ operation: "help", body: { activityKey: result.body.activityKey, kind: "reveal", expectedVersion: result.value.attempt.rowVersion } }));
+      }
       if (!preview && result.operation === "response" && result.value.accepted && result.body.answer.kind === "study") {
         const saved = result.value.attempt;
         if (saved.status === "open" && !saved.activeActivity && saved.rowVersion >= attempt.rowVersion) {
@@ -203,7 +207,7 @@ function Session({ onNext, initialAttempt, initialState, returnTo, preview = fal
         {attempt.placement ? <p>Pregunta {attempt.acceptedResponses.length + 1} del diagnóstico</p> : null}
         <h2 ref={heading} tabIndex={-1} className={ui.prompt}>{prompt}</h2>
         {attempt.accessiblePractice ? <p className={ui.notice} role="status">Práctica de texto o tabla. Después volverás a la imagen pendiente.</p> : null}
-        <ActivityComposition key={activity.key} activity={activity} attemptId={attempt.attemptId} rowVersion={attempt.rowVersion} disabled={disabled} comparison={comparison} readImage={readImage} tools={tools} onSubmit={respond} onReveal={() => requestHelp("reveal")} onAlternative={() => { if (!disabled) void run({ operation: "alternative", body: { activityKey: activity.key, expectedVersion: attempt.rowVersion } }); }} />
+        <ActivityComposition assessment={attempt.purpose === "assessment"} key={activity.key} activity={activity} attemptId={attempt.attemptId} rowVersion={attempt.rowVersion} disabled={disabled} comparison={comparison} readImage={readImage} tools={tools} onSubmit={respond} onReveal={() => requestHelp("reveal")} onAlternative={() => { if (!disabled) void run({ operation: "alternative", body: { activityKey: activity.key, expectedVersion: attempt.rowVersion } }); }} />
       </section> : busy ? <p role="status">Guardando…</p>
         : <section className={ui.completion}><CheckCircle aria-hidden size={48} weight="duotone" /><h2 ref={heading} tabIndex={-1}>Respuestas guardadas</h2><p>Todo listo para cerrar esta sesión.</p><button type="button" className="learning-primary-button" disabled={disabled} onClick={() => void run({ operation: "complete", body: { expectedVersion: attempt.rowVersion } })}>{busy ? "Guardando…" : "Finalizar sesión"}</button></section>}
   </section></Surface>;

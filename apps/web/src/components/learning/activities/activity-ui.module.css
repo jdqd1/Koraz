@@ -114,12 +114,12 @@
 .disclosure h3, .disclosure h4 { font-size: 14px; margin: 8px 0; }
 .disclosure blockquote { border-left: 2px solid #c9d6ed; padding-left: 12px; margin: 12px 0; white-space: pre-wrap; }
 .comparison { display: grid; gap: 16px; }
-.comparison > article { padding: 18px; border: 1px solid var(--activity-line); border-radius: 16px; }
+.comparison > article { min-width: 0; overflow-wrap: anywhere; padding: 18px; border: 1px solid var(--activity-line); border-radius: 16px; }
 .comparison h3 { color: var(--activity-muted); font-size: 13px; font-weight: 500; margin: 0 0 10px; }
 .comparison p { font-size: 16px; line-height: 1.65; white-space: pre-wrap; }
 .ratings { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; border: 0; padding: 0; margin: 4px 0 0; }
 .ratings legend { margin-bottom: 12px; color: var(--activity-muted); font-size: 14px; }
-.ratings button { white-space: normal; }
+.ratings button { padding-inline: 6px; min-width: 0; white-space: normal; }
 .completion { display: grid; justify-items: center; gap: 16px; padding-top: 20px; text-align: center; }
 .completion > svg { color: #219562; }
 .completion h2 { font-size: 28px; letter-spacing: -.03em; }

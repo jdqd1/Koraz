@@ -125,8 +125,26 @@ const PublicCase = PublicBase.extend({ kind: z.literal("case"), payload: z.stric
 export const V2PublicActivitySchema = z.discriminatedUnion("kind", [PublicStudy, PublicChoice, PublicShort, PublicConstructed, PublicMatch, PublicImage, PublicSequence, PublicCase]);
 export type V2PublicActivity = z.infer<typeof V2PublicActivitySchema>;
 
+// Keep one permutation per attempt. Six distinct starts cover the five possible accepted orders.
+function sequenceItems(activity: Extract<RouteActivity, { kind: "sequence" }>, attempt: string) {
+  const items = activity.payload.items.map(({ key, text }) => ({ key, text }));
+  if (items.length < 3) return items;
+  let seed = 0;
+  for (const c of attempt + activity.key) seed = (Math.imul(seed, 31) + c.charCodeAt(0)) >>> 0;
+  if (attempt) for (let i = items.length - 1; i > 0; i--) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const j = Math.floor((seed / 2 ** 32) * (i + 1));
+    [items[i], items[j]] = [items[j]!, items[i]!];
+  }
+  for (const [a, b, c] of [[0,1,2], [1,2,0], [2,0,1], [2,1,0], [1,0,2], [0,2,1]] as const) {
+    const candidate = [items[a]!, items[b]!, items[c]!, ...items.slice(3)];
+    if (!activity.payload.acceptedOrders.some(order => candidate.every((item, i) => item.key === order[i]))) return candidate;
+  }
+  return items;
+}
+
 /** Explicit construction prevents private payload fields from entering a student manifest. */
-export function toV2PublicActivity(activity: RouteActivity, activeStageIndex = 0): V2PublicActivity {
+export function toV2PublicActivity(activity: RouteActivity, activeStageIndex = 0, attempt = ""): V2PublicActivity {
   const base = {
     key: activity.key, objectiveKey: activity.objectiveKey, phase: activity.phase,
     hasHint: activity.hints.some((hint) => hint.trim().length > 0),
@@ -156,7 +174,7 @@ export function toV2PublicActivity(activity: RouteActivity, activeStageIndex = 0
         masking,
       } };
     }
-    case "sequence": return { ...base, kind: "sequence", payload: { items: activity.payload.items.map(({ key, text }) => ({ key, text })) } };
+    case "sequence": return { ...base, kind: "sequence", payload: { items: sequenceItems(activity, attempt) } };
     case "case": {
       const stage = activity.payload.stages[activeStageIndex];
       if (!stage) throw new RangeError("Etapa de caso inexistente");
@@ -223,11 +241,12 @@ export function toV2PublicPath(bound: V2BoundRouteDefinition, access: z.infer<ty
   };
 }
 
+const SelfRating = z.enum(["again", "hard", "good"]).nullable();
 export const V2AnswerSchema = z.union([
   z.strictObject({ kind: z.literal("study"), acknowledged: z.literal(true) }),
   z.strictObject({ kind: z.literal("single_choice"), optionKey: RouteKeySchema }),
-  z.strictObject({ kind: z.literal("short_answer"), text: z.string().min(1).max(500) }),
-  z.strictObject({ kind: z.literal("constructed_response"), text: z.string().min(1).max(4000), selfRating: z.enum(["again", "hard", "good"]).nullable() }),
+  z.strictObject({ kind: z.literal("short_answer"), text: z.string().min(1).max(500), selfRating: SelfRating.optional() }),
+  z.strictObject({ kind: z.literal("constructed_response"), text: z.string().min(1).max(4000), selfRating: SelfRating }),
   z.strictObject({ kind: z.literal("match"), pairs: z.record(RouteKeySchema, RouteKeySchema) }),
   z.strictObject({ kind: z.literal("image_target"), mode: z.literal("hotspot"), targetKey: RouteKeySchema, point: z.strictObject({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }) }),
   z.strictObject({ kind: z.literal("image_target"), mode: z.literal("labeling"), labelsByTarget: z.record(RouteKeySchema, RouteKeySchema) }),
@@ -330,7 +349,8 @@ export const V2AttemptManifestSchema = z.strictObject({
     context.addIssue({ code: "custom", path: ["accessiblePractice"], message: "La variante formativa debe ser la actividad accesible activa." });
   }
   const pending = value.constructedResponse;
-  if (pending && (value.status !== "open" || value.activeActivity?.kind !== "constructed_response"
+  if (pending && (value.status !== "open" || (value.activeActivity?.kind !== "constructed_response"
+      && !(value.activeActivity?.kind === "short_answer" && value.purpose !== "assessment" && pending.stage === "revealed"))
     || value.activeActivity.key !== pending.activityKey || value.acceptedResponses.some(item => item.activityKey === pending.activityKey))) {
     context.addIssue({ code: "custom", path: ["constructedResponse"], message: "La comparaciÃ³n debe pertenecer a la respuesta activa pendiente." });
   }

@@ -50,8 +50,7 @@ test("F07 keeps the answer, feedback and exit operable across priority sizes", a
       if (key === "constructed") {
         await page.getByLabel("Explica con tus palabras").fill("Una relación sintética.");
         await page.getByRole("button", { name: "Guardar mi respuesta" }).click();
-        await page.getByRole("button", { name: "Comparar con el modelo" }).click();
-        await page.getByRole("button", { name: "Lo recuperé" }).click();
+        await page.getByRole("button", { name: "Correcta", exact: true }).click();
       } else {
         await page.getByRole("radio", { name: "Respuesta A", exact: true }).check();
         await page.getByRole("button", { name: "Comprobar respuesta", exact: true }).click();

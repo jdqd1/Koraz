@@ -141,7 +141,7 @@ export function createV2PlayerClient(attemptId: string, fetcher: Fetcher = fetch
       if (!sameJson(result.value.nextStep, result.value.attempt.activeActivity)) throw new Error("La siguiente actividad no está confirmada.");
       if (result.value.accepted && !result.value.attempt.acceptedResponses.some(item => item.activityKey === result.body.activityKey
         && sameJson(item.answer, result.body.answer))) throw new Error("No recibimos la respuesta guardada por el servidor.");
-      if (!result.value.accepted && result.body.answer.kind === "constructed_response"
+      if (!result.value.accepted && "selfRating" in result.body.answer
         && result.value.attempt.constructedResponse?.text !== result.body.answer.text) throw new Error("El texto pendiente no está confirmado por el servidor.");
     }
     if (result.operation === "complete" && result.value.attempt.status !== "completed") throw new Error("El cierre no está confirmado.");

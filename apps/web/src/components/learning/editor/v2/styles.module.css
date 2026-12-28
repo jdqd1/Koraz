@@ -599,6 +599,7 @@
 .pickerPreview { min-width: 0; overflow: auto; padding: 16px 20px; background: #f5f7fb; scrollbar-width: thin; }
 .pickerPreview { --activity-image-height: clamp(155px, 100dvh - 570px, 280px); }
 .pickerPreview form:has(img) { gap: 6px; }
+.pickerMode { display: block; width: min(100%, 320px); min-height: 42px; padding: 6px 10px; margin-bottom: 10px; background: white; border: 1px solid var(--koraz-line); }
 .pickerPurpose { margin: 0 0 14px; font-size: 14px; color: var(--koraz-slate); }
 .pickerPreview .studentCard { padding: 16px 20px; }
 .pickerPreview .studentResponse, .pickerPreview form { gap: 10px; }
@@ -701,7 +702,9 @@
   .pickerPreview { padding-block: 5px; }
   .pickerPreview .studentCard { padding-block: 7px; }
   .pickerPreview .caseNarrative { margin-block: 4px; padding-block: 6px; }
-  .pickerPreview .studentResponse { gap: 6px; }
+  .pickerPreview .studentResponse, .pickerPreview form { gap: 6px; }
+  .pickerPreview form label:has(> select) { gap: 5px; padding-block: 5px; }
+  .pickerMode { margin-bottom: 6px; }
   .pickerPreview .caseTabs { margin-block: 4px; }
   .pickerPreview :is(.studentResponse, .studentCard) > h3 { font-size: 16px; }
   .pickerPreview form:has(img) { gap: 4px; }

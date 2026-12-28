@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { toV2PublicActivity, V2PublicActivitySchema } from "@cediah/contracts";
-import { activityCatalogV2, activityExampleV2, activityPresetGroupsV2 } from "./activity-catalog";
+import { activityCatalogV2, activityExampleV2, activityModesV2, activityPresetGroupsV2 } from "./activity-catalog";
 import { ActivityStudentPreviewV2 } from "./activity-student-preview";
 import { activityTypesV2 } from "./activity-model";
 import { editorV2FixturePackage } from "./editor-fixtures";
@@ -11,15 +11,17 @@ import { draftFromRouteV2 } from "./editor-model";
 import { editorV2FixtureRoute } from "./editor-fixtures";
 
 describe("activity examples and student preview", () => {
-  const presets = activityPresetGroupsV2.flatMap(group => group.presets);
+  const main = activityPresetGroupsV2.flatMap(group => group.presets);
+  const presets = main.flatMap(kind => activityModesV2[kind] ?? [kind]);
   it("explains all available presets and declares their creation count", () => {
-    expect(presets).toHaveLength(13);
+    expect(main).toHaveLength(8);
+    expect(new Set(presets).size).toBe(presets.length);
     expect(new Set(presets)).toEqual(new Set(Object.keys(activityTypesV2)));
     for (const preset of presets) {
       expect(activityCatalogV2[preset].purpose.length).toBeGreaterThan(30);
     }
-    expect(activityCatalogV2.mechanism.count).toBe(2);
-    expect(activityCatalogV2.error.count).toBe(3);
+    expect(activityCatalogV2.mechanism.count).toBe(3);
+    expect(activityCatalogV2.error.count).toBe(4);
   });
   it.each(presets)("renders an interactive %s example from student DTOs", preset => {
     const examples = activityExampleV2(preset);
@@ -61,6 +63,7 @@ describe("activity examples and student preview", () => {
     for (const preset of presets) {
       const draft = draftFromRouteV2(editorV2FixtureRoute());
       draft.package = addActivityV2(draft.package, preset, "objective");
+      expect(draft.package.activities.slice(8)).toHaveLength(activityCatalogV2[preset].count);
       const activity = draft.package.activities[8]!;
       const unit = draft.package.units[0]!;
       unit.activityKeys = [activity.key, ...unit.activityKeys.filter(key => key !== activity.key)];

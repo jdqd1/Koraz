@@ -1,5 +1,5 @@
 import { V2AttemptManifestSchema, toV2PublicActivity, type RouteActivity, type RoutePackage, type V2FeedbackSource, type V2AttemptManifest, type V2PublicActivity } from "@cediah/contracts";
-import { validateCaseStage, type CaseStageState } from "./grading.js";
+import { shortAnswerRubric, validateCaseStage, type CaseStageState } from "./grading.js";
 import { accessibleVariant, activeGuidedV2ActivityKey, type GuidedV2AttemptResume, type GuidedV2AttemptSnapshot } from "./service.js";
 import { assessmentCoverageV2, type AssessmentPlanV2 } from "./assessments.js";
 import { placementResult } from "./placement.js";
@@ -57,7 +57,7 @@ export function guidedV2AttemptManifest(input: {
   const reserved = (key: string) => input.snapshot.activities.some((item) => item.key === key
     && ["final", "retention7", "retention30"].includes(item.use));
   const deferred = input.purpose === "assessment" && (input.snapshot.placement || input.snapshot.orderedKeys.some(reserved)) && input.status !== "completed";
-  let activeActivity = activity && (input.purpose === "assessment" || !reserved(activity.key)) ? toV2PublicActivity(activity) : null;
+  let activeActivity = activity && (input.purpose === "assessment" || !reserved(activity.key)) ? toV2PublicActivity(activity, 0, input.attemptId) : null;
   if (activeActivity?.kind === "image_target") {
     const variant = accessibleVariant(input.snapshot, activeActivity.key);
     activeActivity.payload.accessibleAlternativeKey = variant && !input.responses.some(item => item.activityKey === variant.key) ? variant.key : null;
@@ -82,7 +82,11 @@ export function guidedV2AttemptManifest(input: {
     activeActivity: input.status === "in_progress" ? activeActivity : null,
     accessiblePractice: input.status === "in_progress" && input.resume.accessiblePractice
       ? { sourceActivityKey: input.resume.accessiblePractice.sourceActivityKey } : null,
-    constructedResponse: input.status === "in_progress" && activeActivity?.kind === "constructed_response"
+    constructedResponse: input.status === "in_progress" && input.purpose !== "assessment"
+      && activeActivity?.kind === "short_answer" && activity?.kind === "short_answer" && input.resume.submittedTextByActivity[activity.key]?.trim()
+      ? { activityKey: activity.key, stage: "revealed", text: input.resume.submittedTextByActivity[activity.key],
+          modelAnswer: activity.payload.modelAnswer, rubric: shortAnswerRubric() }
+      : input.status === "in_progress" && activeActivity?.kind === "constructed_response"
       && activity?.kind === "constructed_response" && input.resume.submittedTextByActivity[activity.key]?.trim()
       ? input.resume.revealedKeys.includes(activity.key) && input.purpose !== "assessment"
         ? { activityKey: activity.key, stage: "revealed", text: input.resume.submittedTextByActivity[activity.key],
@@ -120,7 +124,7 @@ export function assessmentSegmentManifestV2(input: {
     segmentIndex: segment.index, totalSegments: input.plan.segments.length,
     totalObjectives: input.plan.requiredObjectiveKeys.length, covered: coverage.covered,
     activeActivity: authorized && !submitted && input.activeIndex < segment.items.length
-      ? toV2PublicActivity(segment.items[input.activeIndex]!.activity) : null,
+      ? toV2PublicActivity(segment.items[input.activeIndex]!.activity, 0, input.plan.selectionHash) : null,
     acceptedResponses: authorized ? own.map((response) => ({
       activityKey: response.activityKey, answer: response.answer, serverAcceptedAt: response.acceptedAt.toISOString(),
       score01: submitted ? response.score01 : null,

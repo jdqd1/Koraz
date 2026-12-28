@@ -2,9 +2,10 @@
 
 import { useRef, useState, type DragEvent, type Dispatch, type SetStateAction } from "react";
 import { DropdownMenu } from "radix-ui";
-import { DotsThree, ArrowDown, ArrowUp, CaretDown, Copy, DotsSixVertical, Plus, Target, Trash } from "@phosphor-icons/react";
+import { DotsThree, ArrowDown, ArrowUp, CaretDown, Copy, CaretRight, DotsSixVertical, Plus, Target, Trash } from "@phosphor-icons/react";
 import type { RoutePackage } from "@cediah/contracts";
 import { activityTypesV2, addActivityV2, replaceActivityV2, type ActivityPresetV2 } from "./activity-model";
+import { activityModesV2, activityPresetGroupsV2, activityCatalogV2, modeLabelsV2 } from "./activity-catalog";
 import { activityIconsV2 } from "./activity-picker";
 import { addObjective, copyContent, moveContent } from "./studio-model";
 import { normalizeFieldPathV2, type FormPropsV2 } from "./sources-fields";
@@ -179,7 +180,7 @@ export function Studio({ draft, onChange, disabled, issues = [], unit, selectUni
               })}
               <div className={ui.add}>
                 <div className={ui.split}>
-                  <button type="button" disabled={pkg.activities.length >= 2000} title={activityTypesV2[lastPreset]} onClick={() => create(key, lastPreset)}>
+                  <button type="button" disabled={pkg.activities.length + activityCatalogV2[lastPreset].count > 2000} title={activityTypesV2[lastPreset]} onClick={() => create(key, lastPreset)}>
                     <Plus size={16} aria-hidden /> Añadir actividad
                   </button>
                   <DropdownMenu.Root>
@@ -189,11 +190,18 @@ export function Studio({ draft, onChange, disabled, issues = [], unit, selectUni
                         if (menuSelection.current) event.preventDefault();
                         menuSelection.current = false;
                       }} align="end" sideOffset={5} collisionPadding={10}>
-                        {(Object.keys(activityTypesV2) as ActivityPresetV2[]).map(kind => {
+                        {activityPresetGroupsV2.flatMap(group => group.presets).map(kind => {
                           const Icon = activityIconsV2[kind];
-                          return <DropdownMenu.Item key={kind} onSelect={() => { menuSelection.current = true; create(key, kind); }}>
-                            <Icon size={17} aria-hidden />{activityTypesV2[kind]}
-                          </DropdownMenu.Item>;
+                          const modes = activityModesV2[kind];
+                          const label = <><Icon size={17} aria-hidden />{activityTypesV2[kind]}</>;
+                          const choose = (preset: ActivityPresetV2) => { menuSelection.current = true; create(key, preset); };
+                          return modes ? <DropdownMenu.Sub key={kind}>
+                            <DropdownMenu.SubTrigger>{label}<CaretRight size={14} aria-hidden /></DropdownMenu.SubTrigger>
+                            <DropdownMenu.Portal><DropdownMenu.SubContent className={ui.popup} collisionPadding={10}>
+                              {modes.map(mode => <DropdownMenu.Item key={mode} disabled={pkg.activities.length + activityCatalogV2[mode].count > 2000}
+                                onSelect={() => choose(mode)}>{modeLabelsV2[mode] ?? activityTypesV2[mode]}</DropdownMenu.Item>)}
+                            </DropdownMenu.SubContent></DropdownMenu.Portal>
+                          </DropdownMenu.Sub> : <DropdownMenu.Item key={kind} onSelect={() => choose(kind)}>{label}</DropdownMenu.Item>;
                         })}
                       </DropdownMenu.Content>
                     </DropdownMenu.Portal>

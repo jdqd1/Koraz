@@ -100,6 +100,8 @@
 .split button:hover,.split button[data-state=open] {background:#e2eeff}
 .popup {z-index:100;max-height:var(--radix-dropdown-menu-content-available-height);overflow-y:auto;background:white;border:1px solid var(--koraz-line);border-radius:12px;padding:5px;box-shadow:0 8px 28px #14284324;color:var(--koraz-ink);font:500 13px/1.5 var(--font-plus-jakarta),sans-serif}
 .popup [role=menuitem] {display:flex;gap:10px;align-items:center;cursor:pointer;padding:8px 12px;border-radius:7px}
+.popup [aria-haspopup=menu] > svg:last-child {margin-left:auto}
+.popup [data-disabled] {opacity:.5;cursor:default}
 .popup [data-highlighted] {outline:0;background:#edf4ff;color:#075fc4}
 .wrap span {display:inline-flex;align-items:center;background:#eef5ff;border-radius:10px;max-width:100%}
 .shell :is(button,summary,select):focus-visible,.row :focus-visible {outline:2px solid #0067ce;outline-offset:2px}

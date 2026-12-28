@@ -20,6 +20,7 @@ type ImageAnswer = Extract<Answer, { kind: "image_target" }>;
 
 export type BasicGradingContext = {
   confidence?: "sure" | "unsure" | "guessed" | null;
+  assessment?: boolean;
   revealed?: boolean;
   submittedText?: string | null;
 };
@@ -45,9 +46,9 @@ export function normalizeShortAnswer(text: string): string {
   return text.normalize("NFKC").trim().toLocaleLowerCase("es").replace(/\s+/gu, " ");
 }
 
-function feedback(activity: RouteActivity, commonError: string, partialScore01?: number): BasicGradingFeedback {
+function feedback(activity: RouteActivity, commonError: string, partialScore01?: number, cue = ""): BasicGradingFeedback {
   return {
-    explanation: activity.feedback.explanation,
+    explanation: cue ? `${cue} ${activity.feedback.explanation}` : activity.feedback.explanation,
     commonError,
     sourceKeys: [...activity.feedback.sourceKeys],
     ...(partialScore01 === undefined ? {} : { partialScore01 }),
@@ -69,7 +70,12 @@ export function gradeSingleChoice(activity: ChoiceActivity, answer: ChoiceAnswer
   };
 }
 
-export function gradeShortAnswer(activity: ShortActivity, answer: ShortAnswer): BasicGradingResult {
+export function shortAnswerRubric() {
+  return [{ key: "meaning", criterion: "Compara el significado, aunque uses otras palabras.",
+    example: "Revisa si cambiaste una negación, una cifra o una unidad." }];
+}
+
+export function gradeShortAnswer(activity: ShortActivity, answer: ShortAnswer, context: BasicGradingContext = {}): BasicGradingResult {
   if (activity.payload.normalization !== "nfkc-lower-space"
     || activity.payload.acceptedAnswers.some((alias) => alias.length > activity.payload.maxChars || !normalizeShortAnswer(alias))) {
     return { status: "invalid", code: "INVALID_ACTIVITY" };
@@ -77,8 +83,20 @@ export function gradeShortAnswer(activity: ShortActivity, answer: ShortAnswer): 
   if (answer.text.length > activity.payload.maxChars || !normalizeShortAnswer(answer.text)) {
     return { status: "invalid", code: "INVALID_ANSWER" };
   }
+  // Historical clients submit once. New practice clients first freeze the text, then rate it.
+  if (context.assessment && answer.selfRating !== undefined) return { status: "invalid", code: "INVALID_ANSWER" };
+  if (context.submittedText && (answer.text !== context.submittedText || answer.selfRating === undefined))
+    return { status: "invalid", code: "SUBMISSION_REQUIRED" };
+  if (answer.selfRating !== undefined && answer.selfRating !== null && !context.submittedText)
+    return { status: "invalid", code: "SUBMISSION_REQUIRED" };
   const normalized = normalizeShortAnswer(answer.text);
   const correct = activity.payload.acceptedAnswers.some((alias) => normalizeShortAnswer(alias) === normalized);
+  if (answer.selfRating !== undefined && (answer.selfRating === null || !correct)) {
+    return { status: answer.selfRating === null ? "awaiting_self_rating" : "self_reported",
+      score01: null, gradingSource: "self", submittedText: answer.text, verificationActivityKey: null,
+      feedback: feedback(activity, ""), selfRating: answer.selfRating,
+      reveal: { modelAnswer: activity.payload.modelAnswer, rubric: shortAnswerRubric() } };
+  }
   return {
     status: "graded", score01: correct ? 1 : 0, gradingSource: "server", responseKey: null,
     feedback: feedback(activity, correct ? "" : activity.feedback.commonError),
@@ -88,6 +106,7 @@ export function gradeShortAnswer(activity: ShortActivity, answer: ShortAnswer): 
 export function gradeConstructedResponse(
   activity: ConstructedActivity, answer: ConstructedAnswer, context: BasicGradingContext = {},
 ): BasicGradingResult {
+  if (context.submittedText && context.submittedText !== answer.text) return { status: "invalid", code: "SUBMISSION_REQUIRED" };
   if (!answer.text.trim()) return { status: "invalid", code: "INVALID_ANSWER" };
   const common = {
     score01: null as null, gradingSource: "self" as const,
@@ -117,7 +136,7 @@ function sameKeys(actual: readonly string[], expected: readonly string[]): boole
     && actual.every((key) => expected.includes(key));
 }
 
-export function gradeMatch(activity: MatchActivity, answer: MatchAnswer): BasicGradingResult {
+export function gradeMatch(activity: MatchActivity, answer: MatchAnswer, context: BasicGradingContext = {}): BasicGradingResult {
   const prompts = activity.payload.prompts.map((item) => item.key);
   const choices = activity.payload.choices.map((item) => item.key);
   const solution = activity.payload.correctByPrompt;
@@ -135,11 +154,14 @@ export function gradeMatch(activity: MatchActivity, answer: MatchAnswer): BasicG
   }
   const correctCount = prompts.filter((key) => answer.pairs[key] === solution[key]).length;
   const partialScore01 = correctCount / prompts.length;
+  const missed = !context.assessment && activity.payload.prompts.find(item => answer.pairs[item.key] !== solution[item.key]);
+  const choice = missed && activity.payload.choices.find(item => item.key === answer.pairs[missed.key]);
+  const cue = missed && choice ? `Revisa la relación entre «${missed.text}» y «${choice.text}».` : "";
   return { status: "graded", score01: correctCount === prompts.length ? 1 : 0, gradingSource: "server", responseKey: null,
-    feedback: feedback(activity, correctCount === prompts.length ? "" : activity.feedback.commonError, partialScore01) };
+    feedback: feedback(activity, correctCount === prompts.length ? "" : activity.feedback.commonError, partialScore01, cue) };
 }
 
-export function gradeSequence(activity: SequenceActivity, answer: SequenceAnswer): BasicGradingResult {
+export function gradeSequence(activity: SequenceActivity, answer: SequenceAnswer, context: BasicGradingContext = {}): BasicGradingResult {
   const keys = activity.payload.items.map((item) => item.key);
   if (keys.length < 3 || activity.payload.acceptedOrders.length === 0
     || !sameKeys(keys, keys) || activity.payload.acceptedOrders.some((order) => !sameKeys(order, keys))) {
@@ -149,8 +171,18 @@ export function gradeSequence(activity: SequenceActivity, answer: SequenceAnswer
   const correctCount = Math.max(...activity.payload.acceptedOrders.map((order) =>
     order.filter((key, index) => key === answer.orderedKeys[index]).length));
   const partialScore01 = correctCount / keys.length;
+  let cue = "";
+  if (!context.assessment && correctCount < keys.length) {
+    // Keep every valid alternative until the submitted prefix contradicts all of them.
+    let possible = activity.payload.acceptedOrders;
+    const index = answer.orderedKeys.findIndex((key, i) => {
+      possible = possible.filter(order => order[i] === key);
+      return !possible.length;
+    });
+    cue = `Revisa el orden a partir del paso ${index + 1}.`;
+  }
   return { status: "graded", score01: correctCount === keys.length ? 1 : 0, gradingSource: "server", responseKey: null,
-    feedback: feedback(activity, correctCount === keys.length ? "" : activity.feedback.commonError, partialScore01) };
+    feedback: feedback(activity, correctCount === keys.length ? "" : activity.feedback.commonError, partialScore01, cue) };
 }
 
 type Point = ImageActivity["payload"]["targets"][number]["polygon"][number];
@@ -218,7 +250,7 @@ export function pointInPolygonInclusive(point: Point, polygon: readonly Point[])
   return inside;
 }
 
-export function gradeImageTarget(activity: ImageActivity, answer: ImageAnswer): BasicGradingResult {
+export function gradeImageTarget(activity: ImageActivity, answer: ImageAnswer, context: BasicGradingContext = {}): BasicGradingResult {
   const targetKeys = activity.payload.targets.map((target) => target.key);
   const labelKeys = activity.payload.labels.map((label) => label.key);
   if (targetKeys.length === 0 || (activity.payload.mode === "labeling" && labelKeys.length === 0)
@@ -228,6 +260,7 @@ export function gradeImageTarget(activity: ImageActivity, answer: ImageAnswer): 
   }
   if (activity.payload.mode !== answer.mode) return { status: "invalid", code: "INVALID_ANSWER" };
   let correctCount: number;
+  let cue = "";
   if (answer.mode === "hotspot") {
     if (Object.keys(activity.payload.correctLabelByTarget).length) return { status: "invalid", code: "INVALID_ACTIVITY" };
     if (!Number.isFinite(answer.point.x) || !Number.isFinite(answer.point.y)
@@ -247,10 +280,15 @@ export function gradeImageTarget(activity: ImageActivity, answer: ImageAnswer): 
       return { status: "invalid", code: "INVALID_ANSWER" };
     }
     correctCount = targetKeys.filter((key) => answer.labelsByTarget[key] === solution[key]).length;
+    if (!context.assessment && correctCount < targetKeys.length) {
+      const index = targetKeys.findIndex(key => answer.labelsByTarget[key] !== solution[key]);
+      const label = activity.payload.labels.find(item => item.key === answer.labelsByTarget[targetKeys[index]!]);
+      cue = `Revisa la etiqueta «${label!.text}» del punto ${index + 1}.`;
+    }
   }
   const total = answer.mode === "hotspot" ? 1 : targetKeys.length;
   const partialScore01 = correctCount / total;
-  const gradedFeedback = feedback(activity, correctCount === total ? "" : activity.feedback.commonError, partialScore01);
+  const gradedFeedback = feedback(activity, correctCount === total ? "" : activity.feedback.commonError, partialScore01, cue);
   if (activity.payload.masking !== "no_labels") return {
     status: "practice", score01: null, gradingSource: "none", feedback: gradedFeedback,
   };
@@ -332,11 +370,11 @@ export function gradeBasicActivity(activityInput: unknown, answerInput: unknown,
   switch (activity.data.kind) {
     case "study": return gradeStudy(activity.data, answer.data as StudyAnswer);
     case "single_choice": return gradeSingleChoice(activity.data, answer.data as ChoiceAnswer);
-    case "short_answer": return gradeShortAnswer(activity.data, answer.data as ShortAnswer);
+    case "short_answer": return gradeShortAnswer(activity.data, answer.data as ShortAnswer, context);
     case "constructed_response": return gradeConstructedResponse(activity.data, answer.data as ConstructedAnswer, context);
-    case "match": return gradeMatch(activity.data, answer.data as MatchAnswer);
-    case "sequence": return gradeSequence(activity.data, answer.data as SequenceAnswer);
-    case "image_target": return gradeImageTarget(activity.data, answer.data as ImageAnswer);
+    case "match": return gradeMatch(activity.data, answer.data as MatchAnswer, context);
+    case "sequence": return gradeSequence(activity.data, answer.data as SequenceAnswer, context);
+    case "image_target": return gradeImageTarget(activity.data, answer.data as ImageAnswer, context);
     default: return { status: "invalid", code: "UNSUPPORTED_KIND" };
   }
 }

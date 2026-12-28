@@ -4,7 +4,7 @@ import { addVisualPresetV2, isVisualPresetV2, syncCaseOrderV2, visualPresetsV2 }
 
 export const activityTypesV2 = {
   study: "Estudio", single_choice: "Elección única", short_answer: "Respuesta breve",
-  constructed_response: "Respuesta construida", card: "Tarjeta de recuperación",
+  constructed_response: "Respuesta escrita", card: "Tarjeta de recuperación",
   ...visualPresetsV2,
 } as const;
 export type ActivityPresetV2 = keyof typeof activityTypesV2;

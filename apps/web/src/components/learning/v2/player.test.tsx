@@ -120,7 +120,7 @@ describe("T029 transport and confirmed player rendering", () => {
     expect(html).toContain(fixture.attempt.activeActivity!.prompt); expect(html).toContain('role="status"');
     for (const privateField of ["correctKey", "acceptedAnswers", "modelAnswer", "rubric", "EXPLICACION_FEEDBACK_PRIVADA"]) expect(html).not.toContain(privateField);
     if (kind === "study") expect(html).toContain("EXPLICACION_PREVIA"); else expect(html).not.toContain("EXPLICACION_PREVIA");
-    if (kind === "constructed_response") { expect(html).not.toContain("Comparar con el modelo"); expect(html).not.toContain("Valora tu recuperación"); }
+    if (kind === "constructed_response") { expect(html).not.toContain("Comparar con el modelo"); expect(html).not.toContain("¿Qué tan acertada fue tu respuesta?"); }
   });
   it("removes prior study and feedback from the recall DOM, including hidden HTML", () => {
     const attempt = { ...f.attempt, acceptedResponses: [{ activityKey: "study-a", answer: { kind: "study" as const, acknowledged: true as const }, serverAcceptedAt: "2026-10-03T12:00:00Z", score01: null, feedback: { explanation: "EXPLICACION_FEEDBACK_PRIVADA", commonError: "ERROR_ANTERIOR" } }] };
@@ -145,7 +145,7 @@ describe("T029 transport and confirmed player rendering", () => {
     expect(before).toContain("TEXTO_PROPIO_PERSISTIDO"); expect(before).toContain("Comparar con el modelo");
     expect(before).not.toContain("MODELO_AUTORIZADO"); expect(before).not.toContain("CRITERIO_AUTORIZADO"); expect(before).not.toContain("<textarea");
     const after = renderToString(<V2Player initialAttempt={{ ...fixture.attempt, constructedResponse: { ...submitted, stage: "revealed", modelAnswer: "MODELO_AUTORIZADO", rubric: [{ key: "reason", criterion: "CRITERIO_AUTORIZADO", example: "EJEMPLO_AUTORIZADO" }] } }} initialState={fixture.state} />);
-    for (const text of ["TEXTO_PROPIO_PERSISTIDO", "MODELO_AUTORIZADO", "CRITERIO_AUTORIZADO", "EJEMPLO_AUTORIZADO", "Lo recuperé"]) expect(after).toContain(text);
+    for (const text of ["TEXTO_PROPIO_PERSISTIDO", "MODELO_AUTORIZADO", "CRITERIO_AUTORIZADO", "EJEMPLO_AUTORIZADO", "Correcta"]) expect(after).toContain(text);
     expect(after).not.toContain("Comparar con el modelo");
   });
   it("restores feedback provenance in confirmed history and keeps it out of the next recall DOM", () => {

@@ -44,7 +44,6 @@ function StudentActivity({ activity, activities, assets, example, disabled }: {
 // Full route correction remains in the existing server-backed editorial preview.
 function StudentResponse({ activity, assets, example, disabled }: { activity: RouteActivity; assets: RoutePackage["assets"]; example: boolean; disabled: boolean }) {
   const [submitted, setSubmitted] = useState<string | null>(null);
-  const [revealed, setRevealed] = useState(false);
   const [message, setMessage] = useState("");
   const [image, setImage] = useState<{ assetKey: string; src: string; alt: string } | null>(null);
   const imageUrl = useRef<string | null>(null);
@@ -55,13 +54,20 @@ function StudentResponse({ activity, assets, example, disabled }: { activity: Ro
   switch (dto.kind) {
     case "study": body = <StudyRenderer activity={dto} disabled={disabled} onSubmit={submit} />; break;
     case "single_choice": body = <ChoiceRenderer activity={dto} disabled={disabled} onSubmit={submit} />; break;
-    case "short_answer": body = <ShortRenderer activity={dto} disabled={disabled} onSubmit={submit} />; break;
+    case "short_answer":
     case "constructed_response": {
-      const privatePayload = activity.kind === "constructed_response" ? activity.payload : null;
-      body = <ConstructedRenderer activity={dto} disabled={disabled} submittedText={submitted} model={revealed ? privatePayload?.modelAnswer ?? "" : null} rubric={revealed ? privatePayload?.rubric ?? [] : []} onSubmit={setSubmitted} onReveal={() => setRevealed(true)} onRate={submit} />; break;
+      if (activity.kind !== "short_answer" && activity.kind !== "constructed_response") return null;
+      if (dto.kind === "short_answer" && activity.use !== "learning") {
+        body = <ShortRenderer activity={dto} disabled={disabled} onSubmit={submit} />;
+        break;
+      }
+      body = <ConstructedRenderer activity={dto} disabled={disabled || !!message} submittedText={submitted}
+        model={submitted === null ? null : activity.payload.modelAnswer} rubric={activity.kind === "constructed_response" ? activity.payload.rubric : []}
+        onSubmit={setSubmitted} onRate={submit} />;
+      break;
     }
     case "match": body = <MatchRenderer activity={dto} disabled={disabled} onSubmit={submit} />; break;
-    case "sequence": body = <SequenceRenderer activity={dto} disabled={disabled} onSubmit={submit} />; break;
+    case "sequence": body = <SequenceRenderer key={JSON.stringify(dto.payload.items.map(item => item.key))} activity={dto} disabled={disabled} onSubmit={submit} />; break;
     case "image_target": {
       const asset = assets.find(item => item.key === dto.payload.assetKey);
       const displayed = example ? { assetKey: dto.payload.assetKey, src: "/anatomy/heart.png", alt: "Imagen de ejemplo para probar la selección de una zona" } : image?.assetKey === dto.payload.assetKey ? image : null;

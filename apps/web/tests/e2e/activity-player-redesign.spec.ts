@@ -13,7 +13,7 @@ const figure = '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="360"
 function activityFor(mode: string): V2PublicActivity {
   const base = { key: "practice-a", objectiveKey: "objective-a", phase: "retrieve", representation: "text", prompt: "¿Qué concepto precede a B?" };
   const options = [{ key: "a", text: "Concepto A" }, { key: "b", text: "Concepto C" }, { key: "c", text: "Concepto D" }];
-  const activity = mode === "study" || mode === "worked-example" || mode === "partial-example" ? { ...base, kind: "study", phase: "learn", prompt: "Comprende la relación entre A y B", payload: { body: "El concepto A precede a B. Primero identifica el origen y después relaciona el resultado.\n\nIntenta recuperar esta relación cuando pases a la práctica.", focusSpans: [{ start: 3, end: 26 }], assetKey: null, scaffold: mode === "worked-example" ? "worked_example" : mode === "partial-example" ? "partial_example" : "explanation", videoRange: null } }
+  const activity = mode === "study" || mode === "worked-example" || mode === "partial-example" ? { ...base, kind: "study", phase: "learn", prompt: "Comprende la relación entre A y B", payload: { body: "El concepto A precede a B. Primero identifica el origen y después relaciona el resultado.\n\nIntenta recuperar esta relación cuando pases a la práctica.", focusSpans: [{ start: 3, end: 26 }], assetKey: null, scaffold: mode === "worked-example" ? "worked_example" : mode === "partial-example" ? "partial_example" : "explanation" } }
     : mode === "short_answer" || mode === "constructed_response" ? { ...base, kind: mode, prompt: mode === "constructed_response" ? "Explica cómo se relacionan A y B" : base.prompt, payload: { maxChars: mode === "short_answer" ? 240 : 4000 } }
       : ["match", "comparison_table", "causal_map"].includes(mode) ? { ...base, kind: "match", prompt: "Relaciona cada concepto con su función", payload: { presentation: mode === "match" ? "pairs" : mode, prompts: [{ key: "p1", text: "Concepto A" }, { key: "p2", text: "Concepto B" }], choices: [{ key: "c1", text: "Origen" }, { key: "c2", text: "Resultado" }], allowReuse: false } }
         : mode === "sequence" ? { ...base, kind: "sequence", prompt: "Ordena la relación desde su origen", payload: { items: [{ key: "a", text: "Identificar el origen" }, { key: "b", text: "Reconocer el cambio" }, { key: "c", text: "Relacionar el resultado" }] } }
@@ -29,7 +29,7 @@ async function mockPlayer(page: Page, mode: string, failFirst = false, nextKind:
   let state = fixture.state;
   const writes: { url: string; body: unknown; key: string | undefined }[] = [];
   // Permit only this synthetic media origin in the fixture document. Runtime CSP stays unchanged.
-  await page.route("**/visual-fixtures/aprendizaje-v2?**", async route => {
+  if (mode === "image_target" || mode === "labeling") await page.route("**/visual-fixtures/aprendizaje-v2?**", async route => {
     if (route.request().resourceType() !== "document") return route.continue();
     const response = await route.fetch(), headers = response.headers();
     if (headers["content-security-policy"]) headers["content-security-policy"] = headers["content-security-policy"].replace("img-src 'self'", "img-src 'self' https://activity-ui.example.test");
@@ -53,9 +53,11 @@ async function mockPlayer(page: Page, mode: string, failFirst = false, nextKind:
     }
     if (path.endsWith("/responses")) {
       const parsed = V2HttpContracts.attemptResponse.body.parse(body);
-      const accepted = parsed.answer.kind !== "constructed_response" || parsed.answer.selfRating !== null;
+      const accepted = !("selfRating" in parsed.answer) || parsed.answer.selfRating !== null;
       const score01 = parsed.answer.kind === "study" || parsed.answer.kind === "constructed_response" ? null : 1;
       attempt = { ...attempt, rowVersion: attempt.rowVersion + 1 };
+      if (!accepted && parsed.answer.kind === "short_answer") attempt.constructedResponse = { activityKey: parsed.activityKey, text: parsed.answer.text,
+        stage: "revealed", modelAnswer: "A", rubric: [{ key: "meaning", criterion: "Compara el significado", example: "A" }] };
       if (!accepted && parsed.answer.kind === "constructed_response") attempt.constructedResponse = { activityKey: parsed.activityKey, text: parsed.answer.text, stage: "submitted" };
       if (accepted) {
         attempt = { ...attempt, activeActivity: null, constructedResponse: undefined, acceptedResponses: [...attempt.acceptedResponses, { activityKey: parsed.activityKey, answer: parsed.answer, serverAcceptedAt: "2026-10-12T12:00:00Z", score01, feedback }] };
@@ -110,10 +112,9 @@ for (const mode of ["study", "worked-example", "partial-example", "single_choice
       if (mode === "constructed_response") {
         await page.getByLabel("Explica con tus palabras").fill("A precede a B.");
         await page.getByRole("button", { name: "Guardar mi respuesta" }).click();
-        await expect(page.getByRole("heading", { name: "Respuesta modelo" })).toHaveCount(0);
-        await page.getByRole("button", { name: "Comparar con el modelo" }).click();
+        await expect(page.getByRole("heading", { name: "Respuesta modelo" })).toBeVisible();
         await capture(page, info, "comparison");
-        await page.getByRole("button", { name: "Lo recuperé", exact: true }).click();
+        await page.getByRole("button", { name: "Correcta", exact: true }).click();
       }
       if (["match", "comparison_table", "causal_map"].includes(mode)) {
         await page.getByRole("combobox", { name: "Concepto A", exact: true }).selectOption("c1"); await page.getByRole("combobox", { name: "Concepto B", exact: true }).selectOption("c2");
@@ -130,6 +131,7 @@ for (const mode of ["study", "worked-example", "partial-example", "single_choice
       if (mode === "image_target") await page.getByRole("group", { name: "Imagen para responder" }).click();
       if (mode === "labeling") await page.getByLabel("Punto 1: Origen").selectOption("a");
       if (mode !== "constructed_response") await page.getByRole("button", { name: /^Comprobar/ }).click();
+      if (mode === "short_answer") await page.getByRole("button", {name:"Correcta", exact:true}).click();
       await expect(page.getByRole("heading", { name: mode === "constructed_response" ? "Práctica registrada" : "Respuesta correcta", exact: true })).toBeVisible();
       await expect(page.getByText(source.citation, { exact: true })).toBeHidden();
       if (mode === "short_answer") await capture(page, info, "feedback");
@@ -162,9 +164,11 @@ test("lost writes retry once with the same identity; next activity starts direct
   await expect(page.getByRole("button", { name: "Comprobar respuesta", exact: true })).toBeHidden();
   await capture(page, info, "connection-error");
   await page.getByRole("button", { name: "Reintentar solicitud pendiente" }).click();
-  await expect(page.getByRole("heading", { name: "Respuesta correcta" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Respuesta modelo" })).toBeVisible();
   const responses = writes.filter(write => write.url.endsWith("/responses"));
   expect(responses).toHaveLength(2); expect(responses[0]).toEqual(responses[1]);
+  await page.getByRole("button", {name:"Correcta", exact:true}).click();
+  await expect(page.getByRole("heading", { name: "Respuesta correcta" })).toBeVisible();
   const requests: string[] = [];
   page.on("request", request => { if (request.url().includes("/sesiones/") || request.url().includes("/guided-learning/")) requests.push(request.method()); });
   await page.getByRole("button", { name: "Continuar", exact: true }).click();
@@ -205,6 +209,7 @@ for (const kind of ["review", "gate"] as const) {
     await expect(page.getByRole("button", { name: "Necesito ayuda" })).toHaveCount(kind === "review" ? 1 : 0);
     await page.getByLabel("Tu respuesta", { exact: true }).fill("B");
     await page.getByRole("button", { name: "Comprobar respuesta" }).click();
+    if (kind === "review") await page.getByRole("button", { name: "Correcta", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Respuesta correcta" })).toBeVisible();
     expect(writes.at(-1)?.url).toContain(`/attempts/${fixtureId(5)}/responses`);
     await page.getByRole("button", { name: "Continuar", exact: true }).click();

@@ -106,7 +106,7 @@ export function createEditorPreviewSimulator(packageInput: unknown, profile: z.i
           current.resume.accessiblePractice = { sourceActivityKey: activity.key, activityKey: variant.key };
           version++; result = { attempt: manifest(), state: state() };
         } else if (action.operation === "help") {
-          if (current.snapshot.target.kind === "assessment" || action.body.kind === "reveal" && activity.kind === "constructed_response" && !current.resume.submittedTextByActivity[activity.key]) throw new Error("conflict");
+          if (current.snapshot.target.kind === "assessment" || action.body.kind === "reveal" && !current.resume.submittedTextByActivity[activity.key]) throw new Error("conflict");
           if (action.body.kind === "hint" && !activity.hints.some((hint) => hint.trim())) throw new Error("invalid_answer");
           if (!current.resume.assistedKeys.includes(activity.key)) current.resume.assistedKeys.push(activity.key);
           if (action.body.kind === "reveal" && !current.resume.revealedKeys.includes(activity.key)) current.resume.revealedKeys.push(activity.key);
@@ -114,7 +114,7 @@ export function createEditorPreviewSimulator(packageInput: unknown, profile: z.i
           const text = action.body.kind === "hint" ? activity.hints.find((hint) => hint.trim())! : action.body.kind === "source" ? definition.sources.find(item => activity.sourceKeys.includes(item.key))?.excerpt ?? "La fuente vinculada no tiene un fragmento disponible." : activity.kind === "constructed_response" || activity.kind === "short_answer" ? activity.payload.modelAnswer : activity.feedback.explanation;
           version++; result = { attempt: manifest(), help: { kind: action.body.kind, text } };
         } else {
-          const grade = gradeBasicActivity(activity, action.body.answer, { revealed: current.resume.revealedKeys.includes(activity.key), submittedText: current.resume.submittedTextByActivity[activity.key] });
+          const grade = gradeBasicActivity(activity, action.body.answer, { assessment: current.snapshot.target.kind === "assessment", revealed: current.resume.revealedKeys.includes(activity.key), submittedText: current.resume.submittedTextByActivity[activity.key] });
           if (grade.status === "invalid") throw new Error("invalid_answer");
           const accepted = !["awaiting_reveal", "awaiting_self_rating"].includes(grade.status);
           if ("submittedText" in grade) current.resume.submittedTextByActivity[activity.key] = grade.submittedText;
@@ -129,7 +129,7 @@ export function createEditorPreviewSimulator(packageInput: unknown, profile: z.i
             if (detour) current.resume.accessiblePractice = null;
             else { current.resume.activeIndex++; completed.push(activity.key); }
             const history = reviewHistory.get(activity.objectiveKey) ?? [];
-            const reviewResponse: ReviewResponseV2 = { responseId: event.id, sessionId: current.id, acceptedAt: now, gradingSource: grade.gradingSource, score01: grade.score01, assisted, selfRating: action.body.answer.kind === "constructed_response" ? action.body.answer.selfRating : null, purpose, phase: activity.phase, valid: true };
+            const reviewResponse: ReviewResponseV2 = { responseId: event.id, sessionId: current.id, acceptedAt: now, gradingSource: grade.gradingSource, score01: grade.score01, assisted, selfRating: "selfRating" in action.body.answer ? action.body.answer.selfRating ?? null : null, purpose, phase: activity.phase, valid: true };
             const nextReview = scheduleReviewV2(reviews.get(activity.objectiveKey) ?? null, reviewResponse, history, rebuildGuidedV2Evidence(definition, events).objectives.find(item => item.objectiveKey === activity.objectiveKey)?.firstMasteredAt ?? null);
             if (nextReview) reviews.set(activity.objectiveKey, nextReview);
             history.push(reviewResponse); reviewHistory.set(activity.objectiveKey, history);

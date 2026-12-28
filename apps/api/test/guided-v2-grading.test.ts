@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { abdominalCandidate } from "./helpers/abdominal-candidate.js";
-import { RouteActivitySchema, type RouteActivity } from "@cediah/contracts";
+import { toV2PublicActivity, RouteActivitySchema, type RouteActivity } from "@cediah/contracts";
 import {
   gradeBasicActivity, gradeConstructedResponse, gradeImageTarget, gradeMatch, gradeSequence,
   gradeShortAnswer, gradeSingleChoice, isValidNormalizedPolygon, normalizeShortAnswer, pointInPolygonInclusive,
@@ -138,6 +138,37 @@ describe("guided v2 basic grading", () => {
     expect(gradeShortAnswer(activity, { kind: "short_answer", text: "15 mg" })).toEqual({ status: "invalid", code: "INVALID_ACTIVITY" });
   });
 
+  it("freezes short answers before comparison and never lets a rating grant credit", () => {
+    const item = short();
+    const answer = { kind: "short_answer" as const, text: "Son 15 miligramos", selfRating: null };
+    expect(gradeBasicActivity(item, answer)).toMatchObject({ status: "awaiting_self_rating", score01: null });
+    expect(gradeBasicActivity(item, answer, { assessment: true })).toMatchObject({ status: "invalid" });
+    expect(gradeBasicActivity(item, { ...answer, selfRating: "good" })).toMatchObject({ status: "invalid" });
+    const saved = { submittedText: answer.text };
+    for (const selfRating of ["again", "hard", "good"]) {
+      expect(gradeBasicActivity(item, { ...answer, selfRating }, saved)).toMatchObject({ status: "self_reported", score01: null, gradingSource: "self", selfRating });
+      expect(gradeBasicActivity(item, { ...answer, selfRating, text: "15 mg" }, saved)).toMatchObject({ status: "invalid" });
+    }
+    expect(gradeBasicActivity(item, { kind: "short_answer", text: "15 mg" }, saved)).toMatchObject({ status: "invalid" });
+    expect(gradeBasicActivity(item, { ...answer, text: "15 MG", selfRating: "good" }, { submittedText: "15 MG" }))
+      .toMatchObject({ status: "graded", gradingSource: "server", score01: 1 });
+  });
+
+  it("never serves a solved sequence, even with five accepted orders, and keeps an attempt stable", () => {
+    const item = sequence();
+    item.payload.items.pop();
+    item.payload.acceptedOrders = ["abc", "acb", "bac", "bca", "cab"].map(order => [...order]);
+    const original = structuredClone(item);
+    for (const attempt of ["", "first", "second", "third"]) {
+      const dto = toV2PublicActivity(item, 0, attempt);
+      if (dto.kind !== "sequence") throw Error();
+      expect(dto.payload.items.map(i => i.key)).toEqual(["c","b","a"]);
+      expect(toV2PublicActivity(item, 0, attempt)).toEqual(dto);
+      expect(dto.payload).not.toHaveProperty("acceptedOrders");
+    }
+    expect(item).toEqual(original);
+  });
+
   it("scores choice once, gives the selected distractor feedback and rejects foreign keys", () => {
     const activity = choice();
     expect(gradeSingleChoice(activity, { kind: "single_choice", optionKey: "yes" })).toMatchObject({
@@ -190,6 +221,16 @@ describe("guided v2 basic grading", () => {
     expect(gradeConstructedResponse(activity, answer, { revealed: true })).toEqual({ status: "invalid", code: "SUBMISSION_REQUIRED" });
     expect(gradeConstructedResponse(activity, answer, { revealed: true, submittedText: "Texto anterior" })).toEqual({ status: "invalid", code: "SUBMISSION_REQUIRED" });
     expect(gradeBasicActivity(activity, { ...answer, selfRating: null, injectedScore: 1 })).toEqual({ status: "invalid", code: "INVALID_ANSWER" });
+  });
+
+  it("locates a first mistake in practice without rejecting an alternative prefix or giving assessment hints", () => {
+    const attempt = { kind: "sequence", orderedKeys: ["b", "a", "d", "c"] };
+    expect(gradeBasicActivity(sequence(), attempt)).toMatchObject({ feedback: { explanation: expect.stringContaining("paso 3") } });
+    expect(gradeBasicActivity(sequence(), attempt, { assessment: true })).toMatchObject({ feedback: { explanation: base.feedback.explanation } });
+    expect(gradeBasicActivity(match(), { kind: "match", pairs: { a: "one", b: "two", c: "four", d: "three" } }))
+      .toMatchObject({ feedback: { explanation: expect.stringContaining("Revisa la relación") } });
+    expect(gradeBasicActivity(image("labeling"), { kind: "image_target", mode: "labeling", labelsByTarget: { heart: "heart-label", lung: "heart-label" } }))
+      .toMatchObject({ feedback: { explanation: expect.stringContaining("«Corazón» del punto 2") } });
   });
 
   it("P07 keeps 3/4 match credit binary and reports 0.75 only in feedback", () => {
