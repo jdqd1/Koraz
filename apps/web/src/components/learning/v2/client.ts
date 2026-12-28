@@ -1,6 +1,6 @@
-import { V2HttpContracts, V2CatalogResponseSchema, V2RouteStateSchema, type V2AttemptTarget } from "@cediah/contracts";
+import { V2HttpContracts, V2RouteStateSchema, type V2AttemptTarget } from "@cediah/contracts";
 import { z } from "zod";
-import type { V2Card, V2Path, V2State } from "./model";
+import type { V2Path, V2State } from "./model";
 
 export type Fetcher = (input: string, init?: RequestInit) => Promise<Response>;
 export class V2RequestError extends Error { constructor(readonly status: number) { super(status === 409 ? "El estado cambió. Actualiza la ruta antes de continuar." : status === 403 || status === 404 ? "Esta ruta no está disponible ahora para tu cuenta." : "No pudimos confirmar la solicitud. Reintenta con conexión."); } }
@@ -11,20 +11,6 @@ export function createV2Reader(fetcher: Fetcher = fetch) {
     return schema.parse(await response.json());
   }
   return {
-    async cards(signal?: AbortSignal): Promise<V2Card[]> {
-      const cards: V2Card[] = [], visited = new Set<string>();
-      let cursor: string | null = null;
-      do {
-        const query = new URLSearchParams({ limit: "20" });
-        if (cursor) query.set("cursor", cursor);
-        const page = await read(`paths?${query}`, V2CatalogResponseSchema, signal);
-        cards.push(...page.items); cursor = page.nextCursor;
-        if (cursor && visited.has(cursor)) throw new Error("No pudimos completar el catálogo de rutas.");
-        if (cursor) visited.add(cursor);
-      } while (cursor);
-      return cards;
-    },
-    async path(slug: string, signal?: AbortSignal): Promise<V2Path> { return (await read(`paths/${encodeURIComponent(slug)}`, V2HttpContracts.publicPath.response, signal)).path; },
     async state(enrollmentId: string, signal?: AbortSignal): Promise<V2State> { return (await read(`enrollments/${encodeURIComponent(enrollmentId)}/state`, V2HttpContracts.enrollmentState.response, signal)).state; },
   };
 }

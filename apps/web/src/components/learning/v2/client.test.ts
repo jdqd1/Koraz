@@ -26,9 +26,4 @@ describe("T028 launcher and reader", () => {
   it("rejects private fields in public state rather than displaying them", async () => {
     const f = studentFixture(), fetcher = vi.fn().mockResolvedValue(Response.json({ state: { ...f.state, solution: "private" } })); await expect(createV2Reader(fetcher).state(f.state.enrollmentId)).rejects.toThrow();
   });
-  it("reads all catalog pages and detects a looping cursor", async () => {
-    const f = studentFixture(), fetcher = vi.fn().mockResolvedValueOnce(Response.json({ items: [f.card], nextCursor: fixtureId(70) })).mockResolvedValueOnce(Response.json({ items: [], nextCursor: null }));
-    expect(await createV2Reader(fetcher).cards()).toEqual([f.card]); expect(fetcher.mock.calls[1]![0]).toContain("cursor=");
-    await expect(createV2Reader(vi.fn().mockImplementation(() => Promise.resolve(Response.json({ items: [], nextCursor: fixtureId(70) })))).cards()).rejects.toThrow("completar el catálogo");
-  });
 });

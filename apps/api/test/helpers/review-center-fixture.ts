@@ -3,18 +3,19 @@ import { LearningPathCreateRequestSchema } from "@cediah/contracts";
 import { createPostgresGuidedLearningProvider } from "../../src/providers/postgres-guided-learning.js";
 import type { createGuidedV2Postgres } from "./guided-v2-postgres.js";
 
-/** Synthetic alphabet questions, with real catalog bindings and review eligibility. */
+/** Synthetic alphabet cards, with real catalog bindings and review eligibility. */
 export async function seedReviewCenter(db: Awaited<ReturnType<typeof createGuidedV2Postgres>>, actorUserId: string, users: string[], clock: () => Date) {
   const provider = createPostgresGuidedLearningProvider(db.database, { clock });
   const contentId = randomUUID(), topicId = randomUUID(), objectiveId = randomUUID();
-  const questions = ["A", "B"].map(letter => ({ id: randomUUID(), optionIds: [randomUUID(), randomUUID()],
-    prompt: `Letra ${letter}: elige la primera opción`, options: [`Respuesta ${letter}`, `Otra ${letter}`], correctOptionIndex: 0,
-    explanation: `La respuesta de esta simulación es ${letter}.` }));
+  const cards = [
+    { id: randomUUID(), front: "Letra A: elige la primera opción", back: "Respuesta A", memoryVersion: 1 },
+    { id: randomUUID(), front: "Letra B: elige la primera opción", back: "Respuesta B", memoryVersion: 1 },
+  ];
   await db.pool.query(`insert into content_items(id,kind,slug,title,summary,topic,content,author_user_id,status,catalog_visibility,published_by,published_at)
     values($1::uuid,'topic',$1::text,'Simulación F03','Alfabeto','Simulación',$2,$3,'published','catalog',$3,now())`,
   [topicId, { introduction: "Simulación", objectives: ["Recordar letras"], regions: [] }, actorUserId]);
   await db.pool.query(`insert into content_items(id,kind,slug,title,summary,topic,content,author_user_id,status,catalog_visibility,published_by,published_at)
-    values($1::uuid,'quiz',$1::text,'Preguntas F03','Alfabeto','Simulación',$2,$3,'published','guided_only',$3,now())`, [contentId, { questions }, actorUserId]);
+    values($1::uuid,'flashcards',$1::text,'Tarjetas F03','Alfabeto','Simulación',$2,$3,'published','guided_only',$3,now())`, [contentId, { cards }, actorUserId]);
   const draft = LearningPathCreateRequestSchema.parse({ slug: "repaso-f03", title: "Repaso simulado F03", summary: "Simulación de repaso con reloj controlado",
     coverKey: "heart", topicContentId: topicId, definition: { policyVersion: "guided-v1", evidenceLevel: "standard", releaseNotes: "Simulación",
       units: [{ stableKey: "letters", title: "Letras", pedagogyVersion: 1, objectives: [{ id: objectiveId, title: "Recordar letras", importance: 2 }],
@@ -31,7 +32,7 @@ export async function seedReviewCenter(db: Awaited<ReturnType<typeof createGuide
   for (const userId of users) {
     const enrollment = await provider.createEnrollment({ userId, pathId: path.id });
     if (enrollment.status !== "success") throw new Error(JSON.stringify(enrollment));
-    for (const item of questions) await db.pool.query("insert into learning_review_states(user_id,item_id,memory_version,next_due_at) values($1,$2,1,$3)", [userId, item.id, clock()]);
+    for (const item of cards) await db.pool.query("insert into learning_review_states(user_id,item_id,memory_version,next_due_at) values($1,$2,1,$3)", [userId, item.id, clock()]);
   }
-  return { pathId: path.id, itemIds: questions.map(item => item.id) };
+  return { pathId: path.id, itemIds: cards.map(item => item.id) };
 }

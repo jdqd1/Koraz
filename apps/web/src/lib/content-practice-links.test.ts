@@ -28,17 +28,17 @@ const guide: Extract<ContentItem, { kind: "guide" }> = {
   },
 };
 describe("shared practice catalogs", () => {
-  it("exposes guide questions in both sections without altering or cloning stored content", () => {
+  it("keeps quiz questions and independently authored cards separate", () => {
     const before = JSON.stringify(guide);
     const [quiz] = getPracticeCatalog([guide], "quiz");
     const [cards] = getPracticeCatalog([guide], "flashcards");
     expect(quiz).toMatchObject({ id: guide.id, slug: guide.slug, kind: "quiz", asset: null });
     expect(quiz?.kind === "quiz" && quiz.content.questions).toBe(guide.content.quiz.questions);
-    expect(cards).toMatchObject({ id: guide.id, kind: "flashcards", content: { cards: [{ front: question.prompt, back: "Respuesta" }] } });
-    expect(cards?.kind === "flashcards" && cards.content.cards[0]).toMatchObject({
-      id: question.id,
-      memoryVersion: question.memoryVersion,
-    });
+    expect(cards).toBeUndefined();
+    const explicit = [{ front: "Frente", back: "Reverso" }];
+    const onlyCards = { ...guide, content: { ...guide.content, cards: explicit, quiz: { questions: [] } } };
+    expect(projectPracticeContent(onlyCards, "flashcards")).toMatchObject({ content: { cards: explicit } });
+    expect(projectPracticeContent(onlyCards, "quiz")).toBeNull();
     expect(JSON.stringify(guide)).toBe(before);
   });
 

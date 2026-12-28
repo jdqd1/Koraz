@@ -10,13 +10,14 @@ import { RemediationPanel } from "./remediation";
 import { MaintenancePanel, MaintenanceDate } from "./maintenance";
 import styles from "./maintenance.module.css";
 import routeStyles from "./path-screen.module.css";
-import { ArrowLeft, ArrowsClockwise, CheckCircle, SquaresFour } from "@phosphor-icons/react/dist/ssr";
+import { LearningLocation } from "../route-detail-layout";
+import { ArrowsClockwise, CheckCircle, SquaresFour } from "@phosphor-icons/react/dist/ssr";
 
 export function V2ReviewScreen({ path, state }: { path: V2Path; state: V2State | null }) {
   const confirmed = stateMatches(path, state) && path.access === "enrolled" ? state : null;
   return <main className={`learning-main ${routeStyles.screen} ${styles.screen}`} data-engine-version="guided-v2">
-    <Link className={routeStyles.back} href="/aprendizaje/repaso"><ArrowLeft size={18} aria-hidden />Todos mis repasos</Link>
-    <header className={styles.reviewHeader}><h1>Repaso y práctica</h1><span>{path.title}</span></header>
+    <LearningLocation href="/aprendizaje/repaso" label="Todos mis repasos" title="Repaso y práctica" />
+    <span className={styles.reviewHeader}>{path.title}</span>
     {confirmed ? <>
       <section className={routeStyles.nextStep} aria-label="Práctica recomendada">
         <h2>{confirmed.dueReviews ? `${confirmed.dueReviews} ${confirmed.dueReviews === 1 ? "objetivo pendiente" : "objetivos pendientes"} de repaso` : "Sin repasos pendientes"}</h2>

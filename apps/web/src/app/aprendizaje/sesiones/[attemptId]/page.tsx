@@ -20,7 +20,7 @@ export default async function LearningSessionPage({ params, searchParams }: { pa
   if (attemptResult.engineVersion === "guided-v2") {
     const state = await getLearningV2State(attemptResult.attempt.enrollmentId);
     let back = returnHref;
-    if (!back || back.startsWith("/aprendizaje/mapa")) {
+    if (!back || back === "/aprendizaje") {
       const seen = new Set<string>(); let cursor: string | undefined;
       do {
         const catalog = await getLearningV2Paths(cursor);
@@ -45,5 +45,5 @@ export default async function LearningSessionPage({ params, searchParams }: { pa
     return <main className="learning-main"><section className="learning-empty" role="alert"><div><h1>No pudimos cargar el progreso</h1><p>La sesión está guardada, pero necesitamos el resumen del servidor antes de continuar.</p></div><a className="learning-secondary-button" href="">Reintentar</a></section></main>;
   }
   const fallback = attemptResult.attempt.pathSlug ? learningRouteHref(attemptResult.attempt.pathSlug, { activity: attemptResult.attempt.stepId ?? undefined, origin: returnHref }) : undefined;
-  return <ActivityShell key={attemptId} initialAttempt={attemptResult.attempt} initialProgress={progressResult?.status === "ready" ? progressResult.progress : null} userId={current.user.id} returnHref={!returnHref || returnHref.startsWith("/aprendizaje/mapa") ? fallback ?? returnHref : returnHref} />;
+  return <ActivityShell key={attemptId} initialAttempt={attemptResult.attempt} initialProgress={progressResult?.status === "ready" ? progressResult.progress : null} userId={current.user.id} returnHref={!returnHref || returnHref === "/aprendizaje" ? fallback ?? returnHref : returnHref} />;
 }

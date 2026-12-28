@@ -85,7 +85,7 @@ export async function loadPublishedStudyCatalog(
       end`.as("has_quiz"),
       sql<boolean>`case
         when content_items.kind = 'guide' then
-          coalesce(jsonb_typeof(content_items.content->'quiz'->'questions'->0) = 'object', false)
+          coalesce(jsonb_typeof(content_items.content->'cards'->0) = 'object', false)
         when content_items.kind = 'flashcards' then
           coalesce(jsonb_typeof(content_items.content->'cards'->0) = 'object', false)
         else false

@@ -6,6 +6,7 @@ import {
 export * from "./index.js";
 export * from "./study-catalog.js";
 export * from "./auth-policy.js";
+export * from "./flashcards.js";
 
 // Editorial topics are optional when content is attached directly to at least
 // one subject. Keep the legacy string field for backwards compatibility and

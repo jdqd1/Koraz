@@ -48,7 +48,6 @@ async function prepareChoice(page: Page, pathId: string) {
 
 test("F07 measures V2 create, resume and confirmed answer without duplicate progress", async ({ page }, info) => {
   test.setTimeout(600_000);
-  await page.context().addCookies([{ name: "f07_map", value: "off", domain: "127.0.0.1", path: "/" }]);
   await installBrowserTiming(page);
   await page.clock.setFixedTime(new Date("2026-10-04T12:00:00Z"));
   const ready = await (await page.request.get(`${api}/__test/ready`)).json();

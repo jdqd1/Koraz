@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { RoutePackageSchema, toV2PublicActivity, validateRoutePackage, type RouteActivity } from "@cediah/contracts";
-import { activityDeletionBlockV2, activitySaveIssuesV2, activityValidationV2, addActivityV2, choiceCorrectV2, deleteActivityV2, objectiveVerificationOptionsV2, replaceActivityV2, type ActivityPresetV2 } from "./activity-model";
+import { activityDeletionBlockV2, activityLabelV2, activityTypesV2, activitySaveIssuesV2, activityValidationV2, addActivityV2, choiceCorrectV2, deleteActivityV2, objectiveVerificationOptionsV2, replaceActivityV2, type ActivityPresetV2 } from "./activity-model";
 import { ActivityEditorV2 } from "./activity-editor";
 import { createEditorV2State, draftFromRouteV2 } from "./editor-model";
 import { serializeEditorV2 } from "./editor-serialization";
@@ -31,8 +31,10 @@ describe("T025 activity creation and portable round-trip", () => {
     expect(serialized.ok).toBe(true);
     if (!serialized.ok) throw new Error(JSON.stringify(serialized.issues));
     const wire = JSON.parse(JSON.stringify(serialized.body));
-    expect(RoutePackageSchema.parse(wire.package)).toEqual(completed);
+    const restored = RoutePackageSchema.parse(wire.package);
+    expect(restored).toEqual(completed);
     expect(wire.package.activities.at(-1).kind).toBe(preset === "card" ? "constructed_response" : preset);
+    expect(activityLabelV2(restored.activities.at(-1)!)).toBe(activityTypesV2[preset]);
     expect(wire).not.toHaveProperty("approvedBy");
     expect(before.definition.activities).toHaveLength(8);
   });
@@ -106,7 +108,7 @@ describe("T025 feedback, objective verification and private solutions", () => {
   });
   it("renders the first activity in configuration with a live preview and defers other activity forms", () => {
     const html = renderToStaticMarkup(<ActivityEditorV2 setSelectedKey={() => {}} draft={draftFromRouteV2(editorV2FixtureRoute())} disabled={false} onChange={() => {}} />);
-    for (const label of ["Estudio", "Elección única", "Respuesta breve", "Respuesta escrita", "Validación por objetivo", "Vista previa"]) expect(html).toContain(label);
+    for (const label of ["Estudio", "Elección única", "Respuesta breve", "Tarjeta de recuperación", "Validación por objetivo", "Vista previa"]) expect(html).toContain(label);
     expect(html.match(/data-lazy-activity="true"/g)).toHaveLength(7);
     expect(html.match(/data-activity-form=/g)).toHaveLength(1);
     expect(html).toContain('data-activity-form="study"');

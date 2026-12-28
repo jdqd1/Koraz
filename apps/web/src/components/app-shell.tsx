@@ -71,6 +71,7 @@ export function PersistentAppShell({ children, guidedLearningEnabled = false, vi
   const activeKey = pathname.startsWith("/panel/administracion") ? "roles"
     : pathname.startsWith("/panel/rutas") ? "learning-editor"
     : pathname.startsWith("/panel") ? "editor"
+      : pathname.startsWith("/flashcards") || pathname.startsWith("/aprendizaje/repaso") ? "flashcards"
       : pathname.startsWith("/aprendizaje") ? "learning"
       : pathname.startsWith("/guias") ? "guides"
         : pathname.startsWith("/contenido") ? kind === "guide" ? "guides" : kind ?? "subjects"
@@ -106,13 +107,13 @@ function getMainNavigation(guidedLearningEnabled: boolean): NavItem[] {
     ...(guidedLearningEnabled
       ? [{ key: "learning", label: "Aprendizaje guiado", href: "/aprendizaje", icon: Path }]
       : []),
+    { key: "flashcards", label: "Flashcards", href: "/flashcards", icon: CardsThree },
     { key: "subjects", label: "Materias", href: "/asignaturas", icon: GraduationCap },
   ];
 }
 
 const studyNavigation: NavItem[] = [
   { key: "guides", label: "Guías", href: "/guias", icon: Notebook },
-  { key: "flashcards", label: "Flashcards", href: "/asignaturas?tipo=flashcards", icon: CardsThree },
   { key: "quiz", label: "Cuestionarios", href: "/asignaturas?tipo=quiz", icon: ClipboardText },
 ];
 
@@ -647,7 +648,7 @@ function ShellChrome({
               <Link href="/asignaturas" prefetch={prefetch} onClick={() => setMobileMaterialsOpen(false)}><GraduationCap size={21} aria-hidden="true" />Materias</Link>
               <Link href="/guias" prefetch={prefetch} onClick={() => setMobileMaterialsOpen(false)}><BookOpen size={21} aria-hidden="true" />Guías</Link>
               <Link href="/asignaturas?tipo=quiz" prefetch={prefetch} onClick={() => setMobileMaterialsOpen(false)}><ClipboardText size={21} aria-hidden="true" />Cuestionarios</Link>
-              <Link href="/asignaturas?tipo=flashcards" prefetch={prefetch} onClick={() => setMobileMaterialsOpen(false)}><CardsThree size={21} aria-hidden="true" />Flashcards</Link>
+              <Link href="/flashcards" prefetch={prefetch} onClick={() => setMobileMaterialsOpen(false)}><CardsThree size={21} aria-hidden="true" />Flashcards</Link>
             </div>}
           </div>
           {guidedLearningEnabled && <Link className={mobileSelection === "learning" ? "is-active" : ""} href="/aprendizaje" prefetch={prefetch} aria-current={activeKey === "learning" ? "page" : undefined} onClick={() => setMobileMaterialsOpen(false)}>

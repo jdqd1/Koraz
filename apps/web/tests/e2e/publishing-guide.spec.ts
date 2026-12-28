@@ -23,6 +23,59 @@ async function openEditor(page: Page, imageSrc?: string) {
   await expect(page.locator(".app-topbar")).toBeHidden();
 }
 
+test("importa flashcards sin modificar el cuestionario", async ({ page, isMobile }) => {
+  await openEditor(page);
+  if (isMobile) await page.getByRole("button", { name: /^Complementos/ }).click();
+  const panel = page.getByRole("button", { name: /^Flashcards/ });
+  await panel.click();
+  const file = page.getByLabel("Seleccionar archivo JSON con flashcards");
+  const upload = (flashcards: unknown[]) => file.setInputFiles({
+    name: "tarjetas.json", mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({ version: 1, flashcards })),
+  });
+  const card = { frente: "¿Qué letra precede a B?", reverso: "La A" };
+  await upload([card, { frente: "Incompleta" }]);
+  await expect(page.getByText(/Revisa la tarjeta 2/)).toBeVisible();
+  await expect(panel).toContainText("2");
+  await upload([card]);
+  await expect(panel).toContainText("3");
+  await expect(page.getByRole("textbox", { name: "Frente", exact: true }).last()).toHaveValue(card.frente);
+  await expect(page.getByRole("textbox", { name: "Reverso", exact: true }).last()).toHaveValue(card.reverso);
+  await expect(page.getByRole("button", { name: /^Cuestionario/ })).toContainText("8");
+  await page.getByLabel("Eliminar tarjeta 3").click();
+  await expect(panel).toContainText("2");
+  await upload([card]);
+  await expect(panel).toContainText("3");
+  if (isMobile) await page.keyboard.press("Escape");
+  const saving = page.waitForRequest(request => request.method() === "PATCH" && request.url().includes("/api/editor/content/"));
+  await page.getByLabel("Guardar guía", { exact: true }).click();
+  const { content } = (await saving).postDataJSON();
+  expect(content.cards).toHaveLength(3);
+  expect(content.cards[2]).toMatchObject({ front: card.frente, back: card.reverso, id: expect.any(String), memoryVersion: 1 });
+  expect(content.quiz.questions).toHaveLength(8);
+  expect(content.keyPoints).toHaveLength(18);
+});
+
+test("el cuestionario explica la respuesta y permite continuar con el teclado", async ({ page, isMobile }) => {
+  await page.goto(fixture + "?reader=1");
+  if (isMobile) await page.getByLabel("Abrir recursos de estudio").click();
+  await page.getByRole("button", { name: /^Cuestionario/ }).click();
+  const dialog = page.getByRole("dialog");
+  const options = dialog.getByRole("group", { name: "Opciones de respuesta" }).getByRole("button");
+  await expect(dialog.getByText("Pregunta 1 de 8")).toBeVisible();
+  await expect(dialog.getByRole("status")).toHaveCount(0);
+  await options.last().press("Enter");
+  await expect(options.first()).toBeDisabled();
+  await expect(dialog.getByRole("status")).toContainText("Respuesta incorrecta");
+  await expect(dialog.getByRole("status")).toContainText("Cuerpo vertebral");
+  await dialog.getByRole("button", { name: "Siguiente" }).press("Enter");
+  await expect(dialog.getByText("Pregunta 2 de 8")).toBeVisible();
+  await expect(dialog.getByRole("heading", { level: 3 })).toBeFocused();
+  await expect(options.first()).toBeEnabled();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+});
+
 test("filtra por materia y abre los complementos sin recortar respuestas", async ({ page, isMobile }) => {
   await openEditor(page);
   if (isMobile) await page.getByRole("button", { name: /^Complementos/ }).click();

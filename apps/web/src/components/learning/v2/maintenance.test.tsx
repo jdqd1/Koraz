@@ -146,7 +146,7 @@ describe("T032 confirmed maintenance presentation", () => {
     expect(authorizedMaintenanceTarget(fixture.state, target)).toBe(true);
     expect(actionTarget({ kind: "gate", key: "diagnosis", objectiveKey, reason: "Diagnóstico de acceso" })).toEqual(target);
     expect(authorizedMaintenanceTarget(fixture.state, { ...target, objectiveKey: "foreign" })).toBe(false);
-    const html = renderToString(<ObjectivePlacement path={fixture.path} state={fixture.state} objectiveKey={objectiveKey} returnTo="/aprendizaje/mapa?unit=unit" />);
+    const html = renderToString(<ObjectivePlacement path={fixture.path} state={fixture.state} objectiveKey={objectiveKey} returnTo="/aprendizaje" />);
     expect(html).toContain("Hacer diagnóstico para avanzar</button>");
     fixture.state.maintenance.placements[0]!.status = "unavailable";
     expect(authorizedMaintenanceTarget(fixture.state, target)).toBe(false);

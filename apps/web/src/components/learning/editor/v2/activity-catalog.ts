@@ -1,6 +1,6 @@
 import type { RouteActivity } from "@cediah/contracts";
 import { presetSizeV2 } from "./visual-presets";
-import type { ActivityPresetV2 } from "./activity-model";
+import { activityTypesV2, type ActivityPresetV2 } from "./activity-model";
 
 export const activityCatalogV2: Record<ActivityPresetV2, { purpose: string; count: number }> = {
   study: { purpose: "Introduce un concepto o muestra un ejemplo resuelto antes de que el estudiante practique.", count: 1 },
@@ -23,20 +23,24 @@ export const activityCatalogV2: Record<ActivityPresetV2, { purpose: string; coun
 
 export const activityPresetGroupsV2: { label: string; presets: RouteActivity["kind"][] }[] = [
   { label: "Aprender", presets: ["study"] },
-  { label: "Preguntas", presets: ["single_choice", "short_answer", "constructed_response"] },
+  { label: "Preguntas", presets: ["single_choice", "short_answer"] },
   { label: "Visuales y casos", presets: ["match", "image_target", "sequence", "case"] },
 ];
 
 export const activityModesV2: Partial<Record<ActivityPresetV2, ActivityPresetV2[]>> = {
   study: ["study", "guided"],
-  constructed_response: ["constructed_response", "card"],
+  short_answer: ["short_answer", "constructed_response", "card"],
   match: ["match", "comparison", "causal_map"],
   sequence: ["sequence", "mechanism"],
   case: ["case", "reasoning", "prediction", "error"],
 };
 
+export function activityGroupLabelV2(kind: RouteActivity["kind"]) {
+  return kind === "short_answer" ? "Respuesta abierta" : activityTypesV2[kind];
+}
+
 export const modeLabelsV2: Partial<Record<ActivityPresetV2, string>> = {
-  study: "Lectura", constructed_response: "Explicación propia", match: "Pares", causal_map: "Causa y efecto",
+  study: "Lectura", match: "Pares", causal_map: "Causa y efecto",
   sequence: "Solo ordenar", case: "Personalizado",
 };
 

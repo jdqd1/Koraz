@@ -10,5 +10,5 @@ export default async function StudentV2FixturePage({ searchParams }: { searchPar
   const query = await searchParams;
   if (query.surface === "legacy-player") return <AppShell activeKey="learning" guidedLearningEnabled headerTitle="Aprendizaje guiado" viewer={{ email: "actividad@example.test" }}><LegacyActivityPlayerFixture mode={query.estado ?? "quiz"} /></AppShell>;
   if (query.surface === "player") return <AppShell activeKey="learning" guidedLearningEnabled headerTitle="Aprendizaje guiado" viewer={{ email: "t029@example.test" }}><PlayerFixture mode={query.estado ?? "study"} /></AppShell>;
-  return <Suspense fallback={<p role="status">Preparando prueba de aprendizaje…</p>}><StudentV2Fixture mode={query.estado ?? "ready"} surface={query.surface ?? "map"} /></Suspense>;
+  return <Suspense fallback={<p role="status">Preparando prueba de aprendizaje…</p>}><StudentV2Fixture mode={query.estado ?? "ready"} surface={query.surface ?? "list"} /></Suspense>;
 }

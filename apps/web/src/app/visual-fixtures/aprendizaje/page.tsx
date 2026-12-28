@@ -6,7 +6,7 @@ import { routeDesignFixture } from "@/components/learning/v2/route-design-fixtur
 import { DashboardScreen } from "@/components/dashboard-screen";
 import { ContentDetailScreen } from "@/components/content-detail-screen";
 import { LearningCompletionPanel } from "@/components/learning/activities/learning-completion-panel";
-import { LearningFallback } from "@/components/learning/learning-home-screen";
+import { LearningCatalog } from "@/components/learning/learning-home-screen";
 import { LearningPathScreen } from "@/components/learning/learning-path-screen";
 import {
   learningVisualAttempt,
@@ -236,7 +236,7 @@ export default async function LearningVisualFixturePage({ searchParams }: {
 
   return (
     <LearningFixtureShell>
-      <LearningFallback paths={error ? [] : paths} unavailable={error} />
+      <LearningCatalog paths={error ? [] : paths} unavailable={error} />
     </LearningFixtureShell>
   );
 }

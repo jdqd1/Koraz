@@ -1,8 +1,4 @@
 import { V2PublicPathSchema, V2PathCardSchema, V2RouteStateSchema, V2HomeSnapshotSchema, V2AttemptManifestSchema } from "@cediah/contracts";
-import type { LearningMapLevelResponse, MapRoute } from "@cediah/contracts";
-import type { MapClient } from "../map/map-client";
-import { ROOT_MAP_ROUTE } from "../map/map-route";
-import { v2MapProgress } from "../map/v2-adapter";
 export const fixtureId = (n: number) => `b2800000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const time = "2026-10-03T12:00:00.000Z";
 export function studentFixture(mode = "ready") {
@@ -29,17 +25,4 @@ export function studentFixture(mode = "ready") {
   const home = V2HomeSnapshotSchema.parse({ engineVersion: "guided-v2", generatedAt: time, activePath: unenrolled ? null : card, dueReviews: state.dueReviews, nextAction: unenrolled ? null : state.nextAction });
   const attempt = V2AttemptManifestSchema.parse({ engineVersion: "guided-v2", attemptId: fixtureId(4), enrollmentId: state.enrollmentId, pathVersionId: state.pathVersionId, policyVersion: "guided-v2.0", purpose: mode === "review" ? "review" : "activity", rowVersion: 1, status: "open", activeActivity: null, acceptedResponses: [] });
   return { path, state, card, home, attempt };
-}
-/** Typed display fixture; never installed as a fallback for a failed runtime request. */
-export function fixtureMapBase(mode = "ready"): MapClient {
-  const { card, state } = studentFixture(mode);
-  const progress = v2MapProgress({ card, state });
-  async function level(route: MapRoute): Promise<LearningMapLevelResponse> {
-    const root = route.nodeId === null;
-    const key = root ? "root" : `node:${fixtureId(8)}` as const;
-    return { mapId: fixtureId(9), structuralVersion: 1, route, levelKey: key, layout: { schemaVersion: 1, levelKey: key, rowVersion: 0, positions: {} },
-      items: mode === "empty" ? [] : [{ occurrenceId: root ? fixtureId(8) : card.id, canonicalKey: root ? fixtureId(8) : card.id, kind: root ? "node" : "block", title: root ? "Fisiología" : card.title, iconKey: "heart", progress, childCount: root ? 1 : 2, childCountLabel: root ? "1 ruta" : "2 unidades", availability: "available", enrollmentState: root ? "none" : card.enrollmentId ? "active" : "none", pathId: root ? null : card.id, pathVersionId: root ? null : card.pathVersionId, unitStableKey: null }],
-      edges: [], selectedLesson: null, nextActivity: null, containerSummary: { title: root ? "Rutas de aprendizaje" : "Fisiología", description: "Fixture de navegación", progress }, ancestry: [{ title: "Rutas de aprendizaje", route: ROOT_MAP_ROUTE }], generatedAt: time, resolvedVersionIds: [card.pathVersionId] };
-  }
-  return { level, async summary() { return { map: { id: fixtureId(9) }, nodes: (await level(ROOT_MAP_ROUTE)).items, progress, structuralVersion: 1 }; }, async suggestions() { return { items: [], incompleteBlocks: [] }; }, async catalog() { return { items: [], nextCursor: null }; }, async mutate() { throw new Error("El fixture no guarda posiciones ni acredita progreso."); } };
 }

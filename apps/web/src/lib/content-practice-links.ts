@@ -1,12 +1,11 @@
 import type { ContentItem } from "@cediah/contracts";
 import { getGuideCatalog } from "./content-guide-links";
 import type { StudyContentKind } from "./content-navigation";
-import { questionAnswer } from "./question-answer";
 
 export type PracticeKind = "quiz" | "flashcards";
 type PracticeItem = Extract<ContentItem, { kind: PracticeKind }>;
 
-/** A read-only view of the original questions. Never save this as a publication. */
+/** A read-only view of the requested companion. Never save this as a publication. */
 export function projectPracticeContent(
   item: ContentItem,
   kind: PracticeKind,
@@ -15,27 +14,13 @@ export function projectPracticeContent(
   if (item.kind === kind) return item as PracticeItem;
   if (item.kind !== "guide") return null;
   const content = item.content;
-  const questions = content.quiz.questions;
-  if (!questions.length) return null;
-  const record = {
-    ...item,
-    asset: null,
-  };
-  return kind === "quiz"
-    ? { ...record, kind, content: { questions, regions: content.regions } }
-    : {
-      ...record,
-      kind,
-      content: {
-        cards: questions.map((question) => ({
-          back: questionAnswer(question),
-          front: question.prompt,
-          id: question.id,
-          memoryVersion: question.memoryVersion,
-        })),
-        regions: content.regions,
-      },
-    };
+  const record = { ...item, asset: null };
+  if (kind === "quiz") {
+    const questions = content.quiz.questions;
+    return questions.length ? { ...record, kind, content: { questions, regions: content.regions } } : null;
+  }
+  const cards = content.cards;
+  return cards?.length ? { ...record, kind, content: { cards, regions: content.regions } } : null;
 }
 
 export function getPracticeCatalog(items: readonly ContentItem[], kind: PracticeKind): PracticeItem[] {

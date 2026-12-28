@@ -213,7 +213,7 @@ test("activity picker explains and previews every type before creating blank con
   await page.getByRole("button", { name: "Añadir actividad", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Elegir actividad" });
   const types = dialog.getByRole("navigation", { name: "Tipos de actividad" }).locator("button");
-  await expect(types).toHaveCount(8);
+  await expect(types).toHaveCount(7);
   for (const button of await types.all()) {
     await button.click();
     await expect(button).toHaveAttribute("aria-pressed", "true");
@@ -227,7 +227,15 @@ test("activity picker explains and previews every type before creating blank con
       return panel.scrollTop === 0 && panel.scrollHeight <= panel.clientHeight + 1;
     })).toBe(true);
   }
-  await dialog.getByRole("button", { name: "Respuesta breve", exact: true }).click();
+  await dialog.getByRole("button", { name: "Respuesta abierta", exact: true }).click();
+  const mode = dialog.getByRole("combobox", { name: "Modalidad" });
+  await expect(mode.locator("option")).toHaveText(["Respuesta breve", "Explicación propia", "Tarjeta de recuperación"]);
+  await expect(mode).toHaveValue("short_answer");
+  for (const variant of ["constructed_response", "card"]) {
+    await mode.selectOption(variant);
+    await expect(dialog.getByLabel("Explica con tus palabras")).toBeVisible();
+  }
+  await mode.selectOption("short_answer");
   await dialog.getByLabel("Tu respuesta", { exact: true }).fill("tarjeta");
   await dialog.getByRole("button", { name: "Comprobar respuesta", exact: true }).click();
   await expect(dialog.getByRole("heading", { name: "Respuesta modelo" })).toBeVisible();
@@ -273,7 +281,7 @@ test("student preview follows live edits and keeps the private answer behind rev
   await expect(preview.getByRole("button", { name: "Reiniciar", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Editar", exact: true }).click();
   await expect(page.getByLabel("Contenido de estudio", { exact: true })).toHaveValue("Contenido actualizado desde el lienzo editable.");
-  await page.locator('summary[aria-label="Respuesta escrita · Pregunta sintética"]').click();
+  await page.locator('summary[aria-label="Tarjeta de recuperación · Pregunta sintética"]').click();
   await page.getByRole("button", { name: "Vista previa", exact: true }).click();
   await expect(preview.getByRole("heading", { name: "Respuesta modelo" })).toHaveCount(0);
   await preview.getByLabel("Explica con tus palabras").fill("Mi explicación de prueba");
@@ -400,7 +408,7 @@ test("objective essentials stay visible and advanced activity settings preserve 
   await required.uncheck();
   await page.getByRole("button", { name: "Actividades", exact: true }).click();
   await page.getByRole("button", { name: "Añadir actividad", exact: true }).click();
-  await expect(page.getByRole("navigation", { name: "Tipos de actividad" }).locator("button")).toHaveCount(8);
+  await expect(page.getByRole("navigation", { name: "Tipos de actividad" }).locator("button")).toHaveCount(7);
   await page.getByRole("button", { name: "Cerrar selector de actividades" }).click();
   await page.locator('summary[aria-label="Estudio · Pregunta sintética"]').click();
   await expect(page.getByLabel("Contenido de estudio", { exact: true })).toBeVisible();
@@ -479,6 +487,8 @@ test("assessment questions can be authored with answers in place and remain excl
   await page.getByRole("button", { name: "Crear pregunta", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Elegir tipo de pregunta", exact: true });
   await expect(dialog.getByRole("button", { name: "Estudio", exact: true })).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Respuesta breve", exact: true })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Respuesta abierta" })).toHaveCount(0);
   await dialog.getByRole("button", { name: "Crear pregunta", exact: true }).click();
   await expect(page.getByLabel("Título", { exact: true })).toBeFocused();
   await page.getByLabel("Título", { exact: true }).fill("¿Qué relación permite distinguir los dos territorios?");
@@ -537,8 +547,10 @@ test("the split button repeats the last preset and each count stays on one line"
   await openEditor(page);
   await page.getByLabel("Nombre de la unidad").fill("Una unidad con un título lo suficientemente largo para ocupar varias líneas en el panel lateral");
   await page.getByRole("button", { name: "Elegir tipo de actividad" }).click();
-  await expect(page.getByRole("menuitem")).toHaveCount(8);
-  await page.getByRole("menuitem", { name: "Respuesta escrita" }).click();
+  await expect(page.getByRole("menuitem")).toHaveCount(7);
+  await page.getByRole("menuitem", { name: "Respuesta abierta" }).click();
+  await expect(page.getByRole("menuitem", { name: "Respuesta breve" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Explicación propia" })).toBeVisible();
   await page.getByRole("menuitem", { name: "Tarjeta de recuperación" }).click();
   await expect(page.getByLabel("Pregunta o anverso", {exact:true})).toBeFocused();
   await page.getByLabel("Respuesta o reverso", {exact:true}).fill("Primera respuesta");

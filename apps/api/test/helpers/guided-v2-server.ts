@@ -8,7 +8,6 @@ import { createGuidedV2Postgres } from "./guided-v2-postgres.js";
 import { guidedV2Fixture, guidedV2FixtureId as id, guidedV2FixtureBindings, guidedV2GuidePayload, guidedV2GuideHash, guidedV2Image, guidedV2ImageHash } from "./guided-v2-fixtures.js";
 import { createPostgresGuidedLearningV2Provider, createPostgresGuidedV2AttemptService } from "../../src/providers/postgres-guided-learning-v2.js";
 import { createGuidedV2HttpProvider } from "../../src/guided-learning/v2/routes.js";
-import { createPostgresLearningMapProvider } from "../../src/providers/postgres-learning-map.js";
 import { createStoredReviewAttemptManifest, initialAttemptResume } from "../../src/guided-learning/attempt-manifest.js";
 import { hashLearningSnapshot } from "../../src/guided-learning/snapshot-hash.js";
 import { buildApp } from "../../src/app.js";
@@ -126,7 +125,6 @@ export async function createGuidedV2Server() {
     await db.pool.query(`insert into learning_attempts(id,user_id,client_attempt_id,purpose,projection,manifest_json,resume_json)
       values($1,$2,$3,'recall','review',$4,$5)`, [reviews[token], userId, randomUUID(), manifest, initialAttemptResume()]);
   }
-  const map=createPostgresLearningMapProvider(db.database,{clock:now});
   if (process.env.KORAZ_LEARNING_NAVIGATION_TESTS === "true") {
     const users: string[] = [];
     for (const [index, token] of ["f06-desktop", "f06-mobile"].entries()) {
@@ -159,10 +157,10 @@ export async function createGuidedV2Server() {
       if (closed.status !== "success") throw new Error(JSON.stringify(closed));
     }
   }
-  const app=await buildApp(readEnvironment({NODE_ENV:"test",HOST:"127.0.0.1",PORT:"41035",DATABASE_URL:db.url,DATABASE_MIGRATIONS_ENABLED:"false",GUIDED_LEARNING_ENABLED:"true",GUIDED_LEARNING_MAP_ENABLED:"true",GUIDED_LEARNING_V2_ENABLED:"true",GUIDED_LEARNING_V2_NEW_ENROLLMENTS:"true",WEB_ORIGINS:"http://127.0.0.1:31035"}),{
+  const app=await buildApp(readEnvironment({NODE_ENV:"test",HOST:"127.0.0.1",PORT:"41035",DATABASE_URL:db.url,DATABASE_MIGRATIONS_ENABLED:"false",GUIDED_LEARNING_ENABLED:"true",GUIDED_LEARNING_V2_ENABLED:"true",GUIDED_LEARNING_V2_NEW_ENROLLMENTS:"true",WEB_ORIGINS:"http://127.0.0.1:31035"}),{
     identityProvider:{getUser:async r=>actors.get(/(?:^|;\s*)t035=([^;]+)/.exec(r.cookie??"")?.[1]??"")??null,revokeSessions:async()=>{}},
     guidedLearningProvider: createPostgresGuidedLearningProvider(db.database, { clock: now }),
-    guidedLearningV2Provider:learner,guidedLearningV2EditorProvider:editor,learningMapProvider:map,
+    guidedLearningV2Provider:learner,guidedLearningV2EditorProvider:editor,
   });
   application=app;
   const traces = new Map<string, { method: string; path: string; status: number; durationMs: number; bytes: number; reference?: string; requestId?: string }[]>();
@@ -206,11 +204,6 @@ export async function createGuidedV2Server() {
   app.post("/__test/trace/:actor", async request => { traces.delete((request.params as { actor: string }).actor); return { cleared: true }; });
   app.addHook("onSend", async (request, reply, payload) => {
     if (request.url !== "/v1/auth/me") return payload;
-    if (typeof payload === "string" && /(?:^|;\s*)f07_map=off(?:;|$)/.test(request.headers.cookie ?? "")) {
-      const session = JSON.parse(payload);
-      if (session.features) session.features.guidedLearningMap = false;
-      return JSON.stringify(session);
-    }
     const fault = /(?:^|;\s*)f02_access=(service|invalid|timeout)(?:;|$)/.exec(request.headers.cookie ?? "")?.[1];
     if (fault === "service") {
       reply.code(503);
@@ -245,10 +238,6 @@ export async function createGuidedV2Server() {
     }
     if(!Number.isInteger(days) || !days || days<1 || days>40) throw new Error("Test clock requires 1..40 days");
     clock=new Date(clock.getTime()+days*86400000);return {now:clock.toISOString()};
-  });
-  app.post("/__test/map/:actor",async request=>{
-    const actor=actors.get((request.params as {actor:string}).actor);if(!actor) throw new Error("Unknown synthetic actor");
-    const result=await map.mutate({operation:"ensure",request:{},userId:actor.id,idempotencyKey:randomUUID()});return result;
   });
   let closed=false;
   const close=async()=>{if(closed)return;closed=true;await app.close();await db.close();};

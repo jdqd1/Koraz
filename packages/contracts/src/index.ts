@@ -64,8 +64,7 @@ export const CurrentUserSchema = z.object({
 export const CurrentUserResponseSchema = z.object({
   features: z.object({
     guidedLearning: z.boolean().default(false),
-    guidedLearningMap: z.boolean().default(false),
-  }).default({ guidedLearning: false, guidedLearningMap: false }),
+  }).default({ guidedLearning: false }),
   roles: z.array(PlatformRoleSchema).default([]),
   user: CurrentUserSchema,
 });
@@ -660,6 +659,7 @@ export const ContentDraftSchema = z.discriminatedUnion("kind", [
   ContentDraftBaseSchema.extend({
     content: z.object({
       document: RichTextDocumentSchema.nullable().default(null),
+      cards: z.array(DraftFlashcardSchema).max(500).optional(),
       keyPoints: z.array(z.string().trim().max(500)).max(30).default([]),
       quiz: z
         .object({
@@ -706,6 +706,7 @@ export const PublishableContentDraftSchema = z.discriminatedUnion("kind", [
   PublishableContentDraftBaseSchema.extend({
     content: z.object({
       document: RichTextDocumentSchema.nullable().default(null),
+      cards: z.array(FlashcardSchema).max(500).optional(),
       keyPoints: z.array(z.string().trim().min(1).max(500)).max(30).default([]),
       quiz: z
         .object({
@@ -1033,5 +1034,4 @@ export interface ContentProvider {
     roles: PlatformRole[];
   }): Promise<ContentMutationResult<ContentItem>>;
 }
-export * from "./learning-map.js";
 export * from "./content-search-text.js";

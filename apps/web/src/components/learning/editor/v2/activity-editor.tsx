@@ -3,7 +3,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { Plus, Trash, BookOpen } from "@phosphor-icons/react";
 import { focusFieldIssueV2, type FormPropsV2 } from "./sources-fields";
-import { activityDeletionBlockV2, activityTypesV2, activityValidationV2, addActivityV2, replaceActivityV2, type ActivityPresetV2 } from "./activity-model";
+import { activityDeletionBlockV2, activityLabelV2, activityValidationV2, addActivityV2, replaceActivityV2, type ActivityPresetV2 } from "./activity-model";
 import { ActivityDetailV2 } from "./activity-content";
 import { ActivityPickerV2, activityIconsV2 } from "./activity-picker";
 import { RemoveButton, UnitGroup, UnitNavigator, type UnitNavigation } from "./unit-navigator";
@@ -76,10 +76,10 @@ export function ActivityEditorV2({ draft, disabled, onChange, issues = [], selec
                 const summary = event.currentTarget.querySelector<HTMLElement>("summary");
                 if (summary?.dataset.pendingFieldPath) { pendingFocus.current = summary.dataset.pendingFieldPath; delete summary.dataset.pendingFieldPath; }
                 if (!active) select(key);
-              }}><summary onClick={event => { event.preventDefault(); select(key); }} data-field-path={active ? undefined : `package.activities.${index}`} data-lazy-activity={active ? undefined : "true"} aria-label={`${activityTypesV2[item.kind]} · ${item.prompt || `Actividad ${index + 1} sin título`}`}>
-                <Icon size={18} data-kind={item.kind} aria-hidden /><span><strong>{item.displayTitle || item.prompt || "Actividad sin título"}</strong><small>{activityTypesV2[item.kind]}</small></span>
+              }}><summary onClick={event => { event.preventDefault(); select(key); }} data-field-path={active ? undefined : `package.activities.${index}`} data-lazy-activity={active ? undefined : "true"} aria-label={`${activityLabelV2(item)} · ${item.prompt || `Actividad ${index + 1} sin título`}`}>
+                <Icon size={18} data-kind={item.kind} aria-hidden /><span><strong>{item.displayTitle || item.prompt || "Actividad sin título"}</strong><small>{activityLabelV2(item)}</small></span>
               </summary></details>
-              <RemoveButton kind="actividad" itemKey={key} name={item.displayTitle || item.prompt || activityTypesV2[item.kind]} onRemove={onRemove} />
+              <RemoveButton kind="actividad" itemKey={key} name={item.displayTitle || item.prompt || activityLabelV2(item)} onRemove={onRemove} />
             </div>;
           })}
         </UnitGroup>)}

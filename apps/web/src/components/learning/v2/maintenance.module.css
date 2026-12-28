@@ -53,9 +53,7 @@
 .reviewList strong { font-size: .93rem; font-weight: 600; line-height: 1.4; }
 .reviewList p { margin-top: 6px; font-size: .8rem; }
 .reviewList > li > div:last-child { flex-shrink: 0; margin: 0; }
-.reviewHeader { padding-block: 12px 6px; }
-.reviewHeader h1 { font-size: clamp(1.9rem, 4vw, 2.6rem); font-weight: 700; letter-spacing: -.04em; line-height: 1.15; margin-bottom: 8px; }
-.reviewHeader > span { color: #626267; font-size: .9rem; }
+.reviewHeader { color: #626267; font-size: .9rem; }
 @media (max-width: 600px) {
   .panel { padding: 16px; }
   .disclosure { padding: 0; }

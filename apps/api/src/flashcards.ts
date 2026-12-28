@@ -1,0 +1,104 @@
+import type { FastifyInstance, FastifyRequest } from "fastify";
+import type { Pool } from "pg";
+import { z } from "zod";
+import { FlashcardChangeSchema, FlashcardCollectionSchema, nextReview, type FlashcardChange } from "@cediah/contracts";
+
+// Keep a reference, never a copy of subscription content. A changed answer restarts its schedule.
+const sources = `
+  select i.id, i.title, c->>'id' as card_id, c->>'front' as front, c->>'back' as back,
+    coalesce((c->>'memoryVersion')::int, 1) as revision
+  from content_items i cross join lateral jsonb_array_elements(i.content->'cards') c
+  where i.kind in ('guide','flashcards') and i.status='published' and i.catalog_visibility='catalog'
+    and (not i.requires_subscription or $2) and c->>'id' is not null
+`;
+const collection = `
+  select f.id, f.version, f.source_id as "sourceId", f.source_card_id as "sourceCardId",
+    coalesce(s.title, f.deck) as deck, coalesce(s.front, f.front) as front, coalesce(s.back, f.back) as back,
+    coalesce(s.revision, 1) as revision,
+    case when f.revision <> coalesce(s.revision,1) then 0 else f.box end as box,
+    case when f.revision <> coalesce(s.revision,1) then now() else f.due_at end as "dueAt"
+  from study_flashcards f
+  left join (
+    ${sources}
+      and i.id in (select source_id from study_flashcards where user_id=$1 and source_id is not null)
+  ) s on s.id=f.source_id and s.card_id=f.source_card_id::text
+  where f.user_id=$1 and (f.source_id is null or s.id is not null)
+`;
+
+export async function changeFlashcard(pool: Pool, owner: string, paid: boolean, input: FlashcardChange) {
+  if (input.action === "add") {
+    const result = await pool.query(`
+      with available as (select * from (${sources}) s where id=$3 and ($4::text is null or card_id=$4)),
+      added as (
+        insert into study_flashcards (user_id, source_id, source_card_id, revision)
+        select $1, id, card_id::uuid, revision from available
+        on conflict (user_id,source_id,source_card_id) do nothing returning id
+      ) select count(*)::int as affected from added having exists (select 1 from available)
+    `, [owner, paid, input.sourceId, input.cardId ?? null]);
+    return result.rows[0] ?? null;
+  }
+  if (input.action === "create") {
+    const result = await pool.query(`insert into study_flashcards (user_id,id,deck,front,back)
+      values ($1,$2,$3,$4,$5) on conflict(id) do nothing`,
+    [owner, input.id, input.deck, input.front, input.back]);
+    return result.rowCount ? { affected: 1 } : null;
+  }
+  const key = [owner, input.id, input.version];
+  if (input.action === "remove") {
+    const result = await pool.query("delete from study_flashcards where user_id=$1 and id=$2 and version=$3", key);
+    return result.rowCount ? { affected: 1 } : null;
+  }
+  if (input.action === "edit") {
+    const result = await pool.query(`update study_flashcards set version=version+1,deck=$4,front=$5,back=$6,
+      box=case when front=$5 and back=$6 then box else 0 end,
+      due_at=case when front=$5 and back=$6 then due_at else now() end
+      where user_id=$1 and id=$2 and version=$3 and source_id is null`,
+    [...key, input.deck, input.front, input.back]);
+    return result.rowCount ? { affected: 1 } : null;
+  }
+  const current = await pool.query<{ box: number }>(`${collection}
+    and f.id=$3 and f.version=$4`, [owner, paid, input.id, input.version]);
+  if (!current.rows[0]) return null;
+  const next = nextReview(current.rows[0].box, input.recall);
+  const result = await pool.query(`update study_flashcards f set box=$6, due_at=now()+$7 * interval '1 minute',
+    revision=$5, version=f.version+1 from (${collection}) candidate
+    where f.id=candidate.id and f.user_id=$1 and f.id=$3 and f.version=$4 and candidate.revision=$5
+      and candidate."dueAt" <= now()
+    returning f.version, f.box, f.due_at as "dueAt"`,
+  [owner, paid, input.id, input.version, input.revision, next.box, next.minutes]);
+  return result.rows[0] ? { affected: 1, review: result.rows[0] } : null;
+}
+
+const collectionQuery = z.strictObject({ sourceId: z.uuid().optional() });
+
+export function registerFlashcards(app: FastifyInstance, pool: Pool | undefined,
+  authenticate: (request: FastifyRequest) => Promise<string | 401 | 503>,
+  canReadPaid: (request: FastifyRequest) => Promise<boolean>) {
+  app.route({ url: "/v1/me/flashcards", method: ["GET", "POST"], async handler(request, reply) {
+    reply.header("Cache-Control", "private, no-store");
+    try {
+      const owner = await authenticate(request);
+      if (typeof owner === "number") return reply.code(owner).send({ error: "session_unavailable" });
+      if (!pool) return reply.code(503).send({ error: "flashcards_unavailable" });
+      if (request.method === "GET") {
+        const filter = collectionQuery.safeParse(request.query);
+        if (!filter.success) return reply.code(400).send({ error: "invalid_request" });
+        const result = await pool.query(`${collection}
+          and ($3::uuid is null or f.source_id=$3) order by "dueAt", f.id`,
+        [owner, await canReadPaid(request), filter.data.sourceId ?? null]);
+        const cards = result.rows.map(row => ({ ...row, dueAt: row.dueAt.toISOString() }));
+        return FlashcardCollectionSchema.parse({ now: new Date().toISOString(), cards });
+      }
+      const parsed = FlashcardChangeSchema.safeParse(request.body);
+      if (!parsed.success) return reply.code(400).send({ error: "invalid_request" });
+      const { action } = parsed.data;
+      const paid = (action === "add" || action === "review") && await canReadPaid(request);
+      const result = await changeFlashcard(pool, owner, paid, parsed.data);
+      if (!result) return reply.code(action === "add" ? 404 : 409).send({ error: "card_unavailable" });
+      return result;
+    } catch {
+      request.log.error("Flashcard request failed");
+      return reply.code(503).send({ error: "flashcards_unavailable" });
+    }
+  } });
+}

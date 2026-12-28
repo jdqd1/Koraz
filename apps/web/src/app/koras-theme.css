@@ -4447,31 +4447,6 @@ a.icon-back-link:hover,
   color: #fff;
 }
 
-.guide-study-progress {
-  --practice-accent: var(--koraz-blue);
-  --practice-accent-strong: #334bb5;
-  background: #f8fafc;
-}
-
-.guide-study-progress[data-tone="progress"] {
-  --practice-accent: #d99b18;
-  --practice-accent-strong: #94620b;
-}
-
-.guide-study-progress[data-tone="complete"] {
-  --practice-accent: #16a36a;
-  --practice-accent-strong: #13734c;
-}
-
-.guide-study-progress progress::-webkit-progress-value {
-  transition: width 180ms ease, background 180ms ease;
-}
-
-.guide-study-progress progress::-moz-progress-bar {
-  border-radius: 999px;
-  background: var(--practice-accent);
-}
-
 .guide-study-complete.is-excellent {
   --practice-accent: #16845b;
   --practice-accent-strong: #146c4b;
@@ -4519,8 +4494,7 @@ a.icon-back-link:hover,
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dashboard-main .section-heading-row a,
-  .guide-study-progress progress::-webkit-progress-value {
+  .dashboard-main .section-heading-row a {
     transition: none;
     transform: none;
   }

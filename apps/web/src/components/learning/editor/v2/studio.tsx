@@ -4,8 +4,8 @@ import { useRef, useState, type DragEvent, type Dispatch, type SetStateAction } 
 import { DropdownMenu } from "radix-ui";
 import { DotsThree, ArrowDown, ArrowUp, CaretDown, Copy, CaretRight, DotsSixVertical, Plus, Target, Trash } from "@phosphor-icons/react";
 import type { RoutePackage } from "@cediah/contracts";
-import { activityTypesV2, addActivityV2, replaceActivityV2, type ActivityPresetV2 } from "./activity-model";
-import { activityModesV2, activityPresetGroupsV2, activityCatalogV2, modeLabelsV2 } from "./activity-catalog";
+import { activityLabelV2, activityTypesV2, addActivityV2, replaceActivityV2, type ActivityPresetV2 } from "./activity-model";
+import { activityGroupLabelV2, activityModesV2, activityPresetGroupsV2, activityCatalogV2, modeLabelsV2 } from "./activity-catalog";
 import { activityIconsV2 } from "./activity-picker";
 import { addObjective, copyContent, moveContent } from "./studio-model";
 import { normalizeFieldPathV2, type FormPropsV2 } from "./sources-fields";
@@ -173,7 +173,7 @@ export function Studio({ draft, onChange, disabled, issues = [], unit, selectUni
                 return <div key={id} className={ui.activity} onDragOver={e => { if (drag.current) e.preventDefault(); }} onDrop={e => drop(e, key, id)}>
                   <div className={ui.heading}>{handle(id)}
                     <button type="button" className={ui.prompt} data-selected={active === id} onClick={() => select(id)}>
-                      <Icon size={18} data-kind={activity.kind} aria-hidden /><span>{activity.displayTitle || activity.prompt || activityTypesV2[activity.kind]}</span></button>
+                      <Icon size={18} data-kind={activity.kind} aria-hidden /><span>{activity.displayTitle || activity.prompt || activityLabelV2(activity)}</span></button>
                     {actions(keys, id, key)}
                   </div>
                 </div>;
@@ -193,7 +193,7 @@ export function Studio({ draft, onChange, disabled, issues = [], unit, selectUni
                         {activityPresetGroupsV2.flatMap(group => group.presets).map(kind => {
                           const Icon = activityIconsV2[kind];
                           const modes = activityModesV2[kind];
-                          const label = <><Icon size={17} aria-hidden />{activityTypesV2[kind]}</>;
+                          const label = <><Icon size={17} aria-hidden />{activityGroupLabelV2(kind)}</>;
                           const choose = (preset: ActivityPresetV2) => { menuSelection.current = true; create(key, preset); };
                           return modes ? <DropdownMenu.Sub key={kind}>
                             <DropdownMenu.SubTrigger>{label}<CaretRight size={14} aria-hidden /></DropdownMenu.SubTrigger>

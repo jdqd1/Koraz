@@ -3,7 +3,6 @@
 import Link from "next/link";
 import {
   ArrowCounterClockwise,
-  ArrowLeft,
   ArrowRight,
   ArrowsInSimple,
   ArrowsOutSimple,
@@ -12,19 +11,16 @@ import {
   CaretLeft,
   CaretRight,
   CardsThree,
-  Check,
   CheckCircle,
   ClipboardText,
   Compass,
   DownloadSimple,
   Highlighter,
   Lightbulb,
-  Question,
   ListBullets,
   Minus,
   PlayCircle,
   Plus,
-  Sparkle,
   Star,
   TextAa,
   Trophy,
@@ -50,6 +46,7 @@ import { normalizeMarkdownHighlights } from "@/lib/guide-markdown";
 import { questionAnswer } from "@/lib/question-answer";
 import { useGuideOutline, useRevealOutlineEntry } from "@/lib/use-guide-outline";
 import { useBodyScrollLock } from "@/lib/use-body-scroll-lock";
+import { GuideCardDialog, GuideCards } from "./flashcards/study";
 import { useDialogFocus } from "@/lib/use-dialog-focus";
 import { quizPerformance, studyProgress } from "@/lib/study-progress";
 import { useContentView } from "@/lib/use-content-view";
@@ -129,12 +126,12 @@ function ContentBody({
 }) {
   useReaderSidebar(item.kind === "guide" ? item.id : null);
   if (item.kind === "guide") {
-    return <PublishedGuideReader asset={item.asset} content={item.content} title={item.title} />;
+    return <PublishedGuideReader sourceId={item.status === "published" ? item.id : undefined} asset={item.asset} content={item.content} title={item.title} />;
   }
 
 
   if (item.kind === "quiz") return <QuizBody item={item} />;
-  if (item.kind === "flashcards") return <FlashcardsBody item={item} />;
+  if (item.kind === "flashcards") return <GuideCards key={item.id} sourceId={item.status === "published" ? item.id : undefined} cards={item.content.cards} />;
 
   return (
     <section className="published-topic">
@@ -178,10 +175,12 @@ function buildOutlineTree(items: readonly NumberedGuideOutlineItem[]): OutlineNo
 }
 
 export function PublishedGuideReader({
+  sourceId,
   asset,
   content,
   title,
 }: {
+  sourceId?: string;
   asset?: GuideItem["asset"];
   content: GuideItem["content"];
   title: string;
@@ -618,7 +617,7 @@ export function PublishedGuideReader({
             id="published-guide-support-content"
           >
             <div className="published-rich-guide-support-grid">
-              <section className="published-rich-guide-resource published-rich-guide-resource-key-points">
+              {studyKeyPoints.length > 0 && <section className="published-rich-guide-resource published-rich-guide-resource-key-points">
                 <button
                   aria-controls="published-guide-key-points"
                   aria-expanded={pointsExpanded}
@@ -631,32 +630,28 @@ export function PublishedGuideReader({
                   <CaretDown aria-hidden="true" className="published-rich-guide-resource-caret" size={17} />
                 </button>
                 <div hidden={!pointsExpanded} id="published-guide-key-points">
-                  {studyKeyPoints.length > 0 ? (
-                    <ul className="published-rich-guide-key-points">
-                      {studyKeyPoints.map((point) => <li key={point}><Lightbulb aria-hidden="true" size={16} />{point}</li>)}
-                    </ul>
-                  ) : (
-                    <p className="published-rich-guide-resource-empty">Esta guía no incluye puntos clave.</p>
-                  )}
+                  <ul className="published-rich-guide-key-points">
+                    {studyKeyPoints.map((point) => <li key={point}><Lightbulb aria-hidden="true" size={16} />{point}</li>)}
+                  </ul>
                 </div>
-              </section>
+              </section>}
               {(["quiz", "flashcards"] as const).map((mode) => {
-                const count = content.quiz.questions.length;
                 const isQuiz = mode === "quiz";
+                const count = isQuiz ? content.quiz.questions.length : content.cards?.length ?? 0;
+                if (!count) return null;
                 const Icon = isQuiz ? ClipboardText : CardsThree;
                 const unit = isQuiz ? "pregunta" : "tarjeta";
                 return (
                   <button
                     aria-haspopup="dialog"
                     className={`published-rich-guide-resource-trigger published-rich-guide-resource-${mode}`}
-                    disabled={!count}
                     key={mode}
                     onClick={() => launchStudy(mode)}
                     type="button"
                   >
                     <span className="published-rich-guide-resource-icon"><Icon aria-hidden="true" size={20} /></span>
                     <strong>{isQuiz ? "Cuestionario" : "Flashcards"} <small>{count} {unit}{count === 1 ? "" : "s"}</small></strong>
-                    {count > 0 && <PlayCircle aria-hidden="true" size={21} />}
+                    <PlayCircle aria-hidden="true" size={21} />
                   </button>
                 );
               })}
@@ -668,7 +663,7 @@ export function PublishedGuideReader({
         studyModal === "quiz" ? (
           <GuideQuizModal onClose={() => setStudyModal(null)} questions={content.quiz.questions} returnLabel="Volver a la guía" title={title} />
         ) : (
-          <GuideFlashcardModal onClose={() => setStudyModal(null)} questions={content.quiz.questions} returnLabel="Volver a la guía" title={title} />
+          <GuideCardDialog onClose={() => setStudyModal(null)} cards={content.cards ?? []} sourceId={sourceId} title={title} />
         ),
         document.body,
       )}
@@ -694,6 +689,15 @@ function GuideQuizModal({
   const [submitted, setSubmitted] = useState(false);
   const dialogRef = useDialogFocus();
   const question = questions[questionIndex];
+  const target = useRef<HTMLHeadingElement>(null);
+  const feedback = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (submitted && !finished) feedback.current?.focus();
+    else {
+      dialogRef.current?.scrollTo(0, 0);
+      target.current?.focus({ preventScroll: true });
+    }
+  }, [dialogRef, finished, questionIndex, submitted]);
 
   if (!question) return null;
   const correctOptionIndex = question.correctOptionIndex;
@@ -743,14 +747,9 @@ function GuideQuizModal({
         }}
       >
         <header className="guide-study-modal-heading">
-          <span className="guide-study-modal-mark"><ClipboardText aria-hidden="true" size={22} /></span>
-          <div>
-            <small>Cuestionario</small>
-            <h2 id="guide-quiz-modal-title">{title}</h2>
-          </div>
+          <h2 id="guide-quiz-modal-title">{title}</h2>
           <button aria-label="Cerrar cuestionario" type="button" onClick={onClose}><X aria-hidden="true" size={19} /></button>
         </header>
-        <p>Práctica libre: el resultado dura hasta cerrar esta práctica. No suma XP ni programa repasos de tu ruta.</p>
 
         {questions.some((entry) => hasDuplicateOptionText(entry.options)) ? (
           <div className="guide-quiz-question"><p role="status">Este cuestionario está en revisión editorial porque hay opciones repetidas.</p>
@@ -764,7 +763,7 @@ function GuideQuizModal({
               <strong>{score} {score === 1 ? "acierto" : "aciertos"}</strong>
             </div>
             <div className="guide-quiz-question">
-              <h3 className="guide-quiz-prompt"><Question aria-hidden="true" size={18} />{question.prompt}</h3>
+              <h3 className="guide-quiz-prompt" ref={target} tabIndex={-1}>{question.prompt}</h3>
               <div className="guide-quiz-options" role="group" aria-label="Opciones de respuesta">
                 {question.options.map((option, optionIndex) => {
                   const isSelected = selectedOption === optionIndex;
@@ -788,12 +787,13 @@ function GuideQuizModal({
                 })}
               </div>
               {submitted && (
-                <div className={`guide-quiz-feedback${selectedOption === correctOptionIndex ? " is-correct" : " is-incorrect"}`} role="status">
+                <div ref={feedback} tabIndex={-1} className={`guide-quiz-feedback${selectedOption === correctOptionIndex ? " is-correct" : " is-incorrect"}`} role="status">
                   {selectedOption === correctOptionIndex
                     ? <CheckCircle aria-hidden="true" size={20} weight="fill" />
                     : <X aria-hidden="true" size={20} weight="bold" />}
                   <div>
-                    <strong>{selectedOption === correctOptionIndex ? "Respuesta correcta" : "Sigue practicando"}</strong>
+                    <strong>{selectedOption === correctOptionIndex ? "Respuesta correcta" : "Respuesta incorrecta"}</strong>
+                    {selectedOption !== correctOptionIndex && <p>La respuesta correcta es {question.options[correctOptionIndex]}.</p>}
                     {question.explanation && <p>{question.explanation}</p>}
                   </div>
                 </div>
@@ -815,123 +815,10 @@ function GuideQuizModal({
               : performance.tone === "developing"
                 ? <Lightbulb aria-hidden="true" size={38} />
                 : <BookOpen aria-hidden="true" size={38} />}</span>
-            <h3>{performance.percentage}%</h3>
+            <h3 ref={target} tabIndex={-1}>{performance.percentage}%</h3>
             <h4>{performance.title}</h4>
             <strong>{score} de {questions.length} respuestas correctas</strong>
-            <div>
-              <button type="button" onClick={restart}><ArrowCounterClockwise aria-hidden="true" size={17} /> Repetir</button>
-              <button className="is-primary" type="button" onClick={onClose}>{returnLabel}</button>
-            </div>
-          </div>
-        )}
-      </section>
-    </div>
-  );
-}
-
-function GuideFlashcardModal({
-  onClose,
-  questions,
-  returnLabel = "Volver a la guía",
-  title,
-}: {
-  onClose: () => void;
-  questions: QuizQuestion[];
-  returnLabel?: string;
-  title: string;
-}) {
-  const [finished, setFinished] = useState(false);
-  const [flipped, setFlipped] = useState(false);
-  const [index, setIndex] = useState(0);
-  const [mastered, setMastered] = useState(0);
-  const dialogRef = useDialogFocus();
-  const question = questions[index];
-  const progress = studyProgress(finished ? questions.length : index, questions.length);
-
-  if (!question) return null;
-
-  function rateCard(known: boolean) {
-    if (known) setMastered((current) => current + 1);
-    if (index === questions.length - 1) {
-      setFinished(true);
-      return;
-    }
-    setIndex((current) => current + 1);
-    setFlipped(false);
-  }
-
-  function restart() {
-    setFinished(false);
-    setFlipped(false);
-    setIndex(0);
-    setMastered(0);
-  }
-
-  return (
-    <div className="guide-study-modal-backdrop" role="presentation" onMouseDown={(event) => {
-      if (event.target === event.currentTarget) onClose();
-    }}>
-      <section
-        aria-labelledby="guide-flashcard-modal-title"
-        aria-modal="true"
-        className="guide-study-modal guide-flashcard-modal"
-        ref={dialogRef}
-        role="dialog"
-        tabIndex={-1}
-        onKeyDown={(event) => {
-          if (event.key === "Escape") onClose();
-        }}
-      >
-        <header className="guide-study-modal-heading">
-          <span className="guide-study-modal-mark"><CardsThree aria-hidden="true" size={22} /></span>
-          <div>
-            <small>Flashcards</small>
-            <h2 id="guide-flashcard-modal-title">{title}</h2>
-          </div>
-          <button aria-label="Cerrar flashcards" type="button" onClick={onClose}><X aria-hidden="true" size={19} /></button>
-        </header>
-        <p>Práctica libre: las respuestas duran hasta cerrar esta práctica. No suma XP ni programa repasos de tu ruta.</p>
-
-        {!finished ? (
-          <>
-            <div className="guide-study-progress" data-tone={progress.tone}>
-              <span>Tarjeta {index + 1} de {questions.length}</span>
-              <progress aria-label="Tarjetas completadas" max={questions.length} value={progress.value} />
-              <strong>{progress.value} completadas</strong>
-            </div>
-            <div className="guide-flashcard-stage-wrap">
-              <button
-                aria-label={flipped ? "Ver pregunta" : "Revelar respuesta"}
-                className={`guide-flashcard-stage${flipped ? " is-flipped" : ""}`}
-                type="button"
-                onClick={() => setFlipped((current) => !current)}
-              >
-                <span className="guide-flashcard-face guide-flashcard-front">
-                  <small>Pregunta</small>
-                  <strong>{question.prompt}</strong>
-                  <span>Mostrar respuesta</span>
-                </span>
-                <span className="guide-flashcard-face guide-flashcard-back">
-                  <small>Respuesta</small>
-                  <strong>{questionAnswer(question)}</strong>
-                  {question.explanation && <span>{question.explanation}</span>}
-                </span>
-              </button>
-            </div>
-            <footer className="guide-flashcard-actions">
-              <button disabled={!flipped} type="button" onClick={() => rateCard(false)}>Repasar otra vez</button>
-              <button className="is-primary" disabled={!flipped} type="button" onClick={() => rateCard(true)}>
-                <Check aria-hidden="true" size={17} weight="bold" /> Lo sabía
-              </button>
-            </footer>
-          </>
-        ) : (
-          <div className="guide-study-complete is-excellent" role="status">
-            <span><Sparkle aria-hidden="true" size={42} weight="fill" /></span>
-            <small>Práctica completada</small>
-            <h3>{questions.length}/{questions.length}</h3>
-            <strong>tarjetas completadas</strong>
-            <p>{mastered} recordadas · {questions.length - mastered} para repasar</p>
+            <p>Práctica libre. El resultado se borra al cerrar y no cambia tu ruta.</p>
             <div>
               <button type="button" onClick={restart}><ArrowCounterClockwise aria-hidden="true" size={17} /> Repetir</button>
               <button className="is-primary" type="button" onClick={onClose}>{returnLabel}</button>
@@ -949,6 +836,7 @@ function QuizBody({
   item: ContentItem & { kind: "quiz" };
 }) {
   const [practicing, setPracticing] = useState(false);
+  useBodyScrollLock(practicing);
   return <section className="published-question-answer">
     <h3>Práctica libre</h3><p>El resultado dura hasta cerrar esta práctica. No suma XP ni programa repasos. Para guardar el avance de una ruta, abre su actividad guiada.</p>
     <button className="learning-primary-button" disabled={!item.content.questions.length} type="button" onClick={() => setPracticing(true)}>Practicar cuestionario</button>
@@ -957,15 +845,7 @@ function QuizBody({
   </section>;
 }
 
-function QuestionAnswerCards({
-  mode = "expanded",
-  questions,
-}: {
-  mode?: "expanded" | "flashcards";
-  questions: QuizQuestion[];
-}) {
-  if (mode === "flashcards") return <QuestionAnswerFlashcards questions={questions} />;
-
+function QuestionAnswerCards({ questions }: { questions: QuizQuestion[] }) {
   return (
     <section className="published-question-answer">
       <div className="published-tool-heading">
@@ -994,106 +874,6 @@ function QuestionAnswerCards({
             )}
           </article>
         ))}
-      </div>
-    </section>
-  );
-}
-
-function QuestionAnswerFlashcards({ questions }: { questions: QuizQuestion[] }) {
-  const [revealed, setRevealed] = useState<number | null>(null);
-
-  return (
-    <section className="guide-question-flashcards" aria-label="Cuestionario de repaso">
-      <div className="guide-question-flashcards-list">
-        {questions.map((question, index) => {
-          const isRevealed = revealed === index;
-          return (
-            <article className={`guide-question-flashcard${isRevealed ? " is-revealed" : ""}`} key={`${question.prompt}-${index}`}>
-              <button
-                aria-controls={`guide-question-answer-${index}`}
-                aria-expanded={isRevealed}
-                type="button"
-                onClick={() => setRevealed((current) => current === index ? null : index)}
-              >
-                <span className="guide-question-flashcard-number">{String(index + 1).padStart(2, "0")}</span>
-                <span className="guide-question-flashcard-prompt">
-                  <small>Pregunta</small>
-                  <strong>{question.prompt}</strong>
-                </span>
-                <span aria-hidden="true" className="guide-question-flashcard-action">
-                  <CaretDown aria-hidden="true" size={15} />
-                </span>
-              </button>
-              <div
-                aria-hidden={!isRevealed}
-                className={`guide-question-flashcard-answer${isRevealed ? " is-expanded" : ""}`}
-                id={`guide-question-answer-${index}`}
-              >
-                <div className="guide-question-flashcard-answer-inner">
-                  <span><CheckCircle aria-hidden="true" size={16} weight="fill" /> Respuesta</span>
-                  <p>{questionAnswer(question)}</p>
-                  {question.explanation && <small>{question.explanation}</small>}
-                </div>
-              </div>
-            </article>
-          );
-        })}
-      </div>
-    </section>
-  );
-}
-
-function FlashcardsBody({
-  item,
-}: {
-  item: ContentItem & { kind: "flashcards" };
-}) {
-  const [index, setIndex] = useState(0);
-  const [flipped, setFlipped] = useState(false);
-  const card = item.content.cards[index] ?? item.content.cards[0];
-  if (!card) return null;
-
-  return (
-    <section className="published-flashcards">
-      <div className="published-tool-heading">
-        <CardsThree size={34} />
-        <div>
-          <h3>Práctica libre de tarjetas</h3>
-          <p>Tarjeta {index + 1} de {item.content.cards.length}</p>
-          <p>Esta consulta no guarda respuestas, suma XP ni programa repasos. El seguimiento se realiza desde tu ruta.</p>
-        </div>
-      </div>
-      <button
-        className={"flashcard-stage " + (flipped ? "is-flipped" : "")}
-        onClick={() => setFlipped((value) => !value)}
-        type="button"
-      >
-        <small>{flipped ? "Respuesta" : "Pregunta"}</small>
-        <strong>{flipped ? card.back : card.front}</strong>
-        <span>Haz clic para {flipped ? "ver la pregunta" : "revelar la respuesta"}</span>
-      </button>
-      <div className="flashcard-controls">
-        <button
-          disabled={index === 0}
-          onClick={() => {
-            setIndex((value) => value - 1);
-            setFlipped(false);
-          }}
-          type="button"
-        >
-          <ArrowLeft size={18} /> Anterior
-        </button>
-        <progress max={item.content.cards.length} value={index + 1} />
-        <button
-          disabled={index === item.content.cards.length - 1}
-          onClick={() => {
-            setIndex((value) => value + 1);
-            setFlipped(false);
-          }}
-          type="button"
-        >
-          Siguiente <ArrowRight size={18} />
-        </button>
       </div>
     </section>
   );

@@ -87,6 +87,7 @@ import {
 import { useGuideOutline, useRevealOutlineEntry } from "@/lib/use-guide-outline";
 import { useBodyScrollLock } from "@/lib/use-body-scroll-lock";
 import { IconBackLink } from "./compact-navigation";
+import { GuideFlashcardsPanel } from "./guide-flashcards-panel";
 import { KeyPointsImportDropzone } from "./key-points-import-dropzone";
 import { QuizPanel } from "./quiz-panel";
 import type { QuizFieldIssue } from "@/lib/question-answer";
@@ -678,6 +679,7 @@ function KeyPointsPanel({
 function GuideReaderPreview({
   asset,
   guideDocument,
+  cards,
   keyPoints,
   onReturn,
   questions,
@@ -685,6 +687,7 @@ function GuideReaderPreview({
 }: {
   asset?: ContentAsset | null;
   guideDocument: RichTextDocument;
+  cards: GuideDraft["content"]["cards"];
   keyPoints: string[];
   onReturn: () => void;
   questions: QuizQuestion[];
@@ -713,6 +716,7 @@ function GuideReaderPreview({
         title={title || "Guía sin título"}
         content={{
           document: guideDocument,
+          cards,
           keyPoints,
           quiz: { questions },
           regions: [],
@@ -1642,6 +1646,7 @@ export function GuideEditorScreen({
         <GuideReaderPreview
           asset={asset}
           guideDocument={documentState}
+          cards={draft.content.cards}
           onReturn={() => setPreview(false)}
           questions={guideQuestions(draft)}
           title={draft.title}
@@ -1668,7 +1673,7 @@ export function GuideEditorScreen({
             >
               <BookOpen aria-hidden="true" size={18} />
               <span>Complementos</span>
-              <small>{guideKeyPoints(draft).length + guideQuestions(draft).length}</small>
+              <small>{guideKeyPoints(draft).length + guideQuestions(draft).length + (draft.content.cards?.length ?? 0)}</small>
             </button>
           </div>
           {mobileDrawer && (
@@ -1899,6 +1904,14 @@ export function GuideEditorScreen({
                     disabled={!isEditing || busy}
                     questions={guideQuestions(draft)}
                     onChange={(questions) => onChange(withQuestions(draft, questions))}
+                  />
+                  <GuideFlashcardsPanel
+                    disabled={!isEditing || busy}
+                    cards={draft.content.cards ?? []}
+                    onChange={(cards) => {
+                      const current = draftRef.current;
+                      onChange({ ...current, content: { ...current.content, cards } });
+                    }}
                   />
                 </div>
               )}

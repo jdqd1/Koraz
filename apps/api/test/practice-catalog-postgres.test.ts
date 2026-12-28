@@ -25,7 +25,7 @@ describe.skipIf(process.env.KORAZ_TEST_DATABASE !== "true")("H26 practice librar
       await db.pool.query("insert into content_subjects(content_item_id,subject_id) values($1,$2)", [id,subject]);
     }
     await add(linkedVideo,"video",{quiz:question},surgery);
-    await add(guide,"guide",{linkedVideoId:linkedVideo,quiz:question,regions:["Abdomen"]},anatomy);
+    await add(guide,"guide",{linkedVideoId:linkedVideo,quiz:question,cards:[{front:"Propia",back:"Respuesta"}],regions:["Abdomen"]},anatomy);
     await add(loneVideo,"video",{quiz:question},surgery);
     await add(quiz,"quiz",{ ...question, regions: null },anatomy);
     await add(randomUUID(),"guide",{quiz:{questions:null}},anatomy);

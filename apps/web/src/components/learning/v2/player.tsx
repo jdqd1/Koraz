@@ -139,7 +139,7 @@ function Session({ onNext, initialAttempt, initialState, returnTo, preview = fal
   const advance = !preview && !attempt.placement && initialAttempt.status === "open"
     && attempt.status === "completed" && hasNextActivity(state);
   const Surface = preview ? "div" : "main";
-  const returnHref = safeLearningReturnHref(returnTo) ?? "/aprendizaje/mapa";
+  const returnHref = safeLearningReturnHref(returnTo) ?? "/aprendizaje";
   const hasError = !busy && (pending || /No pudimos|rechazó|Recarga|no están disponibles/.test(message));
   const visibleActivity = feedback ? submittedActivity : activity;
   // Only the authorized current narrative is present; later case stages never enter the DOM.

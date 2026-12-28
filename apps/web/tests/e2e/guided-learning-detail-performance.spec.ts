@@ -3,7 +3,6 @@ import { writeFile } from "node:fs/promises";
 import { installBrowserTiming, measureClick, type BrowserTiming } from "./learning-browser-timing";
 
 test("F07 measures the usable route detail from the browser click", async ({page}, info) => {
-  await page.context().addCookies([{ name: "f07_map", value: "off", domain: "127.0.0.1", path: "/" }]);
   await installBrowserTiming(page);
   await page.context().addCookies([{ name: "t035", value: info.project.name === "mobile" ? "student-38" : "student-37", domain: "127.0.0.1", path: "/" }]);
   await page.clock.setFixedTime(new Date("2026-10-04T12:00:00Z"));

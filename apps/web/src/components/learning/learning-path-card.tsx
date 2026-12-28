@@ -1,55 +1,26 @@
-import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, Clock, Stack } from "@phosphor-icons/react/dist/ssr";
-import type { LearningPathCard as LearningPathCardData } from "@cediah/contracts";
-import { isV2Card, type V2Card, type V2State } from "./v2/model";
-import { V2PathCard } from "./v2/path-card";
+import Image from "next/image";
+import { CaretRight } from "@phosphor-icons/react/dist/ssr";
+import { covers, isV2Card, routeHref, stateMatches, type RouteCard, type V2State } from "./v2/model";
+import { V2PathStatus } from "./v2/path-card";
+import styles from "./catalog.module.css";
 
-const coverImages = {
-  "back-muscles": "/anatomy/back-muscles.png",
-  heart: "/anatomy/heart.png",
-  intestines: "/anatomy/intestines.png",
-  lungs: "/anatomy/lungs.png",
-  "neck-muscles": "/anatomy/neck-muscles.png",
-  pelvis: "/anatomy/pelvis.png",
-  skull: "/anatomy/skull.png",
-  thigh: "/anatomy/thigh.png",
-} as const;
-
-export function LearningPathCard({ path, priority = false, v2State = null }: {
-  path: LearningPathCardData | V2Card;
-  priority?: boolean;
-  v2State?: V2State | null;
-}) {
-  if (isV2Card(path)) return <V2PathCard path={path} state={v2State} priority={priority} />;
-  return (
-    <article className="learning-path-card">
-      <Link aria-label={`Abrir ruta ${path.title}`} className="learning-path-card-link" href={`/aprendizaje/rutas/${path.slug}`}>
-        <div className="learning-path-card-cover">
-          <Image
-            alt=""
-            fill
-            priority={priority}
-            sizes="(max-width: 767px) 100vw, (max-width: 1200px) 50vw, 360px"
-            src={coverImages[path.coverKey]}
-          />
-          {path.enrollment ? (
-            <span className="learning-path-state">
-              {path.enrollment.status === "paused" ? "Pausada" : path.enrollment.status === "archived" ? "Archivada" : "En curso"}
-            </span>
-          ) : null}
-        </div>
-        <div className="learning-path-card-copy">
-          <span className="learning-topic-label">{path.topic.title}</span>
-          <h2>{path.title}</h2>
-          <p>{path.summary}</p>
-          <div className="learning-path-facts" aria-label="Resumen de la ruta">
-            <span><Stack aria-hidden="true" size={18} />{path.unitCount} {path.unitCount === 1 ? "unidad" : "unidades"}</span>
-            {path.estimatedMinutes > 0 ? <span><Clock aria-hidden="true" size={18} />{path.estimatedMinutes} min aprox.</span> : null}
-          </div>
-          <span className="learning-card-action">Ver ruta <ArrowRight aria-hidden="true" size={18} /></span>
-        </div>
-      </Link>
-    </article>
-  );
+export function LearningPathCard({ path, v2State = null }: { path: RouteCard; v2State?: V2State | null }) {
+  const modern = isV2Card(path);
+  const state = modern && stateMatches(path, v2State) ? v2State : null;
+  const resume = state?.nextAction.kind === "resume";
+  const topic = modern ? path.topicLabel : path.topic.title;
+  return <Link className={styles.row} aria-label={`Abrir ruta ${path.title}`}
+    href={routeHref(path.slug, resume ? state.nextActionContext?.unitKey ?? undefined : undefined)}
+    data-engine-version={modern ? "guided-v2" : "guided-v1"}>
+    <Image width={54} height={54} alt="" src={covers[path.coverKey]} />
+    <div>
+      <h2>{path.title}</h2>
+      <span>{topic && topic !== path.title ? topic + " · " : ""}{path.unitCount} {path.unitCount === 1 ? "unidad" : "unidades"}
+        {!modern && path.estimatedMinutes > 0 && ` · ${path.estimatedMinutes} min aprox.`}</span>
+    </div>
+    {modern ? <V2PathStatus path={path} state={state} /> :
+      <span>{!path.enrollment ? "Comenzar" : path.enrollment.status === "paused" ? "Pausada" : path.enrollment.status === "archived" ? "Archivada" : "Continuar"}</span>}
+    <CaretRight aria-hidden size={18} />
+  </Link>;
 }

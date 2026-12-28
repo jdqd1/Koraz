@@ -56,6 +56,11 @@
   background: #e2ecff;
   color: #1056ce;
 }
+.app-shell .app-body > .study-main {
+  margin: 0;
+  border-radius: 0;
+  background: var(--app-chrome);
+}
 @media (min-width: 961px) {
   .app-shell.dashboard-shell { --app-chrome: #f6f8fc; --app-workspace: #f6f8fc; --sidebar-expanded-width: 248px; }
   .app-shell.dashboard-shell .app-body > .dashboard-main {

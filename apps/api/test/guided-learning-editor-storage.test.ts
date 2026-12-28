@@ -217,6 +217,7 @@ beforeAll(async () => {
   await applyMigration("0016_learning_maps.sql");
   await applyMigration("0017_delete_guided_learning_paths.sql");
   await applyMigration("0043_learning_path_trash.sql");
+  await applyMigration("0044_retire_route_layouts.sql");
   const normalized = await pg.query<{ content: { quiz: { questions: Array<{ id: string }> } } }>(
     "select content from content_items where id = $1",
     [materialId],
@@ -481,12 +482,9 @@ describe("guided-learning editor snapshot storage", () => {
       const result = await pg.query(`select count(*)::text as count from ${table} where ${column} = $1`, [id]);
       expect(result.rows[0]).toEqual({ count: "0" });
     }
-    expect((await pg.query("select level_key from learning_map_layouts where level_key = $1", [`block:${entry.rows[0]!.id}`])).rows).toEqual([]);
     expect((await pg.query<{ pinned_enrollment_id: string | null }>(
       "select pinned_enrollment_id from learning_preferences where user_id = $1", [otherCreatorId],
     )).rows[0]!.pinned_enrollment_id).toBeNull();
-    expect((await pg.query<{ row_version: number }>("select row_version from learning_maps where id = $1", [map.rows[0]!.id])).rows[0]!.row_version)
-      .toBe(map.rows[0]!.row_version + 1);
     expect((await pg.query("select id from content_items where id = $1", [materialId])).rows).toHaveLength(1);
   });
 

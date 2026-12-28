@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, CheckCircle, MapTrifold, Sparkle, Trophy } from "@phosphor-icons/react";
+import { ArrowRight, CheckCircle, Path, Sparkle, Trophy } from "@phosphor-icons/react";
 import type { LearningAttempt, LearningEnrollmentProgress, LearningReward } from "@cediah/contracts";
 import ui from "./activity-ui.module.css";
 import { MaintenanceDate } from "../v2/maintenance";
@@ -36,7 +36,7 @@ export function LearningCompletionPanel({ attempt, awards, progress, returnHref 
       <div className="learning-completion-actions">
         {attempt.manifest.projection === "review" ? <Link className="learning-primary-button" href="/aprendizaje/repaso">Ver repasos pendientes</Link> : null}
         <Link className="learning-primary-button" href={returnHref ?? "/aprendizaje"}>{returnHref ? learningReturnLabel(returnHref) : "Continuar"} <ArrowRight aria-hidden="true" size={19} /></Link>
-        <Link className="learning-secondary-button" href={attempt.pathSlug ? `/aprendizaje/rutas/${attempt.pathSlug}` : "/aprendizaje"}><MapTrifold aria-hidden="true" size={19} />{attempt.pathSlug ? "Volver a mi ruta" : "Elegir otra actividad"}</Link>
+        <Link className="learning-secondary-button" href={attempt.pathSlug ? `/aprendizaje/rutas/${attempt.pathSlug}` : "/aprendizaje"}><Path aria-hidden="true" size={19} />{attempt.pathSlug ? "Volver a mi ruta" : "Elegir otra actividad"}</Link>
       </div>
     </section>
   );

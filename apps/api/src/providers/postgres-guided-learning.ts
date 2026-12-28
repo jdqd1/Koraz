@@ -609,7 +609,6 @@ function editorResource(row: Selectable<ContentItemTable>): LearningEditorResour
     const coverage = explanationCoverage(questions);
     const itemIds = questions.flatMap((question) => question.id ? [question.id] : []);
     projections.push({ explanationCoverage: coverage, itemCount: questions.length, itemIds, projection: "quiz" });
-    projections.push({ explanationCoverage: coverage, itemCount: questions.length, itemIds, projection: "flashcards" });
     const missing = questions.filter((question) => !question.explanation?.trim()).length;
     if (missing > 0) {
       issues.push(`${missing} ${missing === 1 ? "pregunta no tiene" : "preguntas no tienen"} explicación.`);
@@ -626,7 +625,8 @@ function editorResource(row: Selectable<ContentItemTable>): LearningEditorResour
     addQuestionProjections(parsed.data.content.quiz.questions);
   } else if (parsed.data.kind === "quiz") {
     addQuestionProjections(parsed.data.content.questions);
-  } else {
+  }
+  if (parsed.data.kind !== "quiz" && parsed.data.content.cards?.length) {
     projections.push({
       explanationCoverage: "not_applicable",
       itemCount: parsed.data.content.cards.length,
@@ -787,26 +787,6 @@ export function createPostgresGuidedLearningProvider(
           await transaction.updateTable("learning_paths")
             .set({ published_version_id: null })
             .where("id", "=", path.id).execute();
-          const mapEntries = await transaction.selectFrom("learning_map_entries")
-            .select(["id", "kind", "map_id"])
-            .where("path_id", "=", path.id).execute();
-          if (mapEntries.length) {
-            await transaction.deleteFrom("learning_map_entries")
-              .where("path_id", "=", path.id).execute();
-            const blockLevelKeys = mapEntries
-              .filter((entry) => entry.kind === "block")
-              .map((entry) => `block:${entry.id}`);
-            if (blockLevelKeys.length) {
-              await transaction.deleteFrom("learning_map_layouts")
-                .where("level_key", "in", blockLevelKeys).execute();
-            }
-            await transaction.updateTable("learning_maps")
-              .set({ row_version: sql<number>`row_version + 1` })
-              .where("id", "in", [...new Set(mapEntries.map((entry) => entry.map_id))])
-              .execute();
-          }
-          // Enrollment deletion cascades to attempts, progress, events, rewards,
-          // and map-related user preferences before the published steps disappear.
           await transaction.deleteFrom("learning_enrollments")
             .where("path_id", "=", path.id).execute();
           await sql`select set_config('cediah.deleting_learning_path_id', ${path.id}, true)`
@@ -980,7 +960,7 @@ export function createPostgresGuidedLearningProvider(
     async listEditorResources(input) {
       const projectionKinds: Array<Selectable<ContentItemTable>["kind"]> = input.projection === "guide"
         ? ["guide"]
-        : input.projection === "quiz" ? ["guide", "quiz"] : ["guide", "quiz", "flashcards"];
+        : input.projection === "quiz" ? ["guide", "quiz"] : ["guide", "flashcards"];
       const rows = await database.selectFrom("content_items").selectAll()
         .where("status", "=", "published")
         .where("kind", "in", projectionKinds)

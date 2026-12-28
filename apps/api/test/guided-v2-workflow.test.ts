@@ -17,7 +17,7 @@ import { registerGuidedLearningRoutes } from "../src/guided-learning/routes.js";
 import { hashLearningSnapshot } from "../src/guided-learning/snapshot-hash.js";
 import { createPostgresGuidedLearningV2Provider } from "../src/providers/postgres-guided-learning-v2.js";
 import { createPostgresGuidedLearningProvider } from "../src/providers/postgres-guided-learning.js";
-import { createPostgresLearningMapProvider } from "../src/providers/postgres-learning-map.js";
+import { createGuidedV2HttpProvider } from "../src/guided-learning/v2/routes.js";
 
 const migrationDirectory = new URL("../../../database/migrations/", import.meta.url);
 const id = (last: number) => `74000000-0000-4000-8000-${String(last).padStart(12, "0")}`;
@@ -259,27 +259,16 @@ describe("guided v2 editorial workflow and v1 guards", () => {
     expect((await pg.query<{ archived_at: Date | null }>("select archived_at from public.learning_paths where id=$1", [draft.pathId])).rows[0]?.archived_at).not.toBeNull();
   }, 60_000);
 
-  it("S08 projects a v2 map block without crediting v1 learning progress", async () => {
+  it("S08 lists a published v2 route for an unenrolled student without crediting progress", async () => {
     const draft = await create();
     expect((await transition(draft.pathId, 1, "in_review", id(1), false, false)).status).toBe("success");
     expect((await transition(draft.pathId, 2, "approved")).status).toBe("success");
     expect((await transition(draft.pathId, 3, "published")).status).toBe("success");
-    const map = createPostgresLearningMapProvider(database);
     const userId = id(3);
-    const ensure = await map.mutate({ operation: "ensure", request: {}, userId, idempotencyKey: crypto.randomUUID() });
-    expect(ensure.status).toBe("success");
-    if (ensure.status !== "success") return;
-    const node = await map.mutate({ operation: "nodes", request: {
-      expectedVersion: ensure.value.structuralVersion, title: "Nodo sintético", iconKey: "heart", items: [],
-    }, userId, idempotencyKey: crypto.randomUUID() });
-    expect(node.status).toBe("success");
-    if (node.status !== "success") return;
-    const grouping = await map.mutate({ operation: "complete-block", request: {
-      expectedVersion: node.value.structuralVersion, nodeId: node.value.changedIds[0]!, pathId: draft.pathId,
-    }, userId, idempotencyKey: crypto.randomUUID() });
-    expect(grouping.status).toBe("success");
-    const after = await map.summary(userId);
-    expect(after.progress.completedEssentialSteps ?? 0).toBe(0);
+    const catalog = await createGuidedV2HttpProvider(database).invoke("catalog", userId, {}, {}, "");
+    expect(catalog).toMatchObject({ status: "success", value: { items: expect.arrayContaining([
+      expect.objectContaining({ id: draft.pathId, enrollmentId: null }),
+    ]) } });
     expect((await pg.query<{ n: number }>("select count(*)::int as n from public.learning_step_progress where enrollment_id in (select id from public.learning_enrollments where user_id=$1)", [userId])).rows[0]?.n).toBe(0);
     expect((await pg.query<{ n: number }>("select count(*)::int as n from public.learning_enrollments where user_id=$1 and path_id=$2", [userId, draft.pathId])).rows[0]?.n).toBe(0);
   }, 60_000);

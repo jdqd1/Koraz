@@ -43,6 +43,27 @@ describe("learning content identity contracts", () => {
     }).success).toBe(false);
   });
 
+  it("tracks guide flashcards and questions independently after an editorial change", () => {
+    const original = normalizeContentLearningIdentity({
+      kind: "guide" as const,
+      content: {
+        quiz: { questions: [{ prompt: "Orden", options: ["A", "B"], correctOptionIndex: 0 }] },
+        cards: [{ front: "Primera letra", back: "A" }],
+      },
+    }, () => crypto.randomUUID()).value;
+    const edited = structuredClone(original);
+    edited.content.cards[0]!.back = "La letra A";
+    const cardChange = reconcileContentLearningIdentity(original, edited);
+    expect(cardChange).toMatchObject({ status: "success", value: { content: {
+      cards: [{ memoryVersion: 2 }], quiz: original.content.quiz,
+    } } });
+    const quizOnly = structuredClone(original);
+    quizOnly.content.quiz.questions[0]!.prompt = "Elige la primera";
+    expect(reconcileContentLearningIdentity(original, quizOnly)).toMatchObject({ status: "success", value: { content: {
+      cards: original.content.cards, quiz: { questions: [{ memoryVersion: 2 }] },
+    } } });
+  });
+
   it("adds identities once and leaves authored values byte-for-byte equivalent", () => {
     let next = 1;
     const createId = () => `10000000-0000-4000-8000-${String(next++).padStart(12, "0")}`;

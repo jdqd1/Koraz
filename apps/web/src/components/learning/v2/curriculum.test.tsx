@@ -6,9 +6,7 @@ import { maintenanceFixture } from "./maintenance-fixtures";
 import { RouteContent } from "./route-content";
 import { UnitActivities, CurriculumResources } from "./curriculum";
 import { actionLocation, resumedActivityLocation, recommendationTitle, unitActivityProgress, unitRecommendation } from "./curriculum-model";
-import { V2MapPanel } from "./map-panel";
 import { RouteReason } from "./route-reason";
-import { ROOT_MAP_ROUTE } from "../map/map-route";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/aprendizaje/rutas/prueba", useSearchParams: () => new URLSearchParams(), useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 
@@ -114,10 +112,6 @@ describe("unit and objective curriculum", () => {
       nextAction: { kind: "review" as const, key: "review-b", reason: "Repaso pendiente" },
       maintenance: { ...fixture.state.maintenance, reviewBatch: [{ key: "review-b", objectiveKey: "objective-b", dueAt: "2026-10-03T02:30:00.000Z" }] } };
     expect(unitRecommendation(fixture.path, state, unit)).toMatchObject({ kind: "activity", target: { kind: "activity", key: "practice-b" } });
-    const html = renderToStaticMarkup(<V2MapPanel meta={{ ...fixture, state, unitKey: unit.key }} route={ROOT_MAP_ROUTE} onClose={() => {}} onSelectUnit={() => {}} />);
-    expect(html.slice(0, html.indexOf("<footer"))).not.toContain("Repasar</button>");
-    expect(html).not.toContain('role="tablist"');
-    expect(html.slice(html.indexOf("<footer"))).toContain("Continuar actividad");
     expect(unitRecommendation(fixture.path, { ...state, nextAction: { ...state.nextAction, kind: "remediate" } }, unit)).toMatchObject({ kind: "remediate", target: undefined });
     expect(unitRecommendation(fixture.path, { ...state, maintenance: undefined }, unit)).toMatchObject({ kind: "review", target: undefined });
   });
@@ -131,9 +125,6 @@ describe("unit and objective curriculum", () => {
     });
     expect(recommendationTitle(fixture.path, state, unit)).toMatchObject({ kind: "gate", diagnostic: true, title: "Diagnóstico para avanzar",
       target: { kind: "assessment", key: "diagnosis", objectiveKey: "objective-b" }, unit: { key: unit.key } });
-    const html = renderToStaticMarkup(<V2MapPanel meta={{ ...fixture, state, unitKey: unit.key }} route={ROOT_MAP_ROUTE} onClose={() => {}} onSelectUnit={() => {}} />);
-    expect(html.slice(html.indexOf("<footer"))).toContain("Hacer diagnóstico para avanzar");
-    expect(html.slice(html.indexOf("<footer"))).not.toContain("Repasar</button>");
     for (const status of ["xp_required", "unavailable"] as const) {
       const blocked = { ...state, maintenance: { ...state.maintenance, placements: state.maintenance.placements.map(item => ({ ...item, status })) } };
       expect(unitRecommendation(fixture.path, blocked, unit)).toBeNull();
@@ -155,16 +146,6 @@ describe("unit and objective curriculum", () => {
     const second = renderToStaticMarkup(<CurriculumResources path={fixture.path} unit={fixture.path.units[1]!} />);
     expect(second).not.toContain("source-a");
     expect(second).toContain("no tiene recursos de referencia asociados");
-  });
-  it("shows the selected unit count without including overall route progress", () => {
-    const fixture = studentFixture();
-    const html = renderToStaticMarkup(<V2MapPanel meta={{ ...fixture, unitKey: "unit-b" }} route={ROOT_MAP_ROUTE} onClose={() => {}} />);
-    expect(html).toContain("0 de 3 completadas");
-    expect(html).not.toContain("2 actividades completadas de 6");
-    expect(html).not.toContain("Progreso de la ruta");
-    expect(html).not.toContain("Otra unidad");
-    expect(html).not.toContain('role="tablist"');
-    expect(html.slice(html.indexOf("<footer"))).toContain("Abrir ruta");
   });
   it("formats UTC reasons for people and retains the exact instant", () => {
     const instant = "2026-10-14T05:00:14.480Z";

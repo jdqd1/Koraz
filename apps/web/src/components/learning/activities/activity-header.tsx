@@ -3,14 +3,14 @@ import { ArrowLeft, DotsThree } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 import styles from "./activity-ui.module.css";
 
-export function ActivityHeader({ title, sessionLabel, returnHref, returnLabel = "Volver a mi mapa", onExit, details, completed, total, progressLabel = "Avance de la ruta" }: {
+export function ActivityHeader({ title, sessionLabel, returnHref, returnLabel = "Volver a mis rutas", onExit, details, completed, total, progressLabel = "Avance de la ruta" }: {
   title: string; sessionLabel?: string; returnHref?: string; returnLabel?: string; onExit?: () => void; details: ReactNode;
   completed?: number; total?: number; progressLabel?: string;
 }) {
   return <header className={styles.header}>
     <div className={styles.headerRow}>
       {onExit ? <button type="button" className={styles.iconButton} onClick={onExit} aria-label="Cerrar vista previa"><ArrowLeft aria-hidden size={22} /></button>
-        : <Link className={styles.iconButton} href={returnHref ?? "/aprendizaje/mapa"} aria-label={returnLabel} title={returnLabel}><ArrowLeft aria-hidden size={22} /></Link>}
+        : <Link className={styles.iconButton} href={returnHref ?? "/aprendizaje"} aria-label={returnLabel} title={returnLabel}><ArrowLeft aria-hidden size={22} /></Link>}
       <div className={styles.headerTitle}><h1>{title}</h1>{sessionLabel ? <span className={styles.sessionLabel}>{sessionLabel}</span> : null}</div>
       <details className={styles.sessionDetails}>
         <summary className={styles.iconButton} role="button" aria-label="Detalles de la sesión" title="Detalles de la sesión"><DotsThree aria-hidden size={26} weight="bold" /></summary>

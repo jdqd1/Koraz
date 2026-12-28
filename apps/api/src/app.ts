@@ -50,6 +50,7 @@ import {
 import { type ApiEnvironment, readEnvironment } from "./config.js";
 import { type AuthService, createBetterAuthService } from "./auth.js";
 import { getContentCapabilities } from "./content-authorization.js";
+import { registerFlashcards } from "./flashcards.js";
 import { registerContentTopicEditorRoutes } from "./content-topic-editor-routes.js";
 import { createPostgresDatabase, createPostgresPool } from "./db/database.js";
 import { applySqlMigrations } from "./db/migrate.js";
@@ -69,8 +70,6 @@ import { registerGuidedV2Routes, createGuidedV2HttpProvider, type GuidedV2HttpPr
 import { registerGuidedV2MetricsRoutes } from "./guided-learning/v2/metrics.js";
 import { registerGuidedV2EditorImportRoutes, type GuidedV2EditorProvider } from "./guided-learning/v2/editor-routes.js";
 import { createPostgresGuidedLearningV2Provider, createPostgresGuidedV2MetricsService } from "./providers/postgres-guided-learning-v2.js";
-import { registerLearningMapRoutes } from "./learning-map/routes.js";
-import { createPostgresLearningMapProvider } from "./providers/postgres-learning-map.js";
 import {
   registerGuidedLearningObservability,
   type GuidedLearningObserver,
@@ -82,7 +81,6 @@ type AppDependencies = {
   guidedLearningProvider?: GuidedLearningProvider;
   guidedLearningV2Provider?: GuidedV2HttpProvider;
   guidedLearningV2EditorProvider?: GuidedV2EditorProvider;
-  learningMapProvider?: import("@cediah/contracts").LearningMapProvider;
   guidedLearningObserver?: GuidedLearningObserver;
   subjectProvider?: SubjectProvider;
   roleManagementProvider?: RoleManagementProvider;
@@ -470,6 +468,10 @@ export async function buildApp(
     if (!items.some(item => item.requiresSubscription) || await canReadPaid(request)) return items;
     return items.filter(item => !item.requiresSubscription);
   }
+  registerFlashcards(app, pool, async request => {
+    const result = await resolveRequestUser(toIdentityRequest(request.headers), identityProvider);
+    return result.kind === "authenticated" ? result.user.id : result.kind === "unauthorized" ? 401 : 503;
+  }, canReadPaid);
   registerBilling(app, pool, async request => {
     const result = await resolveRequestUser(toIdentityRequest(request.headers), identityProvider);
     return result.kind === "authenticated" ? result.user : null;
@@ -526,7 +528,7 @@ export async function buildApp(
     }
 
     const response = CurrentUserResponseSchema.safeParse({
-      features: { guidedLearning: environment.guidedLearningEnabled === true, guidedLearningMap: environment.guidedLearningEnabled === true && environment.guidedLearningMapEnabled === true },
+      features: { guidedLearning: environment.guidedLearningEnabled === true },
       roles,
       user: resolution.user,
     });
@@ -573,10 +575,6 @@ export async function buildApp(
       provider: dependencies.guidedLearningV2EditorProvider ?? (database ? createPostgresGuidedLearningV2Provider(database, { assetStorage: contentAssetStorage }) : undefined) });
     if (environment.guidedLearningV2Enabled) await registerGuidedV2MetricsRoutes(app, { identityProvider, contentProvider,
       provider: database ? createPostgresGuidedV2MetricsService(database) : undefined });
-    if (environment.guidedLearningMapEnabled) await registerLearningMapRoutes(app, {
-      identityProvider,
-      provider: dependencies.learningMapProvider ?? (database ? createPostgresLearningMapProvider(database) : undefined),
-    });
     registerGuidedLearningObservability(app, dependencies.guidedLearningObserver);
     await registerGuidedLearningRoutes(app, {
       canReadPaid,

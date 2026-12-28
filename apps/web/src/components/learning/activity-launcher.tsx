@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowLeft, Play } from "@phosphor-icons/react";
+import { LearningLocation } from "./route-detail-layout";
+import { Play } from "@phosphor-icons/react";
 import { useLearningActivityLauncher } from "./use-learning-activity-launcher";
 import { learningSessionHref, learningRouteHref } from "@/lib/learning-navigation";
 
@@ -24,12 +25,8 @@ export function ActivityLauncher({
 
   return (
     <main className="learning-main learning-activity-launcher">
-      <Link className="learning-back-link" href={returnTo ?? learningRouteHref(pathSlug)}>
-        <ArrowLeft aria-hidden="true" size={18} />Volver a la unidad
-      </Link>
+      <LearningLocation href={returnTo ?? learningRouteHref(pathSlug)} label="Volver a la unidad" title={stepTitle} />
       <section>
-        <span>Actividad elegida</span>
-        <h1>{stepTitle}</h1>
         <p>Abre tu actividad para estudiar con seguimiento. Tu progreso se guarda al responder.</p>
         {existingAttemptId ? (
           <Link className="learning-primary-button" href={learningSessionHref(existingAttemptId, returnTo)}>

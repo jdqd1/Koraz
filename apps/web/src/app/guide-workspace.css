@@ -182,12 +182,12 @@
   --resource-ink: #a3680c;
 }
 .guide-companion-panel:has(.guide-count-quiz),
-.published-rich-guide-resource-quiz,
-.guide-quiz-modal {
+.published-rich-guide-resource-quiz {
   --resource-tint: #faf8ff;
   --resource-line: #e7def7;
   --resource-ink: #7652ac;
 }
+.guide-companion-panel:has(.guide-count-flashcards),
 .published-rich-guide-resource-flashcards { --resource-ink: #315da5; }
 .guide-companion-panel > header > button,
 .published-rich-guide-support-grid .published-rich-guide-resource-trigger {
@@ -205,8 +205,7 @@
 .guide-companion-panel > header > button > span svg,
 .published-rich-guide-support-grid .published-rich-guide-resource-icon svg,
 .guide-quiz-builder .guide-question-answer-card .guide-question-icon,
-.published-rich-guide-key-points li > svg,
-.guide-quiz-prompt > svg {
+.published-rich-guide-key-points li > svg {
   color: var(--resource-ink);
 }
 .guide-companion-panel .guide-companion-body,
@@ -216,30 +215,25 @@
 }
 .guide-key-point-row,
 .guide-quiz-builder .guide-question-answer-card,
-.published-rich-guide-key-points li,
-.guide-quiz-question .guide-quiz-prompt {
+.published-rich-guide-key-points li {
   background: var(--resource-tint);
   border: 1px solid var(--resource-line);
   border-radius: 10px;
   min-width: 0;
 }
-.published-rich-guide-key-points li,
-.guide-quiz-question .guide-quiz-prompt {
+.published-rich-guide-key-points li {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: .5rem;
   padding: .75rem;
   overflow-wrap: anywhere;
 }
-.published-rich-guide-key-points li > svg,
-.guide-quiz-prompt > svg { align-self: center; }
-.guide-quiz-modal .guide-quiz-question { align-content: start; }
-.guide-quiz-modal .guide-study-modal-heading { background: white; border-color: #e2e8f0; }
-.guide-quiz-modal .guide-study-modal-mark {
-  background: transparent;
-  border: 0;
-  color: var(--resource-ink);
-}
+.published-rich-guide-key-points li > svg { align-self: center; }
+.guide-card-editor { display: grid; gap: 8px; border: 1px solid #dfe7f2; border-radius: 10px; padding: 6px 10px 10px; background: #f7faff; }
+.guide-card-editor header { display: flex; align-items: center; justify-content: space-between; font-size: .8rem; }
+.guide-card-editor header button { display: grid; place-items: center; width: 36px; height: 36px; color: #925051; }
+.guide-card-editor label { display: grid; gap: 4px; color: #425677; font-size: .77rem; font-weight: 600; }
+.guide-card-editor textarea { field-sizing: content; min-height: 44px; resize: vertical; width: 100%; min-width: 0; padding: 8px; color: #122144; font: inherit; font-weight: 400; font-size: .88rem; line-height: 1.55; border-radius: 6px; border: 1px solid #d9e2ef; }
 .guide-quiz-builder .guide-question-answer-card > header { background: transparent; }
 .guide-quiz-builder .guide-question-answer-card > header > button:first-child {
   grid-template-columns: auto auto minmax(0, 1fr) auto;

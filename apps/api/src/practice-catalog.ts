@@ -16,21 +16,22 @@ type PracticeQuery = z.infer<typeof PracticeLibraryQuerySchema>;
 const resources = sql`with published as (
   select id, slug, title, summary, topic, kind, updated_at, published_at, content->'regions' as regions,
     case when kind = 'guide' then jsonb_typeof(content #> '{quiz,questions,0}') = 'object'
-         when kind='quiz' then jsonb_typeof(content #> '{questions,0}') = 'object'
-         else jsonb_typeof(content #> '{cards,0}') = 'object' end as has_material
+         when kind = 'quiz' then jsonb_typeof(content #> '{questions,0}') = 'object'
+         else false end as has_quiz,
+    kind in ('guide', 'flashcards') and jsonb_typeof(content #> '{cards,0}') = 'object' as has_cards
   from content_items where status='published' and catalog_visibility='catalog' and kind in ('guide','quiz','flashcards')
 ), sources as (
   select p.*, case when jsonb_typeof(p.regions)='array' and p.regions->>0 is not null then p.regions
     when trim(p.topic) <> '' then jsonb_build_array(p.topic) else '[]'::jsonb end as topics
-  from published p where p.has_material
+  from published p where p.has_quiz or p.has_cards
 ), membership as (
   select r.id, cs.subject_id from sources r join content_subjects cs on cs.content_item_id=r.id
 )`;
 
 export async function subjectPracticeCounts(database: DatabaseClient, subjectId: string) {
   const result = await sql<{ quiz: number; flashcards: number }>`${resources}
-    select count(*) filter(where r.kind <> 'flashcards')::int as quiz,
-      count(*) filter(where r.kind <> 'quiz')::int as flashcards
+    select count(*) filter(where r.has_quiz)::int as quiz,
+      count(*) filter(where r.has_cards)::int as flashcards
     from sources r join membership m on m.id=r.id where m.subject_id=${subjectId}::uuid`.execute(database);
   return result.rows[0]!;
 }
@@ -53,7 +54,7 @@ export async function readPracticeLibrary(database: DatabaseClient, input: Pract
     select r.*, s.first_slug, s.subject_names from sources r join lateral (
       select min(s.slug) as first_slug, string_agg(s.name,' ') as subject_names from membership m
       join subjects s on s.id=m.subject_id where m.id=r.id ${subject ? sql`and s.id=${subject.id}::uuid` : sql``}
-    ) s on s.first_slug is not null where r.kind in ('guide',${input.kind}::content_kind)
+    ) s on s.first_slug is not null where ${input.kind === "quiz" ? sql`r.has_quiz` : sql`r.has_cards`}
   ), groups as (${groups}), filtered as (
     select r.*, ${subject && input.topic && !search ? sql`(select position from content_topic_item_order o where o.content_item_id=r.id and o.subject_id=${subject.id}::uuid and o.topic_key=public.cediah_search_normalize(${input.topic}))` : sql`null::int`} as position
     from scoped r where ${selection}

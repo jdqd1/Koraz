@@ -303,14 +303,14 @@ function missingGuideContent(draft: ContentDraft) {
     ));
   const hasKeyPoints = draft.content.keyPoints.length > 0 &&
     draft.content.keyPoints.every((point) => point.trim());
-  const hasQuestionnaire = draft.content.quiz.questions.length > 0 &&
-    draft.content.quiz.questions.every(
-      (question, index) => !quizFieldIssue(question, index),
-    );
+  const validQuestions = draft.content.quiz.questions.every(
+    (question, index) => !quizFieldIssue(question, index),
+  );
 
   if (!hasDocument) missing.push("contenido de la guía");
   if (!hasKeyPoints) missing.push("puntos clave");
-  if (!hasQuestionnaire) missing.push("cuestionario");
+  if (!validQuestions) missing.push("preguntas completas");
+  if (draft.content.cards?.some(card => !card.front.trim() || !card.back.trim())) missing.push("frente y reverso de las flashcards");
   return missing;
 }
 function workflow(

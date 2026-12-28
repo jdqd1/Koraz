@@ -176,14 +176,14 @@ export function normalizeContentLearningIdentity<
   const value = structuredClone(draft);
   let changed = false;
 
-  if (value.kind === "flashcards") {
+  if (value.kind === "flashcards" || (value.kind === "guide" && value.content.cards)) {
     const cards = Array.isArray(value.content.cards) ? value.content.cards : [];
     value.content.cards = cards.map((entry) => {
       const normalized = ensureFlashcardIdentity(entry as CardRecord, createId);
       changed ||= normalized.changed;
       return normalized.value;
     });
-    return { changed, value };
+    if (value.kind === "flashcards") return { changed, value };
   }
 
   const questionContainer = value.kind === "quiz"
@@ -212,7 +212,7 @@ function questionRecords(value: LearningContentRecord): QuestionRecord[] {
 }
 
 function cardRecords(value: LearningContentRecord): CardRecord[] {
-  return value.kind === "flashcards" && Array.isArray(value.content.cards)
+  return (value.kind === "flashcards" || value.kind === "guide") && Array.isArray(value.content.cards)
     ? value.content.cards as CardRecord[]
     : [];
 }

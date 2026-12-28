@@ -110,7 +110,6 @@ test("F07 preserves resource section, attempt and catalog context across tempora
   const route = "/aprendizaje/rutas/simulacion-f06";
   const counts = async () => (await (await page.request.get(api + "/__test/counts")).json());
   const before = await counts();
-  await page.context().addCookies([{ name: "f07_map", value: "off", domain: "127.0.0.1", path: "/" }]);
   await fault(page, "catalog");
   await page.goto("/aprendizaje");
   const failure = page.getByRole("alert").filter({ hasText: "No pudimos cargar todas las rutas" });
@@ -272,7 +271,6 @@ test("F07 recovers identity on the same page and stops automatic retries after f
 
 test("F07 measures cold and warm catalog navigation with request and payload budgets", async ({ page }, info) => {
   await installBrowserTiming(page);
-  await page.context().addCookies([{ name: "f07_map", value: "off", domain: "127.0.0.1", path: "/" }]);
   const name = info.project.name === "mobile" ? "student-38" : "student-37";
   await actor(page, name);
   const ready = await (await page.request.get(`${api}/__test/ready`)).json();
@@ -287,7 +285,7 @@ test("F07 measures cold and warm catalog navigation with request and payload bud
     for (let n = 0; n < (mode === "warm" && process.env.F07_BASELINE !== "true" ? 30 : 12); n++) {
       if (mode === "warm") {
         await page.goto("/aprendizaje/repaso");
-        await waitForClickHandler(page.getByRole("link", { name: "Volver a mi aprendizaje", exact: true }));
+        await waitForClickHandler(page.getByRole("link", { name: "Continuar aprendiendo", exact: true }));
       }
       await page.request.post(`${api}/__test/trace/${name}`, { data: {} });
       const started = performance.now();
@@ -304,8 +302,8 @@ test("F07 measures cold and warm catalog navigation with request and payload bud
       page.on("request", requested); page.on("requestfinished", finished); page.on("response", responded); page.on("requestfailed", failed);
       let timing: BrowserTiming | undefined;
       if (mode === "cold") await page.goto("/aprendizaje");
-      else timing = await measureClick(page, page.getByRole("link", { name: "Volver a mi aprendizaje", exact: true }), 'main#learning-main a[href="/aprendizaje/rutas/t035-small"]');
-      await expect(page.getByRole("heading", { name: "Rutas de aprendizaje", exact: true })).toBeVisible();
+      else timing = await measureClick(page, page.getByRole("link", { name: "Continuar aprendiendo", exact: true }), '#learning-main a[href="/aprendizaje/rutas/t035-small"]');
+      await expect(page.getByRole("heading", { name: "Mis rutas", exact: true })).toBeVisible();
       await expect(page.locator('a[href="/aprendizaje/rutas/t035-small"]').first()).toBeVisible();
       const usableMs = performance.now() - started;
       await page.waitForLoadState("networkidle");
@@ -344,34 +342,6 @@ test("F07 measures cold and warm catalog navigation with request and payload bud
     }
     await writeFile(info.outputPath("detail-measurements.json"), JSON.stringify({ browser: page.context().browser()?.version(), viewport: page.viewportSize(), detailSamples }, null, 2));
   }
-});
-
-test("F07 measures map panel with fresh and cached data", async ({ page }, info) => {
-  test.skip(process.env.F07_BASELINE === "true");
-  const token = `f06-${info.project.name}`;
-  await actor(page, token);
-  await installBrowserTiming(page);
-  const ready = await (await page.request.get(`${api}/__test/ready`)).json();
-  const pathId = ready.fixtures.navigation.pathId;
-  const mapHref = `/aprendizaje/mapa?node=${pathId}&item=${pathId}`;
-  expect((await page.request.post(`${api}/__test/map/${token}`, { data: {} })).ok()).toBe(true);
-
-  const panels: { mode: string; ms: number; timing: BrowserTiming }[] = [];
-  for (const mode of ["cold", "warm"] as const) {
-    for (let index = 0; index < (mode === "cold" ? 10 : 30); index++) {
-      if (mode === "cold" || index === 0) await page.goto(mapHref);
-      const node = page.getByRole("button", { name: "Abrir Lectura y comprobación", exact: true });
-      await expect(node).toBeVisible();
-      const panel = page.getByRole("complementary", { name: "Lección Lectura y comprobación", exact: true });
-      const start = performance.now();
-      const timing = await measureClick(page, node, 'aside[aria-label="Lección Lectura y comprobación"] a', "Abrir ruta");
-      await expect(panel.getByRole("link", { name: "Abrir ruta", exact: true })).toBeVisible();
-      panels.push({ mode, ms: performance.now() - start, timing });
-      await panel.getByRole("button", { name: "Cerrar lección", exact: true }).click();
-      await expect(panel).toHaveCount(0);
-    }
-  }
-  await writeFile(info.outputPath("panel-measurements.json"), JSON.stringify(panels, null, 2));
 });
 
 test("F07 measures V1 activity launch and confirmed submission", async ({ page }, info) => {

@@ -28,6 +28,7 @@ export function publishedContentSearchText(kind: string, value: unknown): string
     guideText(content),
     list(content.keyPoints).map(text).join("\n"),
     questionsText(record(content.quiz).questions),
+    publishedContentSearchText("flashcards", content),
   ].filter(Boolean).join("\n\n");
   if (kind === "quiz") return questionsText(content.questions);
   if (kind === "flashcards") return list(content.cards).map(value => {

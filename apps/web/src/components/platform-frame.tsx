@@ -8,7 +8,7 @@ import { AccessProvider } from "./access-context";
 import { PersistentAppShell } from "./app-shell";
 
 type ShellSession = {
-  features: { guidedLearning: boolean; guidedLearningMap?: boolean };
+  features: { guidedLearning: boolean };
   roles: PlatformRole[];
   viewer: { email: string };
 };
@@ -46,8 +46,7 @@ export function AuthenticatedShellSession({ session }: { session: ShellSession |
       if (!session) return null;
       return previous?.viewer.email === session.viewer.email &&
         previous.roles.join() === session.roles.join() &&
-        previous.features.guidedLearning === session.features.guidedLearning &&
-        previous.features.guidedLearningMap === session.features.guidedLearningMap
+        previous.features.guidedLearning === session.features.guidedLearning
         ? previous
         : session;
     });

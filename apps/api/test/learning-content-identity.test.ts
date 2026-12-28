@@ -81,6 +81,7 @@ beforeAll(async () => {
   const content = {
     document: null,
     keyPoints: ["Punto verificable"],
+    cards: [{ id: "10000000-0000-4000-8000-000000000074", front: "Tarjeta propia", back: "Solución", memoryVersion: 1 }],
     quiz: {
       questions: [
         {
@@ -103,6 +104,7 @@ beforeAll(async () => {
     );
   }
   await applyMigration("0009_learning_content_identity.sql");
+  await pg.exec("alter table content_items add column requires_subscription boolean not null default false");
   await pg.query(
     "update content_items set catalog_visibility = 'guided_only' where id = $1",
     [guidedId],
@@ -115,18 +117,19 @@ afterAll(async () => {
 });
 
 describe("learning content identity migration", () => {
-  it("keeps a legacy question's flashcard checksum valid after JSONB persistence", async () => {
+  it("does not generate cards from legacy quizzes and preserves quiz checksums", async () => {
     const sourceContentId = "10000000-0000-4000-8000-000000000070";
     await pg.query(`insert into content_items(id,kind,slug,title,summary,topic,content,author_user_id,status,published_by,published_at)
       values($1,'quiz','legacy-memory-fixture','Simulación','Prueba de compatibilidad','Simulación',$2,$3,'published',$3,now())`,
     [sourceContentId, { questions: [{ id: "10000000-0000-4000-8000-000000000071", optionIds: ["10000000-0000-4000-8000-000000000072", "10000000-0000-4000-8000-000000000073"],
       prompt: "Primera letra", options: ["A", "B"], correctOptionIndex: 0, explanation: "A es la primera letra." }] }, authorId]);
-    const first = await resolver.resolvePublishedRevision({ sourceContentId, projection: "flashcards", allowGuidedOnly: true });
+    expect(await resolver.resolvePublishedRevision({ sourceContentId, projection: "flashcards", allowGuidedOnly: true })).toEqual({ status: "not_found" });
+    const first = await resolver.resolvePublishedRevision({ sourceContentId, projection: "quiz", allowGuidedOnly: true });
     if (first.status !== "success") throw new Error(first.status);
     const stored = (await pg.query<{ payload_json: unknown; payload_hash: string }>(
       "select payload_json,payload_hash from learning_resource_revisions where id=$1", [first.value.resourceRevisionId])).rows[0]!;
     expect(hashLearningSnapshot(stored.payload_json)).toBe(stored.payload_hash);
-    expect(await resolver.resolvePublishedRevision({ sourceContentId, projection: "flashcards", allowGuidedOnly: true })).toEqual(first);
+    expect(await resolver.resolvePublishedRevision({ sourceContentId, projection: "quiz", allowGuidedOnly: true })).toEqual(first);
   });
   it("adds stable item and option identities without changing authored material", async () => {
     const result = await pg.query<{
@@ -205,8 +208,8 @@ describe("learning content identity migration", () => {
     if (cards.status !== "success") throw new Error("Expected a card revision");
     expect((cards.value.studentPayload as { cards: Array<Record<string, unknown>> }).cards[0])
       .toEqual({
-        front: "Pregunta estable",
-        itemId: publicQuestion?.itemId,
+        front: "Tarjeta propia",
+        itemId: "10000000-0000-4000-8000-000000000074",
       });
     expect((cards.value.studentPayload as { cards: Array<Record<string, unknown>> }).cards[0])
       .not.toHaveProperty("back");

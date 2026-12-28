@@ -53,12 +53,12 @@ describe("T028 shared learner state", () => {
     const f = studentFixture("empty"); expect(renderToString(<V2PathScreen path={f.path} state={null} />)).toContain("no tiene unidades disponibles");
     const none = studentFixture("none"); const html = renderToString(<V2PathScreen path={none.path} state={none.state} />); expect(html).toContain(none.state.nextAction.reason); expect(html).not.toContain("Continuar</button>");
   });
-  it("maps server-selected action kinds and encodes only safe map return URLs", () => {
+  it("maps server-selected action kinds and encodes only safe catalog return URLs", () => {
     const f = studentFixture(); expect(actionTarget(f.state.nextAction)).toEqual({ kind: "activity", key: "practice-a" });
     expect(actionTarget({ kind: "retention", key: "retention7", reason: "Due" })).toEqual({ kind: "assessment", key: "retention7" });
     expect(actionTarget(studentFixture("resume").state.nextAction)).toBeNull();
     expect(actionLabel(studentFixture("review").state.nextAction)).toBe("Repasar");
     expect(routeHref("a/b", "unit", "https://evil.test")).toBe("/aprendizaje/rutas/a%2Fb?leccion=unit#leccion-unit");
-    expect(routeHref("route", undefined, "/aprendizaje/mapa")).toContain("returnTo=%2Faprendizaje%2Fmapa");
+    expect(routeHref("route", undefined, "/aprendizaje")).toContain("returnTo=%2Faprendizaje");
   });
 });

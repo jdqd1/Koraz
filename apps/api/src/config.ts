@@ -17,7 +17,6 @@ const EnvironmentSchema = z
     DATABASE_MIGRATIONS_PATH: z.string().min(1).optional(),
     DATABASE_LEGACY_CONTENT_MODE: z.enum(["restore", "empty"]).default("restore"),
   GUIDED_LEARNING_ENABLED: z.enum(["true", "false"]).default("false"),
-  GUIDED_LEARNING_MAP_ENABLED: z.enum(["true", "false"]).default("false"),
   GUIDED_LEARNING_V2_ENABLED: z.enum(["true", "false"]).default("false"),
   GUIDED_LEARNING_V2_NEW_ENROLLMENTS: z.enum(["true", "false"]).default("false"),
   GUIDED_LEARNING_V2_ALLOWLIST: z.string().default("").refine((value) => value.split(",").map((id) => id.trim()).filter(Boolean)
@@ -99,7 +98,6 @@ export type ApiEnvironment = {
   contentStorage?: S3StorageConfiguration;
   databaseUrl?: string;
   guidedLearningEnabled?: boolean;
-  guidedLearningMapEnabled?: boolean;
   guidedLearningV2Enabled?: boolean;
   guidedLearningV2NewEnrollments?: boolean;
   guidedLearningV2Allowlist?: ReadonlySet<string>;
@@ -172,7 +170,6 @@ export function readEnvironment(source: NodeJS.ProcessEnv = process.env): ApiEnv
     guidedLearningV2Enabled: environment.GUIDED_LEARNING_ENABLED === "true" && environment.GUIDED_LEARNING_V2_ENABLED === "true",
     guidedLearningV2NewEnrollments: environment.GUIDED_LEARNING_V2_NEW_ENROLLMENTS === "true",
     guidedLearningV2Allowlist: new Set(environment.GUIDED_LEARNING_V2_ALLOWLIST.split(",").map((id) => id.trim()).filter((id) => UuidSchema.safeParse(id).success)),
-    guidedLearningMapEnabled: environment.GUIDED_LEARNING_ENABLED === "true" && environment.GUIDED_LEARNING_MAP_ENABLED === "true",
     HOST: environment.HOST,
     NODE_ENV: environment.NODE_ENV,
     PORT: environment.PORT,

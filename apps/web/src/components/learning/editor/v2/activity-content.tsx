@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { Eye, PencilSimple } from "@phosphor-icons/react";
-import { activityTypesV2 } from "./activity-model";
+import { activityLabelV2 } from "./activity-model";
 import { ActivityStudentPreviewV2 } from "./activity-student-preview";
 import styles from "../route-editor.module.css";
 import { ActivityPromptV2, ActivitySettingsV2, ActivityFeedbackV2, type ActivityFieldsPropsV2 } from "./activity-fields";
@@ -18,7 +18,7 @@ export function ActivityDetailV2({ fields, disabled, mode, setMode, back, childr
   return <div className={local.activityDetail} data-activity-form={activity.key}>
     <div className={local.activityToolbar}>
       {back}
-      <h3>{activityTypesV2[activity.kind]}</h3>
+      <h3>{activityLabelV2(activity)}</h3>
       <div className={local.modeSwitch} aria-label="Modo de actividad">
         <button type="button" aria-pressed={mode === "edit"} onClick={() => setMode("edit")}><PencilSimple size={16} aria-hidden /> Editar</button>
         <button type="button" aria-pressed={mode === "preview"} onClick={() => setMode("preview")}><Eye size={17} aria-hidden /> Vista previa</button>

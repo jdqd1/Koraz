@@ -1,0 +1,13 @@
+import { FlashcardCollectionSchema, FlashcardResultSchema } from "@cediah/contracts";
+import { forwardGuidedLearningRequest } from "@/lib/server/guided-learning-route";
+
+const apiPath = "/v1/me/flashcards";
+
+export function GET(request: Request) {
+  const sourceId = new URL(request.url).searchParams.get("sourceId");
+  const path = sourceId === null ? apiPath : apiPath + "?sourceId=" + encodeURIComponent(sourceId);
+  return forwardGuidedLearningRequest({ apiPath: path, method: "GET", request, responseSchema: FlashcardCollectionSchema });
+}
+export function POST(request: Request) {
+  return forwardGuidedLearningRequest({ apiPath, method: "POST", request, responseSchema: FlashcardResultSchema });
+}

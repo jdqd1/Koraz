@@ -4,11 +4,17 @@ import { addVisualPresetV2, isVisualPresetV2, syncCaseOrderV2, visualPresetsV2 }
 
 export const activityTypesV2 = {
   study: "Estudio", single_choice: "Elección única", short_answer: "Respuesta breve",
-  constructed_response: "Respuesta escrita", card: "Tarjeta de recuperación",
+  constructed_response: "Explicación propia", card: "Tarjeta de recuperación",
   ...visualPresetsV2,
 } as const;
 export type ActivityPresetV2 = keyof typeof activityTypesV2;
 export type EditableActivityV2 = RouteActivity;
+
+export function activityLabelV2(activity: RouteActivity) {
+  return activity.kind === "constructed_response" && activity.phase === "retrieve"
+    ? activityTypesV2.card : activityTypesV2[activity.kind];
+}
+
 export function editableActivityV2(activity: RouteActivity): activity is EditableActivityV2 {
   return activity.kind in activityTypesV2;
 }

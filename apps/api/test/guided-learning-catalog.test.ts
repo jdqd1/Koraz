@@ -70,6 +70,10 @@ const database = new Kysely<CediahDatabase>({
 let clockNow = new Date("2026-09-06T12:00:00.000Z");
 const provider = createPostgresGuidedLearningProvider(database, { clock: () => clockNow });
 let itemIds: string[] = [];
+const cards = Array.from({ length: 5 }, (_, i) => ({
+  id: "59000000-0000-4000-8000-" + String(i + 1).padStart(12, "0"),
+  front: "Tarjeta ficticia " + (i + 1), back: "Respuesta " + (i + 1), memoryVersion: 1,
+}));
 let publishedPathId = "";
 let publishedVersionId = "";
 let enrollmentId = "";
@@ -143,7 +147,7 @@ function definition(selectedItemIds = itemIds): LearningPathDefinition {
               objectiveId,
               projection: "flashcards",
               rewardIdentity: `51000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
-              selectedItemIds,
+              selectedItemIds: cards.slice(0, selectedItemIds.length).map(card => card.id),
             })],
             pedagogyVersion: 1,
             purpose: "recall" as const,
@@ -228,6 +232,7 @@ beforeAll(async () => {
     [guideId, {
       document: null, sections: [{ body: "Contenido de prueba", heading: "Sección" }],
       keyPoints: ["Punto de prueba"],
+      cards,
       quiz: { questions },
       regions: ["Tórax"],
     }, creatorId],
@@ -561,7 +566,9 @@ describe("guided-learning catalog and versioning", () => {
     expect((await provider.getHome({ userId: otherStudentId })).tasks.some(task => task.key.startsWith("review-session:"))).toBe(false);
     expect(firstManifest.items).toHaveLength(5);
     expect(new Set(firstManifest.items.map((item) => item.itemId)).size).toBe(5);
-    expect(new Set(firstManifest.items.map((item) => item.kind)).size).toBe(2);
+    // Only the failed questions are due. Rating the independent cards did not overwrite them.
+    expect(firstManifest.items.map(item => item.itemId).sort()).toEqual([...itemIds].sort());
+    expect(firstManifest.items.every(item => item.kind === "quiz")).toBe(true);
     expect(firstManifest.items.map((item) =>
       reviewTaskKey(item.itemId, item.memoryVersion, item.reviewStateVersion)))
       .toEqual(home.tasks[0]?.taskKeys);
@@ -816,7 +823,9 @@ describe("guided-learning catalog and versioning", () => {
       event_type: "task_override_updated",
       payload_json: { action: "snooze", taskCount: review.taskKeys.length },
     });
-    expect((await provider.getHome({ minutes: 5, userId: studentId })).counts.dueReviews).toBe(0);
+    const remaining = await provider.getHome({ minutes: 5, userId: studentId });
+    expect(remaining.counts.dueReviews).toBe(home.counts.dueReviews - review.taskKeys.length);
+    expect(remaining.tasks.flatMap(task => task.taskKeys).some(key => review.taskKeys.includes(key))).toBe(false);
     const after = await pg.query<{ item_id: string; next_due_at: Date }>(
       "select item_id, next_due_at from learning_review_states where user_id = $1 order by item_id",
       [studentId],

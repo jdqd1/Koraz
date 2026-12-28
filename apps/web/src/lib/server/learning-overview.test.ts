@@ -21,6 +21,14 @@ describe("F05 overview request isolation and pagination", () => {
     expect(result.paths).toHaveLength(learningVisualPaths.length + 1);
     expect(result.v2Routes).toEqual([{ card, state: null }]);
   });
+  it("keeps published courses visible and signals a repeated catalog cursor", async () => {
+    const { card } = studentFixture("available");
+    api.getLearningPaths.mockResolvedValue({ status: "ready", items: [], nextCursor: null });
+    api.getLearningV2Paths.mockResolvedValue({ status: "ready", value: { items: [card], nextCursor: "repeated" } });
+    expect(await getLearningOverview()).toMatchObject({ v2Unavailable: true, paths: [card] });
+    expect(api.getLearningV2Paths).toHaveBeenCalledTimes(2);
+    expect(api.getLearningV2State).not.toHaveBeenCalled();
+  });
   it("keeps partial errors explicit and never reuses a previous user's routes", async () => {
     const { card, state } = studentFixture();
     api.getLearningPaths.mockResolvedValue({ status: "ready", items: [], nextCursor: null });

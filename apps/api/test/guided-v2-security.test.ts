@@ -22,7 +22,6 @@ import { randomUUID } from "node:crypto";
 import { createGuidedV2Server } from "./helpers/guided-v2-server.js";
 import { guidedV2Fixture, guidedV2FixtureId } from "./helpers/guided-v2-fixtures.js";
 import { createPostgresContentProvider } from "../src/providers/postgres-content.js";
-import { createPostgresLearningMapProvider } from "../src/providers/postgres-learning-map.js";
 const identity = { getUser: async (request: { authorization?: string; cookie?: string }) => {
   const token = request.authorization ?? request.cookie;
   return token && !token.includes("expired") ? { id: token.includes("other") ? v2Id(2) : v2Id(1) } : null;
@@ -76,7 +75,7 @@ describe.skipIf(process.env.KORAZ_GUIDED_V2_TEST_SERVER !== "true")("T036 real H
     pool = new Pool({ connectionString: url.href, max: 6, application_name: "t036-restricted-http" });
     database = new Kysely<CediahDatabase>({ dialect: new PostgresDialect({ pool }) });
     const now = () => new Date("2026-10-04T12:00:00Z");
-    app = await buildApp(readEnvironment({ NODE_ENV: "test", GUIDED_LEARNING_ENABLED: "true", GUIDED_LEARNING_MAP_ENABLED: "true", GUIDED_LEARNING_V2_ENABLED: "true",
+    app = await buildApp(readEnvironment({ NODE_ENV: "test", GUIDED_LEARNING_ENABLED: "true", GUIDED_LEARNING_V2_ENABLED: "true",
       GUIDED_LEARNING_V2_NEW_ENROLLMENTS: "true", WEB_ORIGINS: "http://127.0.0.1:31035" }), {
       identityProvider: { getUser: async input => { const token = /t035=([^;]+)/.exec(input.cookie ?? "")?.[1];
         const n = token === "editor" ? 1 : Number(token?.replace("student-", ""));
@@ -85,7 +84,6 @@ describe.skipIf(process.env.KORAZ_GUIDED_V2_TEST_SERVER !== "true")("T036 real H
       // Roles are read from real storage, never supplied as request capabilities.
       contentProvider: createPostgresContentProvider(h.db.database),
       guidedLearningProvider: createPostgresGuidedLearningProvider(database),
-      learningMapProvider: createPostgresLearningMapProvider(h.db.database),
       guidedLearningV2Provider: createGuidedV2HttpProvider(database, { now, assetStorage: { bucket: "test-assets", createDownloadUrl: async () => "https://127.0.0.1:41036/fixture.png" } }),
       guidedLearningV2EditorProvider: createPostgresGuidedLearningV2Provider(database, { now }),
     });
@@ -234,15 +232,6 @@ describe.skipIf(process.env.KORAZ_GUIDED_V2_TEST_SERVER !== "true")("T036 real H
       const r = await request(method, path, body, actor); expect(r.status, r.body).toBe(409); expect(JSON.parse(r.body)).toEqual({ error: "engine_version_mismatch" });
     }
     expect(await h.counts()).toEqual(before);
-    const ensured = await request("POST", "/v1/guided-learning/map/ensure", {}, "student-26"); expect(ensured.status, ensured.body).toBe(200);
-    const initial = JSON.parse(ensured.body);
-    const created = await request("POST", "/v1/guided-learning/map/nodes", { expectedVersion: initial.structuralVersion, title: "Nodo T036", iconKey: "heart", items: [] }, "student-26");
-    expect(created.status, created.body).toBe(200); const map = JSON.parse(created.body);
-    const node = (await h.db.pool.query("select id from learning_map_nodes where map_id=$1 order by created_at limit 1", [map.mapId])).rows[0];
-    const progressBefore = Object.fromEntries(Object.entries(await h.counts()).filter(([table]) => !table.startsWith("learning_map")));
-    const projected = await request("POST", "/v1/guided-learning/map/complete-block", { expectedVersion: map.structuralVersion, nodeId: node.id, pathId }, "student-26");
-    expect(projected.status, projected.body).toBe(200);
-    expect(Object.fromEntries(Object.entries(await h.counts()).filter(([table]) => !table.startsWith("learning_map")))).toEqual(progressBefore);
   });
 
   it("I04 repeated scored application grants mastery, agenda and rewards exactly once", async () => {
@@ -341,7 +330,7 @@ describe("T022 endpoint authorization and privacy", () => {
     await pg.query("update learning_path_versions set status='published',published_at=now(),published_by=$2 where id=$1", [v2Id(6), v2Id(1)]);
     await pg.query("update learning_paths set slug='http-route',published_version_id=$1 where id=$2", [v2Id(6), v2Id(4)]);
     database = databaseFor(pg); app = Fastify();
-    app.get("/v1/auth/me", async () => ({ features: { guidedLearning: true, guidedLearningMap: false }, roles: ["student"], user: { id: v2Id(1), email: "t022-browser@example.test" } }));
+    app.get("/v1/auth/me", async () => ({ features: { guidedLearning: true }, roles: ["student"], user: { id: v2Id(1), email: "t022-browser@example.test" } }));
     await registerGuidedV2Routes(app, { identityProvider: identity, flags: { enabled: true, newEnrollments: true }, provider: createGuidedV2HttpProvider(database) });
     await registerGuidedV2EditorImportRoutes(app, { identityProvider: identity,
       contentProvider: { getRoles: async () => roles } as unknown as ContentProvider,

@@ -25,9 +25,8 @@ test("F05 mixed routes open the map from legacy links; account changes do not re
   await expect(page).toHaveURL(new RegExp(`/aprendizaje/rutas/${v2.activePath.slug}`));
   for (const tab of ["hoy", "rutas", "progreso"]) {
     await page.goto(`/aprendizaje?tab=${tab}`);
-    await expect(page).toHaveURL(/\/aprendizaje\/mapa$/);
     await expect(page.getByRole("region", { name: "Aprendizaje guiado" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Repasos", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Mis rutas", exact: true })).toBeVisible();
   }
   await page.context().addCookies([{ name: "t035", value: info.project.name === "mobile" ? "student-26" : "student-25", domain: "127.0.0.1", path: "/" }]);
   await page.goto("/dashboard");

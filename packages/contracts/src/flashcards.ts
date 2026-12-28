@@ -1,0 +1,41 @@
+import { z } from "zod";
+import { FlashcardSchema } from "./learning-content.js";
+
+export const LeitnerDays = [1, 2, 4, 8, 16] as const;
+export type Recall = "again" | "remembered";
+
+export function nextReview(box: number, recall: Recall) {
+  if (recall === "again") return { box: 1, minutes: 10 };
+  const next = Math.min(box + 1, LeitnerDays.length);
+  return { box: next, minutes: LeitnerDays[next - 1]! * 1440 };
+}
+
+const identity = { id: z.uuid(), version: z.int().positive() };
+const personal = {
+  front: FlashcardSchema.shape.front,
+  back: FlashcardSchema.shape.back,
+  deck: z.string().trim().min(1).max(100),
+};
+export const FlashcardChangeSchema = z.discriminatedUnion("action", [
+  z.strictObject({ action: z.literal("create"), id: z.uuid(), ...personal }),
+  z.strictObject({ action: z.literal("edit"), ...identity, ...personal }),
+  z.strictObject({ action: z.literal("add"), sourceId: z.uuid(), cardId: z.uuid().optional() }),
+  z.strictObject({ action: z.literal("remove"), ...identity }),
+  z.strictObject({ action: z.literal("review"), ...identity, revision: z.int().positive(), recall: z.enum(["again", "remembered"]) }),
+]);
+export const FlashcardCollectionSchema = z.object({
+  now: z.iso.datetime(),
+  cards: z.array(z.object({
+    ...identity, ...personal, deck: z.string().min(1),
+    sourceId: z.uuid().nullable(), sourceCardId: z.uuid().nullable(),
+    revision: z.int().positive(), box: z.int().min(0).max(LeitnerDays.length),
+    dueAt: z.iso.datetime(),
+  })),
+});
+export const FlashcardResultSchema = z.object({
+  affected: z.int().nonnegative(),
+  review: z.object({ box: z.int().positive(), dueAt: z.iso.datetime(), version: z.int().positive() }).optional(),
+});
+export type FlashcardChange = z.infer<typeof FlashcardChangeSchema>;
+export type FlashcardCollection = z.infer<typeof FlashcardCollectionSchema>;
+export type StudyCard = FlashcardCollection["cards"][number];

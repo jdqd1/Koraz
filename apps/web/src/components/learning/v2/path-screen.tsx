@@ -103,14 +103,13 @@ export function V2PathScreen({ path, state, focusUnit, returnTo, context, notice
   const paused = path.availability === "maintenance" || confirmed?.availability === "maintenance";
   const points = confirmed?.motivation;
   return <article className={`learning-main learning-path-detail ${styles.screen}`} data-engine-version="guided-v2">
-    <div className={styles.nav}>
-      <RouteBack origin={safe} />
-    </div>
+    <RouteBack origin={safe} title={path.title} />
     <header className={styles.summary}>
       <div className={styles.overall}>
         <div className={styles.identity}>
           <Image className={styles.cover} alt="" width={56} height={56} src={covers[path.coverKey]} />
-          <h1>{path.title}</h1>
+          <span>{path.topicLabel !== path.title ? path.topicLabel
+            : path.units.length === 1 ? "1 unidad" : path.units.length + " unidades"}</span>
           {confirmed && points ? <section className={styles.xp} aria-label="Puntos de aprendizaje">
             <RouteDialog title="Puntos de aprendizaje" trigger={<>
               <Sparkle size={19} weight="fill" aria-hidden /><strong>{points.totalXp} XP</strong>

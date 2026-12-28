@@ -178,7 +178,7 @@ test("lost writes retry once with the same identity; next activity starts direct
   expect(requests).toEqual(["POST", "POST"]); // complete, then start
   const launch = writes.find(write => write.url.endsWith("/attempts"));
   expect(launch?.body).toMatchObject({ enrollmentId: fixtureId(3), target: { kind: "activity", key: "practice-b" } });
-  expect(new URL(page.url()).searchParams.get("returnTo")).toBe("/aprendizaje/mapa");
+  expect(new URL(page.url()).searchParams.get("returnTo")).toBe("/aprendizaje");
 });
 
 test("retries a lost automatic launch without repeating the completed activity", async ({ page }) => {

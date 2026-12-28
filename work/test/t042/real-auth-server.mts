@@ -15,7 +15,7 @@ export async function createRealAuthHarness(){
     secret:randomBytes(32).toString('hex'),requireEmailVerification:false,
     trustedOrigins:['http://127.0.0.1:31043','http://127.0.0.1:41043']},{pool:h.db.pool});
   const app=await buildApp(readEnvironment({NODE_ENV:'test',DATABASE_URL:h.db.url,DATABASE_MIGRATIONS_ENABLED:'false',
-    GUIDED_LEARNING_ENABLED:'true',GUIDED_LEARNING_MAP_ENABLED:'true',GUIDED_LEARNING_V2_ENABLED:'true',
+    GUIDED_LEARNING_ENABLED:'true',GUIDED_LEARNING_V2_ENABLED:'true',
     GUIDED_LEARNING_V2_NEW_ENROLLMENTS:'true',WEB_ORIGINS:'http://127.0.0.1:31043'}),{
     authService:auth,guidedLearningV2Provider:createGuidedV2HttpProvider(h.db.database),
     guidedLearningV2EditorProvider:createPostgresGuidedLearningV2Provider(h.db.database),

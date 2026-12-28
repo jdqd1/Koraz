@@ -89,6 +89,10 @@ export default async function LocalPage({ searchParams }: { searchParams: Promis
     "El foramen vertebral está delimitado por el cuerpo y el arco vertebral",
     ...Array.from({ length: 16 }, (_, i) => `Punto manual ${i + 1}. Ejemplo de una tarjeta con contenido extenso para comprobar el desplazamiento del panel.`),
   ];
+  guide.content.cards = [
+    { id: "a1000000-0000-4000-8000-000000000301", memoryVersion: 1, front: "¿Qué estructuras delimitan el foramen vertebral?", back: "El cuerpo y el arco vertebral." },
+    { id: "a1000000-0000-4000-8000-000000000302", memoryVersion: 1, front: "¿Qué conecta el cuerpo con el arco vertebral?", back: "Los pedículos." },
+  ];
   guide.content.quiz.questions = Array.from({ length: 8 }, (_, i) => ({
     prompt: `¿Qué elemento de la vértebra se muestra en la ilustración ${i + 1}?`,
     options: ["Cuerpo vertebral", "Pedículo de la vértebra y otras estructuras relacionadas"],

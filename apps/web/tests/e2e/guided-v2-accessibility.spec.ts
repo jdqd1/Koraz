@@ -149,14 +149,10 @@ test("T037 V01/V03/V04 admin and learner viewport gallery, 200 percent zoom", as
   await page.goto(slug); await expect(page.getByRole("heading", { name: "Ruta T035 pequeña", exact: true })).toBeVisible();
   await capture(page, info, "learner-path");
   const enrollmentId = (await post(page, "enrollments", { pathId: ready.fixtures.small.pathId })).state.enrollmentId;
-  await page.request.post(api + `/__test/map/${name}`, { data: {} });
-  for (const [label, url] of [["map", "/aprendizaje/mapa"],
+  for (const [label, url] of [["catalog", "/aprendizaje"],
     ["review-empty", "/aprendizaje/repaso?motor=guided-v2&ruta=t035-small"]] as const) {
     await page.goto(url); await expect(page.locator("main").first()).toBeVisible();
-    if (label === "map") await expect(page.getByRole("button", { name: "Vista de mapa", exact: true })).toBeVisible();
     await capture(page, info, label);
-    if (label === "map") { await keyboard(page.getByRole("button", { name: "Vista de mapa", exact: true }));
-      await capture(page, info, "map-diagram"); }
   }
   await launch(page, enrollmentId, "study-1");
   await page.evaluate(() => { document.documentElement.style.zoom = "2"; });
@@ -375,57 +371,4 @@ test("T037 V02 tab order, field reachability and modal focus restoration", async
       covered: !e.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)) }; });
   expect(focused.covered).toBe(false); expect(focused.outline).not.toBe("none");
   await writeFile(info.outputPath("keyboard-navigation.json"), JSON.stringify({ visited, focused }, null, 2));
-});
-
-test("T037 V01 stable map geometry and connections", async ({ page }, info) => {
-  const index = ["desktop", "360", "390", "768"].indexOf(info.project.name);
-  const name = `student-${32 + index}`; await actor(page, name);
-  const ready = await (await page.request.get(api + "/__test/ready")).json();
-  await post(page, "enrollments", { pathId: ready.fixtures.small.pathId });
-  // E02 can publish the editorial fixture earlier in the same full regression.
-  // Keep exact node/edge counts against that confirmed catalogue state.
-  const editorial = await page.request.get(root + "paths/" + ready.fixtures.editorial.slug);
-  expect([200, 404]).toContain(editorial.status());
-  const editorialPublished = editorial.status() === 200;
-  if (editorialPublished) expect((await editorial.json()).path.pathId).toBe(ready.fixtures.editorial.pathId);
-  const expectedRoutes = editorialPublished ? 3 : 2;
-  await page.request.post(api + `/__test/map/${name}`, { data: {} });
-  await page.goto("/aprendizaje/mapa");
-  await page.getByRole("button", { name: "Vista de mapa", exact: true }).click();
-  const folder = page.getByRole("button", { name: "Abrir Tema T035", exact: true });
-  await expect(folder).toBeVisible(); await expect(page.locator(".react-flow__node")).toHaveCount(2);
-  await expect(page.locator(".react-flow__edge-path")).toHaveCount(1);
-  const phase = page.locator("[data-phase]").filter({ has: page.locator(".react-flow") });
-  await expect(phase).toHaveAttribute("data-phase", "idle");
-  await capture(page, info, "map-loaded-root");
-  await keyboard(folder);
-  await expect(page.getByRole("button", { name: "Abrir Ruta T035 pequeña", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Abrir Ruta T035 de 200 objetivos", exact: true })).toBeVisible();
-  if (editorialPublished) await expect(page.getByRole("button", { name: "Abrir Ruta editorial T035", exact: true })).toBeVisible();
-  await expect(page.locator(".react-flow__node")).toHaveCount(expectedRoutes + 1);
-  await expect(page.locator(".react-flow__edge-path")).toHaveCount(expectedRoutes);
-  await expect(page.getByLabel("Conexión con el nivel anterior", { exact: true })).toBeVisible();
-  await expect(phase).toHaveAttribute("data-phase", "idle");
-  await page.getByRole("button", { name: "Ajustar vista", exact: true }).click();
-  await capture(page, info, "map-loaded-routes");
-  await writeFile(info.outputPath("map-connections.json"), JSON.stringify(await page.evaluate(() => ({
-    nodes: [...document.querySelectorAll(".react-flow__node")].map(e => ({ label: e.textContent, rect: e.getBoundingClientRect().toJSON() })),
-    connections: [...document.querySelectorAll(".react-flow__edge-path")].map(e => e.getAttribute("d")),
-    incoming: document.querySelector('[aria-label="Conexión con el nivel anterior"]')?.getBoundingClientRect().toJSON(),
-  })), null, 2));
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await keyboard(page.getByRole("button", { name: "Volver desde Tema T035", exact: true }));
-  await expect(folder).toBeVisible(); await expect(phase).toHaveAttribute("data-phase", "idle");
-  await writeFile(info.outputPath("motion-settling.json"), JSON.stringify(await page.evaluate(() =>
-    document.getAnimations().filter(a => a.playState === "running").map(a => ({
-      target: (a.effect as KeyframeEffect | null)?.target instanceof Element
-        ? ((a.effect as KeyframeEffect).target as Element).outerHTML.slice(0, 300) : null,
-      name: "animationName" in a ? a.animationName : "transitionProperty" in a ? a.transitionProperty : null,
-      timing: a.effect?.getComputedTiming(),
-    }))), null, 2));
-  await expect.poll(() => page.evaluate(() => document.getAnimations().filter(a => a.playState === "running").length), { timeout: 2000 }).toBe(0);
-  const motion = await page.evaluate(() => ({ reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches,
-    runningAnimations: document.getAnimations().filter(a => a.playState === "running").length }));
-  expect(motion).toEqual({ reducedMotion: true, runningAnimations: 0 });
-  await writeFile(info.outputPath("reduced-motion.json"), JSON.stringify(motion, null, 2));
 });

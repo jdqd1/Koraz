@@ -1,5 +1,4 @@
 import { expect, test, type Page } from "@playwright/test";
-import { writeFile } from "node:fs/promises";
 const api = "http://127.0.0.1:41035";
 async function actor(page: Page, token: string) {
   await page.context().addCookies([{ name: "t035", value: token, domain: "127.0.0.1", path: "/" }]);
@@ -112,7 +111,7 @@ test("F09 V1 and V2 show the active unit on the initial route screen", async ({ 
 test("F06 V1 retains unit, activity, guide section and resource tab without duplicating work", async ({ page }, info) => {
   await actor(page, `f06-${info.project.name}`);
   const slug = "simulacion-f06", route = `/aprendizaje/rutas/${slug}`;
-  const origin = "/aprendizaje/mapa";
+  const origin = "/aprendizaje";
   const { activePath } = await (await page.request.get(api + "/v1/guided-learning/home")).json();
   const v2Home = await (await page.request.get(api + "/v2/guided-learning/home")).json();
   expect(activePath.pathHref).toBe(route);
@@ -206,16 +205,10 @@ test("F06 V1 retains unit, activity, guide section and resource tab without dupl
   await expect(page.locator('a[href*="evil.test"]')).toHaveCount(0);
 });
 
-test("F06 map summary opens V2 detail and retains context through study and authorized resources", async ({ page }, info) => {
+test("F06 catalog opens V2 detail and retains context through study and authorized resources", async ({ page }, info) => {
   const token = info.project.name === "mobile" ? "student-38" : "student-37";
   await actor(page, token);
-  const ready = await (await page.request.get(api + "/__test/ready")).json();
-  await page.request.post(api + `/__test/map/${token}`, { data: {} });
-  await page.goto(`/aprendizaje/mapa?node=${ready.fixtures.small.pathId}&item=${ready.fixtures.small.pathId}&unit=unit&detail=1`);
-  const panel = page.getByRole("complementary", { name: "Detalle de práctica por objetivos" });
-  await expect(panel.getByRole("link", { name: "Abrir ruta", exact: true })).toBeVisible();
-  await expect(panel.getByRole("tab")).toHaveCount(0);
-  await panel.getByRole("link", { name: "Abrir ruta", exact: true }).click();
+  await page.goto("/aprendizaje/rutas/t035-small?leccion=unit&returnTo=%2Faprendizaje");
   await expect(page).toHaveURL(/leccion=unit/);
   await expect(page.locator("#leccion-unit")).toBeVisible();
   await page.getByRole("button", { name: "Comenzar", exact: true }).click();
@@ -243,111 +236,47 @@ test("F06 map summary opens V2 detail and retains context through study and auth
   expect(await (await page.request.get(api + "/__test/counts")).json()).toEqual(before);
   await page.getByRole("link", { name: "Volver a los recursos de la unidad" }).click();
   await page.getByRole("link", { name: "Volver a mis rutas", exact: true }).click();
-  await expect(panel).toBeVisible();
-  await page.screenshot({ path: info.outputPath("mapa-retorno-v2.png"), fullPage: true });
+  await expect(page.getByRole("heading", { name: "Mis rutas" })).toBeVisible();
+  await page.screenshot({ path: info.outputPath("catalogo-retorno-v2.png"), fullPage: true });
 });
 
-test("F06 shows map cards while their measurements are pending", async ({ page }, info) => {
-  const token = `f06-${info.project.name}`;
-  await actor(page, token);
-  await page.addInitScript(() => {
-    const NativeResizeObserver = window.ResizeObserver;
-    window.ResizeObserver = class extends NativeResizeObserver {
-      observe(target: Element, options?: ResizeObserverOptions) {
-        if (!target.classList.contains("react-flow__node")) super.observe(target, options);
-      }
-    };
-  });
-  const ready = await (await page.request.get(api + "/__test/ready")).json();
-  const pathId = ready.fixtures.navigation.pathId;
-  expect((await page.request.post(`${api}/__test/map/${token}`, { data: {} })).ok()).toBe(true);
-  await page.goto(`/aprendizaje/mapa?node=${pathId}&item=${pathId}`);
-  const lesson = page.getByRole("button", { name: "Abrir Lectura y comprobación", exact: true });
-  await expect(lesson).toBeVisible({ timeout: 10_000 });
-  await lesson.click();
-  await expect(page.getByRole("complementary", { name: "Lección Lectura y comprobación" })).toBeVisible();
-});
+test("lista las rutas publicadas y guarda tarjetas propias y de la guía por separado", async ({ page, isMobile }) => {
+  await actor(page, isMobile ? "student-30" : "student-29");
+  await page.goto("/aprendizaje");
+  await expect(page.getByRole("main")).toHaveCSS("border-radius", "0px");
+  const search = page.getByRole("searchbox", { name: "Buscar por ruta o tema" });
+  await search.fill("pequena");
+  await page.getByRole("link", { name: "Abrir ruta Ruta T035 pequeña" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Ruta T035 pequeña" })).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("link", { name: "Volver a mis rutas" }).click();
+  await expect(page.getByRole("heading", { name: "Mis rutas" })).toBeVisible();
 
-test("F06 H19 records map nodes after activity return, resizing and reload", async ({ page }, info) => {
-  const token = `f06-${info.project.name}`;
-  await actor(page, token);
-  const traceUrl = `${api}/__test/trace/${token}`;
-  await page.request.post(traceUrl, { data: {} });
-  const ready = await (await page.request.get(api + "/__test/ready")).json(), pathId = ready.fixtures.navigation.pathId;
-  await page.request.post(api + `/__test/map/f06-${info.project.name}`, { data: {} });
-  await page.goto(`/aprendizaje/mapa?node=${pathId}&item=${pathId}`);
-  await page.getByRole("button", { name: "Vista de mapa", exact: true }).click();
-  const canvas = page.getByRole("region", { name: /Mapa del nivel/ });
-  await canvas.evaluate(element => { element.scrollTop = 0; });
-  const firstLesson = page.getByRole("button", { name: "Abrir Lectura y comprobación", exact: true });
-  await expect(firstLesson).toBeVisible();
-  const readMountedNodes = () => page.locator(".react-flow__node").evaluateAll(nodes => nodes.map(node => node.getAttribute("data-id")));
-  const beforeReturn = await readMountedNodes();
-  await firstLesson.click();
-  const detail = page.getByRole("complementary", { name: "Lección Lectura y comprobación" });
-  await detail.getByRole("link", { name: "Abrir ruta", exact: true }).click();
-  const activities = page.getByRole("tabpanel", { name: "Actividades", exact: true });
-  const reading = activities.locator("[id^='actividad-']").filter({ hasText: "Leer la tabla" });
-  await expect(reading).toBeVisible();
-  const savedResult = reading.getByRole("link", { name: "Consultar resultado", exact: true });
-  const startReading = reading.getByRole("button", { name: /Lectura con seguimiento/ });
-  await (await savedResult.isVisible() ? savedResult : startReading).click();
-  await expect(page).toHaveURL(/\/aprendizaje\/sesiones\//);
-  await page.getByRole("link", { name: "Volver a la unidad", exact: true }).first().click();
-  await page.getByRole("link", { name: "Volver a mis rutas", exact: true }).click();
-  await expect(detail).toBeVisible();
-  await detail.getByRole("button", { name: "Cerrar lección" }).click();
-  await page.getByRole("button", { name: "Vista de mapa", exact: true }).click();
-  const scrollTopBeforeReset = await canvas.evaluate(element => {
-    const previous = element.scrollTop;
-    element.scrollTop = 0;
-    return previous;
-  });
-  try {
-    await expect(firstLesson).toBeVisible({ timeout: 10_000 });
-  } catch (error) {
-    const frame = await canvas.evaluate(element => ({
-      scrollTop: element.scrollTop,
-      width: element.clientWidth,
-      height: element.clientHeight,
-      scrollHeight: element.scrollHeight,
-      transform: element.querySelector<HTMLElement>(".react-flow__viewport")?.style.transform,
-      nodes: [...element.querySelectorAll<HTMLElement>(".react-flow__node")].map(node => ({
-        id: node.dataset.id,
-        visibility: getComputedStyle(node).visibility,
-        transform: node.style.transform,
-      })),
-    }));
-    await info.attach("h19-frame-after-close.json", {
-      body: JSON.stringify({ scrollTopBeforeReset, beforeReturn, ...frame }, null, 2),
-      contentType: "application/json",
-    });
-    throw error;
-  }
-  const afterReturn = await readMountedNodes();
-  expect(afterReturn).toContain(beforeReturn[0]);
-  const snapshots = [];
-  for (const width of [390, 1440, 320, 430]) {
-    await page.setViewportSize({ width, height: 820 });
-    await page.getByRole("button", { name: "Vista de lista", exact: true }).click();
-    await page.getByRole("button", { name: "Vista de mapa", exact: true }).click();
-    await canvas.evaluate(element => { element.scrollTop = 0; });
-    await expect(page.getByRole("button", { name: "Abrir Lectura y comprobación", exact: true })).toBeVisible();
-    const first = await readMountedNodes();
-    await canvas.evaluate(element => { element.scrollTop = element.scrollHeight; });
-    await expect(page.getByRole("button", { name: "Abrir Contenido 28", exact: true })).toBeVisible();
-    const last = await readMountedNodes();
-    snapshots.push({ requested: { node: pathId, item: pathId }, unitCount: 30, width, first, last, measures: await canvas.evaluate(element => ({ width: element.clientWidth, height: element.clientHeight, scrollTop: element.scrollTop, scrollHeight: element.scrollHeight })) });
-    await canvas.evaluate(element => { element.scrollTop = 0; });
-    await expect(page.getByRole("button", { name: "Abrir Lectura y comprobación", exact: true })).toBeVisible();
-  }
+  if (isMobile) await page.getByRole("button", { name: "Materiales" }).click();
+  await page.getByRole("link", { name: "Flashcards", exact: true }).click();
+  await page.getByRole("button", { name: "Nueva tarjeta" }).click();
+  await page.getByLabel("Frente", { exact: true }).fill("¿Cuál es la primera letra?");
+  await page.getByLabel("Reverso", { exact: true }).fill("La A");
+  await page.getByRole("button", { name: "Guardar tarjeta" }).click();
+  await page.getByRole("button", { name: "Estudiar ahora" }).click();
+  await expect(page.getByText("La A", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Mostrar respuesta" }).click();
+  await expect(page.getByText("La A", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: /La recordé/ }).click();
+  await page.getByRole("button", { name: "Ver mis mazos" }).click();
+  await expect(page.getByText("Estás al día")).toBeVisible();
+
+  await page.goto("/contenido/guia-f06");
+  if (isMobile) await page.getByLabel("Abrir recursos de estudio").click();
+  await page.getByRole("button", { name: /^Flashcards/ }).click();
+  await page.getByRole("button", { name: "Añadir a mis flashcards" }).click();
+  await expect(page.getByRole("button", { name: "Añadida" })).toBeDisabled();
   await page.reload();
-  await page.getByRole("button", { name: "Vista de mapa", exact: true }).click();
-  await canvas.evaluate(element => { element.scrollTop = 0; });
-  await expect(page.getByRole("button", { name: "Abrir Lectura y comprobación", exact: true })).toBeVisible();
-  const trace: { method: string; path: string; status: number; durationMs: number; bytes: number }[] = await (await page.request.get(traceUrl)).json();
-  const evidence = info.outputPath("h19-map-snapshots.json");
-  await writeFile(evidence, JSON.stringify({ beforeReturn, afterReturn, snapshots, trace: trace.filter(item => item.path.startsWith("/v1/guided-learning/map")) }, null, 2));
-  await info.attach("h19-map-snapshots", { path: evidence, contentType: "application/json" });
+  if (isMobile) await page.getByLabel("Abrir recursos de estudio").click();
+  await page.getByRole("button", { name: /^Flashcards/ }).click();
+  await expect(page.getByRole("button", { name: "Añadida" })).toBeDisabled();
+  await page.goto("/flashcards");
+  await expect(page.getByText("1 tarjeta pendiente")).toBeVisible();
+  await expect(page.getByText("Lectura estructurada F06")).toBeVisible();
+  await expect(page.getByText("Mis tarjetas")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
 });
-

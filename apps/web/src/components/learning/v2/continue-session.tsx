@@ -16,7 +16,7 @@ export function ContinueSession({ automatic = false, state, returnTo, preferredO
   const [launcher] = useState(() => createV2Launcher());
   const lock = useRef(false);
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
-  const returnHref = safeLearningReturnHref(returnTo) ?? "/aprendizaje/mapa";
+  const returnHref = safeLearningReturnHref(returnTo) ?? "/aprendizaje";
   const preferred = state?.nextAction.kind !== "resume" && state?.maintenance?.activities.find(item => item.objectiveKey === preferredObjectiveKey);
   const target = preferred ? { kind: "activity" as const, key: preferred.key } : state ? actionTarget(state.nextAction) : null;
   const canContinue = hasNextActivity(state) || (preferred && state?.availability !== "maintenance");

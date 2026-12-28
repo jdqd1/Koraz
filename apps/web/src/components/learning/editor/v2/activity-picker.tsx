@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { Dialog } from "radix-ui";
 import { BookOpen, CheckCircle, TextT, ChatText, ArrowsLeftRight, Image, ListNumbers, Stethoscope, X } from "@phosphor-icons/react";
 import { activityTypesV2, type ActivityPresetV2 } from "./activity-model";
-import { activityModesV2, modeLabelsV2, activityCatalogV2, activityExampleV2, activityPresetGroupsV2 } from "./activity-catalog";
+import { activityGroupLabelV2, activityModesV2, modeLabelsV2, activityCatalogV2, activityExampleV2, activityPresetGroupsV2 } from "./activity-catalog";
 import { ActivityStudentPreviewV2 } from "./activity-student-preview";
 import { FieldV2 } from "./sources-fields";
 import type { RoutePackage } from "@cediah/contracts";
@@ -39,7 +39,7 @@ export function ActivityPickerV2({ pkg, disabled, open, onOpenChange, onCreate, 
       <div className={local.pickerBody}>
         <nav className={local.pickerTypes} aria-label={presets ? "Tipos de pregunta" : "Tipos de actividad"}>{activityPresetGroupsV2.filter(group => group.presets.some(value => !presets || presets.includes(value))).map(group => <div key={group.label}><h3>{group.label}</h3>{group.presets.filter(value => !presets || presets.includes(value)).map(value => {
           const Icon = activityIconsV2[value];
-          return <button type="button" key={value} aria-pressed={primary === value} onClick={() => { setPreset(value); setExampleIndex(0); }}><Icon size={20} aria-hidden /><span>{activityTypesV2[value]}</span></button>;
+          return <button type="button" key={value} aria-pressed={primary === value} onClick={() => { setPreset(value); setExampleIndex(0); }}><Icon size={20} aria-hidden /><span>{presets ? activityTypesV2[value] : activityGroupLabelV2(value)}</span></button>;
         })}</div>)}</nav>
         <div className={local.pickerPreview} key={primary}>
           {modes.length > 1 && <select className={local.pickerMode} aria-label="Modalidad" value={preset} onChange={event => {

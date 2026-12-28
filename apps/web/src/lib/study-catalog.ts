@@ -25,7 +25,7 @@ export function summarizeContentItem(item: ContentItem): StudyCatalogItem {
     const hasQuestions = item.content.quiz.questions.length > 0;
     return {
       ...common,
-      hasFlashcards: hasQuestions,
+      hasFlashcards: Boolean(item.content.cards?.length),
       hasQuiz: hasQuestions,
     };
   }

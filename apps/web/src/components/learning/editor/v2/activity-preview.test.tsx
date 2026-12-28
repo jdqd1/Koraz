@@ -14,7 +14,8 @@ describe("activity examples and student preview", () => {
   const main = activityPresetGroupsV2.flatMap(group => group.presets);
   const presets = main.flatMap(kind => activityModesV2[kind] ?? [kind]);
   it("explains all available presets and declares their creation count", () => {
-    expect(main).toHaveLength(8);
+    expect(main).toHaveLength(7);
+    expect(activityModesV2.short_answer).toEqual(["short_answer", "constructed_response", "card"]);
     expect(new Set(presets).size).toBe(presets.length);
     expect(new Set(presets)).toEqual(new Set(Object.keys(activityTypesV2)));
     for (const preset of presets) {

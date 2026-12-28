@@ -36,6 +36,6 @@ export async function createImageHarness(options: { now?: () => Date; studyImage
   const app=Fastify();
   const provider=createGuidedV2HttpProvider(database,{assetStorage,now:options.now});
   await registerGuidedV2Routes(app,{flags:{enabled:true,newEnrollments:true},identityProvider:identity,provider});
-  app.get('/v1/auth/me',async()=>({features:{guidedLearning:true,guidedLearningMap:false},roles:['student'],user:{id:v2Id(1),email:'t030@example.test',name:'Alumno T030'}}));
+  app.get('/v1/auth/me',async()=>({features:{guidedLearning:true},roles:['student'],user:{id:v2Id(1),email:'t030@example.test',name:'Alumno T030'}}));
   return {pg,database,app,service,provider,definition,signed,async close(){await app.close();await database.destroy();await pg.close();}};
 }

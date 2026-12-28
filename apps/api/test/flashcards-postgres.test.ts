@@ -1,0 +1,96 @@
+import { randomUUID } from "node:crypto";
+import Fastify from "fastify";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { FlashcardCollectionSchema, nextReview } from "@cediah/contracts";
+import { registerFlashcards } from "../src/flashcards.js";
+import { createGuidedV2Postgres } from "./helpers/guided-v2-postgres.js";
+
+it("graduates from one day to sixteen and resets after a miss", () => {
+  expect([0,1,2,3,4,5].map(box => nextReview(box, "remembered").minutes / 1440)).toEqual([1,2,4,8,16,16]);
+  expect(nextReview(5, "again")).toEqual({ box: 1, minutes: 10 });
+});
+
+describe.skipIf(process.env.KORAZ_TEST_DATABASE !== "true")("personal collection", () => {
+  const owner = randomUUID(), guest = randomUUID(), sourceId = randomUUID(), cardId = randomUUID();
+  const app = Fastify();
+  let db: Awaited<ReturnType<typeof createGuidedV2Postgres>>;
+  let paid = false;
+  const call = (payload?: object, actor: string = owner) => app.inject({
+    method: payload ? "POST" : "GET", url: "/v1/me/flashcards", payload, headers: { actor },
+  });
+  const list = async (actor?: string) => FlashcardCollectionSchema.parse((await call(undefined, actor)).json()).cards;
+
+  beforeAll(async () => {
+    db = await createGuidedV2Postgres();
+    registerFlashcards(app, db.pool, async req => String(req.headers.actor) || 401, async () => paid);
+    await db.pool.query("insert into auth_users(id,email,name) values ($1,'study@example.test','A'), ($2,'beta@example.test','B')", [owner, guest]);
+  }, 120_000);
+  afterAll(async () => { await app.close(); await db?.close(); });
+
+  it("limits collection access to the backend role", async () => {
+    const result = await db.pool.query(`select rolname, has_table_privilege(rolname, 'study_flashcards', 'select') as readable,
+      has_table_privilege(rolname, 'study_flashcards', 'insert,update,delete') as writable
+      from pg_roles where rolname in ('cediah_runtime','anon','authenticated') order by rolname`);
+    expect(result.rows).toEqual([
+      { rolname: "anon", readable: false, writable: false },
+      { rolname: "authenticated", readable: false, writable: false },
+      { rolname: "cediah_runtime", readable: true, writable: true },
+    ]);
+  });
+
+  it("isolates accounts and rejects early, duplicate or stale reviews", async () => {
+    const id = randomUUID(), input = { action: "create", id, front: "Concepto", back: "Explicación", deck: "Personal" };
+    expect((await call(undefined, "")).statusCode).toBe(401);
+    expect((await call({ ...input, userId: guest })).statusCode).toBe(400);
+    expect((await call({ ...input, front: " " })).statusCode).toBe(400);
+    expect((await call(input)).statusCode).toBe(200);
+    expect(await list(guest)).toEqual([]);
+    expect((await call({ action: "remove", id, version: 1 }, guest)).statusCode).toBe(409);
+    const grade = { action: "review", id, version: 1, revision: 1, recall: "remembered" };
+    const results = await Promise.all([call(grade), call(grade)]);
+    expect(results.map(r => r.statusCode).sort()).toEqual([200, 409]);
+    expect((await call({ ...grade, version: 2 })).statusCode).toBe(409);
+    expect(await list()).toMatchObject([{ id, version: 2, box: 1 }]);
+    expect((await call({ ...input, action: "edit", version: 2, back: "Otra" })).statusCode).toBe(200);
+    expect(await list()).toMatchObject([{ back: "Otra", version: 3, box: 0 }]);
+    expect((await call({ action: "remove", id, version: 3 })).statusCode).toBe(200);
+    expect(await list()).toEqual([]);
+  });
+
+  it("imports only explicit cards, deduplicates and rechecks publication, payment and revision", async () => {
+    const cards = [{ id: cardId, front: "Frente", back: "Reverso", memoryVersion: 1 },
+      { id: randomUUID(), front: "Dos", back: "Segunda", memoryVersion: 1 }];
+    await db.pool.query(`insert into content_items(id,kind,slug,title,summary,topic,content,author_user_id,status,catalog_visibility,published_at,published_by,requires_subscription)
+      values($1,'guide','mi-guia','Mi guía','Resumen','Tema',$2,$3,'published','catalog',now(),$3,true)`,
+    [sourceId, { cards, quiz: { questions: [{ prompt: "No mostrar" }] } }, owner]);
+    const add = { action: "add", sourceId };
+    expect((await call(add)).statusCode).toBe(404);
+    paid = true;
+    expect((await call({ ...add, cardId })).json()).toEqual({ affected: 1 });
+    expect((await call(add)).json()).toEqual({ affected: 1 });
+    expect((await call(add)).json()).toEqual({ affected: 0 });
+    const rows = await list();
+    expect(rows).toHaveLength(2);
+    const bySource = (id: string, actor: string = owner) => app.inject({
+      method: "GET", url: "/v1/me/flashcards?sourceId=" + id, headers: { actor },
+    });
+    expect((await bySource(sourceId)).json().cards).toEqual(rows);
+    expect((await bySource(sourceId, guest)).json().cards).toEqual([]);
+    expect((await bySource(randomUUID())).json().cards).toEqual([]);
+    expect((await bySource("bad-id")).statusCode).toBe(400);
+    const row = rows.find(c => c.sourceCardId === cardId)!;
+    expect(row).toMatchObject({ deck: "Mi guía", front: "Frente", back: "Reverso" });
+    const grade = { action: "review", id: row.id, version: 1, revision: 1, recall: "again" };
+    expect((await call(grade)).statusCode).toBe(200);
+    expect((await call({ action: "edit", version: 2, id: row.id, front: "x", back: "y", deck: "test" })).statusCode).toBe(409);
+    paid = false;
+    expect(await list()).toEqual([]);
+    paid = true;
+    await db.pool.query("update content_items set content=$2 where id=$1", [sourceId, { cards: [{ ...cards[0], memoryVersion: 2, back: "Nueva" }] }]);
+    expect(await list()).toMatchObject([{ box: 0, revision: 2, back: "Nueva" }]);
+    expect((await call({ ...grade, version: 2 })).statusCode).toBe(409);
+    await db.pool.query("update content_items set catalog_visibility='guided_only' where id=$1", [sourceId]);
+    expect(await list()).toEqual([]);
+    expect((await call(add)).statusCode).toBe(404);
+  });
+});

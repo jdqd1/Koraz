@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LearningLocation } from "./route-detail-layout";
 import type { LearningHome } from "@cediah/contracts";
 import { ReviewLauncher } from "./review-launcher";
 import { stateMatches, type V2Card, type V2Path, type V2State } from "./v2/model";
@@ -28,8 +29,7 @@ export function ReviewCenter({ home, routes, unavailable, minutes }: {
 }) {
   const openReview = home?.tasks.find(task => task.kind === "resume" && task.key.startsWith("review-session:"));
   return <main className={`learning-main ${styles.screen}`}>
-    <Link href="/aprendizaje">Volver a mi aprendizaje</Link>
-    <header><h1>Repasos pendientes</h1><p>Elige un bloque y vuelve aquí al terminar. Las preguntas y tarjetas se cuentan por ítem; las rutas por objetivos, por objetivo.</p></header>
+    <LearningLocation href="/flashcards" label="Volver a Flashcards" title="Repasos pendientes" />
     <section className={styles.block} aria-label="Preguntas y tarjetas">
       <h2>Preguntas y tarjetas</h2>
       {home ? <>

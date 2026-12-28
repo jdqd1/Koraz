@@ -66,17 +66,6 @@ function draftFromRow(row: ContentRow) {
   });
 }
 
-function questionBack(question: {
-  correctOptionIndex: number;
-  explanation?: string;
-  options: string[];
-}) {
-  const answer = question.options[question.correctOptionIndex] ?? "";
-  return question.explanation?.trim()
-    ? `${answer}\n\n${question.explanation.trim()}`
-    : answer;
-}
-
 function adapterContent(row: ContentRow, projection: LearningProjection): unknown {
   const draft = draftFromRow(row);
   if (projection === "guide") {
@@ -92,20 +81,8 @@ function adapterContent(row: ContentRow, projection: LearningProjection): unknow
     }
     return null;
   }
-  if (draft.kind === "flashcards") return { cards: draft.content.cards };
-  if (draft.kind === "guide" || draft.kind === "quiz") {
-    const questions = draft.kind === "quiz"
-      ? draft.content.questions
-      : draft.content.quiz.questions;
-    return {
-      cards: questions.map((question) => ({
-        back: questionBack(question),
-        front: question.prompt,
-        id: question.id,
-        itemKind: "question" as const,
-        memoryVersion: question.memoryVersion ?? 1,
-      })),
-    };
+  if (draft.kind === "flashcards" || draft.kind === "guide") {
+    return draft.content.cards?.length ? { cards: draft.content.cards } : null;
   }
   return null;
 }

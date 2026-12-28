@@ -1,5 +1,3 @@
-import { safeMapReturnHref } from "@/components/learning/map/map-route";
-
 export type LearningRouteContext = {
   unit?: string;
   objective?: string;
@@ -16,7 +14,7 @@ export function learningAnchor(context: LearningRouteContext) {
 export function safeLearningOrigin(value: string | null | undefined): string | null {
   if (typeof value !== "string") return null;
   if (["/aprendizaje?tab=rutas", "/aprendizaje?tab=hoy", "/aprendizaje?tab=progreso"].includes(value)) return "/aprendizaje";
-  return safeMapReturnHref(value) ?? (value && ["/aprendizaje", "/aprendizaje/repaso", "/dashboard"].includes(value) ? value : null);
+  return ["/aprendizaje", "/aprendizaje/repaso", "/dashboard"].includes(value) ? value : null;
 }
 export function learningRouteHref(slug: string, context: LearningRouteContext = {}) {
   const query = new URLSearchParams();
@@ -69,5 +67,5 @@ export function learningSessionHref(attemptId: string, returnTo?: string | null)
   return `/aprendizaje/sesiones/${encodeURIComponent(attemptId)}${safe ? `?${new URLSearchParams({ returnTo: safe })}` : ""}`;
 }
 export function learningReturnLabel(href: string) {
-  return href.startsWith("/aprendizaje/rutas/") ? "Volver a la unidad" : href.startsWith("/aprendizaje/mapa") ? "Volver a mis rutas" : href === "/aprendizaje/repaso" ? "Volver al repaso" : "Volver al aprendizaje";
+  return href.startsWith("/aprendizaje/rutas/") ? "Volver a la unidad" : href === "/aprendizaje" ? "Volver a mis rutas" : href === "/aprendizaje/repaso" ? "Volver al repaso" : "Volver al aprendizaje";
 }

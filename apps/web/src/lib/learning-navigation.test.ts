@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { learningRouteHref, learningSessionHref, resolveLearningContext, safeLearningReturnHref } from "./learning-navigation";
-import { buildMapHref } from "@/components/learning/map/map-route";
 
 describe("learning navigation context", () => {
-  it("round trips a selected unit, objective, activity, tab and map origin", () => {
-    const origin = buildMapHref({ nodeId: "77000000-0000-4000-8000-000000000001", entryId: null, unitStableKey: "unit" }, true);
+  it("round trips a selected unit, objective, activity, tab and catalog origin", () => {
+    const origin = "/aprendizaje";
     const href = learningRouteHref("route", { unit: "unit", objective: "objective", activity: "activity", tab: "resources", origin });
     expect(safeLearningReturnHref(href)).toBe(href);
     const session = new URL(learningSessionHref("attempt", href), "https://local.test");

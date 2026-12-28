@@ -479,6 +479,13 @@ async function publicationIssues(transaction: Tx, route: V2BoundRouteDefinition,
         rightsStatus: asset.rightsStatus, available: true }] : [];
     }),
   });
+  if (!catalog.length && !await v2ContentAvailable(transaction, route.pathVersionId, {
+    pathVersionId: route.pathVersionId, definition: route.definition,
+  })) {
+    catalog.push(importIssue("SOURCE_UNRESOLVED", "/bindings",
+      "La ruta tiene recursos que los estudiantes no pueden abrir.",
+      "Publica el tema y los materiales vinculados en el catálogo o cambia los vínculos."));
+  }
   return [...bound.issues, ...catalog];
 }
 

@@ -39,7 +39,7 @@ export async function seedLearningNavigation(db: Awaited<ReturnType<typeof creat
     values($1,'topic','tema-f06','Simulación F06','Navegación','Simulación',$2,$3,'published',$3,now())`, [topicId, { introduction: "Simulación", objectives: ["Ordenar letras"], regions: [] }, editorId]);
   await db.pool.query(`insert into content_items(id,kind,slug,title,summary,topic,content,author_user_id,status,published_by,published_at)
     values($1,'guide','guia-f06','Lectura estructurada F06','Navegación','Simulación',$2,$3,'published',$3,now())`, [guideId, { document,
-    sections: [{ heading: "Tabla de letras", body: "Letra | Orden\nA | Primera\nA precede a B" }, { heading: "Segunda lectura", body: "La letra B sigue a A." }], quiz: { questions }, keyPoints: [], regions: [] }, editorId]);
+    sections: [{ heading: "Tabla de letras", body: "Letra | Orden\nA | Primera\nA precede a B" }, { heading: "Segunda lectura", body: "La letra B sigue a A." }], quiz: { questions }, cards: [{ id: randomUUID(), front: "¿Qué letra sigue a la A?", back: "La letra B.", memoryVersion: 1 }], keyPoints: [], regions: [] }, editorId]);
   const definition = LearningPathCreateRequestSchema.parse({ slug: "simulacion-f06", title: "Simulación de navegación F06", summary: "Material sintético para verificar el recorrido", coverKey: "heart", topicContentId: topicId,
     definition: { policyVersion: "guided-v1", evidenceLevel: "standard", releaseNotes: "Simulación", units: [
       { stableKey: "lectura", title: "Lectura y comprobación", pedagogyVersion: 1, objectives: [{ id: objectiveId, title: "Reconocer la primera letra", importance: 2 }],
