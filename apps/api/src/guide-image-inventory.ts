@@ -11,6 +11,7 @@ export async function imageReferences(pool: Pool) {
     from content_items c cross join lateral
       jsonb_path_query(c.content, '$.document.** ? (@.type == "image").attrs.src') i(src)
     where c.kind = 'guide' and i.src #>> '{}' like '/api/guide-images/%'
+    union all select id, 'Banco de preguntas', image from bank_questions where image is not null
   `);
   return rows;
 }

@@ -392,8 +392,10 @@ export async function buildApp(
         : null;
     },
     published: (src) => pool ? publishedImage(pool, src, paymentRequired) : Promise.resolve(false),
-    subscriberImage: async (src, request) => !!pool && paymentRequired &&
-      await canReadPaid(request) && publishedImage(pool, src),
+    subscriberImage: async (src, request) => !!pool && (
+      (!!(await pool.query("select 1 from bank_questions where not archived and image=$1 limit 1", [src])).rowCount &&
+        typeof await studyOwner(request) === "string") || paymentRequired &&
+      await canReadPaid(request) && publishedImage(pool, src)),
   });
 
   await registerContentTopicEditorRoutes(app, {
@@ -474,7 +476,8 @@ export async function buildApp(
     return result.kind === "authenticated" ? result.user.id : result.kind === "unauthorized" ? 401 : 503;
   }
   registerFlashcards(app, pool, studyOwner, canReadPaid);
-  registerQuestionBank(app, pool, studyOwner, canReadPaid);
+  registerQuestionBank(app, pool, studyOwner, canReadPaid, async request =>
+    (await resolveAdministratorUser(toIdentityRequest(request.headers), identityProvider, roleManagementProvider)).kind === "authenticated", database);
   registerBilling(app, pool, async request => {
     const result = await resolveRequestUser(toIdentityRequest(request.headers), identityProvider);
     return result.kind === "authenticated" ? result.user : null;

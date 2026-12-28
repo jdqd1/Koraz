@@ -68,7 +68,8 @@ export function PersistentAppShell({ children, guidedLearningEnabled = false, vi
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const kind = searchParams.get("tipo");
-  const activeKey = pathname.startsWith("/panel/administracion") ? "roles"
+  const activeKey = pathname.startsWith("/panel/banco-de-preguntas") ? "bank-admin"
+    : pathname.startsWith("/panel/administracion") ? "roles"
     : pathname.startsWith("/panel/rutas") ? "learning-editor"
     : pathname.startsWith("/panel") ? "editor"
       : pathname.startsWith("/banco-de-preguntas") ? "bank"
@@ -226,7 +227,7 @@ function ShellChrome({
 }: AppShellProps) {
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [adminOpen, setAdminOpen] = useState(["editor", "learning-editor", "roles"].includes(activeKey));
+  const [adminOpen, setAdminOpen] = useState(["editor", "learning-editor", "roles", "bank-admin"].includes(activeKey));
   const [isDesktopSidebar, setIsDesktopSidebar] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -285,7 +286,8 @@ function ShellChrome({
       ? [{ key: "editor", label: "Publicar contenido", href: "/panel/contenido", icon: PencilSimpleLine }]
       : []),
     ...(showRoleManagement
-      ? [{ key: "roles", label: "Roles", href: "/panel/administracion/roles", icon: ShieldCheck }]
+      ? [{ key: "bank-admin", label: "Banco de preguntas", href: "/panel/banco-de-preguntas", icon: ClipboardText },
+         { key: "roles", label: "Roles", href: "/panel/administracion/roles", icon: ShieldCheck }]
       : []),
   ];
 
@@ -580,6 +582,7 @@ function ShellChrome({
                         </span>
                       </div>
                       {showContentManagement && <Link href="/panel/contenido" prefetch={prefetch} onClick={() => setProfileOpen(false)}>Administrar contenido</Link>}
+                      {showRoleManagement && <Link href="/panel/banco-de-preguntas" prefetch={prefetch} onClick={() => setProfileOpen(false)}>Administrar banco de preguntas</Link>}
                       {showRoleManagement && <Link href="/panel/administracion/roles" prefetch={prefetch} onClick={() => setProfileOpen(false)}>Administrar roles</Link>}
                       <Link href="/dashboard/suscripcion" prefetch={false} onClick={() => setProfileOpen(false)}>Mi suscripción</Link>
                       <Link href="/dashboard/seguridad" prefetch={prefetch} onClick={() => setProfileOpen(false)}>Seguridad de la cuenta</Link>

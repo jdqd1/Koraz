@@ -2,50 +2,77 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ArrowRight, CaretRight, CheckCircle, Exam, ListChecks, MagnifyingGlass, Shuffle, Target } from "@phosphor-icons/react";
-import { BankStatsSchema, QuestionBankSchema, type QuestionBank } from "@cediah/contracts";
+import { ArrowLeft, ArrowRight, CaretRight, MagnifyingGlass, Shuffle } from "@phosphor-icons/react";
+import {
+  BankExamSchema,
+  BankFeedbackSchema,
+  BankResultSchema,
+  type BankExam,
+  QuestionBankSchema,
+  type QuestionBank,
+} from "@cediah/contracts";
 import { drawExam, groupBank, type Entry } from "@/lib/question-bank";
 import { useBodyScrollLock } from "@/lib/use-body-scroll-lock";
 import { GuideQuizModal } from "./guide-quiz-modal";
+import { BankDashboard } from "./question-bank-dashboard";
 import styles from "./question-bank.module.css";
 
 type Selection = Map<string, Entry>;
 
-function GroupRow({ name, entries, selected, toggle, children, expanded = false }: {
-  name: string; entries: Selection; selected: Selection;
+function GroupRow({
+  name,
+  entries,
+  selected,
+  toggle,
+  children,
+  expanded = false,
+}: {
+  name: string;
+  entries: Selection;
+  selected: Selection;
   toggle: (entries: Selection, checked: boolean) => void;
-  children?: () => ReactNode; expanded?: boolean;
+  children?: () => ReactNode;
+  expanded?: boolean;
 }) {
   const [open, setOpen] = useState(expanded);
   let count = 0;
   for (const key of entries.keys()) if (selected.has(key)) count++;
   const partial = count > 0 && count < entries.size;
-  return <>
-    <div className={styles.row}>
-      <label>
-        <input type="checkbox" aria-label={name} checked={count === entries.size}
-          ref={node => { if (node) node.indeterminate = partial; }}
-          onChange={event => toggle(entries, event.target.checked)} />
-        {name}
-      </label>
-      <span>{partial ? count + " / " : ""}{entries.size}</span>
-      {children && <button aria-expanded={open} aria-label={name} onClick={() => setOpen(!open)}>
-        <CaretRight size={17} weight="bold" />
-      </button>}
-    </div>
-    {open && children && <div className={styles.nested}>{children()}</div>}
-  </>;
+  return (
+    <>
+      <div className={styles.row}>
+        <label>
+          <input
+            type="checkbox"
+            aria-label={name}
+            checked={count === entries.size}
+            ref={(node) => {
+              if (node) node.indeterminate = partial;
+            }}
+            onChange={(event) => toggle(entries, event.target.checked)}
+          />
+          {name}
+        </label>
+        <span>
+          {partial ? count + " / " : ""}
+          {entries.size}
+        </span>
+        {children && (
+          <button aria-expanded={open} aria-label={name} onClick={() => setOpen(!open)}>
+            <CaretRight size={17} weight="bold" />
+          </button>
+        )}
+      </div>
+      {open && children && <div className={styles.nested}>{children()}</div>}
+    </>
+  );
 }
 
 export function QuestionBankScreen() {
   const [bank, setBank] = useState<QuestionBank>();
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
-  const [query, setQuery] = useState("");
-  const [selected, setSelected] = useState<Selection>(new Map());
-  const [limit, setLimit] = useState("");
-  const [exam, setExam] = useState<{ id: string; entries: Entry[] }>();
-  useBodyScrollLock(!!exam);
+  const [creating, setCreating] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
     async function load() {
@@ -54,97 +81,311 @@ export function QuestionBankScreen() {
       const data = QuestionBankSchema.parse(await response.json());
       if (!controller.signal.aborted) setBank(data);
     }
-    load().catch(() => { if (!controller.signal.aborted) setFailed(true); });
+    load().catch(() => {
+      if (!controller.signal.aborted) setFailed(true);
+    });
     return () => controller.abort();
   }, [retry]);
 
-  const { matches, subjects } = useMemo(() => groupBank(bank?.guides ?? [], query), [bank, query]);
+  if (failed)
+    return (
+      <p role="alert">
+        No pudimos cargar el banco.{" "}
+        <button
+          onClick={() => {
+            setFailed(false);
+            setRetry(retry + 1);
+          }}
+        >
+          Reintentar
+        </button>
+      </p>
+    );
+  if (!bank) return <p role="status">Cargando banco…</p>;
+  return (
+    <div className={styles.bank}>
+      {creating ? (
+        <Creator
+          bank={bank}
+          leave={() => setCreating(false)}
+          refresh={() => {
+            setCreating(false);
+            setBank(undefined);
+            setRetry((n) => n + 1);
+          }}
+        />
+      ) : (
+        <BankDashboard history={bank.history} create={() => setCreating(true)} />
+      )}
+    </div>
+  );
+}
+
+async function send(body: object) {
+  const response = await fetch("/api/question-bank", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(20000),
+  }).catch(() => null);
+  if (!response?.ok)
+    throw new Error(
+      response?.status === 409
+        ? "El examen cambió o caducó. Actualiza el banco."
+        : "No se pudo guardar. Vuelve a intentarlo.",
+    );
+  return response.json();
+}
+
+function Creator({ bank, leave, refresh }: { bank: QuestionBank; leave: () => void; refresh: () => void }) {
+  const [query, setQuery] = useState("");
+  const [chosen, setChosen] = useState<Selection>(new Map());
+  const [limit, setLimit] = useState("");
+  const [title, setTitle] = useState("");
+  const [mode, setMode] = useState<"study" | "exam">("exam");
+  const [adaptive, setAdaptive] = useState(false);
+  const [states, setStates] = useState<string[]>([]);
+  const [all, setAll] = useState(false);
+  const [marked, setMarked] = useState(false);
+  const [images, setImages] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [exam, setExam] = useState<BankExam>();
+  const [saved, setSaved] = useState(false);
+  const [marks, setMarks] = useState(
+    () => new Set(bank.guides.flatMap((g) => g.questions.filter((q) => q.marked).map((q) => q.key))),
+  );
+  useBodyScrollLock(!!exam);
+  const guides = useMemo(
+    () =>
+      bank.guides.map((g) => ({
+        ...g,
+        questions: g.questions.filter(
+          (q) =>
+            (!marked || marks.has(q.key)) &&
+            (!images || q.hasImage) &&
+            (!states.length ||
+              (states.includes("Sin responder") && q.last === null) ||
+              (states.includes("Incorrectas") && (all ? q.incorrect : q.last === false)) ||
+              (states.includes("Correctas") && (all ? q.correct : q.last === true))),
+        ),
+      })),
+    [bank, marked, marks, images, states, all],
+  );
+  const { matches, subjects } = useMemo(() => groupBank(guides, query), [guides, query]);
+  const eligible = useMemo(() => groupBank(guides, "").matches, [guides]);
+  const selected = new Map([...chosen].filter(([key]) => eligible.has(key)));
   const searching = !!query.trim();
   function toggle(entries: Selection, checked: boolean) {
-    const next = new Map(selected);
+    const next = new Map(chosen);
     for (const [key, entry] of entries) {
       if (checked) next.set(key, entry);
       else next.delete(key);
     }
-    setSelected(next);
-    if (Number(limit) > next.size) setLimit("");
+    setChosen(next);
   }
   const size = limit ? Number(limit) : selected.size;
   const valid = Number.isInteger(size) && size > 0 && size <= selected.size;
-  function start() {
-    if (valid) setExam({ id: crypto.randomUUID(), entries: drawExam(selected, size) });
+  const name = title.trim() || "Examen " + (bank.history.length + 1);
+  async function start() {
+    if ((!exam && !valid) || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const keys = exam?.questions.map((q) => q.key) ?? drawExam(selected, size, adaptive).map((q) => q.key);
+      setExam(BankExamSchema.parse(await send({ action: "start", title: name, mode, keys })));
+    } catch {
+      setError("No se pudo iniciar. Reintenta o actualiza el banco.");
+    } finally {
+      setBusy(false);
+    }
   }
-
-  async function save(indices: number[]) {
-    if (!exam) return;
-    const answers = Object.fromEntries(exam.entries.map((entry, i) => [entry.key, indices[i]]));
-    const response = await fetch("/api/question-bank", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: exam.id, answers }),
-      signal: AbortSignal.timeout(20000),
-    }).catch(() => null);
-    if (!response?.ok) throw new Error(response?.status === 409
-      ? "Una pregunta cambió o dejó de estar disponible. Actualiza la página para crear otro examen."
-      : "No pudimos guardar el resultado. Tus respuestas siguen aquí.");
-    const result = BankStatsSchema.safeParse(await response.json().catch(() => null));
-    if (!result.success) throw new Error("No pudimos confirmar el resultado. Vuelve a intentarlo.");
-    const stats = result.data;
-    setBank(current => current && { ...current, stats });
-  }
-
-  const stats = bank?.stats;
-  return <div className={styles.bank}>
-    <h1>Banco de preguntas</h1>
-    {failed ? <p role="alert">No pudimos cargar el banco. <button onClick={() => {
-      setFailed(false); setRetry(retry + 1);
-    }}>Reintentar</button></p> : !stats ? <p role="status">Cargando preguntas…</p> : <>
-      <dl className={styles.stats} aria-label="Historial de exámenes terminados">
-        <div><dt><Exam />Exámenes</dt><dd>{stats.exams}</dd></div>
-        <div><dt><ListChecks />Respuestas</dt><dd>{stats.answered}</dd></div>
-        <div><dt><CheckCircle />Correctas</dt><dd>{stats.correct}</dd></div>
-        <div><dt><Target />Acierto</dt><dd>{stats.answered ? Math.round(stats.correct * 100 / stats.answered) + "%" : "—"}</dd></div>
-      </dl>
-      {!bank.guides.length ? <p role="status">Todavía no tienes preguntas disponibles en las guías.</p> : <>
-        <div className={styles.heading}>
-          <h2>Nuevo examen</h2>
-          {selected.size > 0 && <button onClick={() => toggle(selected, false)}>Limpiar selección</button>}
+  return (
+    <>
+      <div className={styles.heading}>
+        <button disabled={busy} aria-label="Volver al banco" onClick={leave}>
+          <ArrowLeft size={21} />
+        </button>
+        <h1>Nuevo examen</h1>
+        <button
+          disabled={busy}
+          onClick={() => {
+            setQuery("");
+            setChosen(new Map());
+            setLimit("");
+            setTitle("");
+            setMode("exam");
+            setStates([]);
+            setAll(false);
+            setAdaptive(false);
+            setImages(false);
+            setMarked(false);
+            setError("");
+          }}
+        >
+          Restablecer
+        </button>
+      </div>
+      <div className={styles.layout} inert={busy}>
+        <div>
+          <section className={styles.list} aria-label="Selección de preguntas">
+            <label className={styles.search}>
+              <MagnifyingGlass size={20} />
+              <input
+                type="search"
+                aria-label="Buscar en el banco"
+                placeholder="Buscar materia, tema o guía"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+              />
+            </label>
+            {!matches.size ? (
+              <p role="status">No hay coincidencias. Prueba con otro término.</p>
+            ) : (
+              <div key={String(searching)}>
+                <GroupRow
+                  name={searching ? "Todos los resultados" : "Todas las preguntas"}
+                  entries={matches}
+                  selected={selected}
+                  toggle={toggle}
+                />
+                {subjects.map((subject) => (
+                  <GroupRow key={subject.name} {...subject} expanded={searching} selected={selected} toggle={toggle}>
+                    {() =>
+                      subject.topics.map((topic) => (
+                        <GroupRow key={topic.name} {...topic} selected={selected} toggle={toggle} />
+                      ))
+                    }
+                  </GroupRow>
+                ))}
+              </div>
+            )}
+          </section>
         </div>
-        <section className={styles.list} aria-label="Selección de preguntas">
-          <label className={styles.search}>
-            <MagnifyingGlass size={20} />
-            <input type="search" aria-label="Buscar en el banco" placeholder="Buscar materia, tema o pregunta" value={query}
-              onChange={event => setQuery(event.target.value)} />
+        <section className={styles.form}>
+          <label>
+            Nombre
+            <input maxLength={100} value={title} placeholder={name} onChange={(e) => setTitle(e.target.value)} />
           </label>
-          {!matches.size ? <p role="status">No hay coincidencias. Prueba con otro término.</p> :
-            <div key={String(searching)}>
-              <GroupRow name={searching ? "Todos los resultados" : "Todas las preguntas"} entries={matches} selected={selected} toggle={toggle} />
-              {subjects.map(subject => <GroupRow key={subject.name} {...subject} expanded={searching} selected={selected} toggle={toggle}>
-                {() => subject.topics.map(topic => <GroupRow key={topic.name} {...topic} expanded={searching} selected={selected} toggle={toggle}>
-                  {() => Array.from(topic.entries.values(), entry => <label className={styles.prompt} key={entry.key}>
-                    <input type="checkbox" checked={selected.has(entry.key)}
-                      onChange={event => toggle(new Map([[entry.key, entry]]), event.target.checked)} />
-                    {entry.question.prompt}
-                  </label>)}
-                </GroupRow>)}
-              </GroupRow>)}
-            </div>}
-        </section>
-        <div className={styles.footer}>
-          <div>
-            <strong aria-live="polite">{selected.size === 1 ? "1 seleccionada" : selected.size + " seleccionadas"}</strong>
-            <span><Shuffle size={17} /> Orden aleatorio</span>
+          <div className={styles.segment}>
+            <button aria-pressed={mode === "study"} onClick={() => setMode("study")}>
+              Estudio
+            </button>
+            <button aria-pressed={mode === "exam"} onClick={() => setMode("exam")}>
+              Examen
+            </button>
           </div>
-          <label>Preguntas
-            <input type="number" placeholder="Todas" min={1} max={selected.size || 1} disabled={!selected.size}
-              value={limit} onChange={event => setLimit(event.target.value)} />
+          <small>{mode === "exam" ? "Resultado al terminar." : "Corrección después de cada respuesta."}</small>
+          <strong>Estado de las preguntas</strong>
+          {["Sin responder", "Incorrectas", "Correctas"].map((state) => (
+            <label key={state}>
+              <input
+                type="checkbox"
+                checked={states.includes(state)}
+                onChange={(e) => setStates(e.target.checked ? [...states, state] : states.filter((x) => x !== state))}
+              />
+              {state}
+            </label>
+          ))}
+          {states.some((x) => x !== "Sin responder") && (
+            <select
+              aria-label="Intentos"
+              value={all ? "all" : "last"}
+              onChange={(e) => setAll(e.target.value === "all")}
+            >
+              <option value="last">Último intento</option>
+              <option value="all">Cualquier intento</option>
+            </select>
+          )}
+          <label>
+            <input type="checkbox" checked={adaptive} onChange={(e) => setAdaptive(e.target.checked)} />
+            Selección adaptativa
           </label>
-          <button disabled={!valid} onClick={start}>Iniciar examen <ArrowRight size={19} weight="bold" /></button>
-          {!!selected.size && !valid && <span role="alert">Elige entre 1 y {selected.size} preguntas.</span>}
+          {adaptive && <small>Primero los errores recientes, luego las nuevas.</small>}
+          <details>
+            <summary>Más filtros{marked || images ? " · activos" : ""}</summary>
+            <label>
+              <input type="checkbox" checked={marked} onChange={(e) => setMarked(e.target.checked)} />
+              Solo marcadas
+            </label>
+            <label>
+              <input type="checkbox" checked={images} onChange={(e) => setImages(e.target.checked)} />
+              Solo con imagen
+            </label>
+          </details>
+        </section>
+      </div>
+      <div className={styles.footer}>
+        <div>
+          <strong aria-live="polite">
+            {selected.size === 1 ? "1 seleccionada" : selected.size + " seleccionadas"}
+          </strong>
+          <span>
+            <Shuffle size={17} />
+            {adaptive ? "Adaptativo" : "Orden aleatorio"}
+          </span>
         </div>
-      </>}
-    </>}
-    {exam && createPortal(<GuideQuizModal key={exam.id} title="Examen" returnLabel="Volver al banco"
-      questions={exam.entries.map(entry => entry.question)} exam={{ save, restart: start }}
-      onClose={() => setExam(undefined)} />, document.body)}
-  </div>;
+        <label>
+          Preguntas
+          <input
+            type="number"
+            placeholder="Todas"
+            min={1}
+            max={selected.size || 1}
+            disabled={!selected.size}
+            value={limit}
+            onChange={(event) => setLimit(event.target.value)}
+          />
+        </label>
+        <button disabled={!valid || busy} onClick={start}>
+          {busy ? "Preparando…" : "Iniciar examen"} <ArrowRight size={19} weight="bold" />
+        </button>
+        {error && <span role="alert">{error}</span>}
+        {!!selected.size && !valid && <span role="alert">Elige entre 1 y {selected.size} preguntas.</span>}
+      </div>
+
+      {exam &&
+        createPortal(
+          <GuideQuizModal
+            key={exam.id}
+            title={name}
+            returnLabel="Volver al banco"
+            questions={exam.questions}
+            exam={{
+              restart: start,
+              busy,
+              error,
+              marked: exam.questions.map((q) => marks.has(q.key)),
+              mark: async (i) => {
+                const key = exam.questions[i]!.key;
+                await send({ action: "mark", id: exam.id, key, marked: !marks.has(key) });
+                const next = new Set(marks);
+                if (marks.has(key)) next.delete(key);
+                else next.add(key);
+                setMarks(next);
+              },
+              check:
+                mode === "study"
+                  ? async (i, answer) =>
+                      BankFeedbackSchema.parse(
+                        await send({ action: "check", id: exam.id, key: exam.questions[i]!.key, answer }),
+                      )
+                  : undefined,
+              save: async (answers) => {
+                const result = BankResultSchema.parse(await send({ action: "finish", id: exam.id, answers }));
+                setSaved(true);
+                return result.correct;
+              },
+            }}
+            onClose={() => {
+              if (!busy) {
+                if (saved) refresh();
+                else setExam(undefined);
+              }
+            }}
+          />,
+          document.body,
+        )}
+    </>
+  );
 }

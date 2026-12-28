@@ -1,6 +1,7 @@
 "use client";
 
-import { ArrowCounterClockwise, ArrowRight, BookOpen, CheckCircle, Lightbulb, Trophy, X } from "@phosphor-icons/react";
+import Image from "next/image";
+import { BookmarkSimple, ArrowCounterClockwise, ArrowRight, BookOpen, CheckCircle, Lightbulb, Trophy, X } from "@phosphor-icons/react";
 import { hasDuplicateOptionText, type ContentItem } from "@cediah/contracts";
 import { useEffect, useRef, useState } from "react";
 import { useDialogFocus } from "@/lib/use-dialog-focus";
@@ -16,14 +17,20 @@ export function GuideQuizModal({
   title,
 }: {
   exam?: {
-    save: (answers: number[]) => Promise<void>;
+    save: (answers: number[]) => Promise<number>;
+    check?: (index: number, answer: number) => Promise<{ correctOptionIndex:number; explanation:string }>;
+    marked: boolean[];
+    mark: (index:number) => Promise<void>;
     restart: () => void;
+    busy:boolean;
+    error:string;
   };
   onClose: () => void;
-  questions: QuizQuestion[];
+  questions: (Pick<QuizQuestion,"prompt" | "options"> & Partial<Pick<QuizQuestion,"correctOptionIndex" | "explanation">> & {image?:string})[];
   returnLabel?: string;
   title: string;
 }) {
+  const [solution,setSolution] = useState<{correctOptionIndex:number; explanation:string}>();
   const answers = useRef<number[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -45,7 +52,16 @@ export function GuideQuizModal({
   }, [dialogRef, finished, questionIndex, submitted]);
 
   if (!question) return null;
-  const correctOptionIndex = question.correctOptionIndex;
+  const correctOptionIndex = solution?.correctOptionIndex ?? question.correctOptionIndex;
+  const explanation = solution?.explanation ?? question.explanation;
+  const reveal = !exam || !!exam.check;
+  async function run(action: () => Promise<void>) {
+    setSaving(true);
+    setError("");
+    try { await action(); }
+    catch (e) { setError(e instanceof Error ? e.message : "Vuelve a intentarlo."); }
+    finally { setSaving(false); }
+  }
 
   function restart() {
     setFinished(false);
@@ -56,11 +72,21 @@ export function GuideQuizModal({
   }
 
   function selectAnswer(optionIndex: number) {
-    if (submitted) return;
+    if (saving || (submitted && reveal)) return;
     if (exam) answers.current[questionIndex] = optionIndex;
     setSelectedOption(optionIndex);
-    setSubmitted(true);
-    if (optionIndex === correctOptionIndex) setScore((current) => current + 1);
+    const check = exam?.check;
+    if (check) {
+      void run(async () => {
+        const result = await check(questionIndex,optionIndex);
+        setSolution(result);
+        if (result.correctOptionIndex === optionIndex) setScore(n => n+1);
+        setSubmitted(true);
+      });
+    } else {
+      setSubmitted(true);
+      if (optionIndex === correctOptionIndex) setScore(n => n+1);
+    }
   }
 
   async function continueQuiz() {
@@ -70,7 +96,7 @@ export function GuideQuizModal({
         setSaving(true);
         setError("");
         try {
-          await exam.save(answers.current);
+          setScore(await exam.save(answers.current));
         } catch (e) {
           setError(e instanceof Error ? e.message : "No se pudo guardar el resultado.");
           return;
@@ -81,6 +107,8 @@ export function GuideQuizModal({
       setFinished(true);
       return;
     }
+    setSolution(undefined);
+    setError("");
     setQuestionIndex((current) => current + 1);
     setSelectedOption(null);
     setSubmitted(false);
@@ -124,20 +152,23 @@ export function GuideQuizModal({
             <div className="guide-study-progress" data-tone={progress.tone}>
               <span>Pregunta {questionIndex + 1} de {questions.length}</span>
               <progress aria-label="Preguntas completadas" max={questions.length} value={progress.value} />
-              <strong>{score} {score === 1 ? "acierto" : "aciertos"}</strong>
+              {exam ? <button type="button" disabled={saving} aria-pressed={exam.marked[questionIndex]} aria-label="Marcar pregunta"
+                onClick={() => run(() => exam.mark(questionIndex))}><BookmarkSimple size={23} weight={exam.marked[questionIndex] ? "fill" : "regular"} /></button>
+                : <strong>{score} {score === 1 ? "acierto" : "aciertos"}</strong>}
             </div>
             <div className="guide-quiz-question">
+              {question.image && <Image unoptimized width={640} height={400} src={question.image} referrerPolicy="no-referrer" alt="Imagen de la pregunta" style={{maxWidth:"100%", height:"auto", maxHeight:"35vh",objectFit:"contain"}} />}
               <h3 className="guide-quiz-prompt" ref={target} tabIndex={-1}>{question.prompt}</h3>
               <div className="guide-quiz-options" role="group" aria-label="Opciones de respuesta">
                 {question.options.map((option, optionIndex) => {
                   const isSelected = selectedOption === optionIndex;
-                  const isCorrect = submitted && optionIndex === correctOptionIndex;
-                  const isIncorrect = submitted && isSelected && !isCorrect;
+                  const isCorrect = submitted && reveal && optionIndex === correctOptionIndex;
+                  const isIncorrect = submitted && reveal && isSelected && !isCorrect;
                   return (
                     <button
                       aria-pressed={isSelected}
                       className={`${isSelected ? "is-selected" : ""}${isCorrect ? " is-correct" : ""}${isIncorrect ? " is-incorrect" : ""}`.trim()}
-                      disabled={submitted}
+                      disabled={saving || (submitted && reveal)}
                       key={`${option}-${optionIndex}`}
                       type="button"
                       onClick={() => selectAnswer(optionIndex)}
@@ -150,22 +181,22 @@ export function GuideQuizModal({
                   );
                 })}
               </div>
-              {submitted && (
+              {error && <p role="alert">{error}</p>}
+              {submitted && reveal && (
                 <div ref={feedback} tabIndex={-1} className={`guide-quiz-feedback${selectedOption === correctOptionIndex ? " is-correct" : " is-incorrect"}`} role="status">
                   {selectedOption === correctOptionIndex
                     ? <CheckCircle aria-hidden="true" size={20} weight="fill" />
                     : <X aria-hidden="true" size={20} weight="bold" />}
                   <div>
                     <strong>{selectedOption === correctOptionIndex ? "Respuesta correcta" : "Respuesta incorrecta"}</strong>
-                    {selectedOption !== correctOptionIndex && <p>La respuesta correcta es {question.options[correctOptionIndex]}.</p>}
-                    {question.explanation && <p>{question.explanation}</p>}
+                    {correctOptionIndex !== undefined && selectedOption !== correctOptionIndex && <p>La respuesta correcta es {question.options[correctOptionIndex]}.</p>}
+                    {explanation && <p>{explanation}</p>}
                   </div>
                 </div>
               )}
             </div>
             {submitted && (
               <footer className="guide-study-modal-actions">
-                {error && <p role="alert">{error}</p>}
                 <button className="is-primary" type="button" disabled={saving} onClick={continueQuiz}>
                   {saving ? "Guardando…" : error ? "Reintentar" : questionIndex === questions.length - 1 ? "Ver resultado" : "Siguiente"}
                   <ArrowRight aria-hidden="true" size={17} />
@@ -185,7 +216,8 @@ export function GuideQuizModal({
             <strong>{score} de {questions.length} respuestas correctas</strong>
             <p>{exam ? "Resultado guardado en el banco de preguntas." : "Práctica libre. El resultado se borra al cerrar y no cambia tu ruta."}</p>
             <div>
-              <button type="button" onClick={exam?.restart ?? restart}><ArrowCounterClockwise aria-hidden="true" size={17} /> Repetir</button>
+              {exam?.error && <p role="alert">{exam.error}</p>}
+              <button type="button" disabled={exam?.busy} onClick={exam?.restart ?? restart}><ArrowCounterClockwise aria-hidden="true" size={17} /> Repetir</button>
               <button className="is-primary" type="button" onClick={onClose}>{returnLabel}</button>
             </div>
           </div>
