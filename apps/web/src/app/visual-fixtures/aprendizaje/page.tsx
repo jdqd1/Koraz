@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { heldLearningOptionIds } from "@cediah/contracts";
 import type { ContentItem, RichTextDocument, Subject } from "@cediah/contracts";
+import { QuestionBankScreen } from "@/components/question-bank";
 import { AppShell } from "@/components/app-shell";
 import { routeDesignFixture } from "@/components/learning/v2/route-design-fixture";
 import { DashboardScreen } from "@/components/dashboard-screen";
@@ -137,6 +138,7 @@ export default async function LearningVisualFixturePage({ searchParams }: {
   if (process.env.NODE_ENV !== "development") notFound();
 
   const requested = (await searchParams).estado ?? "today";
+  if (requested === "question-bank") return <AppShell activeKey="bank" mainClassName="study-main" headerTitle="Banco de preguntas"><QuestionBankScreen /></AppShell>;
   const mode = supportedModes.has(requested) ? requested : "today";
   if (mode.startsWith("dashboard")) {
     const mixed = mode === "dashboard-mixed" ? routeDesignFixture() : null;

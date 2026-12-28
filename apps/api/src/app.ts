@@ -50,6 +50,7 @@ import {
 import { type ApiEnvironment, readEnvironment } from "./config.js";
 import { type AuthService, createBetterAuthService } from "./auth.js";
 import { getContentCapabilities } from "./content-authorization.js";
+import { registerQuestionBank } from "./question-bank.js";
 import { registerFlashcards } from "./flashcards.js";
 import { registerContentTopicEditorRoutes } from "./content-topic-editor-routes.js";
 import { createPostgresDatabase, createPostgresPool } from "./db/database.js";
@@ -468,10 +469,12 @@ export async function buildApp(
     if (!items.some(item => item.requiresSubscription) || await canReadPaid(request)) return items;
     return items.filter(item => !item.requiresSubscription);
   }
-  registerFlashcards(app, pool, async request => {
+  async function studyOwner(request: FastifyRequest): Promise<string | 401 | 503> {
     const result = await resolveRequestUser(toIdentityRequest(request.headers), identityProvider);
     return result.kind === "authenticated" ? result.user.id : result.kind === "unauthorized" ? 401 : 503;
-  }, canReadPaid);
+  }
+  registerFlashcards(app, pool, studyOwner, canReadPaid);
+  registerQuestionBank(app, pool, studyOwner, canReadPaid);
   registerBilling(app, pool, async request => {
     const result = await resolveRequestUser(toIdentityRequest(request.headers), identityProvider);
     return result.kind === "authenticated" ? result.user : null;

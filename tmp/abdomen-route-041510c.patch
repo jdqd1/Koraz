@@ -1,0 +1,575 @@
+diff --git a/apps/api/src/guided-learning/v2/source-sections.ts b/apps/api/src/guided-learning/v2/source-sections.ts
+index 92e7fd9..acb7d5c 100644
+--- a/apps/api/src/guided-learning/v2/source-sections.ts
++++ b/apps/api/src/guided-learning/v2/source-sections.ts
+@@ -1,3 +1,4 @@
++import { createHash } from "node:crypto";
+ import { V2EditorSourceSectionsSchema } from "@cediah/contracts";
+ import type { DatabaseClient } from "../../db/database.js";
+ import { guideAdapter, type GuidePayload } from "../adapters/guide.js";
+@@ -41,6 +42,37 @@ export function guideSectionsV2(content: GuidePayload) {
+ 
+ const legacySnapshot = z.strictObject({ title: z.string().min(1).max(500), text: z.string().max(3_000_000), originalDocumentSha256: z.string().regex(/^[a-fA-F0-9]{64}$/) });
+ const canonicalSnapshot = z.object({ title: z.string().min(1).max(500), projection: z.literal("guide"), sourceContentId: z.uuid(), content: z.unknown() });
++// Archiving and restoring increment content_items.version even if the guide did not change.
++// Keep the pinned revision only when its original payload can still be verified.
++export function matchesGuideRevisionV2(revision: {
++  source_version: number; payload_json: unknown; payload_hash: string;
++}, guide: { id: string; version: number; title: string; content: unknown }) {
++  if (hashLearningSnapshot(revision.payload_json) !== revision.payload_hash) return false;
++  if (revision.source_version === guide.version) return true;
++  if (revision.source_version > guide.version) return false;
++
++  let current: GuidePayload;
++  try { current = guideAdapter.parse(guide.content); }
++  catch { return false; }
++  const legacy = legacySnapshot.safeParse(revision.payload_json);
++  if (legacy.success) {
++    // Legacy imports stored the original Markdown in a single section. The editor
++    // trims its trailing newline. Never accept an excerpt or a partial match.
++    const { text, originalDocumentSha256 } = legacy.data;
++    const section = current.sections[0];
++    if (current.document || current.sections.length !== 1 || !section?.body) return false;
++    return createHash("sha256").update(text).digest("hex") === originalDocumentSha256.toLowerCase()
++      && (text === section.body || text === section.body + "\n")
++      && (!text.startsWith("# ") || text.split("\n", 1)[0] === "# " + section.heading);
++  }
++  // Only substitute the earlier version counter. The guide ID, title, rich text
++  // and every section must reproduce the exact reviewed snapshot.
++  return hashLearningSnapshot({
++    projection: "guide", sourceContentId: guide.id, sourceVersion: revision.source_version,
++    title: guide.title, content: current,
++  }) === revision.payload_hash;
++}
++
+ export function guideSnapshotSectionsV2(payload: unknown, sourceContentId: string) {
+   // Early v2 imports pinned a text snapshot. Its checksum and access are checked by the same reader.
+   const legacy = legacySnapshot.safeParse(payload);
+diff --git a/apps/api/src/providers/postgres-guided-learning-v2.ts b/apps/api/src/providers/postgres-guided-learning-v2.ts
+index 1493956..9a0ebaa 100644
+--- a/apps/api/src/providers/postgres-guided-learning-v2.ts
++++ b/apps/api/src/providers/postgres-guided-learning-v2.ts
+@@ -1,5 +1,5 @@
+ import { randomUUID } from "node:crypto";
+-import { readEditorSourceSectionsV2 } from "../guided-learning/v2/source-sections.js";
++import { matchesGuideRevisionV2, readEditorSourceSectionsV2 } from "../guided-learning/v2/source-sections.js";
+ import { learningEventTime } from "../guided-learning/time-zone.js";
+ import type { S3ObjectStorage } from "./s3-object-storage.js";
+ import { academicResources, referenceKey } from "../guided-learning/v2/concepts.js";
+@@ -304,6 +304,7 @@ async function validateImportCatalog(
+   transaction: Tx, definition: RoutePackage, bindings: GuidedV2Bindings,
+   actorUserId: string, canEditAll: boolean,
+   assetStorage?: GuidedV2AssetStorage,
++  requirePublished = false,
+ ): Promise<RouteValidationIssue[]> {
+   const blockers: RouteValidationIssue[] = [];
+   const references = definition.concepts?.flatMap(item => item.resources) ?? [];
+@@ -318,7 +319,12 @@ async function validateImportCatalog(
+   if (!topic || topic.kind !== "topic" || (topic.status !== "published" && topic.author_user_id !== actorUserId && !canEditAll)) blockers.push(
+     importIssue("SOURCE_UNRESOLVED", "/bindings/topicContentId", "El tema no está disponible para este editor.", "Selecciona un tema autorizado del catálogo."),
+   );
++  else if (requirePublished && (topic.status !== "published" || topic.catalog_visibility !== "catalog")) blockers.push(
++    importIssue("SOURCE_UNRESOLVED", "/bindings/topicContentId", "El tema no está disponible para estudiantes.",
++      "Publica el tema en el catálogo antes de publicar la ruta."),
++  );
+   const sourceBindings = new Map(bindings.sources.map((item) => [item.key, item]));
++  const checkedSources = new Set<string>();
+   for (const [index, source] of definition.sources.entries()) {
+     const binding = sourceBindings.get(source.key);
+     if (!binding && source.kind === "reference" && source.url && source.verification === "verified") continue;
+@@ -326,6 +332,11 @@ async function validateImportCatalog(
+       blockers.push(importIssue("SOURCE_UNRESOLVED", `/sources/${index}`, `Falta vincular la fuente ${source.key} a una revisión de guía.`, "Selecciona una guía y revisión explícitas."));
+       continue;
+     }
++    // A single pinned guide can supply many excerpts. Check each distinct
++    // binding and declared digest once, without skipping any per-excerpt checks.
++    const identity = [binding.sourceContentId, binding.resourceRevisionId, source.documentSha256].join(":");
++    if (checkedSources.has(identity)) continue;
++    checkedSources.add(identity);
+     await v2LockCatalog(transaction, "source", binding.resourceRevisionId);
+     const revision = await transaction.selectFrom("learning_resource_revisions")
+       .innerJoin("learning_resources", "learning_resources.id", "learning_resource_revisions.resource_id")
+@@ -335,7 +346,9 @@ async function validateImportCatalog(
+         "learning_resource_revisions.source_version", "learning_resources.projection",
+         "learning_resources.retired_at", "learning_resources.source_content_id",
+         "content_items.kind", "content_items.status", "content_items.author_user_id",
+-        "content_items.version", "content_items.catalog_visibility",
++        "content_items.version", "content_items.catalog_visibility", "content_items.title",
++        sql<JsonValue>`case when learning_resource_revisions.source_version <> content_items.version
++          then content_items.content end`.as("current_content"),
+       ]).where("learning_resource_revisions.id", "=", binding.resourceRevisionId).executeTakeFirst();
+     if (!revision || revision.source_content_id !== binding.sourceContentId || revision.projection !== "guide"
+       || revision.retired_at || revision.kind !== "guide"
+@@ -344,9 +357,19 @@ async function validateImportCatalog(
+       blockers.push(importIssue("SOURCE_UNRESOLVED", `/sources/${index}`, `La guía ${source.key} no coincide con el binding o no es accesible.`, "Elige la guía y revisión autorizadas por ID."));
+       continue;
+     }
+-    if (revision.source_version !== revision.version || hashLearningSnapshot(revision.payload_json) !== revision.payload_hash
+-      || revision.payload_hash.toLowerCase() !== source.documentSha256.toLowerCase()) blockers.push(
+-      importIssue("SOURCE_CHANGED", `/sources/${index}/documentSha256`, `El hash de la guía ${source.key} no coincide con la revisión vigente.`, "Actualiza el paquete desde la revisión actual y repite el dry-run."),
++    if (requirePublished && (revision.status !== "published" || revision.catalog_visibility !== "catalog")) {
++      const archived = revision.status === "archived";
++      blockers.push(importIssue("SOURCE_UNRESOLVED", `/sources/${index}/binding`,
++        archived ? `La guía «${revision.title}» está archivada.` : `La guía «${revision.title}» no está disponible para estudiantes.`,
++        archived ? "Desarchiva la guía en Publicar contenido y vuelve a comprobar la ruta."
++          : "Publica la guía en el catálogo y vuelve a comprobar la ruta."));
++      continue;
++    }
++    if (revision.payload_hash.toLowerCase() !== source.documentSha256.toLowerCase()
++      || !matchesGuideRevisionV2(revision, { id: binding.sourceContentId, version: revision.version,
++        title: revision.title, content: revision.current_content })) blockers.push(
++      importIssue("SOURCE_CHANGED", `/sources/${index}/documentSha256`, `La guía «${revision.title}» no coincide con la versión vinculada.`,
++        "Comprueba los fragmentos y vincula la versión actual de la guía antes de solicitar otra revisión."),
+     );
+   }
+   for (const [index, asset] of definition.assets.entries()) {
+@@ -368,6 +391,11 @@ async function validateImportCatalog(
+       blockers.push(importIssue("ASSET_REQUIRED", `/assets/${index}`, `El asset ${asset.key} no está disponible para este editor.`, "Selecciona un asset accesible y listo."));
+       continue;
+     }
++    if (requirePublished && (row.content_status !== "published" || row.catalog_visibility !== "catalog")) {
++      blockers.push(importIssue("ASSET_REQUIRED", `/assets/${index}/binding`,
++        "El archivo no está disponible para estudiantes.", "Publica en el catálogo el material que contiene este archivo."));
++      continue;
++    }
+     const ownFile = row.owner_user_id === actorUserId;
+     const declaredReuse = ["licensed", "public_domain"].includes(asset.rightsStatus);
+     // A declaration is pinned to the editorial package; publication still requires its human review.
+@@ -459,7 +487,7 @@ async function boundDefinition(transaction: Tx, path: Path, version: Version): P
+ }
+ 
+ async function publicationIssues(transaction: Tx, route: V2BoundRouteDefinition, actorUserId: string, canEditAll: boolean, canPublish: boolean, assetStorage?: GuidedV2AssetStorage) {
+-  const catalog = await validateImportCatalog(transaction, route.definition, route.bindings, actorUserId, canEditAll, assetStorage);
++  const catalog = await validateImportCatalog(transaction, route.definition, route.bindings, actorUserId, canEditAll, assetStorage, true);
+   const bound = validateBoundRoutePackage(route.definition, route.bindings, {
+     actorCanPublish: canPublish,
+     topicAvailable: !catalog.some((issue) => issue.path === "/bindings/topicContentId"),
+@@ -486,7 +514,7 @@ async function publicationIssues(transaction: Tx, route: V2BoundRouteDefinition,
+       "La ruta tiene recursos que los estudiantes no pueden abrir.",
+       "Publica el tema y los materiales vinculados en el catálogo o cambia los vínculos."));
+   }
+-  return [...bound.issues, ...catalog];
++  return [...catalog, ...bound.issues.filter(issue => !catalog.some(item => item.code === issue.code && item.path === issue.path))];
+ }
+ 
+ 
+@@ -606,12 +634,23 @@ export function createPostgresGuidedLearningV2Provider(database: DatabaseClient,
+         .select(["learning_resources.source_content_id", "learning_resource_revisions.id", "learning_resource_revisions.source_version", "learning_resource_revisions.revision_number", "learning_resource_revisions.payload_hash", "learning_resource_revisions.payload_json"])
+         .where("learning_resources.source_content_id", "in", visible.map((item) => item.id)).where("learning_resources.projection", "=", "guide").where("learning_resources.retired_at", "is", null)
+         .orderBy("learning_resource_revisions.revision_number", "desc").orderBy("learning_resource_revisions.id").execute() : [];
++      // Fetch full guide content only for candidates that may have been restored.
++      const stale = visible.filter(item => {
++        const latest = revisions.find(entry => entry.source_content_id === item.id);
++        return latest && latest.source_version < item.version;
++      });
++      const restored = stale.length ? await database.selectFrom("content_items")
++        .select(["id", "version", "content"]).where("id", "in", stale.map(item => item.id))
++        .where("status", "=", "published").where("catalog_visibility", "=", "catalog").execute() : [];
+       const topics = await database.selectFrom("content_items").select(["id", "title"]).where("kind", "=", "topic").where("status", "!=", "archived")
+         .where((eb) => eb.or([eb("status", "=", "published"), eb("author_user_id", "=", input.actorUserId), ...(input.canEditAll ? [eb.val(true)] : [])]))
+         .where((eb) => eb.or([eb("catalog_visibility", "=", "catalog"), eb("author_user_id", "=", input.actorUserId), ...(input.canEditAll ? [eb.val(true)] : [])]))
+         .orderBy("title").orderBy("id").limit(500).execute();
+       return V2EditorSourceCatalogSchema.parse({ topics, items: visible.map((item) => {
+-        const revision = revisions.find((entry) => entry.source_content_id === item.id && entry.source_version === item.version && hashLearningSnapshot(entry.payload_json) === entry.payload_hash);
++        const current = restored.find(row => row.id === item.id && row.version === item.version);
++        const revision = revisions.find(entry => entry.source_content_id === item.id
++          && (entry.source_version === item.version || current)
++          && matchesGuideRevisionV2(entry, { ...item, content: current?.content }));
+         return { sourceContentId: item.id, title: item.title, sourceVersion: item.version, revision: revision ? { resourceRevisionId: revision.id, revisionNumber: revision.revision_number, documentSha256: revision.payload_hash } : null };
+       }), nextCursor: rows.length > input.limit ? visible[visible.length - 1]!.id : null });
+     },
+@@ -1053,7 +1092,7 @@ export function createPostgresGuidedLearningV2Provider(database: DatabaseClient,
+           const route = await boundDefinition(transaction, path, version);
+           if (input.status === "in_review" || input.status === "approved") {
+             const issues = [...validateRoutePackage(route.definition).issues,
+-              ...await validateImportCatalog(transaction, route.definition, route.bindings, input.actorUserId, input.canEditAll, options.assetStorage)];
++              ...await validateImportCatalog(transaction, route.definition, route.bindings, input.actorUserId, input.canEditAll, options.assetStorage, input.status === "approved")];
+             if (issues.some((issue) => issue.severity === "error")) return { status: "invalid" as const, issues };
+           }
+           if (input.status === "published") {
+diff --git a/apps/api/test/guided-v2-source-catalog.test.ts b/apps/api/test/guided-v2-source-catalog.test.ts
+index ef4eea1..1782498 100644
+--- a/apps/api/test/guided-v2-source-catalog.test.ts
++++ b/apps/api/test/guided-v2-source-catalog.test.ts
+@@ -53,6 +53,21 @@ describe("T024 editorial source catalogue", () => {
+     expect(JSON.stringify(catalog)).not.toContain(payload.content.sections[0]!.body);
+     expect((await pg.query("select count(*)::int n from learning_resource_revisions")).rows).toEqual(before);
+   });
++  it("compares the complete canonical document, title and identity when the publication version changes", async () => {
++    const current = async () => (await provider.listEditorSourceCatalog({ actorUserId: v2Id(1), canEditAll: false, limit: 100 }))
++      .items.find(item => item.sourceContentId === v2Id(10))?.revision;
++    try {
++      await pg.query("update content_items set version=3, content=$2 where id=$1", [v2Id(10), payload.content]);
++      expect(await current()).toMatchObject({ documentSha256: hash });
++      await pg.query("update content_items set title='Nueva guía', version=4 where id=$1", [v2Id(10)]);
++      expect(await current()).toBeNull();
++      await pg.query("update content_items set title=$2,content=$3,version=5 where id=$1",
++        [v2Id(10), payload.title, { sections: payload.content.sections.slice(0, 1) }]);
++      expect(await current()).toBeNull();
++    } finally {
++      await pg.query("update content_items set title=$2,content='{}',version=1 where id=$1", [v2Id(10), payload.title]);
++    }
++  });
+   it("finds specific sections without disclosing private or premium resources", async () => {
+     const input = { actorUserId: v2Id(1), canEditAll: true, scope: "resources" as const, limit: 1 };
+     await pg.query("insert into guide_sections(content_item_id,anchor,heading,heading_key,node_path,ordinal,level) values($1,'arteria-maxilar','Arteria maxilar','arteria maxilar','0',0,2)", [v2Id(10)]);
+diff --git a/apps/api/test/guided-v2-workflow.test.ts b/apps/api/test/guided-v2-workflow.test.ts
+index 761ee92..5ebfed5 100644
+--- a/apps/api/test/guided-v2-workflow.test.ts
++++ b/apps/api/test/guided-v2-workflow.test.ts
+@@ -1,3 +1,4 @@
++import { createHash } from "node:crypto";
+ import { readFile, readdir } from "node:fs/promises";
+ import { PGlite } from "@electric-sql/pglite";
+ import Fastify from "fastify";
+@@ -203,6 +204,51 @@ describe("guided v2 editorial workflow and v1 guards", () => {
+     }
+   }, 60_000);
+ 
++  it("publishes five excerpts after restoring the identical legacy guide and rejects edits or withdrawal", async () => {
++    const text = "# Guía de prueba\n\nTexto sintético verificable\n";
++    const payload = { title: "Guía de prueba", text, originalDocumentSha256: createHash("sha256").update(text).digest("hex") };
++    const content = { document: null, sections: [{ heading: "Guía de prueba", body: text.trim() }] };
++    await pg.query(`insert into content_items (id,kind,slug,title,summary,topic,content,author_user_id,status,published_at,published_by)
++      values ($1,'guide','restore-guide','Edición revisada','Prueba','Tema',$2,$3,'published',now(),$3)`, [id(51), content, id(1)]);
++    await pg.query("insert into learning_resources(id,source_content_id,projection,adapter_key) values ($1,$2,'guide','guide')", [id(52), id(51)]);
++    await pg.query(`insert into learning_resource_revisions(id,resource_id,revision_number,source_version,adapter_version,schema_version,payload_json,payload_hash)
++      values ($1,$2,1,1,1,1,$3,$4)`, [id(53), id(52), payload, hashLearningSnapshot(payload)]);
++    const pkg = fixture(++number);
++    pkg.sources = Array.from({ length: 5 }, (_, i) => ({ ...pkg.sources[0]!, key: i ? "section-" + i : "guide", documentSha256: hashLearningSnapshot(payload) }));
++    const sources = pkg.sources.map(({ key }) => ({ key, sourceContentId: id(51), resourceRevisionId: id(53) }));
++    const draft = await provider.createDraft({ actorUserId: id(1), canCreate: true, package: pkg, bindings: { ...bindings, sources } });
++    if (draft.status !== "success") throw new Error(JSON.stringify(draft));
++    const { pathId, pathVersionId } = draft.value;
++    expect((await transition(pathId, 1, "in_review", id(1), false, false)).status).toBe("success");
++    expect((await transition(pathId, 2, "approved")).status).toBe("success");
++    const validate = () => provider.validatePath({ actorUserId: id(2), canEdit: true, canEditAll: true, canPublish: true, pathId, expectedVersion: 3 });
++    const publish = () => transition(pathId, 3, "published");
++    await pg.query("update content_items set status='archived', version=version+1 where id=$1", [id(51)]);
++    const report = await validate();
++    expect(report).toMatchObject({ status: "success", value: { ready: false } });
++    if (report.status !== "success") throw new Error("Expected validation report");
++    expect(report.value.issues.filter(issue => issue.severity === "error")).toMatchObject([
++      { path: "/sources/0/binding", code: "SOURCE_UNRESOLVED", message: expect.stringMatching(/Edición revisada.*archivada/) },
++    ]);
++    expect((await publish()).status).toBe("invalid");
++    await pg.query("update content_items set status='published',version=version+1 where id=$1", [id(51)]);
++    expect(await validate()).toMatchObject({ status: "success", value: { ready: true } });
++    const catalog = await provider.listEditorSourceCatalog({ actorUserId: id(1), canEditAll: false, limit: 100 });
++    expect(catalog.items.find(item => item.sourceContentId === id(51))?.revision?.resourceRevisionId).toBe(id(53));
++    await pg.query("update content_items set content=$2, version=version+1 where id=$1",
++      [id(51), { sections: [{ ...content.sections[0], body: text + "Otro texto" }] }]);
++    expect(await publish()).toMatchObject({ status: "invalid", issues: expect.arrayContaining([expect.objectContaining({ code: "SOURCE_CHANGED" })]) });
++    await pg.query("update content_items set content=$2,version=version+1 where id=$1", [id(51), content]);
++    expect(await publish()).toMatchObject({ status: "success", value: { pathVersionId, contentHash: draft.value.contentHash } });
++    const learnerCatalog = () => createGuidedV2HttpProvider(database).invoke("catalog", id(3), {}, {}, "");
++    const item = expect.objectContaining({ id: pathId, enrollmentId: null, pathVersionId });
++    expect(await learnerCatalog()).toMatchObject({ value: { items: expect.arrayContaining([item]) } });
++    await pg.query("update content_items set status='archived',version=version+1 where id=$1", [id(51)]);
++    expect(await learnerCatalog()).toMatchObject({ value: { items: expect.not.arrayContaining([item]) } });
++    await pg.query("update content_items set status='published',version=version+1 where id=$1", [id(51)]);
++    expect(await learnerCatalog()).toMatchObject({ value: { items: expect.arrayContaining([item]) } });
++  }, 60_000);
++
+   it("M02 invalidates review after requested changes and never edits an approved version", async () => {
+     const draft = await create();
+     expect((await transition(draft.pathId, 1, "in_review", id(1), false, false)).status).toBe("success");
+diff --git a/apps/web/src/app/panel/contenido/page.tsx b/apps/web/src/app/panel/contenido/page.tsx
+index fa2864b..5e34556 100644
+--- a/apps/web/src/app/panel/contenido/page.tsx
++++ b/apps/web/src/app/panel/contenido/page.tsx
+@@ -6,7 +6,7 @@ import { getContentWorkspace } from "@/lib/server/content-api";
+ 
+ export const dynamic = "force-dynamic";
+ 
+-export default async function ContentStudioPage() {
++export default async function ContentStudioPage({ searchParams }: { searchParams: Promise<{ id?: string | string[] }> }) {
+   // The protected editorial request already authenticates the session and resolves
+   // editor roles, so a separate /v1/auth/me request only adds duplicated work.
+   const result = await getContentWorkspace();
+@@ -44,9 +44,11 @@ export default async function ContentStudioPage() {
+     );
+   }
+ 
++  const { id } = await searchParams;
++  const requestedId = typeof id === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id) ? id : undefined;
+   return (
+     <>
+-      <ContentStudio initialWorkspace={result.workspace} />
++      <ContentStudio key={requestedId} initialWorkspace={result.workspace} requestedId={requestedId} />
+       <GuideEditorCopyAction />
+     </>
+   );
+diff --git a/apps/web/src/components/content-studio.tsx b/apps/web/src/components/content-studio.tsx
+index a3f8ff8..83aeacc 100644
+--- a/apps/web/src/components/content-studio.tsx
++++ b/apps/web/src/components/content-studio.tsx
+@@ -2,7 +2,7 @@
+ import { GuideStorage } from "./guide-storage";
+ 
+ import type { FormEvent } from "react";
+-import { useMemo, useRef, useState } from "react";
++import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+ import {
+   Archive,
+   ArrowsDownUp,
+@@ -66,7 +66,7 @@ const GuideEditorScreen = dynamic(
+   },
+ );
+ 
+-type Props = { initialWorkspace: ContentWorkspaceResponse };
++type Props = { initialWorkspace: ContentWorkspaceResponse; requestedId?: string };
+ type GuideItem = Extract<ContentItem, { kind: "guide" }>;
+ type QuizFocusRequest = { issue: QuizFieldIssue; sequence: number };
+ type TargetStatus = Exclude<ContentStatus, "draft">;
+@@ -523,7 +523,7 @@ function StudioSidebarPreference() {
+   return null;
+ }
+ 
+-export function ContentStudio({ initialWorkspace }: Props) {
++export function ContentStudio({ initialWorkspace, requestedId }: Props) {
+   const [items, setItems] = useState(initialWorkspace.items);
+   const [subjects, setSubjects] = useState(initialWorkspace.subjects);
+   const [draft, setDraft] = useState<ContentDraft | null>(null);
+@@ -538,7 +538,7 @@ export function ContentStudio({ initialWorkspace }: Props) {
+   const [order, setOrder] = useState("recent");
+   const [subjectFilter, setSubjectFilter] = useState("");
+   const [statusFilter, setStatusFilter] = useState<"all" | ContentStatus>("all");
+-  const [busy, setBusy] = useState<string | null>(null);
++  const [busy, setBusy] = useState<string | null>(requestedId ? "open" : null);
+   const [notice, setNotice] = useState<PlatformNotice | null>(null);
+   const [quizFocus, setQuizFocus] = useState<QuizFocusRequest | null>(null);
+   const [guideEditing, setGuideEditing] = useState(false);
+@@ -654,6 +654,26 @@ export function ContentStudio({ initialWorkspace }: Props) {
+     setSubjectRenameName("");
+   }
+ 
++  function upsert(current: ContentItem) {
++    setItems((existing) => [current, ...existing.filter((value) => value.id !== current.id)]);
++  }
++
++  function showPublication(ready: ContentItem, direct: boolean) {
++    const next = itemDraft(ready);
++    upsert(ready);
++    setDraft(next);
++    setEditingId(ready.id);
++    setIsNew(false);
++    resetFeedback();
++    if (ready.kind === "guide") {
++      guideEntryDraftRef.current = structuredClone(next);
++    }
++    if (window.matchMedia("(max-width: 760px)").matches) {
++      setPublicationsCollapsed(true);
++    }
++    setGuideEditing(direct);
++  }
++
+   async function open(current: ContentItem, editContent = false) {
+     if (busy) return;
+     if (!isNew && current.id === editingId) return;
+@@ -666,19 +686,7 @@ export function ContentStudio({ initialWorkspace }: Props) {
+       if (loaded.id !== current.id) throw new Error(errors.content_unavailable);
+       const direct = editContent && loaded.kind === "guide";
+       const ready = direct ? await archiveForEditing(loaded) : loaded;
+-      const next = itemDraft(ready);
+-      upsert(ready);
+-      setDraft(next);
+-      setEditingId(loaded.id);
+-      setIsNew(false);
+-      resetFeedback();
+-      if (loaded.kind === "guide") {
+-        guideEntryDraftRef.current = structuredClone(next);
+-      }
+-      if (window.matchMedia("(max-width: 760px)").matches) {
+-        setPublicationsCollapsed(true);
+-      }
+-      setGuideEditing(direct);
++      showPublication(ready, direct);
+       if (direct && loaded.status === "published") {
+         setNotice({ text: "Guía archivada automáticamente para editarla.", tone: "success" });
+       }
+@@ -694,6 +702,26 @@ export function ContentStudio({ initialWorkspace }: Props) {
+     }
+   }
+ 
++  // Links from a route open the publication settings only. Going straight to
++  // guide editing would archive the published material.
++  const showRequested = useEffectEvent((item: ContentItem) => showPublication(item, false));
++  useEffect(() => {
++    if (!requestedId) return;
++    const request = new AbortController();
++    const { signal } = request;
++    void contentItemJson(`/api/editor/content/${encodeURIComponent(requestedId)}`, { signal })
++      .then(item => {
++        if (signal.aborted) return;
++        if (item.id !== requestedId) throw new Error(errors.content_unavailable);
++        showRequested(item);
++      })
++      .catch(() => {
++        if (!signal.aborted) setNotice({ text: "No se pudo abrir la publicación vinculada.", tone: "error" });
++      })
++      .finally(() => { if (!signal.aborted) setBusy(null); });
++    return () => request.abort();
++  }, [requestedId]);
++
+   function create(kind: ContentKind = "guide") {
+     if (busy) return;
+     if (!confirmDiscard()) return;
+@@ -758,10 +786,6 @@ export function ContentStudio({ initialWorkspace }: Props) {
+     resetFeedback();
+   }
+ 
+-  function upsert(current: ContentItem) {
+-    setItems((existing) => [current, ...existing.filter((value) => value.id !== current.id)]);
+-  }
+-
+   async function createSubject() {
+     const name = newSubjectName.trim();
+     if (!name || !editable || !capabilities.canManageTaxonomy || busy) return;
+diff --git a/apps/web/src/components/learning/editor/v2/review-issues.test.tsx b/apps/web/src/components/learning/editor/v2/review-issues.test.tsx
+index bcc9a33..1508f58 100644
+--- a/apps/web/src/components/learning/editor/v2/review-issues.test.tsx
++++ b/apps/web/src/components/learning/editor/v2/review-issues.test.tsx
+@@ -1,7 +1,7 @@
+ import { renderToStaticMarkup } from "react-dom/server";
+ import { describe, expect, it } from "vitest";
+ import { validateRoutePackage } from "@cediah/contracts";
+-import { editorV2FixturePackage } from "./editor-fixtures";
++import { editorV2FixturePackage, editorV2FixtureRoute } from "./editor-fixtures";
+ import { reviewTaskV2 } from "./review-issues";
+ import { ReviewTasksV2 } from "./review-tasks";
+ 
+@@ -58,6 +58,22 @@ describe("friendly review tasks", () => {
+     pkg.assessments.push({ ...pkg.assessments[0]!, key: "diagnostic", kind: "diagnostic" });
+     expect(reviewTaskV2(diagnostic, pkg).path).toBe("/assessments/1/candidateActivityKeys");
+   });
++  it("opens the actual archived guide, even if the original citation has another title", () => {
++    const { definition, bindings } = editorV2FixtureRoute();
++    const problem = {
++      ...issue("SOURCE_UNRESOLVED", "/sources/0/binding", "La guía «Edición revisada» está archivada."),
++      suggestedFix: "Desarchiva la guía en Publicar contenido y vuelve a comprobar la ruta.",
++    };
++    const html = renderToStaticMarkup(<ReviewTasksV2 issues={[problem]} pkg={definition} bindings={bindings} onLocate={() => {}} />);
++    expect(html).toContain("Edición revisada");
++    expect(html).toContain("Desarchiva la guía");
++    expect(html).toContain(`href="/panel/contenido?id=${bindings.sources[0]!.sourceContentId}"`);
++    expect(html).not.toContain("Completa la fuente");
++    const topic = reviewTaskV2(issue("SOURCE_UNRESOLVED", "/bindings/topicContentId"), definition, bindings);
++    expect(topic.href).toBe(`/panel/contenido?id=${bindings.topicContentId}`);
++    expect(reviewTaskV2(issue("SOURCE_UNRESOLVED", "/bindings"), definition).title).toContain("estudiantes");
++    expect(reviewTaskV2(issue("SOURCE_UNRESOLVED", "/sources/0/citation"), definition).title).toContain("referencia bibliográfica");
++  });
+   it("does not change validators, issue severity, content or publication requirements", () => {
+     const pkg = editorV2FixturePackage();
+     const issues = validateRoutePackage(pkg).issues;
+diff --git a/apps/web/src/components/learning/editor/v2/review-issues.ts b/apps/web/src/components/learning/editor/v2/review-issues.ts
+index f82c327..fbd50c4 100644
+--- a/apps/web/src/components/learning/editor/v2/review-issues.ts
++++ b/apps/web/src/components/learning/editor/v2/review-issues.ts
+@@ -1,8 +1,8 @@
+-import type { RoutePackage, V2IssueSchema } from "@cediah/contracts";
++import type { RoutePackage, V2BoundRouteDefinition, V2IssueSchema } from "@cediah/contracts";
+ import type { z } from "zod";
+ 
+ type Issue = { code: string; path: string; message: string; suggestedFix: string; severity: "error" | "warning" };
+-export type ReviewTaskV2 = { title: string; detail: string; action: string; path: string; context: string; group: string };
++export type ReviewTaskV2 = { title: string; detail: string; action: string; path: string; context: string; group: string; href?: string };
+ type Copy = Pick<ReviewTaskV2, "title" | "detail">;
+ type IssueCode = z.infer<typeof V2IssueSchema>["code"];
+ 
+@@ -58,7 +58,7 @@ const fieldCopy: Record<string, Copy> = {
+ };
+ 
+ /** Presentation only: validator codes, severity and the package are never changed. */
+-export function reviewTaskV2(issue: Issue, pkg: RoutePackage): ReviewTaskV2 {
++export function reviewTaskV2(issue: Issue, pkg: RoutePackage, bindings?: V2BoundRouteDefinition["bindings"]): ReviewTaskV2 {
+   const parts = issue.path.startsWith("/") ? issue.path.slice(1).split("/").map(part => part.replace(/~1/g, "/").replace(/~0/g, "~")) : issue.path.replace(/^package\./, "").split(".");
+   const owner = parts[0];
+   const index = Number(parts[1]);
+@@ -150,6 +150,33 @@ export function reviewTaskV2(issue: Issue, pkg: RoutePackage): ReviewTaskV2 {
+     else if (parts.includes("objectiveKey")) copy("Selecciona el objetivo de la actividad", "Vincula un objetivo existente. La actividad y su objetivo deben pertenecer a la misma unidad.");
+     else if (parts.includes("prerequisiteKeys")) copy("Revisa los requisitos previos", "Selecciona objetivos que existan en esta ruta o retira los vínculos que ya no se utilizan.");
+   }
++  if (issue.code === "SOURCE_UNRESOLVED" && owner === "bindings") {
++    if (parts[1] === "topicContentId") {
++      copy("El tema no está disponible", "Comprueba que el tema esté publicado y visible en el catálogo.");
++      task.context = pkg.route.topicLabel;
++      task.action = "Revisar tema";
++      if (bindings?.topicContentId) task.href = `/panel/contenido?id=${encodeURIComponent(bindings.topicContentId)}`;
++    } else {
++      copy("Hay materiales que los estudiantes no pueden abrir", "Comprueba en Publicar contenido que el tema y las guías estén publicados y visibles en el catálogo.");
++      task.href = "/panel/contenido";
++      task.action = "Ver publicaciones";
++    }
++  }
++  if (source && issue.code === "SOURCE_UNRESOLVED" && parts[2] === "binding") {
++    // A catalog title can differ from the original citation in an imported route.
++    copy(issue.message, issue.suggestedFix);
++    task.context = "";
++    task.action = "Revisar guía";
++    const id = bindings?.sources.find(item => item.key === source.key)?.sourceContentId;
++    if (id) task.href = `/panel/contenido?id=${encodeURIComponent(id)}`;
++  }
++  if (source && issue.code === "SOURCE_CHANGED") {
++    task.path = `/sources/${index}/binding`;
++    task.action = "Revisar versión";
++  }
++  if (asset && issue.code === "ASSET_REQUIRED" && parts[2] === "binding") {
++    copy("El archivo no está disponible para estudiantes", "Publica en el catálogo el material al que pertenece el archivo.");
++  }
+   if (issue.code === "SOURCE_UNRESOLVED" && parts.includes("citation")) copy("Completa la referencia bibliográfica", "Indica el título, los autores y un enlace o DOI que permita encontrar el material.");
+   if (issue.code === "REVIEW_STALE" || issue.code === "VALIDATION_PENDING") { task.path = "review.note"; task.action = "Abrir revisión"; }
+   return task;
+diff --git a/apps/web/src/components/learning/editor/v2/review-tasks.tsx b/apps/web/src/components/learning/editor/v2/review-tasks.tsx
+index bdc8304..cd0b6e0 100644
+--- a/apps/web/src/components/learning/editor/v2/review-tasks.tsx
++++ b/apps/web/src/components/learning/editor/v2/review-tasks.tsx
+@@ -5,9 +5,9 @@ import styles from "../route-editor.module.css";
+ import local from "./styles.module.css";
+ 
+ type Issue = Parameters<typeof reviewTaskV2>[0];
+-export function ReviewTasksV2({ issues, pkg, onLocate }: { issues: Issue[]; pkg: RoutePackage; onLocate: (path: string) => void }) {
++export function ReviewTasksV2({ issues, pkg, bindings, onLocate }: { issues: Issue[]; pkg: RoutePackage; bindings?: Parameters<typeof reviewTaskV2>[2]; onLocate: (path: string) => void }) {
+   const tasks = [...new Map(issues.map(issue => {
+-    const task = { issue, ...reviewTaskV2(issue, pkg) };
++    const task = { issue, ...reviewTaskV2(issue, pkg, bindings) };
+     return [JSON.stringify([issue.code, issue.severity, task.path, task.title, task.detail, task.context]), task] as const;
+   })).values()];
+   const groups = [...new Set(tasks.map(task => task.group))];
+@@ -19,7 +19,10 @@ export function ReviewTasksV2({ issues, pkg, onLocate }: { issues: Issue[]; pkg:
+     {groups.map((group, groupIndex) => <details key={group} className={local.reviewTaskGroup} open={groupIndex === 0}><summary><strong>{group}</strong><span>{tasks.filter(task => task.group === group).length}</span></summary><ul>
+       {tasks.filter(task => task.group === group).map((task, index) => <li key={`${task.issue.code}:${task.issue.path}:${index}`} className={local.reviewTask} data-review-task={task.issue.code} data-severity={task.issue.severity}>
+         {task.issue.severity === "error" ? <WarningCircle size={20} aria-hidden /> : <Info size={20} aria-hidden />}
+-        <div><h4>{task.title}{task.issue.severity === "warning" ? <small>Sugerencia</small> : null}</h4>{task.context ? <p className={local.reviewTaskContext}>{task.context}</p> : null}<p className={local.reviewTaskDetail}>{task.detail}</p><button className={styles.textButton} type="button" onClick={() => onLocate(task.path)}>{task.action}<ArrowRight size={15} aria-hidden /></button></div>
++        <div><h4>{task.title}{task.issue.severity === "warning" ? <small>Sugerencia</small> : null}</h4>{task.context ? <p className={local.reviewTaskContext}>{task.context}</p> : null}<p className={local.reviewTaskDetail}>{task.detail}</p>
++          {task.href ? <a href={task.href} className={styles.textButton} target="_blank" rel="noopener noreferrer">{task.action}<ArrowRight size={15} aria-hidden /></a>
++            : <button className={styles.textButton} type="button" onClick={() => onLocate(task.path)}>{task.action}<ArrowRight size={15} aria-hidden /></button>}
++        </div>
+       </li>)}
+     </ul></details>)}
+   </section>;
+diff --git a/apps/web/src/components/learning/editor/v2/review-workflow.tsx b/apps/web/src/components/learning/editor/v2/review-workflow.tsx
+index e673388..bb8b2fe 100644
+--- a/apps/web/src/components/learning/editor/v2/review-workflow.tsx
++++ b/apps/web/src/components/learning/editor/v2/review-workflow.tsx
+@@ -1,6 +1,7 @@
+ "use client";
+ 
+ import { useRef, useState } from "react";
++import { learningRouteHref } from "@/lib/learning-navigation";
+ import { AlertDialog } from "radix-ui";
+ import { validateRoutePackage, type V2IssueSchema } from "@cediah/contracts";
+ import type { z } from "zod";
+@@ -84,8 +85,10 @@ export function ReviewWorkflowV2({ state, controller, canReview = false, canPubl
+     <p role="status" className={local.contextNote}>{state.dirty ? "Guarda tus cambios para comprobar la ruta y enviarla a revisión." : reviewIsCurrentV2(state) ? "La revisión de este contenido está al día." : "Comprueba el contenido y prueba el recorrido antes de enviarlo a revisión."}</p>
+     <div className={`${styles.inlineActions} ${local.reviewActions}`}><button className={styles.secondaryButton} disabled={blocked} type="button" onClick={() => void run("validate")}>Comprobar ruta</button>{reviewActionsV2(state, { canReview, canPublish }).map((action) => <button className={action === "changes_requested" ? styles.secondaryButton : styles.primaryAction} disabled={blocked || (action === "published" && !reviewIsCurrentV2(state))} key={action} type="button" onClick={() => action === "published" ? setPublishing(true) : void run(action)}>{labels[action]}</button>)}{state.confirmed?.status === "published" && !state.confirmed.trashedAt ? <button className={styles.secondaryButton} disabled={blocked} type="button" onClick={() => void controller.startDraft(note)}>Crear nueva versión</button> : null}</div>
+     {state.operation !== "idle" || notice ? <p role="status" className={local.reviewCheckStatus}>{state.operation !== "idle" ? "Procesando…" : notice}</p> : null}
+-    <p className={local.reviewCheckStatus}>{currentReport ? "Resultado de la comprobación del contenido guardado." : "Estos pendientes corresponden al borrador. Comprobar ruta también revisa las fuentes y tus permisos."}</p>
+-    <ReviewTasksV2 issues={issues} pkg={state.draft.package} onLocate={onLocate} />
++    {state.confirmed?.status === "published" && !state.confirmed.archivedAt && !state.confirmed.trashedAt && currentReport?.ready
++      ? <a className={styles.textButton} target="_blank" rel="noopener noreferrer" href={learningRouteHref(pkg.route.slug)}>Ver en Aprendizaje guiado</a> : null}
++    <p className={local.reviewCheckStatus}>{currentReport ? "Resultado de la comprobación del contenido guardado." : "Usa Comprobar ruta para verificar los permisos y el acceso de los estudiantes a los materiales."}</p>
++    {currentReport || issues.length ? <ReviewTasksV2 issues={issues} pkg={pkg} bindings={state.confirmed?.bindings} onLocate={onLocate} /> : null}
+     <EditorDisclosureV2 title={state.confirmed?.status === "published" ? "Cambios de la nueva versión" : "Mensaje para el revisor"}><FieldV2 label={state.confirmed?.status === "published" ? "Describe los cambios" : "Mensaje para el revisor"} path="review.note">{(input) => <textarea {...input} rows={2} placeholder="Añade una observación que ayude a revisar el contenido…" maxLength={4000} disabled={state.operation !== "idle"} value={note} onChange={(event) => setNote(event.target.value)} />}</FieldV2></EditorDisclosureV2>
+     <EditorDisclosureV2 title="Notas editoriales"><FieldV2 label="Notas editoriales de la ruta" path="package.editorial.notes">{(input) => <textarea {...input} maxLength={4000} disabled={state.operation !== "idle" || !controller.canEdit()} value={state.draft.package.editorial.notes} onChange={(event) => controller.edit({ ...state.draft, package: { ...state.draft.package, editorial: { ...state.draft.package.editorial, notes: event.target.value } } })} />}</FieldV2>
+   </EditorDisclosureV2></section><PreviewV2 key={`${state.confirmed?.pathVersionId}:${state.confirmed?.editVersion}:${state.dirty}`} state={state} disabled={blocked} /><EditorDisclosureV2 title="Archivos y derechos" description={`${state.draft.package.assets.length} archivos vinculados`}><ReviewAssetsV2 draft={state.draft} disabled={state.operation !== "idle" || !controller.canEdit()} onChange={(draft) => controller.edit(draft)} /></EditorDisclosureV2>{state.confirmed ? <ExportPackageV2 pathId={state.confirmed.pathId} api={controller.api} disabled={blocked} /> : null}

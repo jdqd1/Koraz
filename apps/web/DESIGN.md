@@ -66,3 +66,9 @@ En el [lector](src/components/content-detail-screen.tsx), la cabecera incluye b�
 El 27 de diciembre de 2026 se agruparon búsqueda, estado y orden en el [listado](src/components/learning/editor/learning-paths-editor-index.tsx), siguiendo la sección Toolbar de [Carbon Data table](https://carbondesignsystem.com/components/data-table/usage/) (024d1f2). La creación y la importación comparten cabecera. Hasta 700 px de ancho disponible, el estado y la fecha pasan debajo del nombre.
 
 Mientras Next.js prepara la navegación, la fila conserva su altura y muestra el aviso de [carga en línea](https://carbondesignsystem.com/components/inline-loading/usage/) (Overview, 1b0ddf2). Con movimiento reducido se conserva el texto sin giro. La [prueba del índice](tests/e2e/route-editor.spec.ts) mantiene pendiente la navegación con teclado y comprueba el aviso y la altura en móvil y escritorio.
+
+## Banco de preguntas
+
+En el [banco](src/components/question-bank.tsx), las casillas seleccionan preguntas y las flechas permiten abrir varias materias y temas a la vez. Se adaptaron las secciones de Carbon sobre [selección parcial](https://carbondesignsystem.com/components/checkbox/usage/) y [contenido desplegable](https://carbondesignsystem.com/components/accordion/usage/), consultadas el 28 de diciembre de 2026. Buscar limita las acciones de grupo a las coincidencias y mantiene las selecciones anteriores. El total cuenta una vez cada pregunta compartida. Las estadísticas incluyen solo exámenes terminados del banco.
+
+La [prueba de navegador](tests/e2e/question-bank.spec.ts) cubre selección parcial, búsqueda, combinación de grupos, límite, reintento y actualización de estadísticas con datos simulados. Revisar la barra de acciones por encima de la navegación móvil.

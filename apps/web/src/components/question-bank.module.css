@@ -1,0 +1,74 @@
+.bank {
+  --ink: #102143;
+  --muted: #51637e;
+  --accent: #174fbc;
+  --line: #dce5f2;
+  color: var(--ink);
+  width: 100%;
+  max-width: 960px;
+  margin: 0 auto;
+  overflow-wrap: anywhere;
+}
+.bank :is(h1,h2,dd) { margin: 0; letter-spacing: -.035em; }
+.bank h1 { font-size: clamp(1.45rem, 3vw, 2rem); }
+.bank h2 { font-size: 1.2rem; }
+.bank button { color: var(--accent); font-weight: 700; min-height: 44px; cursor: pointer; }
+.stats, .list, .footer { background: white; border: 1px solid var(--line); border-radius: 18px; }
+.stats { display: grid; grid-template-columns: repeat(4,1fr); margin: 20px 0 24px; padding: 20px 0; }
+.stats div { padding: 0 clamp(14px, 3vw, 32px); }
+.stats div + div { border-left: 1px solid var(--line); }
+.stats dt, .footer span, .search, .row, .heading, .row label, .prompt, .footer, .footer button, .footer label {
+  display: flex; align-items: center; gap: 9px;
+}
+.stats dt, .footer span, .row span { color: var(--muted); font-size: .85rem; font-weight: 600; }
+.stats svg { font-size: 20px; color: var(--accent); }
+.stats div:nth-child(3) svg { color: #108266; }
+.stats dd { font-size: 1.75rem; font-weight: 750; margin-top: 5px; }
+.heading { justify-content: space-between; min-height: 48px; }
+.heading button { font-size: .86rem; }
+.list { overflow: hidden; }
+.list p { padding: 12px 20px; }
+.search { margin: 16px; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px; color: var(--muted); }
+.search input { width: 100%; min-width: 0; height: 44px; background: transparent; border: 0; outline: none; color: var(--ink); }
+.search:focus-within { outline: 2px solid var(--accent); }
+.row, .prompt { padding: 0 12px 0 20px; border-top: 1px solid #e9eef6; }
+.row label, .prompt { flex: 1; min-height: 56px; cursor: pointer; gap: 14px; padding-block: 10px; font-weight: 700; }
+.row:hover, .prompt:hover { background: #f3f7ff; }
+.row:first-child:not(:has(button)) { background: #f2f6fd; color: var(--accent); padding-right: 65px; }
+.row span { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.row button { width: 44px; display: grid; place-items: center; color: var(--muted); }
+.row button[aria-expanded=true] svg { transform: rotate(90deg); }
+.bank input[type=checkbox] { width: 19px; height: 19px; flex-shrink: 0; accent-color: var(--accent); cursor: pointer; }
+.nested { padding-left: 32px; background: #fafcff; }
+.nested .row label { font-size: .94rem; min-height: 48px; font-weight: 600; }
+.prompt { font-size: .9rem; line-height: 1.55; font-weight: 500; min-height: 48px; padding-right: 20px; }
+.footer { position: sticky; bottom: 16px; z-index: 2; margin-top: 16px; padding: 16px 20px; gap: 22px; flex-wrap: wrap; box-shadow: 0 6px 24px #142c5910; }
+.footer div { margin-right: auto; }
+.footer span { margin-top: 4px; }
+.footer label { font-size: .88rem; font-weight: 650; }
+.footer input { width: 90px; height: 44px; padding: 0 10px; border: 1px solid #c6d3e6; border-radius: 10px; }
+.footer button { background: var(--accent); border-radius: 12px; color: white; padding: 0 20px; justify-content: center; min-height: 48px; }
+.footer button:disabled { opacity: .55; cursor: default; }
+.footer button:enabled:hover { background: #103e99; }
+.footer [role=alert] { width: 100%; color: #a52432; }
+@media (max-width: 960px) {
+  .footer:has(input:disabled) { display: none; }
+  .list :is(input, button) { scroll-margin-block: 96px 245px; }
+  .footer { bottom: calc(84px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 680px) {
+  .stats { grid-template-columns: 1fr 1fr; row-gap: 16px; margin: 14px 0; padding: 16px 0; }
+  .stats div:nth-child(3) { border: 0; }
+  .stats dd { font-size: 1.4rem; }
+  .row, .prompt { padding-left: 12px; padding-right: 4px; gap: 4px; }
+  .row:first-child:not(:has(button)) { padding-right: 52px; }
+  .row label, .prompt { gap: 10px; font-size: .92rem; }
+  .nested { padding-left: 14px; }
+  .search { margin: 10px; font-size: .9rem; padding: 0 9px; }
+  .footer { padding: 12px; gap: 10px; }
+  .footer label { flex-direction: column; gap: 3px; font-size: .78rem; }
+  .footer input { height: 36px; font-size: 1rem; }
+  .footer button { width: 100%; }
+  .heading h2 { font-size: 1.05rem; }
+  .heading button { font-size: .78rem; }
+}

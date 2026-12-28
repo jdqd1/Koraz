@@ -71,6 +71,7 @@ export function PersistentAppShell({ children, guidedLearningEnabled = false, vi
   const activeKey = pathname.startsWith("/panel/administracion") ? "roles"
     : pathname.startsWith("/panel/rutas") ? "learning-editor"
     : pathname.startsWith("/panel") ? "editor"
+      : pathname.startsWith("/banco-de-preguntas") ? "bank"
       : pathname.startsWith("/flashcards") || pathname.startsWith("/aprendizaje/repaso") ? "flashcards"
       : pathname.startsWith("/aprendizaje") ? "learning"
       : pathname.startsWith("/guias") ? "guides"
@@ -78,7 +79,7 @@ export function PersistentAppShell({ children, guidedLearningEnabled = false, vi
           : pathname.startsWith("/asignaturas") ? kind === "guide" ? "guides" : kind ?? "subjects"
             : "dashboard";
   const visibleMainNavigation = getMainNavigation(guidedLearningEnabled);
-  const title = [...visibleMainNavigation, ...studyNavigation].find((item) => item.key === activeKey)?.label ?? "Koras";
+  const title = visibleMainNavigation.find((item) => item.key === activeKey)?.label ?? "Koras";
   return (
     <PersistentShellContext.Provider value={true}>
       <ShellChrome activeKey={activeKey} guidedLearningEnabled={guidedLearningEnabled} headerTitle={title} viewer={viewer} profilePending={profilePending}>
@@ -107,18 +108,12 @@ function getMainNavigation(guidedLearningEnabled: boolean): NavItem[] {
     ...(guidedLearningEnabled
       ? [{ key: "learning", label: "Aprendizaje guiado", href: "/aprendizaje", icon: Path }]
       : []),
+    { key: "guides", label: "Guías", href: "/guias", icon: Notebook },
+    { key: "bank", label: "Banco de preguntas", href: "/banco-de-preguntas", icon: ClipboardText },
     { key: "flashcards", label: "Flashcards", href: "/flashcards", icon: CardsThree },
     { key: "subjects", label: "Materias", href: "/asignaturas", icon: GraduationCap },
   ];
 }
-
-const studyNavigation: NavItem[] = [
-  { key: "guides", label: "Guías", href: "/guias", icon: Notebook },
-  { key: "quiz", label: "Cuestionarios", href: "/asignaturas?tipo=quiz", icon: ClipboardText },
-];
-
-
-
 
 function getProfileInitials(email: string) {
   const localPart = email.split("@", 1)[0]?.replace(/[^a-z0-9]/gi, "") ?? "";
@@ -231,11 +226,7 @@ function ShellChrome({
 }: AppShellProps) {
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [openGroup, setOpenGroup] = useState<"study" | "admin" | null>(() => {
-    if (activeKey === "study" || studyNavigation.some((item) => item.key === activeKey)) return "study";
-    if (["editor", "learning-editor", "roles"].includes(activeKey)) return "admin";
-    return null;
-  });
+  const [adminOpen, setAdminOpen] = useState(["editor", "learning-editor", "roles"].includes(activeKey));
   const [isDesktopSidebar, setIsDesktopSidebar] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -281,7 +272,7 @@ function ShellChrome({
     accessRoles.includes("coordinator") ||
     accessRoles.includes("content_creator");
   const showRoleManagement = effectiveIsAdministrator;
-  const mobileSelection = mobileMaterialsOpen || ["subjects", "flashcards", "quiz"].includes(activeKey)
+  const mobileSelection = mobileMaterialsOpen || ["subjects", "flashcards", "quiz", "bank"].includes(activeKey)
     ? "materials"
     : activeKey;
   const profileRole = (["administrator", "coordinator", "content_creator", "student"] as const)
@@ -307,10 +298,10 @@ function ShellChrome({
       ? "Cerrar menú principal"
       : "Abrir menú principal";
 
-  function toggleNavigationGroup(group: "study" | "admin") {
+  function toggleAdmin() {
     const expanding = window.matchMedia("(min-width: 961px)").matches && sidebarCollapsed;
     if (expanding) setSidebarCollapsed(false);
-    setOpenGroup((current) => !expanding && current === group ? null : group);
+    setAdminOpen(current => expanding || !current);
   }
 
   function togglePrimaryMenu() {
@@ -474,19 +465,6 @@ function ShellChrome({
             {getMainNavigation(guidedLearningEnabled).map((item) => (
               <NavigationItem key={item.key} item={item} activeKey={activeKey} onNavigate={closeSidebar} prefetch={prefetch} />
             ))}
-            <NavigationGroup
-              activeKey={activeKey}
-              childItems={studyNavigation}
-              groupKey="study"
-              icon={BookOpen}
-              label="Material de estudio"
-              onNavigate={closeSidebar}
-              onToggle={() => toggleNavigationGroup("study")}
-              open={openGroup === "study"}
-              prefetch={prefetch}
-            />
-
-
             {administrationItems.length > 0 && (
               <NavigationGroup
                 activeKey={activeKey}
@@ -495,8 +473,8 @@ function ShellChrome({
                 icon={ShieldCheck}
                 label="Administrar"
                 onNavigate={closeSidebar}
-                onToggle={() => toggleNavigationGroup("admin")}
-                open={openGroup === "admin"}
+                onToggle={toggleAdmin}
+                open={adminOpen}
                 prefetch={prefetch}
               />
             )}
@@ -647,7 +625,7 @@ function ShellChrome({
             {mobileMaterialsOpen && <div className="mobile-materials-menu" id="mobile-materials-menu">
               <Link href="/asignaturas" prefetch={prefetch} onClick={() => setMobileMaterialsOpen(false)}><GraduationCap size={21} aria-hidden="true" />Materias</Link>
               <Link href="/guias" prefetch={prefetch} onClick={() => setMobileMaterialsOpen(false)}><BookOpen size={21} aria-hidden="true" />Guías</Link>
-              <Link href="/asignaturas?tipo=quiz" prefetch={prefetch} onClick={() => setMobileMaterialsOpen(false)}><ClipboardText size={21} aria-hidden="true" />Cuestionarios</Link>
+              <Link href="/banco-de-preguntas" prefetch={prefetch} onClick={() => setMobileMaterialsOpen(false)}><ClipboardText size={21} aria-hidden="true" />Banco de preguntas</Link>
               <Link href="/flashcards" prefetch={prefetch} onClick={() => setMobileMaterialsOpen(false)}><CardsThree size={21} aria-hidden="true" />Flashcards</Link>
             </div>}
           </div>

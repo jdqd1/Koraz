@@ -1,0 +1,33 @@
+{
+  "result": "PASS",
+  "identity": "synthetic local test adapter",
+  "server": "real production Next build",
+  "ssrBoundary": "V2 session renders the question without exposing private fields",
+  "htmlBytes": 62870,
+  "captured": [
+    {
+      "url": "/api/v2/guided-learning/attempts/1474738d-117d-48eb-82d1-a590702fef8c",
+      "status": 200,
+      "cache": "private, no-store",
+      "body": "{\"attempt\":{\"engineVersion\":\"guided-v2\",\"attemptId\":\"1474738d-117d-48eb-82d1-a590702fef8c\",\"enrollmentId\":\"71000000-0000-4000-8000-000000000008\",\"pathVersionId\":\"71000000-0000-4000-8000-000000000006\",\"policyVersion\":\"guided-v2.0\",\"purpose\":\"activity\",\"rowVersion\":1,\"status\":\"open\",\"activeActivity\":{\"key\":\"a\",\"hasHint\":true,\"objectiveKey\":\"core\",\"phase\":\"retrieve\",\"representation\":\"text\",\"prompt\":\"Pregunta\",\"kind\":\"single_choice\",\"payload\":{\"options\":[{\"key\":\"yes\",\"text\":\"Sí\"},{\"key\":\"no\",\"text\":\"No\"}]}},\"constructedResponse\":null,\"accessiblePractice\":null,\"earnedXp\":0,\"acceptedResponses\":[]}}"
+    },
+    {
+      "url": "/api/v2/guided-learning/paths/http-route",
+      "status": 200,
+      "cache": "private, no-store",
+      "body": "{\"path\":{\"engineVersion\":\"guided-v2\",\"policyVersion\":\"guided-v2.0\",\"pathId\":\"71000000-0000-4000-8000-000000000004\",\"pathVersionId\":\"71000000-0000-4000-8000-000000000006\",\"slug\":\"http-route\",\"title\":\"Versión fijada\",\"summary\":\"Fixture\",\"coverKey\":\"heart\",\"topicLabel\":\"Tema\",\"access\":\"enrolled\",\"enrollmentId\":\"71000000-0000-4000-8000-000000000008\",\"availability\":\"active\",\"units\":[{\"key\":\"unit\",\"title\":\"Unidad\",\"objectives\":[{\"key\":\"core\",\"title\":\"Objetivo\",\"criticality\":\"core\"}],\"activities\":[{\"key\":\"learn\",\"objectiveKey\":\"core\",\"kind\":\"study\",\"phase\":\"learn\",\"required\":true,\"scaffold\":\"explanation\"},{\"key\":\"a\",\"objectiveKey\":\"core\",\"kind\":\"single_choice\",\"phase\":\"retrieve\",\"required\":true},{\"key\":\"b\",\"objectiveKey\":\"core\",\"kind\":\"single_choice\",\"phase\":\"retrieve\",\"required\":true},{\"key\":\"apply\",\"objectiveKey\":\"core\",\"kind\":\"single_choice\",\"phase\":\"apply\",\"required\":true},{\"key\":\"constructed\",\"objectiveKey\":\"core\",\"kind\":\"constructed_response\",\"phase\":\"retrieve\",\"required\":true}],\"resources\":[]}]}}"
+    },
+    {
+      "url": "/api/v2/guided-learning/paths",
+      "status": 200,
+      "cache": "private, no-store",
+      "body": "{\"items\":[{\"engineVersion\":\"guided-v2\",\"policyVersion\":\"guided-v2.0\",\"id\":\"71000000-0000-4000-8000-000000000004\",\"pathVersionId\":\"71000000-0000-4000-8000-000000000006\",\"enrollmentId\":\"71000000-0000-4000-8000-000000000008\",\"slug\":\"http-route\",\"title\":\"Versión fijada\",\"summary\":\"Fixture\",\"coverKey\":\"heart\",\"topicLabel\":\"Tema\",\"unitCount\":1,\"completed\":false,\"mastered\":false,\"consolidated\":false}],\"nextCursor\":null}"
+    },
+    {
+      "url": "/api/v2/guided-learning/home",
+      "status": 200,
+      "cache": "private, no-store",
+      "body": "{\"engineVersion\":\"guided-v2\",\"generatedAt\":\"2026-12-28T17:35:14.800Z\",\"activePath\":{\"engineVersion\":\"guided-v2\",\"policyVersion\":\"guided-v2.0\",\"id\":\"71000000-0000-4000-8000-000000000004\",\"pathVersionId\":\"71000000-0000-4000-8000-000000000006\",\"enrollmentId\":\"71000000-0000-4000-8000-000000000008\",\"slug\":\"http-route\",\"title\":\"Versión fijada\",\"summary\":\"Fixture\",\"coverKey\":\"heart\",\"topicLabel\":\"Tema\",\"unitCount\":1,\"completed\":false,\"mastered\":false,\"consolidated\":false},\"dueReviews\":0,\"nextAction\":{\"kind\":\"resume\",\"key\":\"1474738d-117d-48eb-82d1-a590702fef8c\",\"reason\":\"Reanudar el intento abierto\"}}"
+    }
+  ]
+}
