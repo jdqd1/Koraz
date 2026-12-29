@@ -17,7 +17,7 @@ export function GuideQuizModal({
   title,
 }: {
   exam?: {
-    save: (answers: number[]) => Promise<number>;
+    save: (answers: (number|null)[]) => Promise<number>;
     check?: (index: number, answer: number) => Promise<{ correctOptionIndex:number; explanation:string }>;
     marked: boolean[];
     mark: (index:number) => Promise<void>;
@@ -31,7 +31,8 @@ export function GuideQuizModal({
   title: string;
 }) {
   const [solution,setSolution] = useState<{correctOptionIndex:number; explanation:string}>();
-  const answers = useRef<number[]>([]);
+  const answers = useRef<(number|null)[]>([]);
+  const [retryOmission, setRetryOmission] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [finished, setFinished] = useState(false);
@@ -72,7 +73,7 @@ export function GuideQuizModal({
   }
 
   function selectAnswer(optionIndex: number) {
-    if (saving || (submitted && reveal)) return;
+    if (saving || (submitted && reveal) || (exam?.check && selectedOption !== null && selectedOption !== optionIndex)) return;
     if (exam) answers.current[questionIndex] = optionIndex;
     setSelectedOption(optionIndex);
     const check = exam?.check;
@@ -89,8 +90,9 @@ export function GuideQuizModal({
     }
   }
 
-  async function continueQuiz() {
-    if (!submitted || saving) return;
+  async function continueQuiz(skip=false) {
+    if (saving || (!submitted && !skip)) return;
+    if(skip)answers.current[questionIndex]=null;
     if (questionIndex === questions.length - 1) {
       if (exam) {
         setSaving(true);
@@ -98,6 +100,7 @@ export function GuideQuizModal({
         try {
           setScore(await exam.save(answers.current));
         } catch (e) {
+          setRetryOmission(skip);
           setError(e instanceof Error ? e.message : "No se pudo guardar el resultado.");
           return;
         } finally {
@@ -168,7 +171,7 @@ export function GuideQuizModal({
                     <button
                       aria-pressed={isSelected}
                       className={`${isSelected ? "is-selected" : ""}${isCorrect ? " is-correct" : ""}${isIncorrect ? " is-incorrect" : ""}`.trim()}
-                      disabled={saving || (submitted && reveal)}
+                      disabled={saving || (submitted && reveal) || (!!exam?.check && selectedOption !== null && !isSelected)}
                       key={`${option}-${optionIndex}`}
                       type="button"
                       onClick={() => selectAnswer(optionIndex)}
@@ -195,12 +198,23 @@ export function GuideQuizModal({
                 </div>
               )}
             </div>
-            {submitted && (
+            {(submitted || exam) && (
               <footer className="guide-study-modal-actions">
-                <button className="is-primary" type="button" disabled={saving} onClick={continueQuiz}>
+                {exam && !submitted && (
+                  <button
+                    disabled={saving}
+                    type="button"
+                    onClick={() => exam.check && selectedOption !== null ? selectAnswer(selectedOption) : continueQuiz(true)}
+                  >
+                    {(exam.check && selectedOption !== null) || retryOmission
+                      ? "Reintentar"
+                      : questionIndex === questions.length - 1 ? "Omitir y terminar" : "Omitir"}
+                  </button>
+                )}
+                {submitted && <button className="is-primary" type="button" disabled={saving} onClick={()=>continueQuiz()}>
                   {saving ? "Guardando…" : error ? "Reintentar" : questionIndex === questions.length - 1 ? "Ver resultado" : "Siguiente"}
                   <ArrowRight aria-hidden="true" size={17} />
-                </button>
+                </button>}
               </footer>
             )}
           </>

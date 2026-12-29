@@ -1,0 +1,35 @@
+import type { Pool } from "pg";
+import { BankQuerySchema } from "@cediah/contracts";
+
+export async function bankPage(pool: Pool, query: unknown) {
+  const parsed = BankQuerySchema.safeParse(query);
+  if (!parsed.success) return null;
+  const { q, subject, topic, status, origin, sort, page } = parsed.data;
+  const order =
+    sort === "az" ? "question->>'prompt',b.id" : sort === "old" ? "b.updated_at,b.id" : "b.updated_at desc,b.id";
+  const filters = `from bank_items b left join subjects s on s.id=b.subject_id
+ where ($1='' or to_tsvector('simple',cediah_search_normalize(coalesce(question->>'prompt','') || ' ' || b.topic || ' ' || coalesce(source_title,'')))
+   @@ to_tsquery('simple',coalesce((select string_agg(quote_literal(t)||':*',' & ') from unnest(tsvector_to_array(to_tsvector('simple',cediah_search_normalize($1)))) t),'')))
+ and ($2='' or s.name=$2 or $2=any(source_subjects))
+ and ($3='' or b.topic=$3 or $3=any(source_topics))
+ and ($4='all' or ($4='archive' and archived) or ($4='active' and not archived and not source_hidden) or ($4='hidden' and source_hidden and not archived))
+ and ($5='all' or ($5='guide')=(source_guide is not null))`;
+  const params = [q, subject, topic, status, origin];
+  const total = (await pool.query("select count(*)::int as n " + filters, params)).rows[0].n;
+  const current = Math.min(page, Math.max(1, Math.ceil(total / 25)));
+  const { rows } = await pool.query(
+    `select b.id,b.version,b.topic,b.image,b.question,b.archived,b.source_title as guide,b.source_hidden as hidden,
+ coalesce(s.name,b.source_subjects[1]) as subject,case when s.id is null then b.source_subjects else array[s.name] end as subjects
+ ${filters} order by ${order} limit 25 offset $6`,
+    [...params, (current - 1) * 25],
+  );
+  const subjects = (await pool.query("select name from subjects order by name")).rows.map((s) => s.name);
+  const topics = (
+    await pool.query(
+      "select distinct unnest(array_prepend(topic,source_topics)) as name from bank_items order by name limit 500",
+    )
+  ).rows
+    .map((t) => t.name)
+    .filter(Boolean);
+  return { total, page: current, subjects, topics, items: rows.map((r) => ({ ...r, image: r.image ?? undefined })) };
+}

@@ -1,7 +1,14 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { copyFile, mkdtemp, readdir, rm } from "node:fs/promises";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { fileURLToPath } from "node:url";
+import { applySqlMigrations } from "../src/db/migrate.js";
+import { Pool } from "pg";
+import { createPostgresDatabase } from "../src/db/database.js";
 import Fastify from "fastify";
 import { expect, it } from "vitest";
-import { QuestionBankSchema } from "@cediah/contracts";
+import { BankAdminSchema, BankReviewSchema, QuestionBankSchema } from "@cediah/contracts";
 import { registerQuestionBank } from "../src/question-bank.js";
 import { createGuidedV2Postgres } from "./helpers/guided-v2-postgres.js";
 
@@ -9,17 +16,19 @@ it.skipIf(process.env.KORAZ_TEST_DATABASE !== "true")(
   "grades accessible questions once per exam and account",
   async () => {
     const db = await createGuidedV2Postgres();
+    const runtime = new Pool({ connectionString: db.url, options: "-c role=cediah_runtime" });
+    const database = createPostgresDatabase(runtime);
     const app = Fastify();
     const owner = randomUUID(),
       guest = randomUUID(),
       guide = randomUUID();
     registerQuestionBank(
       app,
-      db.pool,
+      runtime,
       async (req) => String(req.headers.actor ?? "") || 401,
       async (req) => req.headers.actor === owner,
       async (req) => req.headers.actor === owner,
-      db.database,
+      database,
     );
     const call = (actor: string, payload?: object) =>
       app.inject({
@@ -62,12 +71,39 @@ it.skipIf(process.env.KORAZ_TEST_DATABASE !== "true")(
       expect((await call(owner, { action: "mark", id, key, marked: true })).statusCode).toBe(200);
       for (let i = 0; i < 2; i++)
         expect((await call(owner, payload)).json()).toMatchObject({ answered: 1, correct: 1 });
+      const detail = { action: "review", id };
+      expect((await call(guest, detail)).statusCode).toBe(404);
+      const read = async () => BankReviewSchema.parse((await call(owner, detail)).json());
+      expect((await read()).items[0]).toMatchObject({ peers: null, choice: 0, correctOptionIndex: 0 });
       const bank = QuestionBankSchema.parse((await call(owner)).json());
       expect(bank.history).toHaveLength(1);
       expect(bank.guides[0]?.questions[0]).toMatchObject({ marked: true, last: true });
       expect((await call(guest)).json().history).toEqual([]);
       const study = (await call(owner, { ...start, mode: "study" })).json();
       expect((await call(owner, { action: "check", id: study.id, key, answer: 1 })).json().correctOptionIndex).toBe(0);
+      const actors = Array.from({ length: 11 }, () => randomUUID());
+      await db.pool.query(
+        "insert into auth_users(id,email,name) select x,x::text||'@example.test','Test' from unnest($1::uuid[]) x",
+        [actors],
+      );
+      await db.pool.query("update content_items set requires_subscription=false where id=$1", [guide]);
+      async function submit(user: string, choice: number | null) {
+        const opened = (await call(user, start)).json();
+        const send = () => call(user, { action: "finish", id: opened.id, answers: [choice] });
+        const [first, second] = await Promise.all([send(), send()]);
+        expect(first.statusCode).toBe(200);
+        expect(first.json()).toEqual(second.json());
+        return first.json();
+      }
+      await Promise.all(actors.slice(0, 9).map((actor, i) => submit(actor, i < 6 ? 0 : 1)));
+      const skipped = await submit(actors[9]!, null);
+      expect(skipped.omitted).toBe(1);
+      expect((await read()).items[0]?.peers).toBeNull();
+      await submit(actors[10]!, 1);
+      await Promise.all([submit(owner, 1), submit(actors[1]!, 1), submit(actors[1]!, 1)]);
+      expect((await read()).items[0]?.peers).toBe(60);
+      expect((await read()).average).toBe(55);
+      expect((await db.pool.query("select count(*) from bank_votes where key=$1", [key])).rows[0].count).toBe("11");
       await db.pool.query("update content_items set catalog_visibility='guided_only' where id=$1", [guide]);
       expect((await call(owner, { ...payload, id: study.id })).statusCode).toBe(409);
       const admin = (actor: string, payload?: object) =>
@@ -77,18 +113,166 @@ it.skipIf(process.env.KORAZ_TEST_DATABASE !== "true")(
           headers: { actor },
           payload,
         });
+      const list = async () => BankAdminSchema.parse((await admin(owner)).json());
+      const imported = (await list()).items.find((i) => i.question.prompt === question.prompt && !i.archived)!;
+      expect(imported.guide).toBe("Letras");
+      const edit = {
+        id: imported.id,
+        version: imported.version,
+        topic: "Tema",
+        subject: null,
+        archived: false,
+        question: { ...question, prompt: "Edición independiente", correctOptionIndex: 1 },
+      };
+      expect((await admin(owner, edit)).statusCode).toBe(200);
+      expect(
+        (
+          await db.pool.query("select content#>>'{quiz,questions,0,prompt}' as prompt from content_items where id=$1", [
+            guide,
+          ])
+        ).rows[0].prompt,
+      ).toBe(question.prompt);
+      await db.pool.query("select private.bank_import(g) from content_items g where id=$1", [guide]);
+      expect((await list()).total).toBe(2);
+      await db.pool.query("update content_items set content=$2 where id=$1", [
+        guide,
+        { quiz: { questions: [{ ...question, id: randomUUID(), prompt: "Nueva pregunta" }] } },
+      ]);
+      expect((await list()).total).toBe(3);
+      expect((await list()).items.find((q) => q.id === edit.id)?.question.prompt).toBe("Edición independiente");
+      expect((await read()).items[0]).toMatchObject({ prompt: question.prompt, correctOptionIndex: 0, peers: 60 });
       const item = { question, subject: null, topic: "Letras", archived: false };
       expect((await admin(guest, item)).statusCode).toBe(403);
       expect((await admin(guest)).statusCode).toBe(403);
-      const saved = (await admin(owner, item)).json().items[0];
+      expect((await admin(owner, item)).statusCode).toBe(200);
+      const saved = (await admin(owner)).json().items.find((x: { guide: string | null }) => !x.guide);
       expect((await call(guest)).json().guides).toHaveLength(1);
       const change = { ...item, id: saved.id, version: saved.version, archived: true };
       expect((await admin(owner, change)).statusCode).toBe(200);
       expect((await admin(owner, change)).statusCode).toBe(409);
       expect((await call(guest)).json().guides).toEqual([]);
+      const next = (await list()).items.find((q) => q.id === saved.id)!;
+      expect(
+        (await admin(owner, { archived: false, items: [{ id: next.id, version: next.version }] })).statusCode,
+      ).toBe(200);
+      await db.pool.query(
+        `insert into bank_items(topic,question,archived)
+        select 'Banco '||(x%50),jsonb_set($1::jsonb,'{prompt}',to_jsonb('Ejercicio '||x)),false from generate_series(1,10000) x`,
+        [question],
+      );
+      await db.pool.query("analyze bank_items");
+      const search = async (q: string) =>
+        BankAdminSchema.parse(
+          (await app.inject({ url: "/v1/admin/question-bank?" + q, headers: { actor: owner } })).json(),
+        );
+      const started = performance.now();
+      const page = await search("origin=own&status=active&page=200");
+      const loaded = performance.now();
+      expect(page.items).toHaveLength(25);
+      expect(page.total).toBe(10001);
+      expect((await search("q=Ejercicio%209999")).total).toBe(1);
+      const searched = performance.now();
+      const groups = (await call(guest)).json().guides;
+      expect(groups.length).toBeLessThan(60);
+      const catalogTime = performance.now();
+      const batch = (
+        await call(guest, {
+          ...start,
+          keys: [groups.find((g: { questions: { count: number }[] }) => g.questions[0]!.count > 3).questions[0].key],
+          count: 3,
+        })
+      ).json();
+      const result = (await call(guest, { action: "finish", id: batch.id, answers: [1, null, 0] })).json();
+      expect(result).toMatchObject({ correct: 1, answered: 3, omitted: 1 });
+      const review = BankReviewSchema.parse((await call(guest, { action: "review", id: batch.id })).json());
+      expect(review.items.map((i) => i.choice)).toEqual([1, null, 0]);
+      expect(review.items.map((i) => i.prompt)).toEqual(batch.questions.map((i: { prompt: string }) => i.prompt));
+      console.info(
+        "10k page / search / catalog (ms)",
+        [loaded - started, searched - loaded, catalogTime - searched].map(Math.round),
+      );
     } finally {
       await app.close();
+      await database.destroy();
+      if (!runtime.ended) await runtime.end();
       await db.close();
+    }
+  },
+  120000,
+);
+
+it.skipIf(process.env.KORAZ_TEST_DATABASE !== "true")(
+  "upgrades populated 0047 without republishing paid material or resetting progress",
+  async () => {
+    const directory = fileURLToPath(new URL("../../../database/migrations/", import.meta.url));
+    const old = await mkdtemp(join(tmpdir(), "bank-test-"));
+    const db = await createGuidedV2Postgres({ migrate: false });
+    try {
+      for (const f of await readdir(directory))
+        if (f.endsWith(".sql") && f < "0048") await copyFile(join(directory, f), join(old, f));
+      await applySqlMigrations(db.pool, old, { legacyContentMode: "empty" });
+      const user = randomUUID(),
+        guide = randomUUID(),
+        id = randomUUID();
+      const q = {
+        id: randomUUID(),
+        memoryVersion: 1,
+        optionIds: [randomUUID(), randomUUID()],
+        correctOptionIndex: 1,
+        explanation: "Por orden",
+        options: ["A, B", "C"],
+        prompt: "Elige C",
+      };
+      const src = "/api/guide-images/" + randomUUID();
+      await db.pool.query("insert into auth_users(id,email,name) values($1,'a@example.test','A')", [user]);
+      await db.pool.query(
+        `insert into content_items(id,kind,slug,title,summary,topic,content,author_user_id,status,catalog_visibility,published_at,published_by,requires_subscription)
+    values($1,'guide','abc','ABC','Texto','Tema',$2,$3,'published','catalog',now(),$3,true)`,
+        [guide, { quiz: { questions: [{ ...q, image: src }] } }, user],
+      );
+      const own = (
+        await db.pool.query(
+          "insert into bank_questions(id,topic,question,archived) values($1,'Tema',$2,false) returning question",
+          [id, q],
+        )
+      ).rows[0].question;
+      const hash = (args: unknown[]) => createHash("sha256").update(JSON.stringify(args)).digest("hex");
+      const key = hash([guide, q.id, q]),
+        other = hash([id, own, null]);
+      await db.pool.query("insert into bank_marks values($1,$2)", [user, key]);
+      await db.pool.query(
+        "insert into question_bank_exams(user_id,id,answered,correct,outcomes) values($1,gen_random_uuid(),2,1,$2)",
+        [user, { [key]: true, [other]: false }],
+      );
+      await applySqlMigrations(db.pool, directory, { legacyContentMode: "empty" });
+      await db.pool.query("select private.bank_import(g) from content_items g where id=$1", [guide]);
+      expect((await db.pool.query("select id from bank_questions")).rows).toEqual([{ id }]);
+      expect(
+        (await db.pool.query("select last from bank_progress p join bank_items b on b.revision=p.key order by last"))
+          .rows,
+      ).toEqual([{ last: false }, { last: true }]);
+      expect(
+        (await db.pool.query("select image,question,source_paid from bank_items join bank_marks on key=revision")).rows,
+      ).toEqual([{ image: src, question: { ...q, image: src }, source_paid: true }]);
+      await db.pool.query("update bank_items set version=version+1,archived=true where source_guide=$1", [guide]);
+      await db.pool.query("update content_items set content=content where id=$1", [guide]);
+      await db.pool.query("delete from content_items where id=$1", [guide]);
+      expect((await db.pool.query("select archived from bank_items where source_guide=$1", [guide])).rows).toEqual([
+        { archived: true },
+      ]);
+      expect((await db.pool.query("select correct,choices from question_bank_exams")).rows).toEqual([
+        { correct: 1, choices: null },
+      ]);
+      expect(
+        (
+          await db.pool.query(
+            "select has_table_privilege('cediah_runtime','bank_items','SELECT') as allowed,has_table_privilege('anon','bank_votes','SELECT') as exposed",
+          )
+        ).rows[0],
+      ).toEqual({ allowed: true, exposed: false });
+    } finally {
+      await db.close();
+      await rm(old, { recursive: true, force: true });
     }
   },
   120000,

@@ -16,6 +16,8 @@ const result = z.object({
   mode,
   date: z.string().nullable(),
   seconds: z.int().nullable(),
+  omitted: z.int().nonnegative().default(0),
+  reviewable: z.boolean().default(false),
   answered: z.int().positive(),
   correct: z.int().nonnegative(),
 });
@@ -30,6 +32,7 @@ export const QuestionBankSchema = z.object({
       questions: z.array(
         z.object({
           key,
+          count: z.int().positive().default(1),
           marked: z.boolean(),
           hasImage: z.boolean(),
           last: z.boolean().nullable(),
@@ -47,24 +50,50 @@ export const BankActionSchema = z.discriminatedUnion("action", [
     action: z.literal("start"),
     title,
     mode,
+    count: z.int().min(1).max(500).optional(),
+    adaptive: z.boolean().optional(),
+    repeat: z.boolean().optional(),
     keys: z
       .array(key)
       .min(1)
       .refine((keys) => new Set(keys).size === keys.length),
   }),
+  z.strictObject({ action: z.literal("review"), id: z.uuid() }),
   z.strictObject({ action: z.literal("mark"), id: z.uuid(), key, marked: z.boolean() }),
   z.strictObject({ action: z.literal("check"), id: z.uuid(), key, answer }),
-  z.strictObject({ action: z.literal("finish"), id: z.uuid(), answers: z.array(answer).min(1) }),
+  z.strictObject({ action: z.literal("finish"), id: z.uuid(), answers: z.array(answer.nullable()).min(1).max(500) }),
 ]);
+export const BankReviewSchema = z.object({
+  average: z.number().nullable(),
+  items: z.array(
+    z.object({
+      prompt: z.string(),
+      options: z.array(z.string()),
+      image,
+      correctOptionIndex: answer,
+      explanation: z.string(),
+      choice: answer.nullable(),
+      subjects: z.array(z.string()),
+      topics: z.array(z.string()),
+      peers: z.number().nullable(),
+    }),
+  ),
+});
+export type BankReview = z.infer<typeof BankReviewSchema>;
 export const BankExamSchema = z.object({
   id: z.uuid(),
-  questions: z.array(z.object({ key, prompt: z.string(), options: z.array(z.string()), image })).min(1),
+  questions: z
+    .array(
+      z.object({ key, marked: z.boolean().default(false), prompt: z.string(), options: z.array(z.string()), image }),
+    )
+    .min(1),
 });
 export type BankExam = z.infer<typeof BankExamSchema>;
 export const BankFeedbackSchema = z.object({ correctOptionIndex: answer, explanation: z.string() });
 export const BankResponseSchema = z.union([
   BankExamSchema,
   BankFeedbackSchema,
+  BankReviewSchema,
   result,
   z.object({ marked: z.boolean() }),
 ]);
@@ -86,11 +115,39 @@ export const BankEditSchema = z
   .refine((row) => row.subject || row.topic)
   .refine((row) => !!row.id === !!row.version);
 export type BankEdit = z.infer<typeof BankEditSchema>;
+export const BankQuerySchema = z.object({
+  q: z.string().trim().max(160).default(""),
+  subject: z.string().max(160).default(""),
+  topic: z.string().max(300).default(""),
+  status: z.enum(["all", "active", "archive", "hidden"]).default("all"),
+  origin: z.enum(["all", "guide", "own"]).default("all"),
+  sort: z.enum(["recent", "az", "old"]).default("recent"),
+  page: z.coerce.number().int().min(1).max(100000).default(1),
+});
+export const BankBulkSchema = z.strictObject({
+  archived: z.boolean(),
+  items: z
+    .array(z.strictObject({ id: z.uuid(), version: z.int().positive() }))
+    .min(1)
+    .max(25),
+});
+export const BankSavedSchema = z.object({ saved: z.boolean() });
 export const BankAdminSchema = z.object({
+  total: z.int(),
+  page: z.int(),
+  topics: z.array(z.string()),
   subjects: z.array(z.string()),
   items: z.array(
     z.object({
       ...fields,
+      topic: z.string(),
+      hidden: z.boolean(),
+      question: z.object({
+        prompt: z.string(),
+        options: z.array(z.string()),
+        correctOptionIndex: z.int(),
+        explanation: z.string().default(""),
+      }),
       id: z.uuid(),
       version: z.int(),
       guide: z.string().nullable(),

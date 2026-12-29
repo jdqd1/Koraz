@@ -8,13 +8,15 @@ import {
   BankFeedbackSchema,
   BankResultSchema,
   type BankExam,
+  type BankResult,
   QuestionBankSchema,
   type QuestionBank,
 } from "@cediah/contracts";
-import { drawExam, groupBank, type Entry } from "@/lib/question-bank";
+import { countEntries, groupBank, type Entry } from "@/lib/question-bank";
 import { useBodyScrollLock } from "@/lib/use-body-scroll-lock";
 import { GuideQuizModal } from "./guide-quiz-modal";
 import { BankDashboard } from "./question-bank-dashboard";
+import { ExamReport } from "./question-bank-report";
 import styles from "./question-bank.module.css";
 
 type Selection = Map<string, Entry>;
@@ -35,9 +37,10 @@ function GroupRow({
   expanded?: boolean;
 }) {
   const [open, setOpen] = useState(expanded);
+  const total = countEntries(entries);
   let count = 0;
-  for (const key of entries.keys()) if (selected.has(key)) count++;
-  const partial = count > 0 && count < entries.size;
+  for (const [key, item] of entries) if (selected.has(key)) count += item.count;
+  const partial = count > 0 && count < total;
   return (
     <>
       <div className={styles.row}>
@@ -45,7 +48,7 @@ function GroupRow({
           <input
             type="checkbox"
             aria-label={name}
-            checked={count === entries.size}
+            checked={count === total}
             ref={(node) => {
               if (node) node.indeterminate = partial;
             }}
@@ -55,7 +58,7 @@ function GroupRow({
         </label>
         <span>
           {partial ? count + " / " : ""}
-          {entries.size}
+          {total}
         </span>
         {children && (
           <button aria-expanded={open} aria-label={name} onClick={() => setOpen(!open)}>
@@ -151,18 +154,18 @@ function Creator({ bank, leave, refresh }: { bank: QuestionBank; leave: () => vo
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [exam, setExam] = useState<BankExam>();
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useState<BankResult>();
   const [marks, setMarks] = useState(
     () => new Set(bank.guides.flatMap((g) => g.questions.filter((q) => q.marked).map((q) => q.key))),
   );
-  useBodyScrollLock(!!exam);
+  useBodyScrollLock(!!exam && !saved);
   const guides = useMemo(
     () =>
       bank.guides.map((g) => ({
         ...g,
         questions: g.questions.filter(
           (q) =>
-            (!marked || marks.has(q.key)) &&
+            (!marked || q.marked) &&
             (!images || q.hasImage) &&
             (!states.length ||
               (states.includes("Sin responder") && q.last === null) ||
@@ -170,7 +173,7 @@ function Creator({ bank, leave, refresh }: { bank: QuestionBank; leave: () => vo
               (states.includes("Correctas") && (all ? q.correct : q.last === true))),
         ),
       })),
-    [bank, marked, marks, images, states, all],
+    [bank, marked, images, states, all],
   );
   const { matches, subjects } = useMemo(() => groupBank(guides, query), [guides, query]);
   const eligible = useMemo(() => groupBank(guides, "").matches, [guides]);
@@ -184,22 +187,30 @@ function Creator({ bank, leave, refresh }: { bank: QuestionBank; leave: () => vo
     }
     setChosen(next);
   }
-  const size = limit ? Number(limit) : selected.size;
-  const valid = Number.isInteger(size) && size > 0 && size <= selected.size;
+  const quantity = countEntries(selected);
+  const max = Math.min(500, quantity);
+  const size = limit ? Number(limit) : max;
+  const valid = Number.isInteger(size) && size > 0 && size <= max;
   const name = title.trim() || "Examen " + (bank.history.length + 1);
   async function start() {
     if ((!exam && !valid) || busy) return;
     setBusy(true);
     setError("");
     try {
-      const keys = exam?.questions.map((q) => q.key) ?? drawExam(selected, size, adaptive).map((q) => q.key);
-      setExam(BankExamSchema.parse(await send({ action: "start", title: name, mode, keys })));
+      const keys = exam?.questions.map((q) => q.key) ?? [...selected.keys()];
+      const opened = BankExamSchema.parse(
+        await send({ action: "start", title: name, mode, keys, count: size, adaptive, repeat: !!exam }),
+      );
+      setMarks(new Set(opened.questions.filter((q) => q.marked).map((q) => q.key)));
+      setExam(opened);
+      setSaved(undefined);
     } catch {
       setError("No se pudo iniciar. Reintenta o actualiza el banco.");
     } finally {
       setBusy(false);
     }
   }
+  if (saved) return <ExamReport result={saved} close={refresh} repeat={start} busy={busy} error={error} />;
   return (
     <>
       <div className={styles.heading}>
@@ -317,9 +328,7 @@ function Creator({ bank, leave, refresh }: { bank: QuestionBank; leave: () => vo
       </div>
       <div className={styles.footer}>
         <div>
-          <strong aria-live="polite">
-            {selected.size === 1 ? "1 seleccionada" : selected.size + " seleccionadas"}
-          </strong>
+          <strong aria-live="polite">{quantity === 1 ? "1 seleccionada" : quantity + " seleccionadas"}</strong>
           <span>
             <Shuffle size={17} />
             {adaptive ? "Adaptativo" : "Orden aleatorio"}
@@ -329,10 +338,10 @@ function Creator({ bank, leave, refresh }: { bank: QuestionBank; leave: () => vo
           Preguntas
           <input
             type="number"
-            placeholder="Todas"
+            placeholder={quantity > 500 ? "500" : "Todas"}
             min={1}
-            max={selected.size || 1}
-            disabled={!selected.size}
+            max={max || 1}
+            disabled={!quantity}
             value={limit}
             onChange={(event) => setLimit(event.target.value)}
           />
@@ -341,7 +350,7 @@ function Creator({ bank, leave, refresh }: { bank: QuestionBank; leave: () => vo
           {busy ? "Preparando…" : "Iniciar examen"} <ArrowRight size={19} weight="bold" />
         </button>
         {error && <span role="alert">{error}</span>}
-        {!!selected.size && !valid && <span role="alert">Elige entre 1 y {selected.size} preguntas.</span>}
+        {!!quantity && !valid && <span role="alert">Elige entre 1 y {max} preguntas.</span>}
       </div>
 
       {exam &&
@@ -373,13 +382,13 @@ function Creator({ bank, leave, refresh }: { bank: QuestionBank; leave: () => vo
                   : undefined,
               save: async (answers) => {
                 const result = BankResultSchema.parse(await send({ action: "finish", id: exam.id, answers }));
-                setSaved(true);
+                setSaved(result);
                 return result.correct;
               },
             }}
             onClose={() => {
               if (!busy) {
-                if (saved) refresh();
+                if (exam.questions.some((q) => q.marked !== marks.has(q.key))) refresh();
                 else setExam(undefined);
               }
             }}

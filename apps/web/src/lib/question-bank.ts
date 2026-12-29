@@ -39,15 +39,8 @@ export function groupBank(guides: Guide[], search: string) {
   };
 }
 
-export function drawExam(selected: Map<string, Entry>, count: number, adaptive = false) {
-  const pool = [...selected.values()];
-  for (let i = pool.length - 1; i > 0; i--) {
-    const next = Math.floor(Math.random() * (i + 1));
-    [pool[i], pool[next]] = [pool[next]!, pool[i]!];
-  }
-  if (adaptive) {
-    const priority = (q: Entry) => (q.last === false ? 0 : q.last === null ? 1 : 2);
-    pool.sort((a, b) => priority(a) - priority(b));
-  }
-  return pool.slice(0, count);
+export function countEntries(entries: Map<string, Entry>) {
+  let count = 0;
+  for (const item of entries.values()) count += item.count;
+  return count;
 }

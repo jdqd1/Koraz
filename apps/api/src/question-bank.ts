@@ -1,83 +1,22 @@
 import { sql } from "kysely";
 import type { DatabaseClient } from "./db/database.js";
 import { retainImages, deleteRemovedImages } from "./guide-image-cleanup.js";
-import { createHash } from "node:crypto";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Pool } from "pg";
-import { BankActionSchema, BankEditSchema, QuizQuestionSchema, type BankAdmin } from "@cediah/contracts";
+import { BankActionSchema, BankBulkSchema, BankEditSchema, QuizQuestionSchema } from "@cediah/contracts";
+import { bankPage } from "./bank-page.js";
+import { summary, finish, review } from "./bank-results.js";
 
-async function readGuides(pool: Pool, paid: boolean) {
-  const { rows } = await pool.query<{
-    id: string;
-    title: string;
-    subjects: string[];
-    topic: string;
-    regions: unknown;
-    questions: unknown[];
-  }>(
-    `select i.id, i.title, i.topic, i.content->'regions' as regions,
-      i.content #> '{quiz,questions}' as questions,
-      array_agg(distinct s.name order by s.name) as subjects
-    from content_items i join content_subjects cs on cs.content_item_id=i.id
-    join subjects s on s.id=cs.subject_id
-    where i.kind='guide' and i.status='published' and i.catalog_visibility='catalog'
-      and (not i.requires_subscription or $1)
-      and jsonb_typeof(i.content #> '{quiz,questions}')='array'
-    group by i.id order by i.title,i.id`,
-    [paid],
-  );
-  return rows.flatMap((row) => {
-    const regions = Array.isArray(row.regions)
-      ? row.regions.filter((value): value is string => typeof value === "string" && !!value.trim())
-      : [];
-    const topics = regions.length ? regions : [row.topic.trim() || "Sin tema"];
-    const questions = row.questions.flatMap((raw, index) => {
-      const parsed = QuizQuestionSchema.safeParse(raw);
-      if (!parsed.success) return [];
-      // Bind the answer to the exact version shown, including guides without stable question IDs.
-      const question = parsed.data;
-      const key = createHash("sha256")
-        .update(JSON.stringify([row.id, question.id ?? index, question]))
-        .digest("hex");
-      return [{ key, question, image: undefined as string | undefined }];
-    });
-    return questions.length ? [{ id: row.id, title: row.title, subjects: row.subjects, topics, questions }] : [];
-  });
-}
-
-async function standalone(pool: Pool, admin: boolean) {
-  const { rows } = await pool.query<BankAdmin["items"][number] & { image: string | null }>(
-    `select q.id, s.name as subject, q.topic, q.question, q.archived, q.version, q.image
-     from bank_questions q left join subjects s on q.subject_id=s.id
-     where $1 or not q.archived order by q.id`,
-    [admin],
-  );
-  return rows.map((row) => ({
-    ...row,
-    image: row.image ?? undefined,
-    guide: null,
-    subjects: row.subject ? [row.subject] : [],
-  }));
-}
-
-async function catalog(pool: Pool, paid: boolean) {
-  const guides = await readGuides(pool, paid);
-  for (const row of await standalone(pool, false)) {
-    const key = createHash("sha256")
-      .update(JSON.stringify([row.id, row.question, row.image]))
-      .digest("hex");
-    guides.push({
-      id: row.id,
-      title: "",
-      subjects: [row.subject ?? "Sin materia"],
-      topics: [row.topic || "Sin tema"],
-      questions: [{ key, question: row.question, image: row.image }],
-    });
-  }
-  return guides;
-}
-
-const summary = "id,title,mode,completed_at as date,seconds,answered,correct";
+// Only identifiers for distinct selectable groups cross the wire. A multi-subject item belongs to one group.
+const metadata = `select b.revision,coalesce(source_title,'') as title,
+ case when s.id is not null then array[s.name] when cardinality(source_subjects)>0 then source_subjects else array['Sin materia'] end as subjects,
+ case when cardinality(source_topics)>0 then source_topics else array[coalesce(nullif(topic,''),'Sin tema')] end as topics,
+ image is not null as "hasImage",m.key is not null as marked,p.last,coalesce(p.correct,false) as correct,coalesce(p.incorrect,false) as incorrect
+ from bank_items b left join subjects s on s.id=b.subject_id
+ left join bank_marks m on m.user_id=$1 and m.key=b.revision
+ left join bank_progress p on p.user_id=$1 and p.key=b.revision
+ where not archived and not source_hidden and (not source_paid or $2)`;
+const grouping = 'title,subjects,topics,"hasImage",marked,last,correct,incorrect';
 
 export function registerQuestionBank(
   app: FastifyInstance,
@@ -94,6 +33,29 @@ export function registerQuestionBank(
       reply.header("Cache-Control", "private, no-store");
       if (!pool || !database) return reply.code(503).send({ error: "bank_unavailable" });
       if (!(await isAdmin(request))) return reply.code(403).send({ error: "forbidden" });
+      if (request.method === "GET") {
+        const page = await bankPage(pool, request.query);
+        return page ?? reply.code(400).send({ error: "invalid_filter" });
+      }
+      const bulk = BankBulkSchema.safeParse(request.body);
+      if (bulk.success) {
+        const { items, archived } = bulk.data;
+        const ok = await database.transaction().execute(async (tx) => {
+          const locked = await sql<{ id: string; question: unknown }>`select id,question from bank_items b join
+          jsonb_to_recordset(${JSON.stringify(items.map((x) => ({ item_id: x.id, rev: x.version })))}::jsonb) as picked(item_id uuid,rev int) on b.id=picked.item_id and b.version=picked.rev
+          order by b.id for update of b`.execute(tx);
+          if (
+            locked.rows.length !== items.length ||
+            (!archived && locked.rows.some((r) => !QuizQuestionSchema.safeParse(r.question).success))
+          )
+            return false;
+          await sql`update bank_items set archived=${archived},version=version+1 where id=any(${items.map((x) => x.id)}::uuid[]) and archived<>${archived}`.execute(
+            tx,
+          );
+          return true;
+        });
+        return ok ? { saved: true } : reply.code(409).send({ error: "question_changed" });
+      }
       const subjects = (await pool.query<{ id: string; name: string }>("select id,name from subjects order by name"))
         .rows;
       if (request.method === "POST") {
@@ -107,16 +69,18 @@ export function registerQuestionBank(
         const saved = await database.transaction().execute(async (tx) => {
           if (image && (!root || !(await retainImages(tx, root, asImage(image))))) return null;
           if (!id) {
-            await sql`insert into bank_questions(subject_id,topic,question,archived,image)
+            await sql`insert into bank_items(subject_id,topic,question,archived,image)
             values(${subjectId ?? null},${topic},${JSON.stringify(question)},${archived},${image ?? null})`.execute(tx);
             return {};
           }
           const old = (
-            await sql<{ image: string | null }>`select image from bank_questions
+            await sql<{ image: string | null }>`select image from bank_items
           where id=${id} and version=${version} for update`.execute(tx)
           ).rows[0];
           if (!old) return null;
-          await sql`update bank_questions set subject_id=${subjectId ?? null},topic=${topic},question=${JSON.stringify(question)},
+          await sql`update bank_items set source_subjects=case when source_subjects[1]=${subject} then source_subjects else '{}' end,
+          source_topics=case when topic=${topic} then source_topics else '{}' end,
+          subject_id=case when source_subjects[1]=${subject} then null else ${subjectId ?? null}::uuid end,topic=${topic},question=${JSON.stringify(question)},
           archived=${archived},image=${image ?? null},version=version+1 where id=${id}`.execute(tx);
           return { previous: old.image };
         });
@@ -127,20 +91,7 @@ export function registerQuestionBank(
           );
         }
       }
-      const guides = await readGuides(pool, true);
-      const items = guides.flatMap((g) =>
-        g.questions.map(({ question }) => ({
-          id: g.id,
-          guide: g.title,
-          subjects: g.subjects,
-          subject: null,
-          topic: g.topics.join(", "),
-          question,
-          archived: false,
-          version: 0,
-        })),
-      );
-      return { subjects: subjects.map((s) => s.name), items: [...(await standalone(pool, true)), ...items] };
+      return { saved: true };
     },
   });
 
@@ -152,48 +103,25 @@ export function registerQuestionBank(
       const owner = await authenticate(request);
       if (typeof owner === "number") return reply.code(owner).send({ error: "session_unavailable" });
       if (!pool) return reply.code(503).send({ error: "bank_unavailable" });
+
       if (request.method === "GET") {
-        const guides = await catalog(pool, await canReadPaid(request));
-        const { rows } = await pool.query(
-          `select ${summary},outcomes from question_bank_exams
-        where user_id=$1 order by completed_at desc nulls last,id`,
-          [owner],
+        const history = (
+          await pool.query(
+            `select ${summary} from question_bank_exams where user_id=$1 order by completed_at desc nulls last,id`,
+            [owner],
+          )
+        ).rows;
+        const groups = await pool.query(
+          `select ${grouping},min(revision) as key,count(*)::int as count from (${metadata}) m group by ${grouping}`,
+          [owner, await canReadPaid(request)],
         );
-        const marks = new Set(
-          (await pool.query("select key from bank_marks where user_id=$1", [owner])).rows.map((r) => r.key),
-        );
-        const attempts = new Map<string, Set<boolean>>();
-        for (const row of rows) {
-          for (const [key, hit] of Object.entries<boolean>(row.outcomes)) {
-            if (!attempts.has(key)) attempts.set(key, new Set());
-            attempts.get(key)!.add(hit);
-          }
-        }
         return {
-          history: rows.map((r) => ({
-            id: r.id,
-            title: r.title,
-            mode: r.mode,
-            date: r.date,
-            seconds: r.seconds,
-            answered: r.answered,
-            correct: r.correct,
-          })),
-          guides: guides.map(({ title, subjects, topics, questions }) => ({
+          history,
+          guides: groups.rows.map(({ title, subjects, topics, ...group }) => ({
             title,
             subjects,
             topics,
-            questions: questions.map(({ key, image }) => {
-              const hits = attempts.get(key);
-              return {
-                key,
-                marked: marks.has(key),
-                hasImage: !!image,
-                last: hits?.values().next().value ?? null,
-                correct: !!hits?.has(true),
-                incorrect: !!hits?.has(false),
-              };
-            }),
+            questions: [group],
           })),
         };
       }
@@ -201,27 +129,16 @@ export function registerQuestionBank(
       if (!input.success) return reply.code(400).send({ error: "invalid_request" });
       const data = input.data;
       const conflict = () => reply.code(409).send({ error: "question_changed" });
-      const session =
-        data.action === "start"
-          ? null
-          : (
-              await pool.query<{ keys: string[]; mode: string }>(
-                "select keys,mode from bank_sessions where user_id=$1 and id=$2",
-                [owner, data.id],
-              )
-            ).rows[0];
-      if (data.action !== "start" && !session) {
-        if (data.action === "finish") {
-          const saved = await pool.query(`select ${summary} from question_bank_exams where user_id=$1 and id=$2`, [
-            owner,
-            data.id,
-          ]);
-          if (saved.rowCount) return saved.rows[0];
-        }
-        return conflict();
+      if (data.action === "review") {
+        return (await review(pool, owner, data.id)) ?? reply.code(404).send({ error: "not_found" });
       }
       if (data.action === "mark") {
-        if (!session?.keys.includes(data.key)) return conflict();
+        const found = await pool.query("select 1 from bank_sessions where user_id=$1 and id=$2 and $3=any(keys)", [
+          owner,
+          data.id,
+          data.key,
+        ]);
+        if (!found.rowCount) return conflict();
         await pool.query(
           data.marked
             ? "insert into bank_marks values($1,$2) on conflict do nothing"
@@ -230,49 +147,56 @@ export function registerQuestionBank(
         );
         return { marked: data.marked };
       }
-      const guides = await catalog(pool, await canReadPaid(request));
-      const available = new Map(guides.flatMap((g) => g.questions.map((q) => [q.key, q] as const)));
-      if (data.action === "start") {
-        if (data.keys.some((key) => !available.has(key))) return conflict();
-        await pool.query("delete from bank_sessions where user_id=$1 and started_at < now()-interval '7 days'", [
-          owner,
-        ]);
-        const { rows } = await pool.query(
-          "insert into bank_sessions(user_id,title,mode,keys) values($1,$2,$3,$4) returning id",
-          [owner, data.title, data.mode, data.keys],
-        );
-        return {
-          id: rows[0].id,
-          questions: data.keys.map((key) => {
-            const { question, image } = available.get(key)!;
-            return { key, prompt: question.prompt, options: question.options, image };
-          }),
-        };
-      }
-      if (!session) return conflict();
+      const paid = await canReadPaid(request);
+      if (data.action === "finish") return (await finish(pool, owner, data.id, data.answers, paid)) ?? conflict();
       if (data.action === "check") {
-        const q = available.get(data.key)?.question;
-        if (session.mode !== "study" || !session.keys.includes(data.key) || !q || data.answer >= q.options.length)
-          return conflict();
-        return { correctOptionIndex: q.correctOptionIndex, explanation: q.explanation };
+        const { rows } = await pool.query(
+          `update bank_sessions s set checked=checked || jsonb_build_object($3::text,$4::int)
+        from bank_items b where user_id=$1 and s.id=$2 and mode='study' and $3=any(keys) and b.revision=$3
+        and (not checked ? $3 or (checked->>$3)::int=$4) and $4 < jsonb_array_length(question->'options')
+        and not archived and not source_hidden and (not source_paid or $5) returning b.question`,
+          [owner, data.id, data.key, data.answer, paid],
+        );
+        const q = rows[0]?.question;
+        return q ? { correctOptionIndex: q.correctOptionIndex, explanation: q.explanation ?? "" } : conflict();
       }
-      if (data.answers.length !== session.keys.length) return conflict();
-      const outcomes: Record<string, boolean> = {};
-      for (const [i, key] of session.keys.entries()) {
-        const q = available.get(key)?.question;
-        const answer = data.answers[i]!;
-        if (!q || answer >= q.options.length) return conflict();
-        outcomes[key] = q.correctOptionIndex === answer;
+      const size = data.count ?? data.keys.length;
+      if (size > 500) return conflict();
+      let keys = data.keys;
+      if (!data.repeat) {
+        const picked = await pool.query(
+          `select revision from (
+        select revision,last,min(revision) over(partition by ${grouping}) as k from (${metadata}) m
+      ) groups where k=any($3) order by case when $4 then case when last=false then 0 when last is null then 1 else 2 end end,random() limit $5`,
+          [owner, paid, keys, data.adaptive ?? false, size],
+        );
+        keys = picked.rows.map((r) => r.revision);
       }
+      if (keys.length !== size) return conflict();
       const { rows } = await pool.query(
-        `with finished as (
-      delete from bank_sessions where user_id=$1 and id=$2 returning *)
-      insert into question_bank_exams(user_id,id,title,mode,completed_at,seconds,answered,correct,outcomes)
-      select user_id,id,title,mode,now(),greatest(0,extract(epoch from now()-started_at)::int),cardinality(keys),$3,$4
-      from finished returning ${summary}`,
-        [owner, data.id, Object.values(outcomes).filter(Boolean).length, outcomes],
+        `select b.revision as key,b.question,b.image,m.key is not null as marked
+     from unnest($1::text[]) with ordinality a(key,pos) join bank_items b on b.revision=a.key
+     left join bank_marks m on m.key=a.key and m.user_id=$3
+     where not b.archived and not b.source_hidden and (not b.source_paid or $2) order by a.pos`,
+        [keys, paid, owner],
       );
-      return rows[0] ?? conflict();
+      if (rows.length !== size || rows.some((r) => !QuizQuestionSchema.safeParse(r.question).success))
+        return conflict();
+      await pool.query("delete from bank_sessions where user_id=$1 and started_at < now()-interval '7 days'", [owner]);
+      const session = await pool.query(
+        "insert into bank_sessions(user_id,title,mode,keys) values($1,$2,$3,$4) returning id",
+        [owner, data.title, data.mode, keys],
+      );
+      return {
+        id: session.rows[0].id,
+        questions: rows.map(({ key, question, image, marked }) => ({
+          key,
+          marked,
+          prompt: question.prompt,
+          options: question.options,
+          image: image ?? undefined,
+        })),
+      };
     },
   });
 }

@@ -2,10 +2,10 @@
 
 import Image from "next/image";
 import { useEffect, useState } from "react";
-import { Plus, X } from "@phosphor-icons/react";
-import { BankAdminSchema, BankEditSchema, type BankAdmin, type BankEdit } from "@cediah/contracts";
-import { normalizeSearchText } from "@/lib/content-search";
-import { BankDialog } from "./question-bank-dashboard";
+import { MagnifyingGlass, Plus, X } from "@phosphor-icons/react";
+import { BankAdminSchema, BankSavedSchema, BankEditSchema, type BankAdmin, type BankEdit } from "@cediah/contracts";
+
+import { BankDialog, QuestionView } from "./question-bank-report";
 import s from "./question-bank.module.css";
 
 const api = "/api/admin/question-bank";
@@ -19,124 +19,268 @@ const blank: BankEdit = {
 export function BankManager() {
   const [bank, setBank] = useState<BankAdmin>();
   const [edit, setEdit] = useState<BankEdit>();
-  const [query, setQuery] = useState("");
-  const [subject, setSubject] = useState("");
-  const [status, setStatus] = useState("");
-  const [failed, setFailed] = useState(false);
+  const [preview, setPreview] = useState<BankAdmin["items"][number]>();
+  const [filter, setFilter] = useState({
+    q: "",
+    subject: "",
+    topic: "",
+    origin: "all",
+    status: "all",
+    sort: "recent",
+    page: 1,
+  });
+  const [selected, select] = useState<string[]>([]);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [retry, setRetry] = useState(0);
-  const [limit, setLimit] = useState(30);
+  function refresh() {
+    select([]);
+    setLoading(true);
+    setError("");
+    setRetry((n) => n + 1);
+  }
+  function update(patch: Partial<typeof filter>) {
+    if (patch.page) document.querySelector("." + s.toolbar)?.scrollIntoView({ block: "center" });
+    select([]);
+    setLoading(true);
+    setError("");
+    setFilter((current) => ({ ...current, page: 1, ...patch }));
+  }
   useEffect(() => {
     const controller = new AbortController();
-    fetch(api, { cache: "no-store", signal: controller.signal })
-      .then(async (r) => {
-        if (!r.ok) throw new Error();
-        const result = BankAdminSchema.parse(await r.json());
-        if (!controller.signal.aborted) setBank(result);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setFailed(true);
-      });
-    return () => controller.abort();
-  }, [retry]);
-  if (failed)
-    return (
-      <p role="alert">
-        No se pudo cargar el banco.{" "}
-        <button
-          onClick={() => {
-            setFailed(false);
-            setRetry(retry + 1);
-          }}
-        >
-          Reintentar
-        </button>
-      </p>
+    const timer = setTimeout(
+      async () => {
+        try {
+          const params = new URLSearchParams({ ...filter, page: String(filter.page) });
+          const response = await fetch(api + "?" + params, { cache: "no-store", signal: controller.signal });
+          if (!response.ok) throw new Error();
+          const result = BankAdminSchema.parse(await response.json());
+          if (!controller.signal.aborted) setBank(result);
+        } catch {
+          if (!controller.signal.aborted) setError("No se pudo cargar el banco.");
+        } finally {
+          if (!controller.signal.aborted) setLoading(false);
+        }
+      },
+      filter.q ? 240 : 0,
     );
-  if (!bank) return <p role="status">Cargando preguntas…</p>;
-  const items = bank.items.filter(
-    (q) =>
-      (!subject || q.subjects.includes(subject)) &&
-      (!status || status === (q.archived ? "archive" : q.guide ? "guide" : "own")) &&
-      normalizeSearchText([q.question.prompt, q.topic, q.guide, ...q.subjects].join(" ")).includes(
-        normalizeSearchText(query.trim()),
-      ),
-  );
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [filter, retry]);
+  const items = bank?.items ?? [];
+  const chosen = items.filter((x) => selected.includes(x.id));
+  async function bulk(archived: boolean) {
+    if (busy || !chosen.length) return;
+    setBusy(true);
+    try {
+      const response = await fetch(api, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          archived,
+          items: chosen.map(({ id, version }) => ({ id, version })),
+        }),
+        signal: AbortSignal.timeout(20000),
+      });
+      if (!response.ok) throw new Error();
+      refresh();
+    } catch {
+      setError("No se pudo confirmar el cambio. Revisa las preguntas seleccionadas antes de continuar.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  const open = (r: BankAdmin["items"][number]) => {
+    setPreview(undefined);
+    setEdit({
+      id: r.id,
+      version: r.version,
+      subject: r.subject,
+      topic: r.topic,
+      question: r.question,
+      image: r.image,
+      archived: r.archived,
+    });
+  };
+  const pages = Math.max(1, Math.ceil((bank?.total ?? 0) / 25));
   return (
-    <div className={s.bank}>
+    <div className={s.bank + " " + s.manager}>
       <div className={s.head}>
         <h1>Banco de preguntas</h1>
-        <button className={s.primary} onClick={() => setEdit(blank)}>
+        <button className={s.primary} disabled={!bank || busy} onClick={() => setEdit(blank)}>
           <Plus size={18} />
           Añadir pregunta
         </button>
       </div>
-      <div className={s.filters}>
-        <input
-          type="search"
-          aria-label="Buscar preguntas"
-          placeholder="Buscar pregunta, tema o guía"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-        <select aria-label="Materia" value={subject} onChange={(e) => setSubject(e.target.value)}>
-          <option value="">Todas las materias</option>
-          {bank.subjects.map((x) => (
-            <option key={x}>{x}</option>
-          ))}
-        </select>
-        <select aria-label="Origen y estado" value={status} onChange={(e) => setStatus(e.target.value)}>
-          <option value="">Todas</option>
-          <option value="guide">De guías</option>
-          <option value="own">Independientes</option>
-          <option value="archive">Archivadas</option>
-        </select>
-      </div>
-      <p role="status">
-        {items.length} de {bank.items.length} preguntas
-      </p>
       <div className={s.list}>
-        {items.slice(0, limit).map((row, i) => (
-          <div className={s.record} key={row.id + i}>
-            <span>
-              {row.question.prompt}
-              <small>
-                {[...row.subjects, row.topic, row.guide || (row.archived ? "Archivada" : "Independiente")]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </small>
-            </span>
-            {row.guide ? (
-              <a href={"/panel/contenido?id=" + row.id}>Editar en guía</a>
-            ) : (
+        <fieldset className={s.toolbar} disabled={busy}>
+          <label className={s.search}>
+            <MagnifyingGlass size={20} />
+            <input
+              type="search"
+              value={filter.q}
+              maxLength={160}
+              aria-label="Buscar preguntas"
+              placeholder="Buscar enunciado, tema o guía"
+              onChange={(e) => update({ q: e.target.value })}
+            />
+          </label>
+          <select aria-label="Orden" value={filter.sort} onChange={(e) => update({ sort: e.target.value })}>
+            <option value="recent">Más recientes</option>
+            <option value="old">Más antiguas</option>
+            <option value="az">Enunciado A–Z</option>
+          </select>
+          <select aria-label="Materia" value={filter.subject} onChange={(e) => update({ subject: e.target.value })}>
+            <option value="">Materias</option>
+            {bank?.subjects.map((x) => (
+              <option key={x}>{x}</option>
+            ))}
+          </select>
+          <input
+            aria-label="Filtrar por tema"
+            value={filter.topic}
+            list="filter-topics"
+            placeholder="Tema"
+            maxLength={300}
+            onChange={(e) => update({ topic: e.target.value })}
+          />
+          <datalist id="filter-topics">
+            {bank?.topics.map((x) => (
+              <option key={x}>{x}</option>
+            ))}
+          </datalist>
+          <select aria-label="Origen" value={filter.origin} onChange={(e) => update({ origin: e.target.value })}>
+            <option value="all">Origen</option>
+            <option value="guide">De guías</option>
+            <option value="own">Independientes</option>
+          </select>
+          <select aria-label="Estado" value={filter.status} onChange={(e) => update({ status: e.target.value })}>
+            <option value="all">Estado</option>
+            <option value="active">Publicadas</option>
+            <option value="archive">Archivadas</option>
+            <option value="hidden">Restringidas</option>
+          </select>
+        </fieldset>
+        <div className={s.batch}>
+          <input
+            type="checkbox"
+            aria-label="Seleccionar página"
+            checked={!!items.length && chosen.length === items.length}
+            disabled={loading || busy || !items.length || !!error}
+            ref={(n) => {
+              if (n) n.indeterminate = !!chosen.length && chosen.length < items.length;
+            }}
+            onChange={(e) => select(e.target.checked ? items.map((x) => x.id) : [])}
+          />
+          <strong role="status">
+            {loading
+              ? "Buscando…"
+              : chosen.length
+                ? chosen.length + " seleccionadas"
+                : (bank?.total ?? 0) + " preguntas"}
+          </strong>
+          {chosen.some((q) => !q.archived) && (
+            <button disabled={busy} onClick={() => bulk(true)}>
+              Archivar
+            </button>
+          )}
+          {chosen.some((q) => q.archived) && (
+            <button disabled={busy} onClick={() => bulk(false)}>
+              Restaurar
+            </button>
+          )}
+          {!chosen.length &&
+            (filter.q || filter.topic || filter.subject || filter.status !== "all" || filter.origin !== "all") && (
               <button
-                onClick={() =>
-                  setEdit({
-                    id: row.id,
-                    version: row.version,
-                    subject: row.subject,
-                    topic: row.topic,
-                    question: row.question,
-                    image: row.image,
-                    archived: row.archived,
-                  })
-                }
+                disabled={busy}
+                onClick={() => update({ q: "", topic: "", subject: "", status: "all", origin: "all" })}
               >
-                Editar
+                Limpiar
               </button>
             )}
+        </div>
+        {error && (
+          <p role="alert">
+            {error} <button onClick={refresh}>Actualizar</button>
+          </p>
+        )}
+        <div inert={busy || loading || !!error} aria-busy={loading}>
+          {items.map((r, i) => (
+            <div className={s.adminRow} key={r.id}>
+              <input
+                type="checkbox"
+                aria-label={"Seleccionar pregunta " + (i + 1)}
+                checked={selected.includes(r.id)}
+                onChange={(e) => select(e.target.checked ? [...selected, r.id] : selected.filter((id) => id !== r.id))}
+              />
+              <button onClick={() => setPreview(r)} className={s.previewLink}>
+                <span>{r.question.prompt || "Sin enunciado"}</span>
+                <small>
+                  {[...r.subjects, r.topic, r.guide ? "Guía · " + r.guide : "Independiente"]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </small>
+              </button>
+              <small data-active={!r.archived && !r.hidden}>
+                {r.archived ? "Archivada" : r.hidden ? "Restringida" : "Publicada"}
+              </small>
+              <button onClick={() => open(r)}>Editar</button>
+            </div>
+          ))}
+          {!items.length && !loading && !error && <p>No hay preguntas con estos filtros.</p>}
+        </div>
+        {bank && pages > 1 && (
+          <div className={s.pages}>
+            <button disabled={loading || busy || bank.page === 1} onClick={() => update({ page: bank.page - 1 })}>
+              Anterior
+            </button>
+            <label>
+              Página{" "}
+              <select
+                value={bank.page}
+                disabled={loading || busy}
+                onChange={(e) => update({ page: Number(e.target.value) })}
+              >
+                {Array.from({ length: pages }, (_, i) => (
+                  <option key={i}>{i + 1}</option>
+                ))}
+              </select>{" "}
+              de {pages}
+            </label>
+            <button disabled={loading || busy || bank.page >= pages} onClick={() => update({ page: bank.page + 1 })}>
+              Siguiente
+            </button>
           </div>
-        ))}
-        {!items.length && <p>No hay preguntas con estos filtros.</p>}
+        )}
       </div>
-      {items.length > limit && <button onClick={() => setLimit(limit + 30)}>Mostrar más</button>}
-      {edit && (
+      {preview && (
+        <BankDialog title="Vista previa" wide close={() => setPreview(undefined)}>
+          <QuestionView
+            item={{
+              ...preview.question,
+              image: preview.image,
+              subjects: preview.subjects,
+              topics: [preview.topic],
+              choice: null,
+              peers: null,
+            }}
+          />
+          <button className={s.primary} onClick={() => open(preview)}>
+            Editar pregunta
+          </button>
+        </BankDialog>
+      )}
+      {edit && bank && (
         <Editor
           initial={edit}
           subjects={bank.subjects}
-          topics={[...new Set(bank.items.flatMap((x) => x.topic.split(", ")).filter(Boolean))]}
+          topics={bank.topics}
           close={() => setEdit(undefined)}
-          saved={(result) => {
-            setBank(result);
+          saved={() => {
+            refresh();
             setEdit(undefined);
           }}
         />
@@ -156,8 +300,9 @@ function Editor({
   subjects: string[];
   topics: string[];
   close: () => void;
-  saved: (bank: BankAdmin) => void;
+  saved: () => void;
 }) {
+  const [preview, setPreview] = useState(false);
   const [draft, set] = useState(initial);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -190,6 +335,7 @@ function Editor({
   }
   async function save() {
     if (busy) return;
+    setError("");
     if (!draft.subject && !draft.topic.trim()) return setError("Elige una materia o escribe un tema.");
     const input = BankEditSchema.safeParse(draft);
     if (!input.success)
@@ -207,7 +353,8 @@ function Editor({
       if (response.status === 409)
         return setError("La pregunta cambió. Conserva tus cambios y actualiza la página antes de editarla.");
       if (!response.ok) throw new Error();
-      saved(BankAdminSchema.parse(await response.json()));
+      BankSavedSchema.parse(await response.json());
+      saved();
     } catch {
       setError("No se pudo confirmar el guardado. Revisa el banco antes de reenviar.");
     } finally {
@@ -215,137 +362,177 @@ function Editor({
     }
   }
   return (
-    <BankDialog title={initial.id ? "Editar pregunta" : "Nueva pregunta"} close={cancel}>
+    <BankDialog wide title={initial.id ? "Editar pregunta" : "Nueva pregunta"} close={cancel}>
+      <div className={s.segment}>
+        <button aria-pressed={!preview} onClick={() => setPreview(false)}>
+          Editar
+        </button>
+        <button
+          aria-pressed={preview}
+          disabled={!BankEditSchema.safeParse({ ...draft, topic: "Vista previa" }).success}
+          onClick={() => setPreview(true)}
+        >
+          Vista previa
+        </button>
+      </div>
+      {preview && (
+        <QuestionView
+          item={{
+            ...q,
+            image: draft.image,
+            topics: [draft.topic],
+            subjects: draft.subject ? [draft.subject] : [],
+            choice: null,
+            peers: null,
+          }}
+        />
+      )}
       <form
-        className={s.form}
+        className={s.form + " " + s.editor}
+        onKeyDown={(e) => {
+          if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+            e.preventDefault();
+            e.currentTarget.requestSubmit();
+          }
+        }}
         onSubmit={(e) => {
           e.preventDefault();
           void save();
         }}
       >
-        <fieldset disabled={busy} className={s.fields}>
-          <label>
-            Materia
-            <select value={draft.subject ?? ""} onChange={(e) => set({ ...draft, subject: e.target.value || null })}>
-              <option value="">Sin materia</option>
-              {subjects.map((x) => (
+        <fieldset hidden={preview} disabled={busy} className={s.fields}>
+          <div className={s.writing}>
+            <label>
+              Enunciado
+              <textarea
+                required
+                rows={3}
+                maxLength={2000}
+                value={q.prompt}
+                onChange={(e) => change({ prompt: e.target.value })}
+              />
+            </label>
+            {draft.image && (
+              <>
+                <Image
+                  unoptimized
+                  src={draft.image}
+                  alt="Vista previa"
+                  width={240}
+                  height={150}
+                  style={{ objectFit: "contain" }}
+                />
+                <button disabled={busy} type="button" onClick={() => set({ ...draft, image: undefined })}>
+                  Quitar imagen
+                </button>
+              </>
+            )}
+            <label>
+              Imagen opcional
+              <input
+                type="file"
+                disabled={busy}
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) void upload(file);
+                  e.target.value = "";
+                }}
+              />
+            </label>
+            <strong>Opciones · marca la correcta</strong>
+            {q.options.map((text, i) => (
+              <div key={i} className={s.option}>
+                <input
+                  type="radio"
+                  aria-label={"Correcta " + (i + 1)}
+                  name="correct"
+                  checked={q.correctOptionIndex === i}
+                  onChange={() => change({ correctOptionIndex: i })}
+                />
+                <input
+                  required
+                  aria-label={"Opción " + (i + 1)}
+                  maxLength={500}
+                  value={text}
+                  onChange={(e) => change({ options: q.options.map((x, j) => (i === j ? e.target.value : x)) })}
+                />
+                {q.options.length > 2 && (
+                  <button
+                    type="button"
+                    aria-label={"Quitar opción " + (i + 1)}
+                    onClick={() =>
+                      change({
+                        options: q.options.filter((_, j) => j !== i),
+                        correctOptionIndex:
+                          i === q.correctOptionIndex ? -1 : q.correctOptionIndex - Number(i < q.correctOptionIndex),
+                      })
+                    }
+                  >
+                    <X />
+                  </button>
+                )}
+              </div>
+            ))}
+            {q.options.length < 8 && (
+              <button type="button" onClick={() => change({ options: [...q.options, ""] })}>
+                Añadir opción
+              </button>
+            )}
+            <label>
+              Explicación
+              <textarea
+                maxLength={4000}
+                value={q.explanation}
+                onChange={(e) => change({ explanation: e.target.value })}
+              />
+            </label>
+          </div>
+          <div className={s.classify}>
+            <label>
+              Materia
+              <select value={draft.subject ?? ""} onChange={(e) => set({ ...draft, subject: e.target.value || null })}>
+                <option value="">Sin materia</option>
+                {subjects.map((x) => (
+                  <option key={x}>{x}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Tema
+              <input
+                list="bank-topics"
+                maxLength={120}
+                placeholder="Selecciona o escribe un tema"
+                value={draft.topic}
+                onChange={(e) => set({ ...draft, topic: e.target.value })}
+              />
+            </label>
+            <datalist id="bank-topics">
+              {topics.map((x) => (
                 <option key={x}>{x}</option>
               ))}
-            </select>
-          </label>
-          <label>
-            Tema
-            <input
-              list="bank-topics"
-              maxLength={120}
-              placeholder="Selecciona o escribe un tema"
-              value={draft.topic}
-              onChange={(e) => set({ ...draft, topic: e.target.value })}
-            />
-          </label>
-          <datalist id="bank-topics">
-            {topics.map((x) => (
-              <option key={x}>{x}</option>
-            ))}
-          </datalist>
-          <label>
-            Enunciado
-            <textarea
-              required
-              rows={3}
-              maxLength={2000}
-              value={q.prompt}
-              onChange={(e) => change({ prompt: e.target.value })}
-            />
-          </label>
-          <strong>Opciones · marca la correcta</strong>
-          {q.options.map((text, i) => (
-            <div key={i} className={s.option}>
+            </datalist>
+
+            <label>
               <input
-                type="radio"
-                aria-label={"Correcta " + (i + 1)}
-                name="correct"
-                checked={q.correctOptionIndex === i}
-                onChange={() => change({ correctOptionIndex: i })}
+                type="checkbox"
+                checked={draft.archived}
+                onChange={(e) => set({ ...draft, archived: e.target.checked })}
               />
-              <input
-                required
-                aria-label={"Opción " + (i + 1)}
-                maxLength={500}
-                value={text}
-                onChange={(e) => change({ options: q.options.map((x, j) => (i === j ? e.target.value : x)) })}
-              />
-              {q.options.length > 2 && (
-                <button
-                  type="button"
-                  aria-label={"Quitar opción " + (i + 1)}
-                  onClick={() =>
-                    change({
-                      options: q.options.filter((_, j) => j !== i),
-                      correctOptionIndex:
-                        i === q.correctOptionIndex ? -1 : q.correctOptionIndex - Number(i < q.correctOptionIndex),
-                    })
-                  }
-                >
-                  <X />
-                </button>
-              )}
-            </div>
-          ))}
-          {q.options.length < 8 && (
-            <button type="button" onClick={() => change({ options: [...q.options, ""] })}>
-              Añadir opción
-            </button>
-          )}
-          <label>
-            Explicación
-            <textarea
-              maxLength={4000}
-              value={q.explanation}
-              onChange={(e) => change({ explanation: e.target.value })}
-            />
-          </label>
-          {draft.image && (
-            <>
-              <Image
-                unoptimized
-                src={draft.image}
-                alt="Vista previa"
-                width={240}
-                height={150}
-                style={{ objectFit: "contain" }}
-              />
-              <button disabled={busy} type="button" onClick={() => set({ ...draft, image: undefined })}>
-                Quitar imagen
-              </button>
-            </>
-          )}
-          <label>
-            Imagen opcional
-            <input
-              type="file"
-              disabled={busy}
-              accept="image/jpeg,image/png,image/webp"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) void upload(file);
-                e.target.value = "";
-              }}
-            />
-          </label>
-          <label>
-            <input
-              type="checkbox"
-              checked={draft.archived}
-              onChange={(e) => set({ ...draft, archived: e.target.checked })}
-            />
-            Archivar y ocultar del banco
-          </label>
+              Archivar y ocultar del banco
+            </label>
+          </div>
         </fieldset>
         {error && <p role="alert">{error}</p>}
-        <button disabled={busy} className={s.primary}>
-          {busy ? "Guardando…" : "Guardar pregunta"}
-        </button>
+        <div className={s.save}>
+          <button type="button" disabled={busy} onClick={cancel}>
+            Cancelar
+          </button>
+          <button title="Ctrl + Enter" disabled={busy} className={s.primary}>
+            {busy ? "Guardando…" : "Guardar pregunta"}
+          </button>
+        </div>
       </form>
     </BankDialog>
   );

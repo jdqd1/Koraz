@@ -17,6 +17,8 @@ test("combina materias y temas, conserva la selección y reintenta el resultado"
   const history = [8, 7, 6, 9, 10, 5].map((correct, i) => ({
     id: crypto.randomUUID(),
     title: "Repaso " + i,
+    reviewable: false,
+    omitted: 0,
     mode: "exam",
     answered: 10,
     correct,
@@ -31,21 +33,45 @@ test("combina materias y temas, conserva la selección y reintenta el resultado"
       return route.fulfill({
         json: {
           id: crypto.randomUUID(),
-          questions: body.keys.map((key: string) => ({
+          questions: body.keys.slice(0, body.count).map((key: string) => ({
             key,
             prompt: "Pregunta del examen",
             options: ["Primera", "Segunda"],
           })),
         },
       });
+    if (body.action === "review")
+      return route.fulfill({
+        json: {
+          average: 72,
+          items: [0, 1].map((i) => ({
+            prompt: "Pregunta del examen " + (i + 1),
+            subjects: ["Anatomía"],
+            topics: ["Tórax"],
+            options: ["Primera", "Segunda"],
+            choice: i === 1 ? null : 0,
+            correctOptionIndex: 0,
+            explanation: "Explicación de la pregunta " + (i + 1),
+            peers: i === 0 ? 63 : null,
+          })),
+        },
+      });
     if (body.action === "mark") return route.fulfill({ json: { marked: true } });
-    expect(Object.keys(body.answers)).toHaveLength(2);
+    expect(body.answers).toEqual([0, null]);
     if (!previous) {
       previous = body.id;
       return route.fulfill({ status: 503 });
     }
     expect(body.id).toBe(previous);
-    history.unshift({ ...history[0]!, id: previous, title: "Simulacro", answered: 2, correct: 2 });
+    history.unshift({
+      ...history[0]!,
+      id: previous,
+      title: "Simulacro",
+      answered: 2,
+      correct: 1,
+      omitted: 1,
+      reviewable: true,
+    });
     return route.fulfill({ json: history[0] });
   });
   await page.goto("/visual-fixtures/aprendizaje?estado=question-bank");
@@ -91,18 +117,28 @@ test("combina materias y temas, conserva la selección y reintenta el resultado"
   await dialog.getByRole("button", { name: /Primera/ }).click();
   await expect(dialog.getByText("Respuesta correcta")).toHaveCount(0);
   await dialog.getByRole("button", { name: "Siguiente" }).click();
-  await dialog.getByRole("button", { name: /Primera/ }).click();
-  await dialog.getByRole("button", { name: /Ver resultado/ }).click();
-  await dialog.getByRole("button", { name: "Reintentar" }).click();
+  await dialog.getByText("Omitir y terminar").click();
+  await dialog.getByText("Reintentar", { exact: true }).click();
+  await expect(dialog.getByText("63%")).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("report.png"), scale: "css" });
+  await dialog.getByText("2. Pregunta del examen 2").click();
+  await expect(dialog.getByText("Explicación de la pregunta 2")).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("review.png"), scale: "css" });
+  await dialog.getByText("Anterior").click();
+  await expect(dialog.getByText("Tu respuesta", { exact: true }).last()).toBeVisible();
+  await dialog.getByText("Volver a la lista").click();
+  await expect(dialog.getByText("Explicación de la pregunta 1")).toHaveCount(0);
   await dialog.getByRole("button", { name: "Volver al banco" }).click();
   await expect(page.getByText("Simulacro")).toBeVisible();
-  await expect(page.getByText("76%")).toBeVisible();
+  await expect(page.getByText("74%")).toBeVisible();
+  await expect(page.getByText(/NaN/)).toHaveCount(0);
 });
 
-test("administra preguntas independientes y abre el origen de las guías", async ({ page }) => {
+test("administra y previsualiza copias y preguntas independientes", async ({ page }) => {
   const item = {
     id: crypto.randomUUID(),
-    version: 0,
+    version: 1,
+    hidden: false,
     guide: "Guía",
     subject: null,
     subjects: ["Anatomía"],
@@ -111,15 +147,18 @@ test("administra preguntas independientes y abre el origen de las guías", async
     question: { prompt: "Ejemplo", options: ["A", "B"], correctOptionIndex: 0, explanation: "" },
   };
   const items = [item];
-  await page.route("**/api/admin/question-bank", (route) => {
+  await page.route("**/api/admin/question-bank**", (route) => {
     if (route.request().method() === "POST") {
       const body = route.request().postDataJSON();
-      items[1] = { ...body, id: crypto.randomUUID(), version: 1, subjects: [], guide: null };
+      items[1] = { ...body, hidden: false, id: crypto.randomUUID(), version: 1, subjects: [], guide: null };
+      return route.fulfill({ json: { saved: true } });
     }
-    return route.fulfill({ json: { subjects: ["Anatomía"], items } });
+    return route.fulfill({ json: { subjects: ["Anatomía"], items, total: items.length, page: 1, topics: ["Tórax"] } });
   });
   await page.goto("/visual-fixtures/aprendizaje?estado=bank-admin");
-  await expect(page.getByText("Editar en guía")).toHaveAttribute("href", "/panel/contenido?id=" + item.id);
+  await page.getByText("Ejemplo", { exact: true }).click();
+  await expect(page.getByText("Respuesta correcta")).toBeVisible();
+  await page.keyboard.press("Escape");
   await page.getByText("Añadir pregunta").click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Tema").fill("Tórax");
@@ -129,15 +168,17 @@ test("administra preguntas independientes y abre el origen de las guías", async
   await dialog.getByLabel("Correcta 2").check();
   await page.screenshot({ path: test.info().outputPath("editor.png"), scale: "css" });
   await dialog.getByText("Guardar pregunta").click();
-  await page.getByRole("button", { name: "Editar", exact: true }).click();
+  await page.getByText("¿Cuál es la opción correcta?").click();
+  await page.getByText("Editar pregunta").click();
   await expect(dialog.getByLabel("Correcta 2")).toBeChecked();
   await dialog.getByLabel(/Archivar/).check();
   await dialog.getByText("Guardar pregunta").click();
-  await expect(page.getByText(/Tórax · Archivada/)).toBeVisible();
+  await expect(page.getByText("Archivada", { exact: true })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("admin.png"), scale: "css" });
 });
 
 test("estudio muestra la corrección al responder y permite marcar", async ({ page }) => {
+  let checks = 0;
   const key = "a".repeat(64),
     id = crypto.randomUUID();
   const item = { key, marked: false, hasImage: false, last: null, correct: false, incorrect: false };
@@ -148,8 +189,11 @@ test("estudio muestra la corrección al responder y permite marcar", async ({ pa
       });
     const data = route.request().postDataJSON();
     if (data.action === "mark") return route.fulfill({ json: { marked: true } });
-    if (data.action === "check")
+    if (data.action === "check") {
+      expect(data.answer).toBe(1);
+      if (!checks++) return route.fulfill({ status: 503 });
       return route.fulfill({ json: { correctOptionIndex: 0, explanation: "Explicación de prueba" } });
+    }
     expect(data.mode).toBe("study");
     return route.fulfill({ json: { id, questions: [{ key, prompt: "Ejemplo de estudio", options: ["Uno", "Dos"] }] } });
   });
@@ -164,6 +208,8 @@ test("estudio muestra la corrección al responder y permite marcar", async ({ pa
   await mark.click();
   await expect(mark).toHaveAttribute("aria-pressed", "true");
   await dialog.getByRole("button", { name: /Dos/ }).click();
+  await expect(dialog.getByRole("button", { name: /Uno/ })).toBeDisabled();
+  await dialog.getByText("Reintentar", { exact: true }).click();
   await expect(dialog.getByText("Respuesta incorrecta")).toBeVisible();
   await expect(dialog.getByText("Explicación de prueba")).toBeVisible();
 });

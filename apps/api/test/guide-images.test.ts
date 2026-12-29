@@ -21,7 +21,7 @@ it("converts only permitted images, protects drafts and serves published variant
     end: async () => pg.close(),
   } as unknown as Pool);
   try {
-    await pg.exec("create table content_items(content jsonb); create table learning_resource_revisions(payload_json jsonb); create table learning_path_versions(definition_v2_json jsonb); create table content_assets(storage_path text); create table bank_questions(image text)");
+    await pg.exec("create table content_items(content jsonb); create table learning_resource_revisions(payload_json jsonb); create table learning_path_versions(definition_v2_json jsonb); create table content_assets(storage_path text); create table bank_items(image text); create table bank_revisions(image text)");
     await app.register(guideImages, {
       root, database: db,
       editor: async ({ headers }) => headers.authorization ? { id: headers.authorization, all: headers.authorization === "admin" } : null,
@@ -86,10 +86,10 @@ it("converts only permitted images, protects drafts and serves published variant
     expect((await sharp(small.rawPayload).metadata()).width).toBe(800);
     const draftUrl = (await app.inject(upload)).json().src.replace("/api/", "/v1/");
     expect((await app.inject({ method: "DELETE", url: draftUrl, headers: { authorization: "other" } })).statusCode).toBe(404);
-    await pg.query("insert into bank_questions values ($1)", [draftUrl.replace("/v1/","/api/")]);
+    await pg.query("insert into bank_items values ($1)", [draftUrl.replace("/v1/","/api/")]);
     expect((await app.inject({ method: "DELETE", url: draftUrl, headers: { authorization: "owner" } })).statusCode).toBe(204);
     expect((await app.inject({ url: draftUrl, headers: { authorization: "owner" } })).statusCode).toBe(200);
-    await pg.exec("delete from bank_questions");
+    await pg.exec("delete from bank_items");
     expect((await app.inject({ method: "DELETE", url: draftUrl, headers: { authorization: "owner" } })).statusCode).toBe(204);
     expect((await app.inject({ url: draftUrl })).statusCode).toBe(404);
     const base = { type: "image", attrs };
