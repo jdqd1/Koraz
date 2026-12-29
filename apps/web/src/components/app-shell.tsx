@@ -148,7 +148,7 @@ function NavigationItem({
       prefetch={prefetch}
       aria-label={item.label}
       aria-current={active ? "page" : undefined}
-      onClick={onNavigate}
+      onNavigate={onNavigate}
     >
       <Icon size={21} weight={active ? "fill" : "regular"} />
       <span className="sidebar-link-label">{item.label}</span>
@@ -262,9 +262,17 @@ function ShellChrome({
 
   const drawerOpen = !isDesktopSidebar && sidebarOpen;
   useBodyScrollLock(drawerOpen);
-  const closeSidebar = () => {
+  function closeSidebar() {
     setSidebarOpen(false);
-  };
+  }
+
+  function collapseSidebarOnNavigate() {
+    closeSidebar();
+    if (!isDesktopSidebar) return;
+
+    if (!savedCollapsed) setSidebarCollapsedPreference(true);
+    if (readerCollapsed === false) setReaderCollapsed(true);
+  }
   const showBreadcrumbs = Boolean(breadcrumbs && breadcrumbs.length > 0);
   const accessIsAdministrator = accessRoles.includes("administrator");
   const effectiveIsAdministrator = isAdministrator || accessIsAdministrator;
@@ -465,7 +473,7 @@ function ShellChrome({
         <nav className="sidebar-nav">
           <div className="sidebar-nav-group">
             {getMainNavigation(guidedLearningEnabled).map((item) => (
-              <NavigationItem key={item.key} item={item} activeKey={activeKey} onNavigate={closeSidebar} prefetch={prefetch} />
+              <NavigationItem key={item.key} item={item} activeKey={activeKey} onNavigate={collapseSidebarOnNavigate} prefetch={prefetch} />
             ))}
             {administrationItems.length > 0 && (
               <NavigationGroup
@@ -474,7 +482,7 @@ function ShellChrome({
                 groupKey="admin"
                 icon={ShieldCheck}
                 label="Administrar"
-                onNavigate={closeSidebar}
+                onNavigate={collapseSidebarOnNavigate}
                 onToggle={toggleAdmin}
                 open={adminOpen}
                 prefetch={prefetch}
