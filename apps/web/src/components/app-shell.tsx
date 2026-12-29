@@ -24,6 +24,7 @@ import { createContext, useContext, type ReactNode, useEffect, useLayoutEffect, 
 import { authClient } from "@/lib/auth/client";
 import { useBodyScrollLock } from "@/lib/use-body-scroll-lock";
 import { useAccessRoles } from "./access-context";
+import { usePendingFlashcards } from "./flashcards/use-pending-flashcards";
 import { CediahLogo } from "./cediah-logo";
 import { GlobalContentSearch } from "./global-content-search";
 import { RouteMain, useNavigationIntent } from "./route-navigation";
@@ -128,12 +129,23 @@ const profileRoleLabels = {
   student: "Estudiante",
 } as const;
 
+function FlashcardsIcon({ pending, size, active }: { pending: boolean; size: number; active: boolean }) {
+  return (
+    <span className="flashcards-nav-icon" aria-hidden="true">
+      <CardsThree size={size} weight={active ? "fill" : "regular"} />
+      {pending && <span className="flashcards-nav-dot" />}
+    </span>
+  );
+}
+
 function NavigationItem({
+  pendingFlashcards = false,
   item,
   activeKey,
   onNavigate,
   prefetch,
 }: {
+  pendingFlashcards?: boolean;
   item: NavItem;
   activeKey: string;
   onNavigate: () => void;
@@ -146,11 +158,12 @@ function NavigationItem({
       className={`sidebar-link ${active ? "is-active" : ""}`.trim()}
       href={item.href}
       prefetch={prefetch}
-      aria-label={item.label}
+      aria-label={pendingFlashcards ? "Flashcards, tarjetas pendientes" : item.label}
       aria-current={active ? "page" : undefined}
       onNavigate={onNavigate}
     >
-      <Icon size={21} weight={active ? "fill" : "regular"} />
+      {item.key === "flashcards" ? <FlashcardsIcon pending={pendingFlashcards} size={21} active={active} />
+        : <Icon size={21} weight={active ? "fill" : "regular"} />}
       <span className="sidebar-link-label">{item.label}</span>
       <span aria-hidden="true" className="sidebar-item-tooltip">{item.label}</span>
     </Link>
@@ -244,6 +257,7 @@ function ShellChrome({
     : session.data?.user.email
       ? { email: session.data.user.email }
       : null;
+  const pendingFlashcards = usePendingFlashcards(viewer?.email);
   const menuTriggerRef = useRef<HTMLButtonElement>(null);
   const sidebarMenuTriggerRef = useRef<HTMLButtonElement>(null);
   const sidebarRef = useRef<HTMLElement>(null);
@@ -473,7 +487,7 @@ function ShellChrome({
         <nav className="sidebar-nav">
           <div className="sidebar-nav-group">
             {getMainNavigation(guidedLearningEnabled).map((item) => (
-              <NavigationItem key={item.key} item={item} activeKey={activeKey} onNavigate={collapseSidebarOnNavigate} prefetch={prefetch} />
+              <NavigationItem key={item.key} item={item} pendingFlashcards={item.key === "flashcards" && pendingFlashcards} activeKey={activeKey} onNavigate={collapseSidebarOnNavigate} prefetch={prefetch} />
             ))}
             {administrationItems.length > 0 && (
               <NavigationGroup
@@ -640,8 +654,8 @@ function ShellChrome({
               <Link href="/flashcards" prefetch={prefetch} onClick={() => setMobileMaterialsOpen(false)}><CardsThree size={21} aria-hidden="true" />Flashcards</Link>
             </div>}
           </div>
-          <Link className={mobileSelection === "flashcards" ? "is-active" : ""} href="/flashcards" prefetch={prefetch} aria-current={activeKey === "flashcards" ? "page" : undefined} onClick={() => setMobileMaterialsOpen(false)}>
-            <CardsThree aria-hidden="true" size={24} weight={mobileSelection === "flashcards" ? "fill" : "regular"} /><span>Flashcards</span>
+          <Link className={mobileSelection === "flashcards" ? "is-active" : ""} href="/flashcards" prefetch={prefetch} aria-label={pendingFlashcards ? "Flashcards, tarjetas pendientes" : undefined} aria-current={activeKey === "flashcards" ? "page" : undefined} onClick={() => setMobileMaterialsOpen(false)}>
+            <FlashcardsIcon pending={pendingFlashcards} size={24} active={mobileSelection === "flashcards"} /><span>Flashcards</span>
           </Link>
           {guidedLearningEnabled && <Link className={mobileSelection === "learning" ? "is-active" : ""} href="/aprendizaje" prefetch={prefetch} aria-current={activeKey === "learning" ? "page" : undefined} onClick={() => setMobileMaterialsOpen(false)}>
             <Path aria-hidden="true" size={24} weight={mobileSelection === "learning" ? "fill" : "regular"} /><span>Rutas<span className="sr-only"> de aprendizaje</span></span>

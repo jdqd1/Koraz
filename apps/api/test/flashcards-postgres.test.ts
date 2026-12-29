@@ -20,6 +20,10 @@ describe.skipIf(process.env.KORAZ_TEST_DATABASE !== "true")("personal collection
   });
   const list = async (actor?: string) => FlashcardCollectionSchema.parse((await call(undefined, actor)).json()).cards;
 
+  const status = async (actor = owner) => (await app.inject({
+    method: "GET", url: "/v1/me/flashcards?view=status", headers: { actor },
+  })).json();
+
   beforeAll(async () => {
     db = await createGuidedV2Postgres();
     registerFlashcards(app, db.pool, async req => String(req.headers.actor) || 401, async () => paid);
@@ -44,12 +48,17 @@ describe.skipIf(process.env.KORAZ_TEST_DATABASE !== "true")("personal collection
     expect((await call({ ...input, userId: guest })).statusCode).toBe(400);
     expect((await call({ ...input, front: " " })).statusCode).toBe(400);
     expect((await call(input)).statusCode).toBe(200);
+    const pending = await status();
+    expect(pending.nextDueAt <= pending.now).toBe(true);
+    expect(await status(guest)).toEqual({ now: expect.any(String), nextDueAt: null });
     expect(await list(guest)).toEqual([]);
     expect((await call({ action: "remove", id, version: 1 }, guest)).statusCode).toBe(409);
     const grade = { action: "review", id, version: 1, revision: 1, recall: "remembered" };
     const results = await Promise.all([call(grade), call(grade)]);
     expect(results.map(r => r.statusCode).sort()).toEqual([200, 409]);
     expect((await call({ ...grade, version: 2 })).statusCode).toBe(409);
+    const scheduled = await status();
+    expect(scheduled.nextDueAt > scheduled.now).toBe(true);
     expect(await list()).toMatchObject([{ id, version: 2, box: 1 }]);
     expect((await call({ ...input, action: "edit", version: 2, back: "Otra" })).statusCode).toBe(200);
     expect(await list()).toMatchObject([{ back: "Otra", version: 3, box: 0 }]);

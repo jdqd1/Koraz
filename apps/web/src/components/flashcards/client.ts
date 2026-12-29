@@ -17,5 +17,7 @@ export async function changeFlashcard(change: FlashcardChange) {
     response.status === 401 ? "Vuelve a iniciar sesión para guardar tus cambios." :
     "No pudimos guardar el cambio. Vuelve a intentarlo."
   );
-  return FlashcardResultSchema.parse(await response.json());
+  const result = FlashcardResultSchema.parse(await response.json());
+  window.dispatchEvent(new Event("flashcards:changed"));
+  return result;
 }

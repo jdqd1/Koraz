@@ -69,7 +69,7 @@ export async function changeFlashcard(pool: Pool, owner: string, paid: boolean, 
   return result.rows[0] ? { affected: 1, review: result.rows[0] } : null;
 }
 
-const collectionQuery = z.strictObject({ sourceId: z.uuid().optional() });
+const collectionQuery = z.union([z.strictObject({ sourceId: z.uuid().optional() }), z.strictObject({ view: z.literal("status") })]);
 
 export function registerFlashcards(app: FastifyInstance, pool: Pool | undefined,
   authenticate: (request: FastifyRequest) => Promise<string | 401 | 503>,
@@ -83,6 +83,11 @@ export function registerFlashcards(app: FastifyInstance, pool: Pool | undefined,
       if (request.method === "GET") {
         const filter = collectionQuery.safeParse(request.query);
         if (!filter.success) return reply.code(400).send({ error: "invalid_request" });
+        if ("view" in filter.data) {
+          const result = await pool.query(`select min("dueAt") as "nextDueAt" from (${collection}) visible`,
+            [owner, await canReadPaid(request)]);
+          return { now: new Date().toISOString(), nextDueAt: result.rows[0].nextDueAt?.toISOString() ?? null };
+        }
         const result = await pool.query(`${collection}
           and ($3::uuid is null or f.source_id=$3) order by "dueAt", f.id`,
         [owner, await canReadPaid(request), filter.data.sourceId ?? null]);

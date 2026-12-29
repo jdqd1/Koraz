@@ -260,3 +260,19 @@
   .app-shell:has(.published-rich-guide-reader) .app-topbar { transition: translate 180ms ease; }
   .published-reader-actionbar { transition: top 180ms ease; }
 }
+
+.flashcards-nav-icon {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+.flashcards-nav-dot {
+  position: absolute;
+  top: -1px;
+  right: -2px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #dc2626;
+  box-shadow: 0 0 0 2px white;
+}

@@ -1,10 +1,18 @@
+import { z } from "zod";
 import { FlashcardCollectionSchema, FlashcardResultSchema } from "@cediah/contracts";
 import { forwardGuidedLearningRequest } from "@/lib/server/guided-learning-route";
 
 const apiPath = "/v1/me/flashcards";
 
 export function GET(request: Request) {
-  const sourceId = new URL(request.url).searchParams.get("sourceId");
+  const params = new URL(request.url).searchParams;
+  if (params.get("view") === "status") {
+    return forwardGuidedLearningRequest({
+      apiPath: apiPath + "?view=status", method: "GET", request,
+      responseSchema: z.object({ now: z.iso.datetime(), nextDueAt: z.iso.datetime().nullable() }),
+    });
+  }
+  const sourceId = params.get("sourceId");
   const path = sourceId === null ? apiPath : apiPath + "?sourceId=" + encodeURIComponent(sourceId);
   return forwardGuidedLearningRequest({ apiPath: path, method: "GET", request, responseSchema: FlashcardCollectionSchema });
 }
