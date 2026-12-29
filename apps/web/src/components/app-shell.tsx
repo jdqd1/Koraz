@@ -281,7 +281,7 @@ function ShellChrome({
     accessRoles.includes("coordinator") ||
     accessRoles.includes("content_creator");
   const showRoleManagement = effectiveIsAdministrator;
-  const mobileSelection = mobileMaterialsOpen || ["subjects", "flashcards", "quiz", "bank"].includes(activeKey)
+  const mobileSelection = mobileMaterialsOpen || ["subjects", "quiz", "bank"].includes(activeKey)
     ? "materials"
     : activeKey;
   const profileRole = (["administrator", "coordinator", "content_creator", "student"] as const)
@@ -640,6 +640,9 @@ function ShellChrome({
               <Link href="/flashcards" prefetch={prefetch} onClick={() => setMobileMaterialsOpen(false)}><CardsThree size={21} aria-hidden="true" />Flashcards</Link>
             </div>}
           </div>
+          <Link className={mobileSelection === "flashcards" ? "is-active" : ""} href="/flashcards" prefetch={prefetch} aria-current={activeKey === "flashcards" ? "page" : undefined} onClick={() => setMobileMaterialsOpen(false)}>
+            <CardsThree aria-hidden="true" size={24} weight={mobileSelection === "flashcards" ? "fill" : "regular"} /><span>Flashcards</span>
+          </Link>
           {guidedLearningEnabled && <Link className={mobileSelection === "learning" ? "is-active" : ""} href="/aprendizaje" prefetch={prefetch} aria-current={activeKey === "learning" ? "page" : undefined} onClick={() => setMobileMaterialsOpen(false)}>
             <Path aria-hidden="true" size={24} weight={mobileSelection === "learning" ? "fill" : "regular"} /><span>Rutas<span className="sr-only"> de aprendizaje</span></span>
           </Link>}

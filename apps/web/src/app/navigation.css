@@ -119,6 +119,7 @@
     grid-auto-columns: minmax(0, 1fr);
     padding: 5px;
   }
+  .mobile-primary-nav:has(> a:nth-child(5)) { width: min(430px, calc(100% - 16px)); }
   .mobile-primary-nav > a,
   .mobile-materials-nav > button {
     display: flex;
@@ -135,7 +136,7 @@
     background: transparent;
     color: #52617a;
     font: inherit;
-    font-size: clamp(.69rem, 3vw, .77rem);
+    font-size: clamp(.625rem, 3vw, .77rem);
     font-weight: 600;
     line-height: 1.25;
     text-decoration: none;
@@ -143,7 +144,7 @@
     cursor: pointer;
   }
 
-  /* The first grid track gives the indicator its width with either three or four destinations. */
+  /* The first grid track gives the indicator its width regardless of the number of destinations. */
   .mobile-nav-indicator {
     position: absolute;
     z-index: -1;
@@ -160,6 +161,7 @@
   .mobile-primary-nav > a:nth-child(2).is-active ~ .mobile-nav-indicator { transform: translateX(100%); }
   .mobile-materials-nav:has(> button.is-active) ~ .mobile-nav-indicator { transform: translateX(200%); }
   .mobile-primary-nav > a:nth-child(4).is-active ~ .mobile-nav-indicator { transform: translateX(300%); }
+  .mobile-primary-nav > a:nth-child(5).is-active ~ .mobile-nav-indicator { transform: translateX(400%); }
 
   .mobile-primary-nav .is-active {
     color: #084cbf;
