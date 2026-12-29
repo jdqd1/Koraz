@@ -696,6 +696,7 @@ export const LearningPreferencesUpdateRequestSchema = z.strictObject({
   message: "At least one preference is required",
 });
 export const LearningReviewSessionCreateRequestSchema = z.strictObject({
+  cardsOnly: z.literal(true).optional(),
   clientAttemptId: z.string().uuid(),
   enrollmentId: z.string().uuid().optional(),
   sessionMinutes: LearningSessionMinutesSchema.optional(),

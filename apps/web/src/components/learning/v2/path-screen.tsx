@@ -1,17 +1,15 @@
-import { ConceptSummary } from "./concept-summary";
+import { AutoUpgrade } from "./upgrade";
 import Image from "next/image";
-import { ArrowsClockwise, CaretDown, CheckCircle, Exam, Sparkle } from "@phosphor-icons/react/dist/ssr";
+import { ArrowsClockwise, CheckCircle, Exam, Sparkle } from "@phosphor-icons/react/dist/ssr";
 import { covers, routeSignals, stateMatches, type V2Path, type V2State } from "./model";
 import { safeLearningOrigin, type LearningRouteContext } from "@/lib/learning-navigation";
 import { RouteBack } from "../route-detail-layout";
 import { RouteAction } from "./route-action";
 import { RouteMaintenance } from "./review";
-import { V2Upgrade } from "./upgrade";
 import styles from "./path-screen.module.css";
 import { RouteContent } from "./route-content";
 import { RouteDialog } from "./route-dialog";
 import { activityTitle, recommendationTitle } from "./curriculum-model";
-import { RouteReason } from "./route-reason";
 import { DiagnosticPanel } from "./diagnostic";
 import { LearningPoints } from "./motivation";
 
@@ -23,9 +21,9 @@ function RouteNextStep({ path, state, returnTo }: { path: V2Path; state: V2State
   const title = paused ? "Ruta en mantenimiento"
     : path.access === "revoked" ? "Acceso no disponible"
     : path.enrollmentId && !state ? "Estado por confirmar"
-    : path.access === "available" ? null
+    : path.access === "available" ? path.units[0]?.title ?? null
     : review ? recommendation?.unit?.title ?? "Repaso pendiente"
-    : kind === "none" ? state?.completedAt ? "Actividades completadas" : "Próxima actividad"
+    : kind === "none" ? state?.completedAt ? "Actividades completadas" : "Elige una actividad"
     : kind === "activity" && recommendation?.activity && recommendation.unit
       ? activityTitle(recommendation.activity, recommendation.unit, false)
       : recommendation?.title ?? "Continúa aprendiendo";
@@ -35,9 +33,9 @@ function RouteNextStep({ path, state, returnTo }: { path: V2Path; state: V2State
       {!paused && recommendation?.objective && recommendation.objective.title !== title ? <p>{recommendation.objective.title}</p> :
         !paused && !review && recommendation?.unit && recommendation.unit.title !== title ? <p>{recommendation.unit.title}</p> : null}
     </div> : null}
-    <RouteAction path={path} state={state} returnTo={returnTo} showReason={false} />
-    {paused ? <p role="status">La práctica está pausada. Tu historial se conserva.</p>
-      : state?.nextAction.kind === "none" ? <p><RouteReason reason={state.nextAction.reason} timeZone={state.maintenance?.timeZone} relativeTo={state.maintenance?.generatedAt} /></p> : null}
+    <RouteAction path={path} state={state} returnTo={returnTo} showReason={false}
+      label={kind === "resume" ? "Continuar estudiando" : kind === "activity" ? state?.completedActivities ? "Siguiente actividad" : "Continuar estudiando" : undefined} />
+    {paused && <p role="status">Tu progreso está guardado.</p>}
   </section>;
 }
 
@@ -46,50 +44,28 @@ function Progress({ state }: { state: V2State }) {
   const signals = routeSignals(state);
   return <section className={styles.completion} aria-label="Tu progreso">
     <div>
-      <span>{done} de {total} actividades</span>
-      {total > 0 ? <strong>{Math.round(done * 100 / total)}%</strong> : null}
+      <span>{done + covered} de {total} actividades</span>
+      {total > 0 ? <strong>{Math.round((done + covered) * 100 / total)}%</strong> : null}
     </div>
-    {total > 0 ? <progress aria-label="Actividades completadas" value={done} max={total} /> : null}
+    {total > 0 ? <progress aria-label="Actividades completadas" value={done + covered} max={total} /> : null}
     {covered > 0 ? <span>{covered} ya cubiertas por conocimientos previos</span> : null}
     <span className={styles.srOnly}>{signals.completion}. {signals.mastery}. {signals.consolidation}.</span>
   </section>;
 }
 
-function RouteUpdates({ state, paused }: { state: V2State; paused: boolean }) {
-  return (
-    <details className={styles.reason}>
-      <summary>Actualizaciones de la ruta <CaretDown size={16} aria-hidden /></summary>
-      <div className={styles.versionBody}>
-        <V2Upgrade key={state.enrollmentId} enrollmentId={state.enrollmentId} expectedVersion={state.rowVersion} disabled={paused} />
-        {state.versionHistory?.length ? <section className={styles.history} aria-label="Historial de versiones">
-          <h3>Tu historial</h3>
-          <ul>{state.versionHistory.map(item => <li key={item.versionNumber}>
-            Versión {item.versionNumber}{item.completedAt ? " · Finalización conservada" : ""}
-            {item.consumedActivities.length ? <>
-              <h4>Lecturas previas</h4>
-              <ul>{item.consumedActivities.map((title, index) => <li key={index}>{title}</li>)}</ul>
-            </> : null}
-          </li>)}</ul>
-        </section> : null}
-      </div>
-    </details>
-  );
-}
-
 function StudyTools({ path, state }: { path: V2Path; state: V2State }) {
-  const { review, reinforcement } = routeSignals(state);
+  const { review } = routeSignals(state);
   const diagnostic = state.maintenance?.diagnostic;
   return <div className={styles.tools}>
     <RouteDialog className={state.nextAction.kind === "none" ? "learning-primary-button" : undefined} title="Repaso y comprobaciones" trigger={<>
       <ArrowsClockwise size={18} aria-hidden />
       {review ? `${review} ${review === 1 ? "repaso pendiente" : "repasos pendientes"}` : state.nextAction.kind === "none" ? "Ver repasos" : "Repaso"}
-      {reinforcement ? <span>{reinforcement} por reforzar</span> : null}
     </>}>
       <RouteMaintenance path={path} state={state} />
     </RouteDialog>
-    {diagnostic?.status !== "unavailable" ? <RouteDialog title="Prueba de conocimientos" trigger={<>
+    {diagnostic && diagnostic.status !== "unavailable" ? <RouteDialog title="Diagnóstico" trigger={<>
       {diagnostic?.status === "completed" ? <CheckCircle size={18} weight="fill" aria-hidden /> : <Exam size={18} aria-hidden />}
-      Prueba de conocimientos
+      Diagnóstico
       {diagnostic?.status === "completed" ? <span className={styles.srOnly}> realizada</span> : null}
     </>}>
       <DiagnosticPanel path={path} state={state} inline />
@@ -103,6 +79,8 @@ export function V2PathScreen({ path, state, focusUnit, returnTo, context, notice
   const paused = path.availability === "maintenance" || confirmed?.availability === "maintenance";
   const points = confirmed?.motivation;
   return <article className={`learning-main learning-path-detail ${styles.screen}`} data-engine-version="guided-v2">
+    {confirmed && !paused && path.access === "enrolled" && path.updateVersionId && !confirmed.openReviewId && confirmed.nextAction.kind !== "resume" &&
+      <AutoUpgrade key={confirmed.enrollmentId} enrollmentId={confirmed.enrollmentId} expectedVersion={confirmed.rowVersion} targetVersionId={path.updateVersionId} />}
     <RouteBack origin={safe} title={path.title} />
     <header className={styles.summary}>
       <div className={styles.overall}>
@@ -122,12 +100,12 @@ export function V2PathScreen({ path, state, focusUnit, returnTo, context, notice
       </div>
       <div className={styles.continue}>
         <RouteNextStep path={path} state={confirmed} returnTo={safe} />
+        {!paused && path.access === "available" && path.hasDiagnostic &&
+          <RouteAction path={path} state={null} diagnostic label="Hacer diagnóstico" appearance="secondary" returnTo={safe} />}
         {confirmed && !paused && path.access === "enrolled" ? <StudyTools path={path} state={confirmed} /> : null}
       </div>
     </header>
     {notice ? <p role="status">{notice}</p> : null}
-    {confirmed && path.access === "enrolled" && <ConceptSummary state={confirmed} path={path} />}
     <RouteContent path={path} state={confirmed} focusUnit={focusUnit} returnTo={safe} context={context} />
-    {confirmed ? <RouteUpdates state={confirmed} paused={paused} /> : null}
   </article>;
 }

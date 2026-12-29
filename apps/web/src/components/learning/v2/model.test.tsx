@@ -14,20 +14,23 @@ vi.mock("next/navigation", () => ({
 }));
 
 describe("T028 shared learner state", () => {
-  it("keeps consumption, mastery, consolidation and due review independent on every surface", () => {
+  it("keeps consumption, mastery, consolidation and due review independent in summaries, with a compact player", () => {
     const f = studentFixture("completed");
-    const surfaces = [renderToString(<V2PathScreen path={f.path} state={f.state} />), renderToString(<V2SessionEntry attempt={f.attempt} state={f.state} />), renderToString(<LearningPathCard path={f.card} />)];
+    const surfaces = [renderToString(<V2PathScreen path={f.path} state={f.state} />), renderToString(<LearningPathCard path={f.card} />)];
+    const player = renderToString(<V2SessionEntry attempt={f.attempt} state={f.state} />);
+    expect(player).toContain("Avance de la ruta");
+    expect(player).not.toContain("Balance del objetivo");
     for (const html of surfaces) { expect(html).toContain("Actividades completadas"); expect(html).toContain("Aprendizaje por comprobar"); expect(html).toContain("Repaso a largo plazo pendiente"); expect(html).not.toContain("Aprendizaje comprobado"); }
   });
   it("retains previous achievement while displaying current critical reinforcement and blocker", () => {
     const f = studentFixture("critical"), html = renderToString(<V2PathScreen path={f.path} state={f.state} />);
-    for (const text of ["Aprendizaje comprobado", "Por reforzar", "Tu aprendizaje anterior se conserva", "concepto esencial", f.state.nextAction.reason]) expect(html).toContain(text);
-    expect(html).toMatch(/data-label="reinforce"[^>]*>Por reforzar<\/span>/);
+    for (const text of ["Aprendizaje comprobado", "Por reforzar", "Conviene reforzar este concepto"]) expect(html).toContain(text);
+    expect(html).not.toContain("Balance del objetivo");
   });
   it("due reviews offer Repasar without inventing a due date or rewarding a view", () => {
     const f = studentFixture("review"), html = renderToString(<V2PathScreen path={f.path} state={f.state} />);
     expect(html).not.toContain(f.state.nextAction.reason);
-    expect(html).toContain("Puedes hacer hasta 10 repasos");
+    expect(html).not.toContain("Puedes hacer hasta 10 repasos");
     expect(html.replace(/<!--.*?-->/g, "")).toContain("2 repasos pendientes"); expect(html).toContain("Repasar"); expect(html).not.toContain("autocalific");
   });
   it("rejects state belonging to a different enrollment or adopted version", () => {
@@ -51,7 +54,7 @@ describe("T028 shared learner state", () => {
   });
   it("renders empty units and does not make a none action launchable", () => {
     const f = studentFixture("empty"); expect(renderToString(<V2PathScreen path={f.path} state={null} />)).toContain("no tiene unidades disponibles");
-    const none = studentFixture("none"); const html = renderToString(<V2PathScreen path={none.path} state={none.state} />); expect(html).toContain(none.state.nextAction.reason); expect(html).not.toContain("Continuar</button>");
+    const none = studentFixture("none"); const html = renderToString(<V2PathScreen path={none.path} state={none.state} />); expect(html).not.toContain(none.state.nextAction.reason); expect(html).not.toContain("Continuar</button>");
   });
   it("maps server-selected action kinds and encodes only safe catalog return URLs", () => {
     const f = studentFixture(); expect(actionTarget(f.state.nextAction)).toEqual({ kind: "activity", key: "practice-a" });

@@ -12,7 +12,7 @@ La [lista](src/components/learning/learning-home-screen.tsx) ocupa el espacio de
 
 ## Flashcards y cuestionarios
 
-[Flashcards](src/components/flashcards/flashcards-screen.tsx) tiene acceso propio en la barra lateral. El estudiante puede crear tarjetas, estudiar las pendientes o abrir un mazo. La colección personal usa cinco cajas. La respuesta se revela antes de elegir cómo se recordó. El repaso de actividades de las rutas conserva su calendario independiente.
+[Flashcards](src/components/flashcards/flashcards-screen.tsx) tiene acceso propio en la barra lateral. El estudiante puede crear tarjetas, estudiar las pendientes o abrir un mazo. La colección personal usa cinco cajas. La respuesta se revela antes de elegir cómo se recordó. Estudiar ahora reúne mazos y rutas. Cada respuesta se guarda en su calendario original y solo las tarjetas personales se editan.
 
 En una guía, el [visor de tarjetas](src/components/flashcards/study.tsx) permite guardar una o todas. Cada recurso aparece solo si contiene material propio. El cuestionario presenta una pregunta con sus opciones alineadas, la explicación tras responder y una acción para avanzar.
 
@@ -78,3 +78,9 @@ El [panel administrativo](src/components/question-bank-admin.tsx) reúne búsque
 El [informe](src/components/question-bank-report.tsx) se abre al terminar o al consultar el historial. La misma lista permite aislar errores y omisiones, revisar una respuesta y regresar al elemento abierto. El anillo usa todas las preguntas como denominador. La comparación distingue las omisiones del resto de los errores. Véanse los [criterios del banco](../../database/bank-reviews.md).
 
 La [prueba de navegador](tests/e2e/question-bank.spec.ts) usa datos simulados. Revisar 360, 390, 768, 1024 y 1440 px, el retorno del foco al cerrar, la barra de acciones sobre la navegación móvil, el reintento del guardado y la edición independiente.
+
+## Rutas de estudio · 29 de diciembre de 2026
+
+En la [ruta](src/components/learning/v2/path-screen.tsx), el avance de las actividades precede al próximo contenido y a un único botón principal. En móvil el botón ocupa el ancho disponible. Repasar y hacer el diagnóstico son acciones secundarias. Recursos conserva las referencias de la unidad y de sus respuestas. En una sesión se muestra el contenido y se conserva la salida, el feedback y el reintento de guardado.
+
+Se adoptó la jerarquía de [GOV.UK, Default buttons](https://design-system.service.gov.uk/components/button/) y el estado en fila de [Task list](https://design-system.service.gov.uk/components/task-list/). El orden recomendado sigue el itinerario académico. Verificar el [reflujo](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html) desde 320 px, la reanudación y el repaso con una actividad abierta. Una respuesta de repaso no completa una actividad pendiente.

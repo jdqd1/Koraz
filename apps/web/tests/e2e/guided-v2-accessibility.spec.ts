@@ -177,7 +177,7 @@ test("T037 V01/V03/V04 admin and learner viewport gallery, 200 percent zoom", as
   const responsePattern = "**/api/v2/guided-learning/attempts/*/responses";
   await page.route(responsePattern, route => route.abort("failed"));
   await keyboard(button);
-  const retry = page.getByRole("button", { name: "Reintentar solicitud pendiente", exact: true });
+  const retry = page.getByRole("button", { name: "Reintentar", exact: true });
   await expect(retry).toBeVisible();
   await capture(page, info, "learner-error"); await page.unroute(responsePattern);
   let release!: () => void; const held = new Promise<void>(r => { release = r; });

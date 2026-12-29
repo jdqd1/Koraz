@@ -581,7 +581,7 @@ export async function buildApp(
       });
     }
     await registerLearningResourceRoutes(app, { database, identityProvider, canReadPaid, v2Allowlist: environment.guidedLearningV2Allowlist });
-    await registerGuidedV2Routes(app, { identityProvider,
+    await registerGuidedV2Routes(app, { identityProvider, canReadPaid,
       provider: dependencies.guidedLearningV2Provider ?? (database ? createGuidedV2HttpProvider(database, { assetStorage: contentAssetStorage }) : undefined),
       flags: { enabled: environment.guidedLearningV2Enabled === true, newEnrollments: environment.guidedLearningV2NewEnrollments === true,
         allowlist: environment.guidedLearningV2Allowlist } });

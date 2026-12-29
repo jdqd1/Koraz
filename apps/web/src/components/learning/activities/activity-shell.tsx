@@ -32,8 +32,9 @@ export function ActivityShell({
   initialAttempt,
   initialProgress,
   userId,
-  returnHref,
+  returnHref, onExit, onReviewed,
 }: {
+  onExit?: () => void; onReviewed?: () => void;
   initialAttempt: LearningAttempt;
   initialProgress: LearningEnrollmentProgress | null;
   userId: string;
@@ -148,10 +149,10 @@ export function ActivityShell({
   );
   return (
     <main className={`${ui.session} ${ui.immersive}`} aria-label="Sesión de aprendizaje" data-engine-version="guided-v1">
-      <ActivityHeader title={attempt.manifest.title} sessionLabel={attempt.manifest.projection === "quiz" ? "Cuestionario" : attempt.manifest.projection === "flashcards" ? "Tarjetas" : attempt.manifest.projection === "guide" ? "Lectura" : "Repaso"}
+      <ActivityHeader title={attempt.manifest.projection === "review" ? "Repaso" : attempt.manifest.title}
         returnHref={returnHref ?? (attempt.pathSlug ? `/aprendizaje/rutas/${attempt.pathSlug}` : "/aprendizaje")}
-        returnLabel={returnHref ? learningReturnLabel(returnHref) : attempt.pathSlug ? "Volver a mi ruta" : "Volver a mis rutas"}
-        completed={progress?.completedEssentialSteps} total={progress?.totalEssentialSteps} details={<><p>{saveState === "saving" ? "Guardando…" : saveState === "pending" ? "Pendiente de guardar" : saveState === "failed" ? "Sin guardar" : "Progreso guardado"}</p><p>Salir conserva la sesión abierta y las respuestas guardadas. Comprueba tu respuesta antes de volver.</p></>} />
+        onExit={onExit} returnLabel={onExit ? "Volver a Flashcards" : returnHref ? learningReturnLabel(returnHref) : attempt.pathSlug ? "Volver a mi ruta" : "Volver a mis rutas"}
+        completed={progress?.completedEssentialSteps} total={progress?.totalEssentialSteps} />
       <p aria-live="polite" className={message && message !== "Progreso guardado." ? ui.notice : "sr-only"}>{message}</p>
       {saveState === "pending" && message === pendingMessage(401) ? <Link className="learning-secondary-button"
         href={`/acceder?${new URLSearchParams({ next: window.location.pathname + window.location.search })}`}>Iniciar sesión</Link> : null}
@@ -163,7 +164,11 @@ export function ActivityShell({
         attempt.manifest.projection === "quiz" ? <QuizActivity attempt={attempt as LearningAttempt & { manifest: Extract<LearningAttempt["manifest"], { projection: "quiz" }> }} feedback={feedback} mutate={mutate} onFeedback={setFeedback} />
           : attempt.manifest.projection === "flashcards" ? <FlashcardActivity attempt={attempt as LearningAttempt & { manifest: Extract<LearningAttempt["manifest"], { projection: "flashcards" }> }} mutate={mutate} />
             : attempt.manifest.projection === "guide" ? <GuideActivity attempt={attempt as LearningAttempt & { manifest: Extract<LearningAttempt["manifest"], { projection: "guide" }> }} mutate={mutate} />
-              : <ReviewActivity attempt={attempt as LearningAttempt & { manifest: Extract<LearningAttempt["manifest"], { projection: "review" }> }} feedback={feedback} mutate={mutate} onFeedback={setFeedback} />
+              : <ReviewActivity attempt={attempt as LearningAttempt & { manifest: Extract<LearningAttempt["manifest"], { projection: "review" }> }} feedback={feedback} mutate={mutate}
+                onFeedback={value => {
+                  if (!value && attempt.status === "completed" && onReviewed) onReviewed();
+                  else setFeedback(value);
+                }} />
       ) : null}
     </main>
   );

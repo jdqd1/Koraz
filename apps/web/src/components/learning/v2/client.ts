@@ -11,6 +11,7 @@ export function createV2Reader(fetcher: Fetcher = fetch) {
     return schema.parse(await response.json());
   }
   return {
+    reviews: (signal?: AbortSignal) => read("reviews", V2HttpContracts.reviewQueue.response, signal),
     async state(enrollmentId: string, signal?: AbortSignal): Promise<V2State> { return (await read(`enrollments/${encodeURIComponent(enrollmentId)}/state`, V2HttpContracts.enrollmentState.response, signal)).state; },
   };
 }

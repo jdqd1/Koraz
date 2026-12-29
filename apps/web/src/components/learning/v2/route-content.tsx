@@ -7,14 +7,12 @@ import { contextFromQuery, learningRouteHref, type LearningRouteContext } from "
 import { stateMatches, type V2Path, type V2State } from "./model";
 import { UnitActivities, CurriculumResources } from "./curriculum";
 import { actionLocation, unitActivityProgress, type V2Unit } from "./curriculum-model";
-import { UnitObjectiveStatus } from "./signals";
 import styles from "./curriculum.module.css";
 
 function UnitMeta({ unit, state, progress = unitActivityProgress(unit, state) }: {
   unit: V2Unit; state: V2State | null; progress?: ReturnType<typeof unitActivityProgress>;
 }) {
   return <span className={styles.unitMeta}>
-    <UnitObjectiveStatus objectives={unit.objectives} state={state} />
     {progress?.total ? <span>{progress.completed} de {progress.total} actividades{progress.covered ? ` · ${progress.covered} ya cubiertas` : ""}</span>
       : <span>{unit.activities ? `${unit.activities.length} actividades` : `${unit.objectives.length} objetivos`}</span>}
   </span>;

@@ -5,7 +5,6 @@ import { LearningPathScreen } from "@/components/learning/learning-path-screen";
 import { getLearningProgress, getLearningUpgradePreview, getLearningV2State } from "@/lib/server/guided-learning-api";
 import { getPathForEngine } from "@/components/learning/v2/server";
 import { V2PathScreen } from "@/components/learning/v2/path-screen";
-import { V2Upgrade } from "@/components/learning/v2/upgrade";
 import { resolveLearningContext, type LearningRouteQuery } from "@/lib/learning-navigation";
 
 export const dynamic = "force-dynamic";
@@ -37,6 +36,5 @@ export default async function LearningPathPage({ params, searchParams }: { param
     ])
     : [null, null];
   const { context, notice } = resolveLearningContext(query, result.path.version.units.map(unit => ({ key: unit.stableKey, objectives: unit.objectives.map(objective => objective.id), activities: unit.steps.map(step => ({ key: step.id, objective: step.objectiveIds[0] })) })));
-  return <><LearningPathScreen path={result.path} progress={progress?.status === "ready" ? progress.progress : null} upgrade={upgrade?.status === "ready" ? upgrade : null} focusUnit={context.unit} context={context} notice={notice} />
-    {result.path.enrollment && upgrade?.status === "unavailable" ? <div className="learning-main"><V2Upgrade enrollmentId={result.path.enrollment.id} expectedVersion={result.path.enrollment.rowVersion} /></div> : null}</>;
+  return <LearningPathScreen path={result.path} progress={progress?.status === "ready" ? progress.progress : null} upgrade={upgrade?.status === "ready" ? upgrade : null} focusUnit={context.unit} context={context} notice={notice} />;
 }

@@ -60,7 +60,7 @@ function objectiveImportance(value: JsonValue, objectiveIds: string[]): 1 | 2 | 
 
 export async function loadReviewCandidates(
   database: QueryDatabase,
-  input: { enrollmentId?: string; now: Date; userId: string; freeOnly?: boolean },
+  input: { enrollmentId?: string; now: Date; userId: string; freeOnly?: boolean; cardsOnly?: boolean },
 ) {
   const states = await database.selectFrom("learning_review_states")
     .selectAll()
@@ -107,7 +107,7 @@ export async function loadReviewCandidates(
     .where("learning_resources.retired_at", "is", null)
     .$if(!!input.freeOnly, q => q.where("content_items.requires_subscription", "=", false))
     .where("content_items.status", "=", "published")
-    .where("learning_step_options.projection", "in", ["quiz", "flashcards"])
+    .where("learning_step_options.projection", "in", input.cardsOnly ? ["flashcards"] : ["quiz", "flashcards"])
     .where("learning_step_options.id", "not in", heldLearningOptionIds)
     .orderBy("learning_path_units.position", "asc")
     .orderBy("learning_path_steps.position", "asc")
@@ -133,10 +133,9 @@ export async function loadReviewCandidates(
     } catch {
       continue;
     }
+    const items = new Map([...questions, ...cards].map(item => [item.id, item]));
     for (const state of states) {
-      const item = option.projection === "quiz"
-        ? questions.find((question) => question.id === state.item_id)
-        : cards.find((card) => card.id === state.item_id);
+      const item = items.get(state.item_id);
       if (selected && !selected.has(state.item_id)) continue;
       if (!item || (item.memoryVersion ?? 1) !== state.memory_version) continue;
       const objectiveIds = mappedObjectives.get(state.item_id) ?? (stepObjectives.success ? stepObjectives.data : []);

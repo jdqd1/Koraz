@@ -635,6 +635,7 @@ export function createPostgresLearningActivityMethods(
       }, async () => {
         const acceptedAt = clock();
         const loaded = await loadReviewCandidates(transaction, {
+          cardsOnly: input.request.cardsOnly,
           freeOnly: input.freeOnly,
           enrollmentId: input.request.enrollmentId,
           now: acceptedAt,

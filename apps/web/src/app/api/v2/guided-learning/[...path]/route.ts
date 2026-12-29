@@ -4,7 +4,7 @@ import { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
 type Context = { params: Promise<{ path: string[] }> };
-const names = ["publicPath", "enrollmentCreate", "enrollmentState", "attemptCreate", "attemptGet", "attemptHelp",
+const names = ["reviewQueue", "publicPath", "enrollmentCreate", "enrollmentState", "attemptCreate", "attemptGet", "attemptHelp",
   "attemptImage", "attemptAlternative", "attemptResponse", "attemptComplete", "attemptHeartbeat", "upgradePreview", "upgradeCommit"] as const;
 
 async function forward(request: Request, context: Context, method: "GET" | "POST") {

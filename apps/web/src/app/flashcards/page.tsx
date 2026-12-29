@@ -8,7 +8,7 @@ export default async function FlashcardsPage() {
   return <AuthenticatedAppLayout>
     {current.status === "authenticated" && (
       <AppShell activeKey="flashcards" mainClassName="study-main" headerTitle="Flashcards">
-        <FlashcardsScreen key={current.user.id} guided={current.features.guidedLearning} />
+        <FlashcardsScreen userId={current.user.id} key={current.user.id} guided={current.features.guidedLearning} />
       </AppShell>
     )}
   </AuthenticatedAppLayout>;

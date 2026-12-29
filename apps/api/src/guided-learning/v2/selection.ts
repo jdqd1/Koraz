@@ -87,8 +87,8 @@ function facts(snapshot: GuidedV2SelectionSnapshot, now: number) {
 }
 
 /** Rotate the objective's practice bank without exposing reserved assessments. */
-export function selectGuidedV2ReviewActivity(
-  definition: RoutePackage, objectiveKey: string,
+export function createReviewSelector(
+  definition: RoutePackage,
   events: readonly GuidedV2EvidenceEvent[], nowUtc: string,
 ) {
   const now = utc(nowUtc);
@@ -102,7 +102,7 @@ export function selectGuidedV2ReviewActivity(
     exposure.set(activity.equivalenceKey, Math.max(exposure.get(activity.equivalenceKey) ?? -Infinity, utc(event.at)));
   }
   const lastExposure = (activity: RouteActivity) => exposure.get(activity.equivalenceKey) ?? -Infinity;
-  return (activitiesByObjective.get(objectiveKey) ?? [])
+  return (objectiveKey: string) => (activitiesByObjective.get(objectiveKey) ?? [])
     .filter((activity) => practice(activity) && independent(activity) && activity.phase === "retrieve"
       && !children.has(activity.key) && now - lastExposure(activity) >= guidedV2PolicySnapshot.review.retryMinutes * 60000)
     .sort((a, b) => lastExposure(a) < lastExposure(b) ? -1 : lastExposure(a) > lastExposure(b) ? 1 : 0)[0] ?? null;
@@ -184,7 +184,7 @@ export function selectGuidedV2NextAction(snapshot: GuidedV2SelectionSnapshot, no
     let lastFailureAt = -Infinity;
     for (const event of responses) {
       if (!sessions.has(event.attemptId)
-        || !["learning", "gate", "review"].includes(event.purpose) || event.gradingSource !== "server"
+        || !["learning", "gate"].includes(event.purpose) || event.gradingSource !== "server"
         || event.score01 === null || !independent(activityByKey.get(event.activityKey))) continue;
       failures = event.score01 === 1 ? 0 : failures + 1;
       if (event.score01 !== 1) lastFailureAt = utc(event.at);
@@ -215,7 +215,7 @@ export function selectGuidedV2NextAction(snapshot: GuidedV2SelectionSnapshot, no
     const check = pool.find((item) => item.key === adaptation.checkActivityKey);
     const scaffold = adaptation.scaffoldActivityKeys.map((key) => pool.find((item) => item.key === key)).find(Boolean);
     const reinforced = activityByKey.get(adaptation.reinforcedExplanationKey ?? "");
-    const pending = pool.find((item) => item.kind === "study" || practiceAt(item) <= now);
+    const pending = pool.find((item) => item.kind === "study" || practiceAt(item) <= now) ?? pool[0];
     const extraPractice = !pool.length && !evidenceByKey.get(objectiveKey)?.mastered
       ? (activitiesByObjective.get(objectiveKey) ?? []).filter(item => practice(item) && independent(item)
         && item.phase !== "remediate" && !children.has(item.key) && practiceAt(item) <= now)
@@ -274,7 +274,12 @@ export function selectGuidedV2NextAction(snapshot: GuidedV2SelectionSnapshot, no
       || weights[objectiveByKey.get(b.objectiveKey)!.criticality]
       - weights[objectiveByKey.get(a.objectiveKey)!.criticality]
       || rank(a.objectiveKey) - rank(b.objectiveKey) || compare(a.key, b.key));
-  const reviewBatch = dueReviews.filter((item, i, all) => all.findIndex((other) => other.objectiveKey === item.objectiveKey) === i)
+  const seen = new Set<string>();
+  const reviewBatch = dueReviews.filter(item => {
+    if (seen.has(item.objectiveKey)) return false;
+    seen.add(item.objectiveKey);
+    return true;
+  })
     .slice(0, guidedV2PolicySnapshot.review.batchLimit);
   const retained = [...snapshot.retentionDue].filter((item) => utc(item.dueAt) <= now
     && definition.assessments.some((assessment) => assessment.key === item.key && ["retention7", "retention30"].includes(assessment.kind))
@@ -291,7 +296,8 @@ export function selectGuidedV2NextAction(snapshot: GuidedV2SelectionSnapshot, no
       : !!evidence.gates.find((state) => state.unitKey === item.afterUnitKey)?.passed));
   const open = [...snapshot.openAttempts].filter((item) => utc(item.openedAt) <= now)
     .sort((a, b) => utc(a.openedAt) - utc(b.openedAt) || compare(a.key, b.key))[0];
-  const selected = initial.find((item) => item.objectiveKey === snapshot.selectedObjectiveKey) ?? initial[0];
+  const selected = initial.find((item) => item.objectiveKey === snapshot.selectedObjectiveKey)
+    ?? initial.find(item => !completed.has(item.key) || item.key === supportByKey.get(item.objectiveKey)?.reinforcedExplanationKey) ?? initial[0];
   const selectedRemediation = remediationOffers.find((item) => item.objectiveKey === (snapshot.selectedObjectiveKey ?? selected?.objectiveKey));
   const exhaustedBanks = order.flatMap((objectiveKey) => {
     if (!available.has(objectiveKey)) return [];
@@ -309,6 +315,8 @@ export function selectGuidedV2NextAction(snapshot: GuidedV2SelectionSnapshot, no
   else if (snapshot.selectedObjectiveKey && supportByKey.get(snapshot.selectedObjectiveKey)!.retryLimitReached) {
     nextAction = { kind: "none", key: null, reason: "Tras dos reintentos puedes pausar, elegir otra rama o repasar después" };
   }
+  else if (gate && !snapshot.completedAssessmentKeys.includes(gate.key)) nextAction = { kind: "gate", key: gate.key, reason: "Comprobación de la unidad" };
+  else if (selected && !completed.has(selected.key) && !selectedRemediation) nextAction = { kind: "activity", key: selected.key, reason: selected.reason };
   else if (retained[0]) nextAction = { kind: "retention", key: retained[0].key, reason: "Evaluación diferida vencida" };
   else if (reviewBatch[0]) nextAction = { kind: "review", key: reviewBatch[0].key, reason: "Ofrecer hasta diez repasos; puedes continuar en otra rama" };
   else if (gate) nextAction = { kind: "gate", key: gate.key, reason: "Comprobación disponible; no implica dominio automático" };

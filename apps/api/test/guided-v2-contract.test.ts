@@ -142,7 +142,8 @@ describe("guided v2 contracts", () => {
   });
 
   it("types all §8.10 routes and rejects client supplied scoring fields", () => {
-    expect(Object.keys(V2HttpContracts)).toHaveLength(27);
+    expect(Object.keys(V2HttpContracts)).toHaveLength(28);
+    expect(V2HttpContracts.reviewQueue).toMatchObject({ method: "GET", path: "/v2/guided-learning/reviews" });
     expect(V2HttpContracts.editorOrganize).toMatchObject({ method: "POST", path: "/v2/editor/learning-paths/:id/organize" });
     expect(V2HttpContracts.attemptImage).toMatchObject({ method: "GET", path: "/v2/guided-learning/attempts/:id/image" });
     expect(V2HttpContracts.attemptAlternative).toMatchObject({ method: "POST", path: "/v2/guided-learning/attempts/:id/alternative" });

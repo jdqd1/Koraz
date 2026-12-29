@@ -51,7 +51,7 @@ for (const passed of [true, false]) test(`XP enable a diagnostic; ${passed ? "pa
           await route.abort();
         });
         await submit.click();
-        const retry = { name: "Reintentar solicitud pendiente", exact: true };
+        const retry = { name: "Reintentar", exact: true };
         await expect(page.getByRole("button", retry)).toBeVisible();
         await page.reload();
         await expect(page.getByRole("button", retry)).toBeVisible();
@@ -64,7 +64,7 @@ for (const passed of [true, false]) test(`XP enable a diagnostic; ${passed ? "pa
         expect(before.rows).toHaveLength(passed ? 3 : 2);
       }
       const receipt = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === path);
-      if (answered === 2) await page.getByRole("button", { name: "Reintentar solicitud pendiente", exact: true }).click();
+      if (answered === 2) await page.getByRole("button", { name: "Reintentar", exact: true }).click();
       else await submit.click();
       const response = await receipt;
       expect(response.status()).toBe(200);
@@ -78,7 +78,7 @@ for (const passed of [true, false]) test(`XP enable a diagnostic; ${passed ? "pa
         expect(after.rows).toHaveLength(3);
         await firstTab.unroute(`**${path}`);
         const replay = firstTab.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === path);
-        await firstTab.getByRole("button", { name: "Reintentar solicitud pendiente" }).click();
+        await firstTab.getByRole("button", { name: "Reintentar" }).click();
         const same = await replay;
         expect(same.request().headers()["idempotency-key"]).toBe(originalKey);
         expect(await same.json()).toEqual(result);
@@ -124,52 +124,39 @@ for (const passed of [true, false]) test(`XP enable a diagnostic; ${passed ? "pa
   expect(overflow).toBe(false);
 });
 
-test("version adoption recovers a committed receipt after reload and preserves the enrollment history", async ({ page }, info) => {
+test("automatic version adoption survives a lost response and preserves enrollment history", async ({ page, baseURL }, info) => {
   const actor = info.project.name === "mobile" ? "student-40" : "student-39";
   await page.context().addCookies([{ name: "t035", value: actor, domain: "127.0.0.1", path: "/" }]);
-  await page.goto("/aprendizaje/rutas/f02-versiones");
   const { path } = await (await page.request.get("/api/v2/guided-learning/paths/f02-versiones")).json();
   const url = `/api/v2/guided-learning/enrollments/${path.enrollmentId}`;
   const state = async () => (await (await page.request.get(`${url}/state`)).json()).state;
   const before = await state();
-  const versions = page.getByRole("button", { name: "Historial", exact: true });
-  await versions.click();
-  await page.getByRole("button", { name: "Revisar actualización" }).click();
-  const adopt = page.getByRole("button", { name: "Adoptar versión" });
-  await expect(adopt).toBeDisabled();
-  expect((await state()).pathVersionId).toBe(before.pathVersionId);
-  await page.getByRole("checkbox", { name: /Entiendo qué evidencia/ }).check();
-  let originalKey: string | undefined;
-  let originalBody: string | null = null;
+  const endpoint = `**${url}/upgrade`;
+  const failed = page.waitForEvent("requestfailed", request => request.url().endsWith(url + "/upgrade"));
   let committed: unknown;
-  await page.route(`**${url}/upgrade`, async route => {
-    originalKey = route.request().headers()["idempotency-key"];
-    originalBody = route.request().postData();
+  await page.route(endpoint, async route => {
     const response = await route.fetch();
     expect(response.status()).toBe(200);
     committed = await response.json();
     await route.abort();
-  });
-  await adopt.click();
-  const retry = page.getByRole("button", { name: "Recuperar actualización pendiente" });
-  await expect(retry).toBeVisible();
+  }, { times: 1 });
+  await page.goto("/aprendizaje/rutas/f02-versiones");
+  const original = await failed;
+  expect(original.postDataJSON().automatic).toBe(true);
   const after = await state();
   expect(after.pathVersionId).not.toBe(before.pathVersionId);
   expect(after.versionHistory).toHaveLength(before.versionHistory.length + 1);
   expect(after.motivation.totalXp).toBe(before.motivation.totalXp);
-  await page.unroute(`**${url}/upgrade`);
   await page.reload();
-  await versions.click();
-  await expect(retry).toBeVisible();
-  const replay = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === url + "/upgrade");
-  await retry.click();
-  const response = await replay;
-  expect(originalKey).toBeTruthy();
-  expect(response.request().headers()["idempotency-key"]).toBe(originalKey);
-  expect(response.request().postData()).toBe(originalBody);
-  expect(await response.json()).toEqual(committed);
-  await expect(page.getByText("Actualización confirmada. Ya estás en la versión elegida.")).toBeVisible();
-  await expect(retry).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Adoptar versión|Revisar actualización/ })).toHaveCount(0);
+  const key = original.headers()["idempotency-key"];
+  expect(key).toBeTruthy();
+  const replay = await page.request.post(url + "/upgrade", {
+    headers: { origin: baseURL!, "idempotency-key": key!, "content-type": "application/json" },
+    data: original.postData()!,
+  });
+  expect(replay.status()).toBe(200);
+  expect(await replay.json()).toEqual(committed);
   expect(await state()).toEqual(after);
 });
 

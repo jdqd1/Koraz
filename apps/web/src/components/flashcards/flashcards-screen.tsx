@@ -1,5 +1,8 @@
 "use client";
 
+import dynamic from "next/dynamic";
+import { ReviewLauncher } from "../learning/review-launcher";
+import { createV2Reader } from "../learning/v2/client";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowLeft, ArrowRight, CardsThree, CaretRight, CheckCircle, MagnifyingGlass, PencilSimple, Plus, Trash } from "@phosphor-icons/react";
@@ -9,6 +12,8 @@ import { useBodyScrollLock } from "@/lib/use-body-scroll-lock";
 import { changeFlashcard, readFlashcards } from "./client";
 import { GuideCardDialog, ReviewSession } from "./study";
 import styles from "./flashcards.module.css";
+
+const RouteReviews = dynamic(() => import("./route-reviews"), { loading: () => <p role="status">Preparando repaso…</p> });
 
 function deckKey(card: StudyCard) {
   return card.sourceId ?? "personal:" + card.deck;
@@ -56,7 +61,7 @@ function CardEditor({ card, decks, onDone }: { card?: StudyCard; decks: string[]
   </form>;
 }
 
-export function FlashcardsScreen({ guided }: { guided: boolean }) {
+export function FlashcardsScreen({ guided, userId }: { guided: boolean; userId: string }) {
   const [collection, setCollection] = useState<FlashcardCollection | null>(null);
   const [reload, setReload] = useState(0);
   const [error, setError] = useState("");
@@ -64,6 +69,11 @@ export function FlashcardsScreen({ guided }: { guided: boolean }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState("");
   const [editing, setEditing] = useState<StudyCard | "new" | null>(null);
+  const [classic, setClassic] = useState(0);
+  const [routes, setRoutes] = useState<{ enrollmentId: string; count: number }[]>([]);
+  const [checkingRoutes, setCheckingRoutes] = useState(guided);
+  const [routeError, setRouteError] = useState(false);
+  const [global, setGlobal] = useState(false);
   const [session, setSession] = useState<StudyCard[] | null>(null);
   const [preview, setPreview] = useState<StudyCard[] | null>(null);
 
@@ -84,11 +94,17 @@ export function FlashcardsScreen({ guided }: { guided: boolean }) {
         if (!controller.signal.aborted) setError("No pudimos cargar tus tarjetas.");
       }
     }
+    if (guided) void createV2Reader().reviews(controller.signal).then(data => {
+      if (!controller.signal.aborted) { setClassic(data.classicCards ?? 0); setRoutes(data.routes); setRouteError(false); }
+    }).catch(() => { if (!controller.signal.aborted) setRouteError(true); }).finally(() => { if (!controller.signal.aborted) setCheckingRoutes(false); });
     void load();
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [reload]);
+  }, [guided, reload]);
 
   function refresh() {
+    setCheckingRoutes(guided);
+    setClassic(0);
+    setRoutes([]);
     setCollection(null);
     setError("");
     setReload(value => value + 1);
@@ -119,7 +135,14 @@ export function FlashcardsScreen({ guided }: { guided: boolean }) {
   if (editing) return <CardEditor card={editing === "new" ? undefined : editing}
     decks={[...new Set(cards.flatMap(card => card.sourceId ? [] : [card.deck]))]}
     onDone={saved => { setEditing(null); if (saved) { setQuery(""); refresh(); } }} />;
-  if (session) return <ReviewSession queue={session} onExit={() => { setSession(null); refresh(); }} />;
+  const routeCount = classic + routes.reduce((sum, route) => sum + route.count, 0);
+  const total = due.length + routeCount;
+  function exit() { setSession(null); setGlobal(false); refresh(); }
+  if (session) return <ReviewSession queue={session} onExit={exit}
+    onFinished={global && routeCount ? () => setSession(null) : undefined} />;
+  if (global && routes.length) return <RouteReviews routes={routes} onExit={exit} onFinished={classic ? () => setRoutes([]) : undefined} />;
+  if (global && classic) return <ReviewLauncher key={classic} minutes={10} cardsOnly userId={userId}
+    onExit={exit} onFinished={count => { if (count >= classic) exit(); else setClassic(classic - count); }} />;
 
   return <section className={styles.library}>
     <div className={styles.heading}>
@@ -127,17 +150,19 @@ export function FlashcardsScreen({ guided }: { guided: boolean }) {
       <button className={styles.primary} onClick={() => setEditing("new")}><Plus size={18} /> Nueva tarjeta</button>
     </div>
     {error ? <p role="alert">{error} <button className={styles.link} onClick={refresh}>Reintentar</button></p> :
-      !collection && <p role="status">Cargando tarjetas…</p>}
-    {collection && (cards.length ? <>
+      (!collection || checkingRoutes) && <p role="status">Cargando tarjetas…</p>}
+    {routeError && <p role="status">No se cargaron los repasos de rutas. <button className={styles.link} onClick={refresh}>Reintentar</button></p>}
+    {collection && !checkingRoutes && (cards.length || routeCount ? <>
       <div className={styles.today}>
         <div>
-          <h2>{due.length ? `${due.length} ${due.length === 1 ? "tarjeta pendiente" : "tarjetas pendientes"}` : "Estás al día"}</h2>
-          {due.length ? <p>{fresh} {fresh === 1 ? "nueva" : "nuevas"} · {due.length - fresh} para repasar</p> :
+          <h2>{total ? `${total} ${total === 1 ? "repaso pendiente" : "repasos pendientes"}` : routeError ? "Mazos al día" : "Estás al día"}</h2>
+          {routeCount ? <p>{due.length} de mazos · {routeCount} de rutas</p> : due.length ? <p>{fresh} {fresh === 1 ? "nueva" : "nuevas"} · {due.length - fresh} para repasar</p> :
             upcoming && <p>Próximo repaso el {new Date(upcoming.dueAt).toLocaleString("es", { dateStyle: "medium", timeStyle: "short" })}</p>}
         </div>
-        {due.length ? <button className={styles.primary} onClick={() => setSession(due)}>Estudiar ahora <ArrowRight size={18} /></button>
+        {total ? <button className={styles.primary} onClick={() => { setGlobal(true); if (due.length) setSession(due); }}>Estudiar ahora <ArrowRight size={18} /></button>
           : <CheckCircle size={36} weight="duotone" aria-hidden />}
       </div>
+      {cards.length > 0 && <>
       <div className={styles.bar}>
         <h2>Mis mazos</h2>
         <label className={styles.search}><MagnifyingGlass size={18} aria-hidden />
@@ -172,6 +197,7 @@ export function FlashcardsScreen({ guided }: { guided: boolean }) {
           </div>;
         })}
       </div>
+      </>}
     </> : <div className={styles.empty}>
       <CardsThree size={54} weight="duotone" aria-hidden />
       <h2>Tu colección está vacía</h2>

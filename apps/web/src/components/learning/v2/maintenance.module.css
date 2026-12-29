@@ -43,10 +43,6 @@
 .objectiveDetail strong { display: block; font-size: .9rem; font-weight: 600; line-height: 1.4; }
 .objectiveBody { padding-bottom: 16px; }
 .objectiveBody > p + p { margin-top: 6px; }
-.help { min-width: 0; font-size: .82rem; }
-.help > summary { min-height: 44px; display: flex; align-items: center; width: fit-content; color: #0066cc; cursor: pointer; }
-.help > summary:focus-visible { outline: 3px solid #80baff; outline-offset: 2px; }
-.help p { margin-block: 8px; line-height: 1.6; }
 .panel .reviewList { list-style: none; padding: 0; margin: 0; }
 .reviewList > li { display: flex; align-items: center; justify-content: space-between; gap: 18px; }
 .reviewList > li + li { margin-top: 16px; border-top: 1px solid #eeeef2; padding-top: 16px; }
@@ -118,6 +114,5 @@
 .badges time { color: var(--route-muted); font-size: .8rem; }
 .practice .inline article { gap: 6px; }
 .practice .inline a { font-weight: 600; }
-.practice .inline > .help { margin-bottom: -8px; }
 .more summary { cursor: pointer; padding-block: 12px; color: var(--route-blue); }
 .more[open] summary { margin-bottom: 8px; }

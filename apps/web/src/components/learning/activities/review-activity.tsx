@@ -7,7 +7,6 @@ import { ArrowRight, CheckCircle, XCircle } from "@phosphor-icons/react";
 import type { LearningAttempt, LearningAttemptResponseRecord } from "@cediah/contracts";
 import type { ActivityMutation } from "./types";
 import { MaintenanceDate } from "../v2/maintenance";
-import ui from "./activity-ui.module.css";
 
 const grades = [
   ["again", "No la recordé"],
@@ -84,10 +83,8 @@ export function ReviewActivity({ attempt, feedback, mutate, onFeedback }: {
         <div>
           <h2>{correct === false ? "Respuesta guardada" : "Repaso guardado"}</h2>
           {feedback.grading.explanation ? <p>{feedback.grading.explanation}</p> : null}
-          {feedback.reviewState ? <p>Próximo repaso: <MaintenanceDate value={feedback.reviewState.nextDueAt} />.</p> : null}
-          <details className={ui.disclosure}><summary>Detalles del repaso</summary><p>{feedback.scheduleApplied
-            ? "Este ítem ya está atendido en esta pasada. Volverá a estar disponible en la fecha indicada."
-            : "Otro dispositivo o una práctica reciente ya había actualizado el calendario; esta respuesta no lo movió de nuevo."}</p></details>
+          {feedback.reviewState ? <p>Próximo repaso: <MaintenanceDate value={feedback.reviewState.nextDueAt} /></p> : null}
+          {!feedback.scheduleApplied && <p>El repaso ya estaba registrado.</p>}
         </div>
         <button className="learning-primary-button" onClick={() => { setSelected(""); onFeedback(null); }} type="button">
           {attempt.status === "completed" ? "Ver resumen" : "Siguiente"}<ArrowRight aria-hidden="true" size={18} />
@@ -109,7 +106,7 @@ export function ReviewActivity({ attempt, feedback, mutate, onFeedback }: {
     </section>;
     return (
       <section className="learning-question-card" key={`${item.itemId}:${round}`}>
-        <div className="learning-activity-counter">Ítem {attempt.resume.currentIndex + 1} de {attempt.manifest.items.length}{round > 1 ? ` · reaparición ${round - 1} de 2` : ""}</div>
+        <div className="learning-activity-counter">Pregunta {attempt.resume.currentIndex + 1} de {attempt.manifest.items.length}{round > 1 ? ` · reaparición ${round - 1} de 2` : ""}</div>
         <h2>{item.prompt}</h2>
         <fieldset disabled={busy}>
           <legend className="sr-only">Elige una respuesta</legend>
@@ -129,9 +126,8 @@ export function ReviewActivity({ attempt, feedback, mutate, onFeedback }: {
 
   return (
     <section className="learning-flashcard" key={`${item.itemId}:${round}`}>
-      <div className="learning-activity-counter">Ítem {attempt.resume.currentIndex + 1} de {attempt.manifest.items.length}{round > 1 ? ` · reaparición ${round - 1} de 2` : ""}</div>
+      <div className="learning-activity-counter">Tarjeta {attempt.resume.currentIndex + 1} de {attempt.manifest.items.length}{round > 1 ? ` · reaparición ${round - 1} de 2` : ""}</div>
       <article>
-        <span>Intenta recordarlo antes de revelar</span>
         <h2>{item.front}</h2>
         {revealed ? <div className="learning-flashcard-back"><span>Respuesta</span><p>{revealed.back}</p></div> : null}
       </article>

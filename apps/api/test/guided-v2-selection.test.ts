@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { RoutePackageSchema, type RoutePackage } from "@cediah/contracts";
 import { rebuildGuidedV2Evidence, type GuidedV2EvidenceEvent, type GuidedV2EvidenceResponse } from "../src/guided-learning/v2/evidence.js";
 import { prepareGuidedV2NextAction, selectGuidedV2Diagnostic, type GuidedV2SelectionSnapshot } from "../src/guided-learning/v2/service.js";
-import { selectGuidedV2ReviewActivity } from "../src/guided-learning/v2/selection.js";
+import { createReviewSelector } from "../src/guided-learning/v2/selection.js";
 import { placementOffers, placementResult } from "../src/guided-learning/v2/placement.js";
 
 const epoch = Date.parse("2026-09-01T12:00:00Z");
@@ -90,21 +90,21 @@ describe("guided v2 review bank rotation", () => {
   it("chooses another family after answering the first question", () => {
     const definition = fixture();
     const events = [response(definition, "core-recall")];
-    expect(selectGuidedV2ReviewActivity(definition, "core", events, at(1))?.key).toBe("core-recall-b");
+    expect(createReviewSelector(definition, events, at(1))("core")?.key).toBe("core-recall-b");
   });
   it("chooses the least recently exposed family when the whole bank has been used", () => {
     const definition = fixture();
     const events = ["core-recall", "core-recall-b", "core-verify", "core-verify-b"]
       .map((key, i) => response(definition, key, i + 1, { at: at(-4 + i) }));
-    expect(selectGuidedV2ReviewActivity(definition, "core", events, at(1))?.key).toBe("core-recall");
-    expect(selectGuidedV2ReviewActivity(definition, "core", [...events].reverse(), at(1))?.key).toBe("core-recall");
+    expect(createReviewSelector(definition, events, at(1))("core")?.key).toBe("core-recall");
+    expect(createReviewSelector(definition, [...events].reverse(), at(1))("core")?.key).toBe("core-recall");
   });
   it("respects the retry spacing even when variants share the same family", () => {
     const definition = fixture();
     for (const item of definition.activities.filter(item => item.objectiveKey === "core" && item.phase === "retrieve" && item.use === "learning")) item.equivalenceKey = "same-family";
     const events = [response(definition, "core-recall", 1, { at: at() })];
-    expect(selectGuidedV2ReviewActivity(definition, "core", events, at(.1))).toBeNull();
-    expect(selectGuidedV2ReviewActivity(definition, "core", events, at(1 / 6))?.key).toBe("core-recall");
+    expect(createReviewSelector(definition, events, at(.1))("core")).toBeNull();
+    expect(createReviewSelector(definition, events, at(1 / 6))("core")?.key).toBe("core-recall");
   });
   it("excludes application-only activities, self-report, case children and reserved pools", () => {
     const definition = fixture();
@@ -119,7 +119,7 @@ describe("guided v2 review bank rotation", () => {
       payload: { stages: [{ key: "first", narrative: "Contexto de un caso", childActivityKey: recall.key },
         { key: "second", narrative: "Aplicación del caso", childActivityKey: "core-apply" }] } }));
     definition.units[0]!.activityKeys.push("self", "case");
-    expect(selectGuidedV2ReviewActivity(definition, "core", [], at(1))).toBeNull();
+    expect(createReviewSelector(definition, [], at(1))("core")).toBeNull();
   });
 });
 
@@ -290,12 +290,13 @@ describe("T017 diagnostic and branch progression", () => {
     expect(select(snapshot(definition, events)).support[0]!.consecutiveFailures).toBe(0);
     expect(select(snapshot(definition, events.slice(0, 2), { sessionAttemptIds: [] })).support[0]!.consecutiveFailures).toBe(0);
   });
-  it("retention precedes review; reviews remain optional alongside available new work", () => {
+  it("pending activities precede both retention and reviews", () => {
     const definition = fixture();
     const input = snapshot(definition, [response(definition, "other-explain")], { retentionDue: [{ key: "retention", dueAt: at() }],
       reviewDue: [{ key: "review-other", objectiveKey: "other", dueAt: at() }] });
-    expect(select(input).nextAction.kind).toBe("retention");
-    expect(select({ ...input, retentionDue: [] }).nextAction.kind).toBe("review");
+    expect(select(input).nextAction.kind).toBe("activity");
+    expect(select({ ...input, retentionDue: [] }).nextAction.kind).toBe("activity");
+    expect(select(input).reviewBatch[0]?.key).toBe("review-other");
     expect(select({ ...input, retentionDue: [] }).availableActivities.some((item) => item.objectiveKey === "core")).toBe(true);
   });
   it("review batch is at most ten distinct introduced objectives and deterministically ordered", () => {
@@ -319,7 +320,7 @@ describe("T017 diagnostic and branch progression", () => {
   it("gate is offered after initial work; diagnosis does not satisfy it", () => {
     const input = snapshot(undefined, [], { completedActivityKeys: completeCore });
     expect(select(input).nextAction).toMatchObject({ kind: "gate", key: "gate-core" });
-    expect(select({ ...input, completedAssessmentKeys: ["gate-core"] }).nextAction).toMatchObject({ kind: "gate", key: "gate-core" });
+    expect(select({ ...input, completedAssessmentKeys: ["gate-core"] }).nextAction).toMatchObject({ kind: "activity", key: "other-explain" });
   });
   it("all initial candidates exhausted yields an explicit date and preserves state", () => {
     const definition = fixture(1);

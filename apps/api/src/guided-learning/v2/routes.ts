@@ -1,3 +1,4 @@
+import { loadReviewCandidates, filterReviewCandidateOverrides } from "../review-candidates.js";
 import type { FastifyInstance } from "fastify";
 import type { S3ObjectStorage } from "../../providers/s3-object-storage.js";
 import { z } from "zod";
@@ -15,7 +16,7 @@ import { createPostgresGuidedV2AttemptService, createPostgresGuidedV2MetricsServ
   v2ContentAvailable, v2RebuildEvidence, v2Receipt, v2LockActor, createGuidedV2DefinitionReader, prepareCachedGuidedV2ActivitySnapshot, readGuidedV2SourceFacts, createGuidedV2SnapshotReader,
   type GuidedV2DefinitionReader, type GuidedV2EvidenceReadFacts, type GuidedV2SnapshotReader } from "../../providers/postgres-guided-learning-v2.js";
 import { parseGuidedV2AttemptSnapshot } from "./service.js";
-import { selectGuidedV2NextAction, selectGuidedV2Diagnostic, selectGuidedV2ReviewActivity } from "./selection.js";
+import { selectGuidedV2NextAction, selectGuidedV2Diagnostic, createReviewSelector } from "./selection.js";
 import { selectAssessmentV2, type AssessmentExposureV2, type AssessmentPlanV2 } from "./assessments.js";
 import { reviewDueV2, type ReviewStateV2 } from "./scheduler.js";
 import { hashRoutePackage } from "./validation.js";
@@ -39,11 +40,12 @@ type HttpEndpoint = { name: string; method: "GET" | "POST"; path: string;
   body: z.ZodType<Record<string, unknown>>; headers: z.ZodType<Record<string, unknown>>; response: z.ZodType };
 
 const empty = z.strictObject({});
-const learnerNames = ["publicPath", "enrollmentCreate", "enrollmentState", "attemptCreate", "attemptGet",
+const learnerNames = ["reviewQueue", "publicPath", "enrollmentCreate", "enrollmentState", "attemptCreate", "attemptGet",
   "attemptHelp", "attemptImage", "attemptAlternative", "attemptResponse", "attemptComplete", "attemptHeartbeat", "upgradePreview", "upgradeCommit"] as const;
 
 /** Every endpoint validates its versioned request/response, including failure and flag paths. */
 export async function registerGuidedV2Routes(app: FastifyInstance, dependencies: {
+  canReadPaid?: (request: import("fastify").FastifyRequest) => Promise<boolean>;
   identityProvider?: IdentityProvider; provider?: GuidedV2HttpProvider; flags: GuidedV2Flags;
 }) {
   app.addHook("onError", async (request, reply, error) => {
@@ -78,7 +80,8 @@ export async function registerGuidedV2Routes(app: FastifyInstance, dependencies:
       if (!dependencies.provider) return reply.status(503).send({ error: "learning_unavailable" });
       try {
         const result = await dependencies.provider.invoke(endpoint.name, actor.user.id,
-          { ...params.data, ...query.data, maintenance }, body.data, endpoint.method === "GET" ? "" : String(request.headers["idempotency-key"]));
+          { ...params.data, ...query.data, maintenance,
+            ...(endpoint.name === "reviewQueue" ? { freeOnly: !await dependencies.canReadPaid?.(request) } : {}) }, body.data, endpoint.method === "GET" ? "" : String(request.headers["idempotency-key"]));
         if (result.status !== "success" || !("value" in result)) {
           const status = result.status === "rate_limited" ? 429 : result.status === "not_found" ? 404 : ["forbidden", "access_revoked"].includes(result.status) ? 403
             : ["invalid", "invalid_answer"].includes(result.status) ? 400 : 409;
@@ -161,6 +164,7 @@ async function loadContext(transaction: Tx, userId: string, enrollmentId: string
       lastExtendedAt: row.last_extended_at?.toISOString() ?? null, retention7DueAt: row.retention7_due_at?.toISOString() ?? null,
       retention7AcceptedAt: row.retention7_accepted_at?.toISOString() ?? null, retention30DueAt: row.retention30_due_at?.toISOString() ?? null,
       retention30AcceptedAt: row.retention30_accepted_at?.toISOString() ?? null } as ReviewStateV2 }));
+  const dueCards = reviewStates.filter(row => Date.parse(row.state.dueAt) <= at.getTime());
   const due = reviewStates.map((row) => ({ ...row, due: reviewDueV2(row.state, at) })).filter((row) => row.due.kind !== null);
   const completedAssessmentKeys = attempts.filter((item) => item.path_version_id === version.id && item.status === "completed").flatMap((item) => {
     const snapshot = snapshots.get(item.id); return snapshot?.target.kind === "assessment" && !snapshot.placement ? [snapshot.target.key] : [];
@@ -183,18 +187,27 @@ async function loadContext(transaction: Tx, userId: string, enrollmentId: string
   const admissions = new Set(admissionOffers.filter(item => item.status === "passed").map(item => item.objectiveKey));
   const accessibleEvidence = { ...evidence, availability: evidence.availability.map(item => admissions.has(item.objectiveKey)
     ? { ...item, available: true, blockedBy: [] } : item) };
+  const selectReview = createReviewSelector(definition, policyEvents, at.toISOString());
   const selection = selectGuidedV2NextAction({ definition, evidence: accessibleEvidence,
     events: policyEvents, sessionAttemptIds: attempts.filter((item) => sessionAttempts.has(item.id)).map((item) => item.id), diagnosticStatus,
     completedActivityKeys: [...responses.filter((item) => ["learning", "gate"].includes(item.purpose)).map((item) => item.activity_key),
       ...completedCaseKeys],
-    dispensedActivityKeys: [], completedAssessmentKeys,
-    openAttempts: attempts.filter((item) => item.path_version_id === version.id && item.status === "in_progress").map((item) => ({ key: item.id,
+    dispensedActivityKeys: evidence.activityProgress.filter(item => item.status === "dispensed").map(item => item.key), completedAssessmentKeys,
+    openAttempts: attempts.filter((item) => item.path_version_id === version.id && item.status === "in_progress" && item.purpose !== "review").map((item) => ({ key: item.id,
       openedAt: events.find((event) => event.semantic_key === `v2-presented:${item.id}`)?.occurred_at.toISOString() ?? item.started_at.toISOString() })),
     retentionDue: due.flatMap((row) => definition.assessments.filter((item) => item.kind === row.due.kind).map((item) => ({ key: item.key, dueAt: row.due.dueAt! }))),
-    reviewDue: due.filter((row) => row.due!.kind === "review").flatMap((row) => {
-      const activity = selectGuidedV2ReviewActivity(definition, row.objectiveKey, policyEvents, at.toISOString());
-      return activity ? [{ key: activity.key, objectiveKey: row.objectiveKey, dueAt: row.due.dueAt! }] : [];
+    reviewDue: dueCards.flatMap((row) => {
+      const activity = selectReview(row.objectiveKey);
+      return activity ? [{ key: activity.key, objectiveKey: row.objectiveKey, dueAt: row.state.dueAt }] : [];
     }) }, at.toISOString());
+  // An unavailable verification or a scheduled review must not strand unfinished lessons.
+  if (["none", "review", "retention"].includes(selection.nextAction.kind)) {
+    const pending = new Set(evidence.activityProgress.filter(item => item.status === "pending").map(item => item.key));
+    const available = new Set(accessibleEvidence.availability.filter(item => item.available).map(item => item.objectiveKey));
+    const lesson = definition.activities.find(item => item.required && item.phase !== "remediate"
+      && available.has(item.objectiveKey) && pending.has(item.key));
+    if (lesson) selection.nextAction = { kind: "activity", key: lesson.key, reason: "Siguiente actividad" };
+  }
   const motivation = await readMotivationV2(transaction, { userId, pathVersionId: version.id, definition, evidence: accessibleEvidence,
     events: policyEvents, at, pausedObjectiveKeys: selection.pausedObjectiveKeys,
     hiddenAssessmentAttemptIds: attempts.filter(item => item.purpose === "assessment" && item.status !== "completed").map(item => item.id) });
@@ -247,10 +260,11 @@ async function loadContext(transaction: Tx, userId: string, enrollmentId: string
     masteredAt: evidence.route.masteredAt, consolidatedAt: evidence.route.consolidatedAt,
     objectives: evidence.objectives.map(({ objectiveKey, label, objectiveScore, criticalErrorOpen, assisted, applicationDemonstrated, reviewDue,
       firstMasteredAt, firstConsolidatedAt }) => ({ objectiveKey, label, objectiveScore, criticalErrorOpen, assisted, applicationDemonstrated,
-    reviewDue, firstMasteredAt, firstConsolidatedAt })), dueReviews: due.length,
+    reviewDue, firstMasteredAt, firstConsolidatedAt })), dueReviews: dueCards.length,
     availability: readOnly ? "maintenance" : "active", versionHistory: await readGuidedV2VersionHistory(transaction, enrollmentId),
     activityProgress: evidence.activityProgress,
     motivation,
+    openReviewId: attempts.find(item => item.path_version_id === version.id && item.purpose === "review" && item.status === "in_progress")?.id ?? null,
     nextActionContext: (() => {
       const action = selection.nextAction;
       const target = action.kind === "resume" && action.key ? snapshots.get(action.key)?.target : null;
@@ -300,7 +314,7 @@ export function createGuidedV2HttpProvider(database: DatabaseClient, options: { 
   const attempts = createPostgresGuidedV2AttemptService(database, { now, assetStorage: options.assetStorage, prepareSnapshot: async (transaction, input) => {
     const current = await context(transaction, input.userId, input.enrollmentId, input.at, false, true,
       { pathVersionId: input.pathVersionId, definition: input.definition });
-    if (!current || current.attempts.some((item) => item.status === "in_progress")) return null;
+    if (!current || current.attempts.some(item => item.status === "in_progress" && (item.purpose === "review") === (input.target.kind === "review"))) return null;
     // Only assessment candidate lists are adapted. Activity/review selection
     // reads the pinned definition without cloning the entire bank.
     const definition: RoutePackage = input.target.kind === "assessment"
@@ -389,7 +403,7 @@ export function createGuidedV2HttpProvider(database: DatabaseClient, options: { 
     const row = await transaction.selectFrom("learning_paths as path")
       .leftJoin("learning_enrollments as enrollment", join => join.onRef("enrollment.path_id", "=", "path.id").on("enrollment.user_id", "=", userId))
       .innerJoin("learning_path_versions as version", join => join.on("version.id", "=", sql<string>`coalesce(enrollment.path_version_id, path.published_version_id)`))
-      .select(["path.id", "path.slug", "path.archived_at", "enrollment.id as enrollmentId", "enrollment.status as enrollmentStatus",
+      .select(["path.id", "path.slug", "path.archived_at", "path.published_version_id", "enrollment.id as enrollmentId", "enrollment.status as enrollmentStatus",
         "version.id as versionId", "version.policy_version", "version.status", "version.edit_version"])
       .select(sql<string>`version.updated_at::text`.as("updatedAt"))
       .where("path.slug", "=", slug).where("version.policy_version", "=", "guided-v2.0").executeTakeFirst();
@@ -400,10 +414,28 @@ export function createGuidedV2HttpProvider(database: DatabaseClient, options: { 
     return { status: "success", value: { path: V2PublicPathSchema.parse({ engineVersion: "guided-v2", policyVersion: "guided-v2.0",
       pathId: row.id, pathVersionId: row.versionId, slug: row.slug, title: definition.route.title, summary: definition.route.summary,
       coverKey: definition.route.coverKey, topicLabel: definition.route.topicLabel, access: row.enrollmentId ? row.enrollmentStatus === "active" ? "enrolled" : "revoked" : "available",
-      enrollmentId: row.enrollmentId, availability: maintenance ? "maintenance" : "active", units: toV2PublicUnits(definition) }) } };
+      enrollmentId: row.enrollmentId,
+      ...(!row.enrollmentId && definition.assessments.some(item => item.kind === "diagnostic") ? { hasDiagnostic: true } : {}),
+      ...(row.enrollmentId && !row.archived_at && row.published_version_id && row.published_version_id !== row.versionId
+        ? { updateVersionId: row.published_version_id } : {}),
+      availability: maintenance ? "maintenance" : "active", units: toV2PublicUnits(definition) }) } };
   });
   return { async invoke(name, userId, params, body, key) {
     const maintenance = params.maintenance === true;
+    if (name === "reviewQueue") {
+      const at = now();
+      const candidates = await loadReviewCandidates(database, { userId, now: at, cardsOnly: true, freeOnly: params.freeOnly === true });
+      const classicCards = (await filterReviewCandidateOverrides(database, { userId, now: at, candidates })).length;
+      const routes = maintenance ? [] : await database.selectFrom("learning_v2_review_state as r")
+        .innerJoin("learning_enrollments as e", join => join.onRef("e.id", "=", "r.enrollment_id")
+          .onRef("e.user_id", "=", "r.user_id").onRef("e.path_version_id", "=", "r.path_version_id"))
+        .innerJoin("learning_paths as p", "p.id", "e.path_id")
+        .where("r.user_id", "=", userId).where("e.status", "=", "active").where("p.archived_at", "is", null)
+        .where("r.due_at", "<=", at)
+        .select(["e.id as enrollmentId", sql<number>`count(*)::int`.as("count")])
+        .groupBy("e.id").orderBy(sql`min(r.due_at)`).orderBy("e.id").execute();
+      return { status: "success", value: { routes, ...(classicCards ? { classicCards } : {}) } };
+    }
     if (name === "publicPath") return path(userId, String(params.slug), maintenance);
     if (name === "enrollmentState") return state(userId, String(params.id), maintenance);
     if (name === "enrollmentCreate") {
@@ -482,8 +514,9 @@ export function createGuidedV2HttpProvider(database: DatabaseClient, options: { 
         }
         const input = V2HttpContracts.upgradeCommit.body.parse(body);
         return v2Receipt(transaction, userId, key, { operation: "upgrade", enrollmentId: id, body: input }, async () => {
-          const plan = await planGuidedV2Upgrade(transaction, userId, id, input.targetVersionId);
+          const plan = await planGuidedV2Upgrade(transaction, userId, id, "automatic" in input ? undefined : input.targetVersionId);
           if (plan.status !== "success") return plan;
+          if (plan.target.id !== input.targetVersionId) return { status: "version_conflict" };
           if (plan.enrollment.row_version !== input.expectedVersion) return { status: "version_conflict" };
           if (plan.enrollment.status !== "active") return { status: "conflict" };
           if (plan.preview.openAttempt) return { status: "active_attempt" };

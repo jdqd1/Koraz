@@ -35,7 +35,8 @@ describe("F03 common review center", () => {
     fixture.state.nextAction = { kind: "resume", key: "open", reason: "Reanudar el intento abierto" };
     const html = renderToStaticMarkup(<ReviewCenter home={reviewHome(0)} routes={[fixture]} unavailable={false} minutes={10} />);
     expect(html).toContain("Retoma tu sesión abierta");
-    expect(html).not.toContain(">Repasar</button>");
+    expect(html).toContain(">Repasar</button>");
+    expect(html).not.toContain("Primero termina");
   });
   it("does not present missing or mismatched state as an empty queue", () => {
     const fixture = maintenanceFixture("review");

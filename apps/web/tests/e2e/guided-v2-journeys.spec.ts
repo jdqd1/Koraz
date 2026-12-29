@@ -17,8 +17,8 @@ async function server(page:Page,path:string){const r=await page.request.get(api+
 const fixture=async(page:Page,key="small")=>(await server(page,"/__test/ready")).fixtures[key];
 async function state(page:Page){const path=await server(page,"/v2/guided-learning/paths/t035-small");return (await server(page,`/v2/guided-learning/enrollments/${path.path.enrollmentId}/state`)).state;}
 async function enroll(page:Page){
-  await page.goto(route);await interactive(page);await page.getByRole("button",{name:"Comenzar",exact:true}).click();
-  await expect(page.getByRole("button",{name:"Continuar",exact:true}).first()).toBeVisible();
+  await page.goto(route);await interactive(page);await page.getByRole("button",{name:"Comenzar ruta",exact:true}).click();
+  await page.waitForURL(/\/aprendizaje\/sesiones\//);
 }
 async function interactive(page:Page){
   await page.waitForFunction(()=>{const button=document.querySelector('[aria-label="Acción recomendada"] button');return button && Object.keys(button).some(k=>k.startsWith("__reactProps") && typeof (button as unknown as Record<string,{onClick?:unknown}>)[k]?.onClick==="function");});
@@ -46,7 +46,9 @@ async function launch(page:Page,key?:string){
   await interactive(page);
   if(key){const current=await state(page);const branchIndex=current.maintenance.activities.findIndex((activity:{key:string})=>activity.key===key);expect(branchIndex).toBeGreaterThanOrEqual(0);
     const row = page.locator(`[id="actividad-${key}"]`);
-    await row.getByRole("button", { name: "Abrir actividad", exact: true }).click();
+    if (current.nextAction.kind === "resume") {
+      await page.getByRole("button", { name: "Continuar estudiando", exact: true }).click();
+    } else await row.getByRole("button", { name: "Abrir actividad", exact: true }).click();
   }else await page.getByRole("button",{name:"Continuar",exact:true}).first().click();
   await expect(page).toHaveURL(/\/aprendizaje\/sesiones\//);
   await expect(page.getByRole("heading",{name:/^(Lectura|Práctica|Comprobación|Repaso)$/,exact:true})).toBeVisible();
@@ -192,9 +194,9 @@ test("E05 disconnect before/after commit, reload and two tabs preserve one answe
     let original:{body:string|null;key:string|undefined}|undefined;
     await page.route(pattern,async r=>{original={body:r.request().postData(),key:r.request().headers()["idempotency-key"]};if(afterCommit){const response=await r.fetch();expect(response.status()).toBe(200);}await r.abort("failed");resolve();});
     await page.getByRole("button",{name:"Guardar lectura"}).click();await intercepted;
-    await expect(page.getByRole("button",{name:"Reintentar solicitud pendiente",exact:true})).toBeVisible();expect((await server(page,`/__test/responses/${attemptId}`)).rows).toHaveLength(afterCommit?1:0);
+    await expect(page.getByRole("button",{name:"Reintentar",exact:true})).toBeVisible();expect((await server(page,`/__test/responses/${attemptId}`)).rows).toHaveLength(afterCommit?1:0);
     await page.unroute(pattern);await page.reload();
-    const retry=page.getByRole("button",{name:"Reintentar solicitud pendiente",exact:true});await expect(retry).toBeVisible();await hydrated(retry);const confirmed=page.waitForResponse(r=>r.request().method()==="POST" && r.url().includes(`/api/v2/guided-learning/attempts/${attemptId}/responses`));await retry.click();const receipt=await confirmed;expect(receipt.status()).toBe(200);expect({body:receipt.request().postData(),key:receipt.request().headers()["idempotency-key"]}).toEqual(original);
+    const retry=page.getByRole("button",{name:"Reintentar",exact:true});await expect(retry).toBeVisible();await hydrated(retry);const confirmed=page.waitForResponse(r=>r.request().method()==="POST" && r.url().includes(`/api/v2/guided-learning/attempts/${attemptId}/responses`));await retry.click();const receipt=await confirmed;expect(receipt.status()).toBe(200);expect({body:receipt.request().postData(),key:receipt.request().headers()["idempotency-key"]}).toEqual(original);
     await waitForAdvance(page,attemptId);expect((await server(page,`/__test/responses/${attemptId}`)).rows).toHaveLength(1);
   }
   await actor(page,student(6,info.project.name==="mobile"));await enroll(page);const attemptId=await launch(page);
@@ -212,7 +214,7 @@ test("E05 disconnect before/after commit, reload and two tabs preserve one answe
     page.waitForResponse(endpoint),
     other.waitForResponse(endpoint),
     page.getByRole("button", { name: "Guardar lectura" }).click().then(() =>
-      other.getByRole("button", { name: "Reintentar solicitud pendiente", exact: true }).click()),
+      other.getByRole("button", { name: "Reintentar", exact: true }).click()),
   ]);
   for (const response of [first, second]) {
     expect(response.request().method()).toBe("POST");
@@ -254,7 +256,7 @@ test("E06 home, catalog, route, session and review keep the pinned server state"
   await expect(page.getByRole("link", { name: "Abrir ruta Ruta T035 pequeña" })).toBeVisible();
   for(const [key,kind] of [["study","study"],["constructed","constructed_response"],["choice","single_choice"],["short","short_answer"],["apply","single_choice"]]){const id=await launch(page,`${key}-1`);await answer(page,kind!);await waitForAdvance(page,id);}
   const confirmed=await state(page);expect(confirmed.objectives[0].firstMasteredAt).not.toBeNull();
-  // Review is unavailable while automatic advancement has an open attempt.
+  // Finish the current study sequence before advancing the test clock.
   for (let n = 0; (await state(page)).nextAction.kind === "resume"; n++) {
     expect(n).toBeLessThan(20);
     await completeAttempt(page);
@@ -279,11 +281,9 @@ test("E07 corrected and published route completes diagnosis, final and delayed r
     const path=await server(page,`/v2/guided-learning/paths/${f.slug}`);
     return (await server(page,`/v2/guided-learning/enrollments/${path.path.enrollmentId}/state`)).state;
   };
-  await page.goto(href);await interactive(page);await page.getByRole("button",{name:"Comenzar",exact:true}).click();
-  await expect(page.getByRole("button",{name:"Continuar",exact:true}).first()).toBeVisible();
-  await page.getByRole("button", { name: "Prueba de conocimientos", exact: true }).click();
-  const diagnostic = page.getByRole("dialog", { name: "Prueba de conocimientos" });
-  await diagnostic.getByRole("button",{name:"Comenzar prueba",exact:true}).click();
+  await page.goto(href);await interactive(page);
+  await page.getByRole("button",{name:"Hacer diagnóstico",exact:true}).click();
+  await page.waitForURL(/\/aprendizaje\/sesiones\//);
   const sessions:{attemptId:string;purpose:string;status:string;acceptedKeys:string[]}[]=[];
   async function consume(){
     const manifest = await completeAttempt(page);

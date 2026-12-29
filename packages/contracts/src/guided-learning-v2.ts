@@ -208,7 +208,14 @@ export function toV2PublicUnits(definition: RoutePackage): z.infer<typeof V2Publ
       const activity = activities.get(key);
       return activity && ["learning", "gate"].includes(activity.use) && !children.has(key) && unit.objectiveKeys.includes(activity.objectiveKey) ? [activity] : [];
     });
-    const sourceKeys = new Set([...unit.objectiveKeys.flatMap(key => objectives.get(key)?.sourceKeys ?? []), ...entries.flatMap(activity => activity.sourceKeys)]);
+    const sourceKeys = new Set(unit.objectiveKeys.flatMap(key => objectives.get(key)?.sourceKeys ?? []));
+    for (const activity of entries) {
+      const items = activity.kind === "case" ? [activity, ...activity.payload.stages.map(stage => activities.get(stage.childActivityKey))] : [activity];
+      for (const item of items) {
+        if (!item) continue;
+        for (const key of [...item.sourceKeys, ...item.feedback.sourceKeys]) sourceKeys.add(key);
+      }
+    }
     return {
       key: unit.key, title: unit.title,
       objectives: unit.objectiveKeys.flatMap(key => {
@@ -229,6 +236,8 @@ export const V2PublicPathSchema = z.strictObject({
   topicLabel: z.string(), access: z.enum(["available", "enrolled", "revoked"]),
   enrollmentId: V2EnrollmentIdSchema.nullable(),
   availability: z.enum(["active", "maintenance"]).optional(),
+  hasDiagnostic: z.boolean().optional(),
+  updateVersionId: V2PathVersionIdSchema.optional(),
   units: z.array(V2PublicUnitSchema),
 });
 export function toV2PublicPath(bound: V2BoundRouteDefinition, access: z.infer<typeof V2PublicPathSchema>["access"], enrollmentId: V2EnrollmentId | null): z.infer<typeof V2PublicPathSchema> {
@@ -302,6 +311,7 @@ export const V2RouteStateSchema = z.strictObject({
   objectives: z.array(V2ObjectiveStateSchema),
   dueReviews: z.number().int().nonnegative(),
   nextAction: z.strictObject({ kind: z.enum(["resume", "remediate", "retention", "review", "gate", "activity", "none"]), key: RouteKeySchema.nullable(), reason: z.string().min(1), objectiveKey: RouteKeySchema.optional() }),
+  openReviewId: Id.nullable().optional(),
   nextActionContext: z.strictObject({ unitKey: RouteKeySchema.nullable(), objectiveKey: RouteKeySchema.nullable() }).optional(),
   activityProgress: z.array(z.strictObject({ key: RouteKeySchema, status: z.enum(["pending", "completed", "dispensed"]) })).optional(),
   motivation: z.strictObject({ totalXp: z.number().int().nonnegative(), routeXp: z.number().int().nonnegative(), extraToday: z.number().int().nonnegative(),
@@ -454,6 +464,8 @@ export const V2HttpContracts = {
   editorPreview: route("POST", "/v2/editor/learning-paths/:id/preview", PathParams, Empty, PackageAndBindings, PreviewResponse),
   publicPath: route("GET", "/v2/guided-learning/paths/:slug", SlugParams, Empty, Empty, z.strictObject({ path: V2PublicPathSchema })),
   enrollmentCreate: route("POST", "/v2/guided-learning/enrollments", Empty, Empty, z.strictObject({ pathId: V2PathIdSchema }), StateResponse),
+  reviewQueue: route("GET", "/v2/guided-learning/reviews", Empty, Empty, Empty,
+    z.strictObject({ classicCards: z.number().int().positive().optional(), routes: z.array(z.strictObject({ enrollmentId: z.uuid(), count: z.number().int().positive() })) })),
   enrollmentState: route("GET", "/v2/guided-learning/enrollments/:id/state", EnrollmentParams, Empty, Empty, StateResponse),
   attemptCreate: route("POST", "/v2/guided-learning/attempts", Empty, Empty, z.strictObject({ clientAttemptId: Id, enrollmentId: V2EnrollmentIdSchema, target: V2AttemptTargetSchema, expectedEnrollmentVersion: Version }), AttemptResponse),
   attemptGet: route("GET", "/v2/guided-learning/attempts/:id", AttemptParams, Empty, Empty, AttemptResponse),
@@ -465,7 +477,10 @@ export const V2HttpContracts = {
   attemptHeartbeat: route("POST", "/v2/guided-learning/attempts/:id/heartbeat", AttemptParams, Empty, z.strictObject({ clientEventId: Id, visible: z.boolean(), interactionAgeMs: z.number().int().nonnegative().max(600000) }), Ack),
   convertV1: route("POST", "/v2/editor/learning-paths/:id/convert-v1", PathParams, Empty, ExpectedVersion, z.strictObject({ draft: DraftResponse, issues: z.array(V2IssueSchema) })),
   upgradePreview: route("GET", "/v2/guided-learning/enrollments/:id/upgrade", EnrollmentParams, Empty, Empty, z.strictObject({ targetVersionId: V2PathVersionIdSchema, expectedVersion: Version.optional(), engineChange: z.boolean().optional(), availability: z.enum(["active", "maintenance"]).optional(), objectiveImpact: z.array(z.strictObject({ objectiveKey: RouteKeySchema, title: z.string().optional(), willResetEvidence: z.boolean() })), openAttempt: z.boolean(), consumedActivities: z.array(z.strictObject({ title: z.string(), previousActivityKey: z.string(), consumptionOnly: z.literal(true) })).optional() })),
-  upgradeCommit: route("POST", "/v2/guided-learning/enrollments/:id/upgrade", EnrollmentParams, Empty, z.strictObject({ targetVersionId: V2PathVersionIdSchema, expectedVersion: Version, acknowledgedReset: z.literal(true) }), StateResponse),
+  upgradeCommit: route("POST", "/v2/guided-learning/enrollments/:id/upgrade", EnrollmentParams, Empty, z.union([
+    z.strictObject({ targetVersionId: V2PathVersionIdSchema, expectedVersion: Version, acknowledgedReset: z.literal(true) }),
+    z.strictObject({ targetVersionId: V2PathVersionIdSchema, expectedVersion: Version, automatic: z.literal(true) }),
+  ]), StateResponse),
   editorMetrics: route("GET", "/v2/editor/learning-paths/:id/metrics", PathParams, z.strictObject({ pathVersionId: V2PathVersionIdSchema, cohortStart: Timestamp, cohortEnd: Timestamp }), Empty, z.strictObject({ metrics: V2MetricsSchema })),
 } as const;
 

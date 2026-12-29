@@ -2,15 +2,16 @@ import { describe, expect, it, vi } from "vitest";
 import { renderToString } from "react-dom/server";
 import { V2HttpContracts } from "@cediah/contracts";
 import { createV2UpgradeClient } from "./upgrade-client";
-import { V2Upgrade } from "./upgrade";
+import { AutoUpgrade } from "./upgrade";
 import { fixtureId, studentFixture } from "./fixtures";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 const body = { targetVersionId: fixtureId(8) as typeof V2HttpContracts.upgradeCommit.body._output.targetVersionId, expectedVersion: 1, acknowledgedReset: true as const };
 describe("T034 upgrade transport and notice", () => {
-  it("requires explicit acknowledgement and renders maintenance without an action", () => {
-    const html = renderToString(<V2Upgrade enrollmentId={fixtureId(3)} expectedVersion={1} disabled />);
-    expect(html).toContain("mantenimiento"); expect(html).toContain("historial se conservan"); expect(html).not.toContain("<button");
+  it("updates without a visible control and validates the automatic request", () => {
+    const html = renderToString(<AutoUpgrade enrollmentId={fixtureId(3)} expectedVersion={1} targetVersionId={body.targetVersionId} />);
+    expect(html).toBe("");
+    expect(V2HttpContracts.upgradeCommit.body.parse({ targetVersionId: body.targetVersionId, expectedVersion: 1, automatic: true })).toHaveProperty("automatic", true);
     expect(() => V2HttpContracts.upgradeCommit.body.parse({ ...body, acknowledgedReset: false })).toThrow();
   });
   it("reads the strict preview without a mutation", async () => {

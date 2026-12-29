@@ -62,7 +62,7 @@ it.skipIf(process.env.KORAZ_TEST_DATABASE !== "true")("repairs four inherited Pe
     await insertContent(topicId, "topic", "Abdomen", { introduction: material.alcance, objectives: ["Interpretar un modelo"], regions: ["Abdomen"] });
     const guide = (unit: typeof material.fundamentos) => ({
       sections: [...unit.sections, { heading: "Fuente anatómica", body: material.fuente }],
-      quiz: { questions: unit.questions }, regions: ["Abdomen"],
+      cards: unit.questions.map(question => ({ front: question.prompt, back: question.options[question.correctOptionIndex] })), quiz: { questions: unit.questions }, regions: ["Abdomen"],
     });
     // Preserve all six historical option IDs, using synthetic readings for retired media.
     await insertContent(oldGuideId, "guide", "Peritoneo", guide(material.fundamentos));

@@ -104,9 +104,9 @@ describe("T034 real HTTP adoption and history", () => {
     expect((await post(body)).json()).toEqual({ error: "active_attempt" });
     await pg.query("update learning_v2_attempts set status='abandoned' where id=$1", [opened.value.attemptId]);
   });
-  it("adopts once, replays exact receipt and preserves historical rows", async () => {
+  it("automatically adopts once, replays exact receipt and preserves historical rows", async () => {
     const before = (await pg.query("select id,snapshot_json,status from learning_v2_attempts order by id")).rows;
-    const body = { targetVersionId: v2Id(7), expectedVersion: 1, acknowledgedReset: true }, key = v2Id(serial++);
+    const body = { targetVersionId: v2Id(7), expectedVersion: 1, automatic: true }, key = v2Id(serial++);
     const result = await post(body, key); expect(result.statusCode).toBe(200);
     expect(V2HttpContracts.upgradeCommit.response.parse(result.json()).state).toMatchObject({ pathVersionId: v2Id(7), rowVersion: 2 });
     expect((await post(body, key)).json()).toEqual(result.json());

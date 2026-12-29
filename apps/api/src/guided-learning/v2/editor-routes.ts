@@ -9,7 +9,7 @@ import { randomUUID } from "node:crypto";
 import { PLATFORM_TIME_ZONE, RoutePackageSchema, V2RouteStateSchema, V2EditorPreviewProfileSchema as EditorPreviewProfileSchema, V2EditorPreviewActionSchema as EditorPreviewActionSchema, V2EditorPreviewHttpContracts, type RoutePackage } from "@cediah/contracts";
 import { gradeBasicActivity } from "./grading.js";
 import { rebuildGuidedV2Evidence, type GuidedV2EvidenceEvent } from "./evidence.js";
-import { selectGuidedV2NextAction, selectGuidedV2Diagnostic, selectGuidedV2ReviewActivity } from "./selection.js";
+import { selectGuidedV2NextAction, selectGuidedV2Diagnostic, createReviewSelector } from "./selection.js";
 import { scheduleReviewV2, reviewDueV2, type ReviewResponseV2, type ReviewStateV2 } from "./scheduler.js";
 import { guidedV2AttemptManifest, guidedV2FeedbackSources, type GuidedV2ManifestResponse } from "./manifests.js";
 import { accessibleVariant, activeGuidedV2ActivityKey, initialGuidedV2AttemptResume, prepareGuidedV2AttemptSnapshot, type GuidedV2AttemptSnapshot } from "./service.js";
@@ -48,8 +48,9 @@ export function createEditorPreviewSimulator(packageInput: unknown, profile: z.i
       const dates = item.objectiveKeys.map(key => reviews.get(key)?.[item.kind === "retention7" ? "retention7DueAt" : "retention30DueAt"]);
       return dates.length && dates.every(Boolean) ? [{ key: item.key, dueAt: new Date(Math.max(...dates.map(value => Date.parse(value!)))).toISOString() }] : [];
     });
+    const selectReview = createReviewSelector(definition, events, now);
     const reviewDue = due.filter(item => item.kind === "review").flatMap(item => {
-      const activity = selectGuidedV2ReviewActivity(definition, item.objectiveKey, events, now);
+      const activity = selectReview(item.objectiveKey);
       return activity ? [{ key: activity.key, objectiveKey: item.objectiveKey, dueAt: item.dueAt }] : [];
     });
     const selection = selectGuidedV2NextAction({ definition, evidence, events, sessionAttemptIds: attempts, diagnosticStatus, completedActivityKeys: completed, dispensedActivityKeys: [], completedAssessmentKeys: completedAssessments, openAttempts: [], retentionDue, reviewDue }, now);

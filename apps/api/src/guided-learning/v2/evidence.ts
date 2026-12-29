@@ -230,7 +230,13 @@ export function rebuildGuidedV2Evidence(
   const byKey = new Map(states.map(state => [state.objectiveKey, state]));
   const gates = units.map(unit => evaluateGuidedV2Gate(unit.definition, unit.key,
     unit.definition.objectives.map(objective => byKey.get(objective.key)!)));
-  const gatesByUnit = new Map(gates.map(gate => [gate.unitKey, gate]));
+  // Completion unlocks the curriculum. Mastery and retention still require independent evidence.
+  const covered = new Set<string>();
+  const pending = new Set<string>();
+  for (const key of initial) {
+    const objective = activities.get(key)!.objectiveKey;
+    (completed.has(key) || dispensed.has(key) ? covered : pending).add(objective);
+  }
   const curriculumChildren = new Set(caseParents.flatMap(activity => activity.payload.stages.map(stage => stage.childActivityKey)));
   return {
     policyVersion: policy.version,
@@ -245,9 +251,7 @@ export function rebuildGuidedV2Evidence(
       }),
     availability: definition.objectives.map(objective => ({ objectiveKey: objective.key,
       blockedBy: objective.prerequisiteKeys.filter(key => {
-        const prerequisite = objectives.get(key);
-        return !byKey.get(key)?.mastered || (prerequisite?.criticality === "core" && prerequisite.unitKey !== objective.unitKey
-          && !gatesByUnit.get(prerequisite.unitKey)?.passed);
+        return !byKey.get(key)?.mastered && (!covered.has(key) || pending.has(key));
       }),
     })).map(item => ({ objectiveKey: item.objectiveKey, available: item.blockedBy.length === 0, blockedBy: item.blockedBy })),
     route: {

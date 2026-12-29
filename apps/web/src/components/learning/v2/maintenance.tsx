@@ -65,7 +65,7 @@ export function MaintenancePanel({ path, state, inline }: { path: V2Path; state:
     })}</ul>
     {!state.maintenance ? <p>Actualiza la ruta para consultar las próximas fechas de repaso y evaluación.</p> : null}
 
-    <details className={styles.help}><summary>Cómo se comprueba lo aprendido</summary><p>Los próximos repasos comprobarán qué recuerdas con el tiempo. Los plazos de 7 y 30 días reales se cuentan desde que demuestras el dominio.</p><p>Un repaso pendiente no significa que hayas fallado.</p></details>
+    {state.dueReviews > 0 && <p className={styles.note}>Puedes seguir estudiando y repasar después.</p>}
   </MaintenanceSection>;
 }
 

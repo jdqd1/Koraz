@@ -100,7 +100,7 @@ function interval(box: number, recall: Recall) {
   return minutes < 1440 ? `${minutes} min` : minutes === 1440 ? "1 día" : `${minutes / 1440} días`;
 }
 
-export function ReviewSession({ queue, onExit }: { queue: StudyCard[]; onExit: () => void }) {
+export function ReviewSession({ queue, onExit, onFinished }: { onFinished?: () => void; queue: StudyCard[]; onExit: () => void }) {
   const [index, setIndex] = useState(0);
   const [revealed, setRevealed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -118,6 +118,7 @@ export function ReviewSession({ queue, onExit }: { queue: StudyCard[]; onExit: (
     try {
       await changeFlashcard({ action: "review", id: card.id, version: card.version, revision: card.revision, recall });
       if (recall === "again") setMisses(n => n + 1);
+      if (index + 1 === queue.length && onFinished) return onFinished();
       setIndex(i => i + 1);
       setRevealed(false);
     } catch (e) {

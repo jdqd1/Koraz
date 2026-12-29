@@ -135,14 +135,16 @@ export async function createGuidedV2Server() {
     const seeded = await seedLearningNavigation(db, id(1), users, now);
     fixtures.navigation = { pathId: seeded.path.id, slug: seeded.path.slug, versionId: seeded.path.version.id, objectives: 30, activities: 3 };
   }
-  for (const [index, token] of ["f03-desktop", "f03-mobile"].entries()) {
+  const reviewUsers = ["f03-desktop", "f03-mobile", "mixed-desktop", "mixed-mobile"];
+  const reviewIds = reviewUsers.map((_, index) => id(110 + index));
+  for (const [index, token] of reviewUsers.entries()) {
     const actor = { id: id(110 + index), name: "Alumno de repaso", email: `${token}@example.test` };
     actors.set(token, actor);
     await db.pool.query("insert into auth_users(id,name,email) values($1,$2,$3)", [actor.id, actor.name, actor.email]);
   }
-  await seedReviewCenter(db, id(1), [id(110), id(111)], now);
+  await seedReviewCenter(db, id(1), reviewIds, now);
   const pastPractice = createPostgresGuidedV2AttemptService(db.database, { now: () => new Date(clock.getTime() - 8 * 86_400_000) });
-  for (const userId of [id(110), id(111)]) {
+  for (const userId of reviewIds) {
     const enrollment = await learner.invoke("enrollmentCreate", userId, {}, { pathId: fixtures.upgrade!.pathId }, randomUUID());
     if (enrollment.status !== "success" || !("value" in enrollment)) throw new Error(JSON.stringify(enrollment));
     const { state } = enrollment.value as { state: { enrollmentId: string; rowVersion: number } };

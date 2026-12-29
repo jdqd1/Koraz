@@ -125,7 +125,7 @@
 .completion progress::-webkit-progress-value { background: #07975a; border-radius: 10px; }
 .completion progress::-moz-progress-bar { background: #07975a; border-radius: 10px; }
 .completion > span { margin-top: 6px; }
-.continue { border-top: 1px solid var(--route-line); padding-bottom: 6px; }
+.continue { padding: 0 16px 6px; }
 .continue .nextStep { grid-template-columns: minmax(0, 1fr) fit-content(48%); align-items: center; background: transparent; border: none; padding: 0; gap: 8px; }
 .continue .nextStep:not(:has(.nextStepHeading)) { grid-template-columns: minmax(0, 1fr); }
 .continue .nextStepHeading { display: grid; gap: 2px; }
@@ -135,7 +135,7 @@
 .continue .nextStep :global(.learning-primary-button) { white-space: normal; padding-inline: 15px; font-size: .9rem; }
 .continue .nextStep > div:empty { display: none; }
 .continue:not(:has(.tools)) { padding-bottom: 14px; }
-.tools { gap: 0 16px; flex-wrap: wrap; margin-top: 6px; }
+.tools { display: flex; align-items: center; gap: 0 16px; flex-wrap: wrap; margin-top: 6px; }
 .tools > button:not(:global(.learning-primary-button)) { color: #174f9b; padding: 0; font-size: .86rem; flex-wrap: wrap; }
 .tools > button:global(.learning-primary-button) { color: white; padding-inline: 18px; }
 .tools > button span { color: #875000; background: #fff1d8; padding: 2px 6px; border-radius: 6px; }
@@ -156,7 +156,8 @@
 }
 @container (max-width: 26rem) {
   .continue .nextStep { grid-template-columns: minmax(0,1fr); gap: 12px; }
-  .tools { justify-content: space-evenly; gap: 0 12px; }
+  .continue .nextStep :global(.learning-primary-button) { width: 100%; }
+  .tools { justify-content: space-between; gap: 0 12px; }
   .tools > button:not(:global(.learning-primary-button)) { font-size: .82rem; line-height: 1.3; }
   .identity .cover { flex-shrink: 0; }
   .tools > button:global(.learning-primary-button) { width: 100%; margin-block: 6px; }

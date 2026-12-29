@@ -200,7 +200,7 @@ describe("diagnostic admission to a selected objective", () => {
       { kind: "assessment" as const, key: "final-test", objectiveKey: "last" }]) expect((await begin(target)).statusCode).toBe(409);
     expect((await begin({ kind: "activity", key: "learn", objectiveKey: "last" })).statusCode).toBe(400);
   });
-  it("offers admission instead of looping reviews once a unit has been consumed below mastery", async () => {
+  it("opens the next unit after completion without crediting mastery", async () => {
     let state;
     for (const [index, key] of ["learn", "a", "b", "apply"].entries()) {
       const start = await begin({ kind: "activity", key });
@@ -215,7 +215,7 @@ describe("diagnostic admission to a selected objective", () => {
       clock = at(0, index + 1);
     }
     clock = at(0, 604); state = (await get()).json().state;
-    expect(state.nextAction).toMatchObject({ kind: "gate", key: "diagnosis", objectiveKey: "middle" });
+    expect(state.nextAction).toMatchObject({ kind: "activity", key: "middle-learn" });
     expect(state.nextActionContext).toEqual({ unitKey: "middle", objectiveKey: "middle" });
     expect(state.objectives[0]).toMatchObject({ label: "learning", objectiveScore: 200 / 3 });
   });
@@ -548,13 +548,15 @@ describe("review pacing through persisted learner HTTP", () => {
     await answer("a", "activity", false);
     clock = at(0, 600);
     const pending = (await get()).json().state;
-    expect(pending.nextAction).toMatchObject({ kind: "review", key: "b" });
+    expect(pending.nextAction).toMatchObject({ kind: "activity", key: "b" });
+    expect((await app.inject({ url: "/v2/guided-learning/reviews", headers })).json().routes).toEqual([{ enrollmentId: v2Id(8), count: 1 }]);
     expect(pending.maintenance.reviewBatch).toHaveLength(1);
     const review = await answer("b", "review", true, assisted);
     const state = (await get()).json().state;
     expect(state.dueReviews).toBe(0);
     expect(state.nextAction).toMatchObject({ kind: "activity", key: "apply" });
     expect(state.maintenance.reviewBatch).toEqual([]);
+    expect((await app.inject({ url: "/v2/guided-learning/reviews", headers })).json().routes).toEqual([]);
     const stored = (await pg.query("select stage,lapses,last_extended_at,due_at from learning_v2_review_state where enrollment_id=$1", [v2Id(8)])).rows;
     expect(stored).toEqual([{ stage: 0, lapses: 1, last_extended_at: null, due_at: at(1, 600) }]);
     const replay = await post(review.path, review.payload, review.requestKey);
@@ -576,13 +578,16 @@ describe("review pacing through persisted learner HTTP", () => {
     for (let n = 0; n < 3; n++) {
       clock = at(1, n * 600);
       const state = (await get()).json().state;
-      expect(state.nextAction.kind).toBe("review"); keys.push(state.nextAction.key);
-      await answer(state.nextAction.key, "review", false);
+      expect(state.nextAction.kind).toBe("activity");
+      const review = state.maintenance.reviewBatch[0];
+      keys.push(review.key);
+      await answer(review.key, "review", false);
     }
     expect(keys).toEqual(["b", "a", "b"]);
     const state = (await get()).json().state;
     expect(state.dueReviews).toBe(0);
-    expect(state.nextAction).toMatchObject({ kind: "activity", key: "other-study" });
+    expect(state.nextAction).toMatchObject({ kind: "activity", key: "apply" });
+    expect(state.maintenance.activities).toContainEqual(expect.objectContaining({ key: "other-study" }));
     expect((await pg.query("select stage,lapses,due_at from learning_v2_review_state where enrollment_id=$1", [v2Id(8)])).rows)
       .toEqual([{ stage: 0, lapses: 3, due_at: at(2, 1200) }]);
     expect((await begin("other-study", "activity")).activeActivity.key).toBe("other-study");

@@ -130,13 +130,13 @@ describe("T029 transport and confirmed player rendering", () => {
   it("resumes completed history with confirmed feedback without awarding mastery", () => {
     const attempt = { ...responseReceipt().attempt, status: "completed" as const };
     const html = renderToString(<V2Player initialAttempt={attempt} initialState={f.state} />);
-    expect(html).toContain("Sesión completada"); expect(html).toContain("Explicación autorizada"); expect(html).toContain("Aprendizaje por comprobar");
+    expect(html).toContain("Sesión completada"); expect(html).toContain("Explicación autorizada"); expect(html).not.toContain("Aprendizaje comprobado");
   });
   it("shows server partial feedback in resumed history while mastery remains pending", () => {
     const receipt=responseReceipt(),response=receipt.attempt.acceptedResponses[0]!;
     const attempt={...receipt.attempt,status:"completed" as const,acceptedResponses:[{...response,score01:0,feedback:{...response.feedback,partialScore01:.75}}]};
     const html=renderToString(<V2Player initialAttempt={attempt} initialState={f.state} />);
-    expect(html).toContain("Acierto parcial:");expect(html).toContain("75");expect(html).toContain("Aún falta una respuesta completamente correcta.");expect(html).toContain("Aprendizaje por comprobar");
+    expect(html).toContain("Acierto parcial:");expect(html).toContain("75");expect(html).not.toContain("Aprendizaje comprobado");
   });
   it("resumes submitted and revealed constructed stages only from the server manifest", () => {
     const fixture = playerFixture("constructed_response");
@@ -148,10 +148,11 @@ describe("T029 transport and confirmed player rendering", () => {
     for (const text of ["TEXTO_PROPIO_PERSISTIDO", "MODELO_AUTORIZADO", "CRITERIO_AUTORIZADO", "EJEMPLO_AUTORIZADO", "Correcta"]) expect(after).toContain(text);
     expect(after).not.toContain("Comparar con el modelo");
   });
-  it("restores feedback provenance in confirmed history and keeps it out of the next recall DOM", () => {
+  it("keeps feedback but leaves bibliographic details in resources", () => {
     const attempt = { ...responseReceipt().attempt, acceptedResponses: [{ ...responseReceipt().attempt.acceptedResponses[0]!, feedback: { explanation: "Explicación autorizada", commonError: "", sources: [{ key: "source", title: "Fuente fijada", citation: "CITA_AUTORIZADA", locator: { heading: "Relación", sectionPath: ["Capítulo"], page: 2 }, excerpt: "FRAGMENTO_AUTORIZADO", url: "https://example.test/reference" }] } }] };
     const complete = renderToString(<V2Player initialAttempt={{ ...attempt, status: "completed" }} initialState={f.state} />);
-    for (const text of ["Fuente fijada", "CITA_AUTORIZADA", "FRAGMENTO_AUTORIZADO", "Página 2"]) expect(complete).toContain(text);
+    for (const text of ["Fuente fijada", "CITA_AUTORIZADA", "FRAGMENTO_AUTORIZADO", "Página 2"]) expect(complete).not.toContain(text);
+    expect(complete).toContain("Explicación autorizada");
     const recall = renderToString(<V2Player initialAttempt={{ ...attempt, activeActivity: f.attempt.activeActivity }} initialState={f.state} />);
     expect(recall).not.toContain("FRAGMENTO_AUTORIZADO"); expect(recall).not.toContain("CITA_AUTORIZADA");
   });

@@ -53,14 +53,13 @@ function ReviewRouteBlock({ card, path, state }: ReviewRoute) {
     <h2>{card.title}</h2>
     {path && confirmed ? <>
       {counts ? <><dl className={styles.counts}>
-        <div><dt>Mantenimiento</dt><dd>{objectiveCount(counts.maintenance)}</dd></div>
+        <div><dt>Repasos</dt><dd>{objectiveCount(counts.maintenance)}</dd></div>
         <div><dt>Evaluación a 7 días</dt><dd>{objectiveCount(counts.seven)}</dd></div>
         <div><dt>Evaluación a 30 días</dt><dd>{objectiveCount(counts.thirty)}</dd></div>
-      </dl><p>Un objetivo puede tener mantenimiento y evaluación pendientes. Estas cantidades no se suman; cada evaluación puede incluir varios objetivos.</p></>
+      </dl></>
         : <p role="status">Las categorías de repaso están por confirmar. Consulta la agenda de esta ruta.</p>}
       <h3>{confirmed.nextAction.kind === "resume" ? "Retoma tu sesión abierta" : "Siguiente paso recomendado"}</h3>
-      <RouteAction path={path} state={confirmed} />
-      {confirmed.nextAction.kind === "resume" ? <p>Primero termina la sesión abierta de esta ruta para comenzar otra.</p> : null}
+      <RouteAction path={path} state={confirmed} showReason={false} />
       <ReviewQueuePanel path={path} state={confirmed} />
       <MaintenancePanel path={path} state={confirmed} />
     </> : <p role="alert">No pudimos confirmar el estado de esta ruta. Su historial se conserva.</p>}

@@ -1,12 +1,19 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { ArrowLeft, ClockCounterClockwise } from "@phosphor-icons/react";
-import { LearningAttemptMutationResponseSchema } from "@cediah/contracts";
+import { LearningAttemptMutationResponseSchema, type LearningAttempt } from "@cediah/contracts";
 
-export function ReviewLauncher({ minutes, embedded = false, dueCount }: { minutes: 5 | 10 | 20; embedded?: boolean; dueCount?: number }) {
+const ActivityShell = dynamic(() => import("./activities/activity-shell").then(module => module.ActivityShell));
+
+export function ReviewLauncher({ minutes, embedded = false, dueCount, enrollmentId, cardsOnly, userId, onExit, onFinished }: {
+  minutes: 5 | 10 | 20; embedded?: boolean; dueCount?: number; enrollmentId?: string;
+  cardsOnly?: boolean; userId?: string; onExit?: () => void; onFinished?: (count: number) => void;
+}) {
+  const [attempt, setAttempt] = useState<LearningAttempt | null>(null);
   const router = useRouter();
   const [identity] = useState(() => ({
     clientAttemptId: crypto.randomUUID(),
@@ -19,11 +26,10 @@ export function ReviewLauncher({ minutes, embedded = false, dueCount }: { minute
   async function start() {
     if (lock.current) return;
     lock.current = true;
-    setBusy(true);
-    setMessage("");
+    if (!cardsOnly) { setBusy(true); setMessage(""); }
     try {
       const response = await fetch("/api/guided-learning/review-sessions", {
-        body: JSON.stringify({ clientAttemptId: identity.clientAttemptId, sessionMinutes: minutes }),
+        body: JSON.stringify({ clientAttemptId: identity.clientAttemptId, sessionMinutes: minutes, enrollmentId, cardsOnly }),
         headers: { "Content-Type": "application/json", "Idempotency-Key": identity.idempotencyKey },
         method: "POST",
       });
@@ -31,19 +37,40 @@ export function ReviewLauncher({ minutes, embedded = false, dueCount }: { minute
       const parsed = LearningAttemptMutationResponseSchema.safeParse(body);
       if (!response.ok || !parsed.success) {
         setMessage(response.status === 409
-          ? "La cola cambió o ya no quedan ítems vencidos. Vuelve a Inicio para ver el estado actual."
+          ? "No hay repasos disponibles ahora."
           : "No pudimos preparar el repaso. No se modificó ninguna fecha.");
         return;
       }
+      if (cardsOnly) { setAttempt(parsed.data.attempt); return; }
       router.push(`/aprendizaje/sesiones/${parsed.data.attempt.id}`);
     } catch {
-      setMessage("Necesitas conexión para congelar una sesión nueva. Ningún repaso se marcó como realizado.");
+      setMessage("Comprueba tu conexión y vuelve a intentarlo.");
     } finally {
       lock.current = false;
       setBusy(false);
     }
   }
 
+  const begin = useEffectEvent(async () => { await start(); });
+  useEffect(() => {
+    if (!cardsOnly) return;
+    const controller = new AbortController();
+    queueMicrotask(() => { if (!controller.signal.aborted) void begin(); });
+    return () => controller.abort();
+  }, [cardsOnly]);
+  if (attempt && userId && attempt.manifest.projection === "review") {
+    const count = attempt.manifest.items.length;
+    return <ActivityShell initialAttempt={attempt} initialProgress={null} userId={userId}
+      onExit={onExit} onReviewed={() => onFinished?.(count)} />;
+  }
+  if (enrollmentId || cardsOnly) return <div>
+    {cardsOnly && !message ? <p role="status">Preparando tarjetas…</p> :
+      <button className="learning-secondary-button" disabled={busy} onClick={() => void start()} type="button">
+        {busy ? "Preparando…" : cardsOnly ? "Reintentar" : "Repasar esta ruta"}
+      </button>}
+    {message && <p role="status">{message}</p>}
+    {cardsOnly && <button type="button" onClick={onExit}>Volver a Flashcards</button>}
+  </div>;
   const Surface = embedded ? "div" : "main";
   const Heading = embedded ? "h3" : "h1";
   const limit = minutes === 5 ? 5 : 10;

@@ -1,15 +1,18 @@
 "use client";
 
+import { useLearningActivityLauncher } from "./use-learning-activity-launcher";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Pause, Play, RocketLaunch } from "@phosphor-icons/react";
 import type { LearningEnrollmentSummary } from "@cediah/contracts";
 
-export function LearningEnrollmentActions({ enrollment: initialEnrollment, pathId }: {
+export function LearningEnrollmentActions({ enrollment: initialEnrollment, pathId, next }: {
   enrollment: LearningEnrollmentSummary | null;
   pathId: string;
+  next?: { optionId: string; attemptId?: string | null; href: string };
 }) {
   const router = useRouter();
+  const launcher = useLearningActivityLauncher();
   const [enrollment, setEnrollment] = useState(initialEnrollment);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -34,6 +37,10 @@ export function LearningEnrollmentActions({ enrollment: initialEnrollment, pathI
         return;
       }
       setEnrollment(result.enrollment);
+      if (method === "POST" && next && result.enrollment.status === "active") {
+        await launcher.launch(next.optionId, null, next.href);
+        return;
+      }
       setMessage(result.enrollment.status === "paused"
         ? "Ruta pausada. Tu avance se conserva."
         : "Cambio guardado.");
@@ -47,6 +54,11 @@ export function LearningEnrollmentActions({ enrollment: initialEnrollment, pathI
 
   return (
     <div className="learning-enrollment-actions">
+      {enrollment?.status === "active" && next && <button type="button" className="learning-primary-button"
+        disabled={busy || launcher.busy} onClick={() => void launcher.launch(next.optionId, next.attemptId ?? null, next.href)}>
+        {launcher.busy ? "Preparando…" : next.attemptId ? "Continuar estudiando" : "Siguiente actividad"}
+      </button>}
+      {launcher.message && <p role="alert">{launcher.message}</p>}
       {!enrollment ? (
         <button
           className="learning-primary-button"

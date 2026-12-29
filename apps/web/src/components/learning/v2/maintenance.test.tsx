@@ -30,9 +30,17 @@ describe("T032 confirmed maintenance presentation", () => {
     const html = renderToString(<V2ReviewScreen path={fixture.path} state={fixture.state} />);
     expect(html).toContain("2 objetivos pendientes de repaso");
     expect(html).toContain("Repasar</button>");
-    expect(html).toContain("sin vaciar todos los repasos");
+    expect(html).toContain("Consultar esta ruta");
+    expect(html).not.toContain("sin vaciar todos los repasos");
     expect(html).not.toContain("Repaso completado");
-    expect(html).toContain("Un repaso pendiente no significa que hayas fallado");
+    expect(html).toContain("Puedes seguir estudiando y repasar después.");
+  });
+  it("resumes an open global review without starting another one", () => {
+    const { path, state } = studentFixture("review");
+    const html = renderToString(<V2ReviewScreen path={path} state={{ ...state, openReviewId: "review-in-progress" }} />);
+    expect(html).toContain("Continuar repaso");
+    expect(html).toContain("review-in-progress");
+    expect(html).not.toContain("Repasar</button>");
   });
   it("keeps the recommended review in sight and preserves the rest of a long batch", () => {
     const { path, state } = maintenanceFixture("review");
@@ -52,7 +60,8 @@ describe("T032 confirmed maintenance presentation", () => {
   it("does not invent missing schedules, diagnosis targets or unlocks", () => {
     const fixture = studentFixture("none");
     const html = renderToString(<V2ReviewScreen path={fixture.path} state={fixture.state} />);
-    expect(html).toContain(fixture.state.nextAction.reason);
+    expect(html).not.toContain(fixture.state.nextAction.reason);
+    expect(html).toContain("Sin repasos pendientes");
     expect(html).toContain("próximas fechas");
     expect(html).toContain("Actualiza la ruta");
     expect(html).toContain("disponibilidad de la prueba");
@@ -74,7 +83,7 @@ describe("T032 confirmed maintenance presentation", () => {
     const html = renderToString(<V2ReviewScreen path={fixture.path} state={fixture.state} />);
     expect(html).toContain(`dateTime="${fixture.state.consolidatedAt}"`);
     expect(html).toContain("Recordado en los repasos:");
-    expect(renderToString(<V2ReviewScreen path={fixture.path} state={{ ...fixture.state, consolidatedAt: null }} />)).toContain("Los próximos repasos comprobarán qué recuerdas con el tiempo");
+    expect(renderToString(<V2ReviewScreen path={fixture.path} state={{ ...fixture.state, consolidatedAt: null }} />)).not.toContain("Los plazos de 7 y 30 días reales");
   });
   it("formats midnight boundaries in the requested zone without changing the instant", () => {
     const value = "2026-10-04T02:30:00.000Z";
@@ -107,7 +116,7 @@ describe("T032 confirmed maintenance presentation", () => {
     const html = renderToString(<V2ReviewScreen path={fixture.path} state={fixture.state} />);
     expect(html).toContain("La prueba es opcional");
     expect(html).toContain("no reduce tu progreso");
-    expect(html).toContain("días reales");
+    expect(html).not.toContain("días reales");
     expect(html).not.toContain("<time");
     expect(html).not.toContain("Has fallado por no repasar");
   });
@@ -131,12 +140,15 @@ describe("T032 confirmed maintenance presentation", () => {
     expect(authorizedMaintenanceTarget({ ...fixture.state, maintenance: { ...fixture.state.maintenance, diagnostic: { status: "omitted", assessmentKey: null } } }, { kind: "assessment", key: "diagnosis" })).toBe(false);
     expect(authorizedMaintenanceTarget(fixture.state, { kind: "assessment", key: "reserve-private" })).toBe(false);
   });
-  it("does not open any new offer while a server attempt must be resumed", () => {
+  it("allows independent reviews alongside a lesson without opening duplicate attempts", () => {
     const fixture = maintenanceFixture("review");
     const state = { ...fixture.state, nextAction: studentFixture("resume").state.nextAction };
-    for (const target of [{ kind: "activity" as const, key: "practice-b" }, { kind: "review" as const, key: "review-a" }]) expect(authorizedMaintenanceTarget(state, target)).toBe(false);
+    const review = { kind: "review" as const, key: "review-a" };
+    expect(authorizedMaintenanceTarget(state, { kind: "activity", key: "practice-b" })).toBe(false);
+    expect(authorizedMaintenanceTarget(state, review)).toBe(true);
+    expect(authorizedMaintenanceTarget({ ...state, openReviewId: "open" }, review)).toBe(false);
     const html = renderToString(<V2ReviewScreen path={fixture.path} state={state} />);
-    expect(html).not.toContain("Repasar</button>"); expect(html).not.toContain("Practicar este objetivo</button>");
+    expect(html).toContain("Repasar</button>"); expect(html).not.toContain("Practicar este objetivo</button>");
   });
   it("shows a targeted diagnostic only from the confirmed admission offer", () => {
     const fixture = maintenanceFixture();
