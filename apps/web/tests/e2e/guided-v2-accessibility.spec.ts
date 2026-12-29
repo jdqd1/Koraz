@@ -79,22 +79,22 @@ async function previewPoint(page: Page, key: string) {
 }
 async function answerPreview(p: Locator, key: string) {
   const choice = async () => { const radio = p.getByRole("radio", { name: "Respuesta A", exact: true });
-    await radio.focus(); await radio.press("Space"); await keyboard(p.getByRole("button", { name: "Comprobar respuesta", exact: true })); };
+    await radio.focus(); await radio.press("Space"); await keyboard(p.getByRole("button", { name: "Enviar respuesta", exact: true })); };
   const feedback = async () => keyboard(p.getByRole("button", { name: /^(Continuar|Ver cierre de sesión)$/ }).last());
   if (key === "study") { await keyboard(p.getByRole("button", { name: "Guardar lectura", exact: true })); return; }
   if (key === "choice" || key === "apply") await choice();
   if (key === "short") { await p.getByLabel("Tu respuesta", { exact: true }).pressSequentially("respuesta");
-    await keyboard(p.getByRole("button", { name: "Comprobar respuesta", exact: true }));
+    await keyboard(p.getByRole("button", { name: "Enviar respuesta", exact: true }));
     await keyboard(p.getByRole("button", { name: "Correcta", exact: true })); }
   if (key === "constructed") { await p.getByLabel("Explica con tus palabras").pressSequentially("Una relación sintética.");
     await keyboard(p.getByRole("button", { name: "Guardar mi respuesta", exact: true }));
     await keyboard(p.getByRole("button", { name: "Correcta", exact: true })); }
   if (key === "match") { const select = p.getByRole("combobox", { name: "Origen", exact: true });
     await select.focus(); await select.press("End"); await select.press("Tab");
-    await keyboard(p.getByRole("button", { name: "Comprobar relaciones", exact: true })); }
-  if (key === "sequence") await keyboard(p.getByRole("button", { name: "Comprobar secuencia", exact: true }));
-  if (key === "image") { const adjust=p.locator("summary").filter({hasText:"Ajustar el punto seleccionado"});if(!await adjust.evaluate(e=>e.parentElement?.hasAttribute("open")))await keyboard(adjust);await p.getByLabel("Horizontal (%)").fill("20"); await p.getByLabel("Vertical (%)").fill("20");
-    await keyboard(p.getByRole("button", { name: "Comprobar respuesta visual", exact: true })); }
+    await keyboard(p.getByRole("button", { name: "Enviar respuesta", exact: true })); }
+  if (key === "sequence") await keyboard(p.getByRole("button", { name: "Enviar respuesta", exact: true }));
+  if (key === "image") { await p.getByLabel("Horizontal (%)").fill("20"); await p.getByLabel("Vertical (%)").fill("20");
+    await keyboard(p.getByRole("button", { name: "Enviar respuesta", exact: true })); }
   if (key === "case") { await choice(); await feedback();
     await expect(p.getByRole("heading", { name: "case-short-1: actividad sintética", exact: true })).toBeFocused();
     await answerPreview(p, "short"); return; }
@@ -173,7 +173,7 @@ test("T037 V01/V03/V04 admin and learner viewport gallery, 200 percent zoom", as
   await answerPreview(page.getByRole("region", { name: "Sesión de aprendizaje", exact: true }), "constructed");
   await expect(page.getByRole("heading", { name: "choice-1: actividad sintética", exact: true })).toBeFocused();
   const radio = page.getByRole("radio", { name: "Respuesta B", exact: true }); await radio.focus(); await radio.press("Space");
-  const button = page.getByRole("button", { name: "Comprobar respuesta", exact: true });
+  const button = page.getByRole("button", { name: "Enviar respuesta", exact: true });
   const responsePattern = "**/api/v2/guided-learning/attempts/*/responses";
   await page.route(responsePattern, route => route.abort("failed"));
   await keyboard(button);
@@ -189,7 +189,7 @@ test("T037 V01/V03/V04 admin and learner viewport gallery, 200 percent zoom", as
     await expect(button).toBeDisabled();
     await capture(page, info, "learner-loading");
   } finally { release(); await Promise.all(inFlight); await page.unroute(responsePattern); }
-  await expect(page.getByRole("heading", { name: "Vamos a reforzar este punto", exact: true })).toBeFocused();
+  await expect(page.getByRole("heading", { name: "Revisemos la respuesta", exact: true })).toBeFocused();
   await capture(page, info, "learner-feedback");
   await keyboard(page.getByRole("button", { name: "Continuar", exact: true }));
   await expect(page.getByRole("heading", { name: "remediate-1: actividad sintética", exact: true })).toBeFocused();
@@ -291,8 +291,7 @@ test("T037 V02/V05 keyboard, touch, letterbox, zoom and accessible alternative",
   await writeFile(info.outputPath("image-pointer.json"), JSON.stringify({ viewport: page.viewportSize(), imageBox: b, natural, contained: box, selected, maxErrorPixels: 1 }, null, 2));
   await capture(page, info, "image-zoom-reduced-motion");
   await p.getByLabel("Ampliación de imagen").selectOption("1");
-  await keyboard(p.locator("summary").filter({ hasText: "Otra forma de practicar" }));
-  await keyboard(p.getByRole("button", { name: "Practicar con variante de texto o tabla", exact: true }));
+  await keyboard(p.getByRole("button", { name: "Practicar sin imagen", exact: true }));
   await expect(p.getByText(/Práctica de texto o tabla\. Después volverás/)).toBeVisible();
   await capture(page, info, "image-alternative");
   await answerPreview(p, "short");
@@ -303,7 +302,7 @@ test("T037 V02/V05 keyboard, touch, letterbox, zoom and accessible alternative",
   await capture(page, info, "match-table-keyboard");
   const select = p.getByRole("combobox", { name: "Origen", exact: true });
   await select.focus(); await select.press("End"); await select.press("Tab");
-  await keyboard(p.getByRole("button", { name: "Comprobar relaciones", exact: true }));
+  await keyboard(p.getByRole("button", { name: "Enviar respuesta", exact: true }));
   await expect(p.getByRole("heading", { name: "Respuesta correcta", exact: true })).toBeFocused();
   await keyboard(p.getByRole("button", { name: "Continuar", exact: true })); await finishPreview(p);
   await previewPoint(page, "sequence");
@@ -316,7 +315,7 @@ test("T037 V02/V05 keyboard, touch, letterbox, zoom and accessible alternative",
   await keyboard(p.getByRole("button", { name: "Subir: Uno", exact: true }));
   await expect(p.getByRole("button", { name: "Bajar: Uno", exact: true })).toBeFocused();
   await capture(page, info, "sequence-keyboard");
-  await keyboard(p.getByRole("button", { name: "Comprobar secuencia", exact: true }));
+  await keyboard(p.getByRole("button", { name: "Enviar respuesta", exact: true }));
   await expect(p.getByRole("heading", { name: "Respuesta correcta", exact: true })).toBeFocused();
   await page.keyboard.press("Tab");
   expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe("BODY");

@@ -189,7 +189,7 @@ test("F06 V1 retains unit, activity, guide section and resource tab without dupl
   const quiz = detail.version.units[0].steps[1], cards = detail.version.units[0].steps[2];
   await page.locator(`[id="actividad-${quiz.id}"]`).getByRole("button", { name: /Cuestionario con seguimiento/ }).click();
   await page.getByRole("radio", { name: "A", exact: true }).check();
-  await page.getByRole("button", { name: "Comprobar", exact: true }).click();
+  await page.getByRole("button", { name: "Enviar respuesta", exact: true }).click();
   await page.getByRole("button", { name: "Ver resultado", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Actividad completada" })).toBeVisible();
   await page.getByRole("link", { name: "Volver a la unidad", exact: true }).first().click();

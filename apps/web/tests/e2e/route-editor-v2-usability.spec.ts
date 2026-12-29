@@ -237,7 +237,7 @@ test("activity picker explains and previews every type before creating blank con
   }
   await mode.selectOption("short_answer");
   await dialog.getByLabel("Tu respuesta", { exact: true }).fill("tarjeta");
-  await dialog.getByRole("button", { name: "Comprobar respuesta", exact: true }).click();
+  await dialog.getByRole("button", { name: "Enviar respuesta", exact: true }).click();
   await expect(dialog.getByRole("heading", { name: "Respuesta modelo" })).toBeVisible();
   await dialog.getByRole("button", { name: "Parcial", exact: true }).click();
   await expect(dialog.getByRole("status")).toContainText("Respuesta de prueba enviada");

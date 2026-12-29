@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ArrowCounterClockwise, ArrowRight, BookOpen, CaretUp, CheckCircle, Lightbulb } from "@phosphor-icons/react";
+import { ArrowCounterClockwise, ArrowRight, CaretUp, CheckCircle, Lightbulb } from "@phosphor-icons/react";
 import type { V2AttemptManifest, V2FeedbackSource, V2RouteState } from "@cediah/contracts";
 import { safeLearningReturnHref, learningReturnLabel } from "@/lib/learning-navigation";
 import { createV2PlayerClient, readV2AttemptImage, V2RequestError, type PlayerAction, type PlayerResult } from "./client";
@@ -107,14 +107,14 @@ function Session({ onNext, onReviewed, initialAttempt, initialState, returnTo, p
       const uncertain = Boolean(client.pending());
       setMessage(error instanceof V2RequestError && error.status === 401 ? "Vuelve a iniciar sesión con la misma cuenta para confirmar el envío pendiente."
         : error instanceof V2RequestError && error.status === 429 ? "Espera un momento antes de reintentar el envío pendiente."
-        : uncertain ? "No pudimos confirmar la solicitud. Puede haberse guardado; reintenta con la misma solicitud. No hay acierto ni avance confirmado."
+        : uncertain ? "No pudimos confirmar el envío. Vuelve a intentarlo para continuar."
         : error instanceof V2RequestError && error.status === 409 ? "La sesión cambió en otra pestaña. Recarga para continuar con el estado del servidor."
           : error instanceof V2RequestError && [401, 403, 404].includes(error.status) ? "La sesión o el material no están disponibles para tu cuenta. Tu historial se conserva."
-            : "El servidor rechazó la solicitud. Recarga para revisar el estado confirmado.");
+            : "No pudimos guardar tu respuesta. Recarga para ver tu progreso.");
     } finally { lock.current = false; setBusy(false); }
   }
   function respond(answer: Answer) { if (activity && !disabled) void run({ operation: "response", body: { activityKey: activity.key, answer, confidence: null, expectedVersion: attempt.rowVersion } }); }
-  function requestHelp(kind: "hint" | "source" | "reveal") {
+  function requestHelp(kind: "hint" | "reveal") {
     if (help?.activityKey === activity?.key && help?.kind === kind && kind !== "reveal") { setHelpExpanded(value => !value); return; }
     if (activity && !disabled) void run({ operation: "help", body: { activityKey: activity.key, kind, expectedVersion: attempt.rowVersion } });
   }
@@ -127,26 +127,25 @@ function Session({ onNext, onReviewed, initialAttempt, initialState, returnTo, p
     && attempt.status === "completed" && hasNextActivity(state);
   const Surface = preview ? "div" : "main";
   const returnHref = safeLearningReturnHref(returnTo) ?? "/aprendizaje";
-  const hasError = !busy && (pending || /No pudimos|rechazó|Recarga|no están disponibles/.test(message));
+  const hasError = !busy && (pending || /No pudimos|Recarga|no están disponibles/.test(message));
   const visibleActivity = feedback ? submittedActivity : activity;
   // Only the authorized current narrative is present; later case stages never enter the DOM.
   const promptParts = visibleActivity?.representation === "case" && visibleActivity.kind !== "case" ? visibleActivity.prompt.split("\n\n") : [];
   const prompt = promptParts.length > 1 ? promptParts.at(-1)! : visibleActivity?.prompt;
   const narrative = promptParts.length > 1 ? promptParts.slice(0, -1).join("\n\n") : null;
-  const tools = activity && attempt.purpose !== "assessment" && ["single_choice", "short_answer", "constructed_response", "sequence", "match"].includes(activity.kind) ? <div>
+  const tools = activity && activity.hasHint !== false && attempt.purpose !== "assessment" && ["single_choice", "short_answer", "constructed_response", "sequence", "match"].includes(activity.kind) ? <div>
     <div className={ui.tools}>
-      {activity.hasHint !== false ? <button type="button" disabled={disabled} aria-label="Necesito ayuda" aria-pressed={help?.kind === "hint" && helpExpanded} onClick={() => requestHelp("hint")}><Lightbulb aria-hidden size={19} />Pista</button> : null}
-      <button type="button" disabled={disabled} aria-label="Consultar fuente con ayuda" aria-pressed={help?.kind === "source" && helpExpanded} onClick={() => requestHelp("source")}><BookOpen aria-hidden size={19} />Fuente</button>
+      <button type="button" disabled={disabled} aria-label="Necesito ayuda" aria-pressed={help?.kind === "hint" && helpExpanded} onClick={() => requestHelp("hint")}><Lightbulb aria-hidden size={19} />Pista</button>
     </div>
-    {helpExpanded && help?.activityKey === activity.key && help.kind !== "reveal" ? <aside className={ui.help} role="status">
-      <h3>{help.kind === "source" ? "Fuente para practicar con ayuda" : "Pista"}</h3><button type="button" aria-label="Ocultar ayuda" onClick={() => setHelpExpanded(false)}><CaretUp aria-hidden size={18} /></button>
+    {helpExpanded && help?.activityKey === activity.key && help.kind === "hint" ? <aside className={ui.help} role="status">
+      <h3>Pista</h3><button type="button" aria-label="Ocultar ayuda" onClick={() => setHelpExpanded(false)}><CaretUp aria-hidden size={18} /></button>
       <p>{help.text}</p><small>Práctica con ayuda</small>
     </aside> : null}
   </div> : null;
   return <Surface className={preview ? ui.session : `${ui.session} ${ui.immersive} ${ui.guided}`}><section aria-label="Sesión de aprendizaje" data-engine-version="guided-v2">
     <ActivityHeader title={attempt.placement ? "Prueba de conocimientos" : attempt.purpose === "review" ? "Repaso" : attempt.purpose === "assessment" ? "Comprobación" : (visibleActivity ?? submittedActivity)?.kind === "study" ? "Lectura" : "Práctica"} sessionLabel={preview ? "Vista previa · sin guardar progreso" : undefined} returnHref={returnHref} returnLabel={preview ? "Cerrar vista previa" : onReviewed ? "Salir del repaso" : learningReturnLabel(returnHref)} onExit={onExit} completed={state ? state.completedActivities + state.dispensedActivities : undefined} total={attempt.purpose === "review" ? undefined : state?.plannedRequiredActivities} />
     <p className="sr-only" role="status" aria-live="polite">{message}</p>
-    {hasError ? <div className={ui.notice} role="alert"><p>{pending && (message.startsWith("Vuelve a iniciar") || message.startsWith("Espera un momento")) ? message : pending ? "Pendiente de confirmar. Reintenta para recuperar el resultado antes de continuar." : message}</p>
+    {hasError ? <div className={ui.notice} role="alert"><p>{pending && (message.startsWith("Vuelve a iniciar") || message.startsWith("Espera un momento")) ? message : pending ? "No pudimos confirmar el envío. Vuelve a intentarlo para continuar." : message}</p>
       {pending && message.startsWith("Vuelve a iniciar") ? <Link className="learning-secondary-button"
         href={`/acceder?${new URLSearchParams({ next: window.location.pathname + window.location.search })}`}>Iniciar sesión</Link> : null}
       {pending ? <button type="button" className="learning-primary-button" disabled={busy} onClick={() => void run()}>Reintentar</button>
@@ -156,12 +155,12 @@ function Session({ onNext, onReviewed, initialAttempt, initialState, returnTo, p
       <h2 className={ui.prompt}>{prompt}</h2>
       <AnswerRecap attempt={attempt} activityKey={feedback.activityKey} activity={submittedActivity} />
       <div className={ui.feedback} data-tone={feedback.score01 === 0 ? "incorrect" : feedback.score01 === null ? "neutral" : "correct"} role="status" aria-live="polite">
-        <h3 ref={heading} tabIndex={-1}>{feedback.score01 === 0 ? <ArrowCounterClockwise aria-hidden size={23} /> : <CheckCircle aria-hidden size={23} />}{feedback.score01 === 1 ? "Respuesta correcta" : feedback.score01 === 0 ? "Vamos a reforzar este punto" : "Práctica registrada"}</h3>
+        <h3 ref={heading} tabIndex={-1}>{feedback.score01 === 0 ? <ArrowCounterClockwise aria-hidden size={23} /> : <CheckCircle aria-hidden size={23} />}{feedback.score01 === 1 ? "Respuesta correcta" : feedback.score01 === 0 ? "Revisemos la respuesta" : "Práctica registrada"}</h3>
         <PartialFeedback value={feedback.partialScore01} />
         {attempt.earnedXp ? <p>+{attempt.earnedXp} XP ganados en esta sesión</p> : null}
         {feedback.explanation ? <p>{feedback.explanation}</p> : null}
+        {feedback.commonError && feedback.commonError !== feedback.explanation ? <p>{feedback.commonError}</p> : null}
       </div>
-      {feedback.commonError ? <details className={ui.disclosure}><summary>Qué conviene recordar</summary><p>{feedback.commonError}</p></details> : null}
       <div className={ui.action}><button className="learning-primary-button" type="button" disabled={busy || pending} onClick={next}>{busy ? "Guardando…" : "Continuar"}<ArrowRight aria-hidden size={19} /></button></div>
     </section> : advance ? <ContinueSession automatic onNext={onNext} state={state} returnTo={returnTo} />
       : attempt.status === "completed" ? <section className={ui.completion}>
@@ -171,7 +170,7 @@ function Session({ onNext, onReviewed, initialAttempt, initialState, returnTo, p
       {attempt.earnedXp ? <strong className={ui.reward}>+{attempt.earnedXp} XP</strong> : null}
       {preview ? <button type="button" className="learning-primary-button" onClick={onExit}>Cerrar vista previa</button> : <ContinueSession reviewOnly={attempt.purpose === "review"} onNext={onNext} state={state} returnTo={returnTo} preferredObjectiveKey={attempt.placement?.status === "passed" ? attempt.placement.objectiveKey : attempt.placement?.failedObjectiveKeys[0]} />}
       <div className={ui.results}>
-        <details className={ui.disclosure}><summary>Respuestas confirmadas</summary><div>{attempt.acceptedResponses.map((response, index) => <article key={response.activityKey}><h3>{attempt.placement ? `Pregunta ${index + 1} · ${response.score01 === null ? "Guardada" : response.score01 === 1 ? "Correcta" : "Por reforzar"}` : response.answer.kind === "study" ? "Lectura registrada" : "Respuesta guardada"}</h3>{attempt.placement && response.answer.kind === "short_answer" ? <p>Tu respuesta: {response.answer.text}</p> : null}<p>{response.feedback.explanation}</p><p>{response.feedback.commonError}</p><PartialFeedback value={response.feedback.partialScore01} /></article>)}</div></details>
+        {attempt.acceptedResponses.map((response, index) => <article key={response.activityKey}><h3>{attempt.placement ? `Pregunta ${index + 1} · ${response.score01 === null ? "Guardada" : response.score01 === 1 ? "Correcta" : "Por reforzar"}` : response.answer.kind === "study" ? "Lectura registrada" : "Respuesta guardada"}</h3>{attempt.placement && response.answer.kind === "short_answer" ? <p>Tu respuesta: {response.answer.text}</p> : null}<p>{response.feedback.explanation}</p><p>{response.feedback.commonError}</p><PartialFeedback value={response.feedback.partialScore01} /></article>)}
       </div>
       {!preview && returnHref !== "/aprendizaje/repaso" ? <Link href="/aprendizaje/repaso">Ver repasos pendientes</Link> : null}
     </section> : attempt.status !== "open" ? <section className={ui.completion}><h2 ref={heading} tabIndex={-1}>{attempt.status === "paused" ? "Sesión pausada" : "Sesión cerrada"}</h2><p>Tu historial se conserva.</p><Link href={returnHref} className="learning-primary-button">{learningReturnLabel(returnHref)}</Link></section>

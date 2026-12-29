@@ -118,7 +118,7 @@ export function ReviewActivity({ attempt, feedback, mutate, onFeedback }: {
           ))}
         </fieldset>
         <button className="learning-primary-button" disabled={!selected || busy} onClick={() => void answerQuiz()} type="button">
-          {busy ? "Guardando…" : "Comprobar"}
+          {busy ? "Guardando…" : "Enviar respuesta"}
         </button>
       </section>
     );

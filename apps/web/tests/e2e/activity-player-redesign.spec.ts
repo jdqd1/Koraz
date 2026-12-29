@@ -15,7 +15,7 @@ function activityFor(mode: string): V2PublicActivity {
   const options = [{ key: "a", text: "Concepto A" }, { key: "b", text: "Concepto C" }, { key: "c", text: "Concepto D" }];
   const activity = mode === "study" || mode === "worked-example" || mode === "partial-example" ? { ...base, kind: "study", phase: "learn", prompt: "Comprende la relación entre A y B", payload: { body: "El concepto A precede a B. Primero identifica el origen y después relaciona el resultado.\n\nIntenta recuperar esta relación cuando pases a la práctica.", focusSpans: [{ start: 3, end: 26 }], assetKey: null, scaffold: mode === "worked-example" ? "worked_example" : mode === "partial-example" ? "partial_example" : "explanation" } }
     : mode === "short_answer" || mode === "constructed_response" ? { ...base, kind: mode, prompt: mode === "constructed_response" ? "Explica cómo se relacionan A y B" : base.prompt, payload: { maxChars: mode === "short_answer" ? 240 : 4000 } }
-      : ["match", "comparison_table", "causal_map"].includes(mode) ? { ...base, kind: "match", prompt: "Relaciona cada concepto con su función", payload: { presentation: mode === "match" ? "pairs" : mode, prompts: [{ key: "p1", text: "Concepto A" }, { key: "p2", text: "Concepto B" }], choices: [{ key: "c1", text: "Origen" }, { key: "c2", text: "Resultado" }], allowReuse: false } }
+      : ["match", "comparison_table", "causal_map"].includes(mode) ? { ...base, kind: "match", prompt: "Relaciona cada concepto con su función", payload: { presentation: mode === "match" ? "pairs" : mode, prompts: [{ key: "p1", text: "Profunda" }, { key: "p2", text: "Superficial" }], choices: [{ key: "c1", text: "Origen de la vía que conecta las dos regiones descritas en el ejemplo" }, { key: "c2", text: "Resultado" }], allowReuse: false } }
         : mode === "sequence" ? { ...base, kind: "sequence", prompt: "Ordena la relación desde su origen", payload: { items: [{ key: "a", text: "Identificar el origen" }, { key: "b", text: "Reconocer el cambio" }, { key: "c", text: "Relacionar el resultado" }] } }
           : mode === "image_target" || mode === "labeling" ? { ...base, kind: "image_target", representation: "image", prompt: mode === "labeling" ? "Identifica los puntos de la imagen" : "Señala el origen en la imagen", payload: { assetKey: "figure", mode: mode === "labeling" ? "labeling" : "hotspot", masking: "no_labels", targets: [{ key: "origin", prompt: "Origen", marker: mode === "labeling" ? { x: .5, y: .2 } : null }], labels: mode === "labeling" ? [{ key: "a", text: "Origen" }, { key: "b", text: "Resultado" }] : [] } }
             : mode === "case-wrapper" ? { ...base, kind: "case", prompt: "Caso progresivo", payload: { activeStage: { key: "stage-a", narrative: "Un cambio en A modifica el resultado B.", childActivityKey: "child-a" } } }
@@ -93,15 +93,21 @@ async function capture(page: Page, info: TestInfo, name: string) {
 }
 
 for (const mode of ["study", "worked-example", "partial-example", "single_choice", "short_answer", "constructed_response", "match", "comparison_table", "causal_map", "sequence", "image_target", "labeling", "case", "case-wrapper"]) {
-  test(`v2 ${mode} stays focused, responds and keeps system details on demand`, async ({ page }, info) => {
+  test(`v2 ${mode} responds without extra panels`, async ({ page }, info) => {
     const errors: string[] = []; page.on("pageerror", error => errors.push(error.message));
     await mockPlayer(page, mode);
     await page.goto(`/visual-fixtures/aprendizaje-v2?surface=player&estado=${mode}`);
     await expect(page.getByRole("heading", { name: activityFor(mode).kind === "study" ? "Lectura" : "Práctica", level: 1 })).toBeVisible();
-    await expect(page.getByText("Aprendizaje por comprobar", { exact: true })).toBeHidden();
-    await page.getByRole("button", { name: "Detalles de la sesión" }).click();
-    await expect(page.getByText("Aprendizaje por comprobar", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Detalles de la sesión" }).click();
+    const session = page.getByRole("region", { name: "Sesión de aprendizaje" });
+    await expect(session.locator("details")).toHaveCount(0);
+    await expect(session.getByRole("button", { name: /fuente/i })).toHaveCount(0);
+    if (mode === "comparison_table") {
+      const label = session.getByText("Superficial", { exact: true });
+      const field = session.getByRole("combobox", { name: "Superficial" });
+      const box = (await label.boundingBox())!;
+      expect(box.height).toBeLessThan(30);
+      if (info.project.name !== "desktop") expect((await field.boundingBox())!.y).toBeGreaterThan(box.y + box.height);
+    }
     if (mode === "image_target" || mode === "labeling") await expect(page.getByRole("img", { name: "Figura sintética de origen y ramas" })).toBeVisible();
     await capture(page, info, mode);
     if (mode === "case-wrapper") { await expect(page.getByText(/Recarga para continuar/)).toBeVisible(); return; }
@@ -117,7 +123,10 @@ for (const mode of ["study", "worked-example", "partial-example", "single_choice
         await page.getByRole("button", { name: "Correcta", exact: true }).click();
       }
       if (["match", "comparison_table", "causal_map"].includes(mode)) {
-        await page.getByRole("combobox", { name: "Concepto A", exact: true }).selectOption("c1"); await page.getByRole("combobox", { name: "Concepto B", exact: true }).selectOption("c2");
+        await page.getByRole("combobox", { name: "Profunda", exact: true }).selectOption("c1"); await page.getByRole("combobox", { name: "Superficial", exact: true }).selectOption("c2");
+        const value = session.getByText(/^Origen de la vía/).filter({ visible: true });
+        await expect(value).toBeVisible();
+        expect(await value.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true);
       }
       if (mode === "sequence") {
         await page.getByRole("button", { name: "Bajar: Identificar el origen", exact: true }).click();
@@ -130,9 +139,11 @@ for (const mode of ["study", "worked-example", "partial-example", "single_choice
       }
       if (mode === "image_target") await page.getByRole("group", { name: "Imagen para responder" }).click();
       if (mode === "labeling") await page.getByLabel("Punto 1: Origen").selectOption("a");
-      if (mode !== "constructed_response") await page.getByRole("button", { name: /^Comprobar/ }).click();
+      if (mode !== "constructed_response") await page.getByRole("button", { name: "Enviar respuesta" }).click();
       if (mode === "short_answer") await page.getByRole("button", {name:"Correcta", exact:true}).click();
       await expect(page.getByRole("heading", { name: mode === "constructed_response" ? "Práctica registrada" : "Respuesta correcta", exact: true })).toBeVisible();
+      await expect(session.locator("details")).toHaveCount(0);
+      await expect(session.getByText(feedback.commonError)).toBeVisible();
       await expect(page.getByText(source.citation, { exact: true })).toBeHidden();
       if (mode === "short_answer") await capture(page, info, "feedback");
       await page.getByRole("button", { name: "Continuar", exact: true }).click();
@@ -159,11 +170,11 @@ test("lost writes retry once with the same identity; next activity starts direct
   await page.getByRole("button", { name: "Necesito ayuda", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Pista", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Ocultar ayuda", exact: true }).click();
-  await page.getByRole("button", { name: "Comprobar respuesta", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Reintentar solicitud pendiente" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Comprobar respuesta", exact: true })).toBeHidden();
+  await page.getByRole("button", { name: "Enviar respuesta", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Reintentar" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Enviar respuesta", exact: true })).toBeHidden();
   await capture(page, info, "connection-error");
-  await page.getByRole("button", { name: "Reintentar solicitud pendiente" }).click();
+  await page.getByRole("button", { name: "Reintentar" }).click();
   await expect(page.getByRole("heading", { name: "Respuesta modelo" })).toBeVisible();
   const responses = writes.filter(write => write.url.endsWith("/responses"));
   expect(responses).toHaveLength(2); expect(responses[0]).toEqual(responses[1]);
@@ -200,15 +211,19 @@ test("retries a lost automatic launch without repeating the completed activity",
 });
 
 for (const kind of ["review", "gate"] as const) {
-  test(`continues directly to ${kind} with a fresh attempt`, async ({ page }) => {
+  test(`starts ${kind} with a fresh attempt`, async ({ page }) => {
     const writes = await mockPlayer(page, "study", false, kind);
     await openSession(page, "study");
     await page.getByRole("button", { name: "Guardar lectura" }).click();
-    expect(await page.getByRole("heading", { name: "Sesión completada" }).count()).toBe(0);
+    if (kind === "review") {
+      await expect(page.getByRole("heading", { name: "Sesión completada" })).toBeVisible();
+      await page.getByRole("button", { name: "Siguiente actividad" }).click();
+    }
     await expect(page.getByRole("heading", { level: 1, name: kind === "review" ? "Repaso" : "Comprobación" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Sesión completada" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Necesito ayuda" })).toHaveCount(kind === "review" ? 1 : 0);
     await page.getByLabel("Tu respuesta", { exact: true }).fill("B");
-    await page.getByRole("button", { name: "Comprobar respuesta" }).click();
+    await page.getByRole("button", { name: "Enviar respuesta" }).click();
     if (kind === "review") await page.getByRole("button", { name: "Correcta", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Respuesta correcta" })).toBeVisible();
     expect(writes.at(-1)?.url).toContain(`/attempts/${fixtureId(5)}/responses`);
@@ -230,7 +245,7 @@ for (const mode of ["quiz", "flashcards", "guide", "review", "review-card"]) {
       return route.fulfill({ json: { attempt, awards: [], feedback: null, progress: learningVisualProgress, saved: true } });
     });
     await page.goto(`/visual-fixtures/aprendizaje-v2?surface=legacy-player&estado=${mode}`);
-    await expect(page.getByRole("heading", { name: /Práctica de conceptos|Repaso de conceptos/ })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: mode.startsWith("review") ? "Repaso" : "Práctica de conceptos", exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
     await capture(page, info, mode);
     if (mode === "flashcards" || mode === "review-card") {
@@ -238,7 +253,7 @@ for (const mode of ["quiz", "flashcards", "guide", "review", "review-card"]) {
       await expect(page.getByText("A precede a B.", { exact: true })).toBeVisible();
       await page.getByRole("button", { name: "La recordé", exact: true }).click();
     } else if (mode === "guide") await page.getByRole("button", { name: "Terminé esta lectura" }).click();
-    else { await page.getByRole("radio").first().check(); await page.getByRole("button", { name: "Comprobar", exact: true }).click(); }
+    else { await page.getByRole("radio").first().check(); await page.getByRole("button", { name: "Enviar respuesta", exact: true }).click(); }
     await expect(page.getByRole("heading", { name: /Actividad completada|Repaso completado/ })).toBeVisible();
   });
 }

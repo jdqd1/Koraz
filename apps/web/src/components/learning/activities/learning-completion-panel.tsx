@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { ArrowRight, CheckCircle, Path, Sparkle, Trophy } from "@phosphor-icons/react";
 import type { LearningAttempt, LearningEnrollmentProgress, LearningReward } from "@cediah/contracts";
-import ui from "./activity-ui.module.css";
 import { MaintenanceDate } from "../v2/maintenance";
 import { learningReturnLabel } from "@/lib/learning-navigation";
 
@@ -29,10 +28,10 @@ export function LearningCompletionPanel({ attempt, awards, progress, returnHref 
       {awardedXp === 0 && attempt.awards !== undefined ? <p>0 XP nuevos. El progreso está guardado; esta sesión no generó un premio nuevo.</p> : null}
       {milestones.length > 0 ? <ul className="learning-completion-milestones">{milestones.map((milestone) => <li key={milestone.awardKey}><Trophy aria-hidden="true" size={18} />{milestone.title}</li>)}</ul> : null}
       {reviewDates.length ? <section aria-label="Fechas de repaso guardadas"><h3>Repasos programados al responder</h3><ul>{reviewDates.map(date => <li key={date}><MaintenanceDate value={date} /></li>)}</ul><p>Puedes seguir con otra actividad. El centro de repaso confirma qué está disponible ahora.</p></section> : null}
-      {progress ? <details className={ui.disclosure}><summary>Avance de la ruta</summary><div>
+      {progress ? <div>
         <div className="learning-completion-progress-copy"><strong>{progress.percentage}% de la ruta</strong><span>{progress.completedEssentialSteps} de {progress.totalEssentialSteps} actividades esenciales</span></div>
         <progress aria-label="Avance actualizado de la ruta" max={progress.totalEssentialSteps} value={progress.completedEssentialSteps} />
-      </div></details> : null}
+      </div> : null}
       <div className="learning-completion-actions">
         {attempt.manifest.projection === "review" ? <Link className="learning-primary-button" href="/aprendizaje/repaso">Ver repasos pendientes</Link> : null}
         <Link className="learning-primary-button" href={returnHref ?? "/aprendizaje"}>{returnHref ? learningReturnLabel(returnHref) : "Continuar"} <ArrowRight aria-hidden="true" size={19} /></Link>

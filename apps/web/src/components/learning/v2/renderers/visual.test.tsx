@@ -40,7 +40,7 @@ describe("T030 geometry and public renderers", () => {
   });
   it("blocks image submissions without authorized media or hotspot identity", () => {
     const html = renderToStaticMarkup(<ImageTargetRenderer activity={image} image={null} disabled={false} onSubmit={() => {}} />);
-    expect(html).toContain("imagen autorizada no está disponible"); expect(html).toContain("Falta la consigna autorizada"); expect(html).toContain("disabled"); expect(html).not.toContain("polygon");
+    expect(html).toContain("imagen no está disponible"); expect(html).toContain("Falta la pregunta"); expect(html).toContain("disabled"); expect(html).not.toContain("polygon");
   });
   it("never substitutes a different asset binding", () => {
     const html = renderToStaticMarkup(<ImageTargetRenderer activity={image} image={{ assetKey: "other", src: "/private-image", alt: "Figura" }} disabled={false} onSubmit={() => {}} />);

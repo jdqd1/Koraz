@@ -84,3 +84,9 @@ La [prueba de navegador](tests/e2e/question-bank.spec.ts) usa datos simulados. R
 En la [ruta](src/components/learning/v2/path-screen.tsx), el avance de las actividades precede al próximo contenido y a un único botón principal. En móvil el botón ocupa el ancho disponible. Repasar y hacer el diagnóstico son acciones secundarias. Recursos conserva las referencias de la unidad y de sus respuestas. En una sesión se muestra el contenido y se conserva la salida, el feedback y el reintento de guardado.
 
 Se adoptó la jerarquía de [GOV.UK, Default buttons](https://design-system.service.gov.uk/components/button/) y el estado en fila de [Task list](https://design-system.service.gov.uk/components/task-list/). El orden recomendado sigue el itinerario académico. Verificar el [reflujo](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html) desde 320 px, la reanudación y el repaso con una actividad abierta. Una respuesta de repaso no completa una actividad pendiente.
+
+## Actividades de las rutas · 29 de diciembre de 2026
+
+En la [sesión](src/components/learning/v2/player.tsx), la pregunta precede a las opciones. «Enviar respuesta» se habilita al completar la actividad. Las pistas disponibles son opcionales. Las referencias quedan en Recursos. La explicación y la comparación aparecen al responder, sin paneles desplegables. La acción sigue al contenido para que nunca tape la última opción.
+
+Los [selectores](src/components/learning/v2/renderers/visual.module.css) muestran la respuesta completa. Si el formulario mide hasta 520 px, cada término aparece encima de su selector. Se aplicaron los criterios de [reflujo de W3C](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html) y de [acciones de GOV.UK](https://design-system.service.gov.uk/components/button/). En la [prueba del reproductor](tests/e2e/activity-player-redesign.spec.ts) revisar «Profunda» y «Superficial» a 320 y 390 px, la tabla en escritorio, la pista y el reintento sin perder la respuesta.

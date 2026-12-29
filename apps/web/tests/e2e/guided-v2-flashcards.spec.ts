@@ -16,7 +16,7 @@ test("combina mazos y rutas sin dejar repasos duplicados", async ({ page, baseUR
   await click("Mostrar respuesta");
   await page.getByRole("button", { name: /^La recordé/ }).click();
   await page.getByRole("combobox", { name: "Origen" }).selectOption("c");
-  await click("Comprobar relaciones");
+  await click("Enviar respuesta");
   await click("Continuar");
   for (const next of ["Siguiente", "Ver resumen"]) {
     await click("Mostrar respuesta");

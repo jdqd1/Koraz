@@ -63,20 +63,20 @@ async function hydrated(locator:Locator){await expect.poll(async()=>locator.eval
 async function finish(page:Page|Locator){const completed=page.getByRole("heading",{name:"Sesión completada",exact:true}),close=page.getByRole("button",{name:"Finalizar sesión",exact:true}).and(page.locator("button:enabled"));await expect(completed.or(close).first()).toBeVisible();if(!await completed.isVisible())await close.click();await expect(completed).toBeVisible();}
 async function answer(page:Page|Locator,kind:string,wrong=false){
   if(kind==="study"){await page.getByRole("button",{name:"Guardar lectura"}).click();return;}
-  if(kind==="single_choice"){await page.getByRole("radio",{name:wrong?"Respuesta B":"Respuesta A",exact:true}).check();await page.getByRole("button",{name:"Comprobar respuesta",exact:true}).click();}
-  if(kind==="short_answer"){await page.getByLabel("Tu respuesta",{exact:true}).fill("respuesta");await page.getByRole("button",{name:"Comprobar respuesta",exact:true}).click();
+  if(kind==="single_choice"){await page.getByRole("radio",{name:wrong?"Respuesta B":"Respuesta A",exact:true}).check();await page.getByRole("button",{name:"Enviar respuesta",exact:true}).click();}
+  if(kind==="short_answer"){await page.getByLabel("Tu respuesta",{exact:true}).fill("respuesta");await page.getByRole("button",{name:"Enviar respuesta",exact:true}).click();
     const rate=page.getByRole("button",{name:"Correcta",exact:true});
     await expect(rate.or(page.getByRole("button",{name:"Continuar",exact:true})).first()).toBeVisible();
     if(await rate.isVisible()) await rate.click();}
   if(kind==="constructed_response"){await page.getByLabel("Explica con tus palabras").fill("Una relación sintética.");await page.getByRole("button",{name:"Guardar mi respuesta"}).click();await expect(page.getByRole("heading",{name:"Respuesta modelo",exact:true})).toBeVisible();await page.getByRole("button",{name:"Correcta",exact:true}).click();}
-  if(kind==="match"){await page.getByRole("combobox",{name:"Origen",exact:true}).selectOption("c");await clickCentered(page.getByRole("button",{name:"Comprobar relaciones"}));}
+  if(kind==="match"){await page.getByRole("combobox",{name:"Origen",exact:true}).selectOption("c");await clickCentered(page.getByRole("button",{name:"Enviar respuesta"}));}
   if(kind==="sequence"){
     for (const name of ["Dos", "Uno"]) {
       const up = page.getByRole("button",{name:"Subir: "+name,exact:true});
       while (await up.isEnabled()) await clickCentered(up);
     }
-    await clickCentered(page.getByRole("button",{name:"Comprobar secuencia"}));}
-  if(kind==="image_target"){await page.getByText("Ajustar el punto seleccionado",{exact:true}).first().click();await expect(page.getByLabel("Horizontal (%)")).toBeEnabled();await page.getByLabel("Horizontal (%)").fill("20");await page.getByLabel("Vertical (%)").fill("20");await clickCentered(page.getByRole("button",{name:"Comprobar respuesta visual"}));}
+    await clickCentered(page.getByRole("button",{name:"Enviar respuesta"}));}
+  if(kind==="image_target"){await expect(page.getByLabel("Horizontal (%)")).toBeEnabled();await page.getByLabel("Horizontal (%)").fill("20");await page.getByLabel("Vertical (%)").fill("20");await clickCentered(page.getByRole("button",{name:"Enviar respuesta"}));}
   if(kind==="case"){await expect(page.getByText(/Etapa 2: relación sintética/)).toHaveCount(0);await answer(page,"single_choice");await expect(page.getByText(/Etapa 2: relación sintética/)).toBeVisible();await answer(page,"short_answer");return;}
   await feedback(page);
 }
@@ -178,7 +178,7 @@ test("E04 all eight kinds persist through the learner UI on desktop and mobile",
   test.setTimeout(240000);await actor(page,student(3,info.project.name==="mobile"));await enroll(page);
   for(const [key,kind] of [["study","study"],["constructed","constructed_response"],["choice","single_choice"],["short","short_answer"],["apply","single_choice"],["match","match"],["sequence","sequence"],["image","image_target"],["case","case"]]){
     const attemptId=await launch(page,`${key}-1`);
-    if(info.project.name==="mobile" && kind==="match"){await page.getByRole("button",{name:"Comprobar relaciones"}).evaluate(element=>element.scrollIntoView({block:"center"}));await page.screenshot({path:info.outputPath("match-mobile.png")});}
+    if(info.project.name==="mobile" && kind==="match"){await page.getByRole("button",{name:"Enviar respuesta"}).evaluate(element=>element.scrollIntoView({block:"center"}));await page.screenshot({path:info.outputPath("match-mobile.png")});}
     await answer(page,kind!);await waitForAdvance(page,attemptId);
     const rows=(await server(page,`/__test/responses/${attemptId}`)).rows;expect(rows).toHaveLength(kind==="case"?2:1);
     const width=await page.evaluate(()=>({client:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth}));expect(width.scroll).toBeLessThanOrEqual(width.client+1);

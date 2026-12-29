@@ -43,6 +43,6 @@ export function SequenceRenderer({ activity, disabled, tools, onSubmit }: { acti
       </li>)}</ol>
     </fieldset>
     <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">{announcement}</p>
-    {tools}<div className={ui.action}><button type="submit" className="learning-primary-button" disabled={disabled || !validSequenceOrder(activity.payload.items, order)}>Comprobar secuencia</button></div>
+    {tools}<div className={ui.action}><button type="submit" className="learning-primary-button" disabled={disabled || !validSequenceOrder(activity.payload.items, order)}>Enviar respuesta</button></div>
   </form>;
 }

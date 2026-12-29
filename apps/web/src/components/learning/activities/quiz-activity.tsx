@@ -51,7 +51,7 @@ export function QuizActivity({
     );
   }
   if (!question) return null;
-  if (hasDuplicateOptionText(question.options.map(option => option.text))) return <p role="status">Pregunta en revisión editorial por opciones repetidas. Puedes volver a la ruta para elegir otra actividad.</p>;
+  if (hasDuplicateOptionText(question.options.map(option => option.text))) return <p role="status">Esta pregunta tiene opciones repetidas. Puedes volver a la ruta para elegir otra actividad.</p>;
   return (
     <section className="learning-question-card" key={question.itemId}>
       <div className="learning-activity-counter">Pregunta {attempt.resume.currentIndex + 1} de {attempt.manifest.questions.length}</div>
@@ -66,7 +66,7 @@ export function QuizActivity({
         ))}
       </fieldset>
       <button className="learning-primary-button" disabled={!selected || busy} onClick={() => void check()} type="button">
-        {busy ? "Guardando…" : "Comprobar"}
+        {busy ? "Guardando…" : "Enviar respuesta"}
       </button>
     </section>
   );

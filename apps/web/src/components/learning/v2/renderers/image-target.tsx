@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { V2PublicActivity, V2AttemptManifest } from "@cediah/contracts";
 import styles from "./visual.module.css";
 import { readV2AttemptImage } from "../client";
+import { AnswerSelect } from "./answer-select";
 import ui from "../../activities/activity-ui.module.css";
 
 type Activity = Extract<V2PublicActivity, { kind: "image_target" }>;
@@ -65,9 +66,9 @@ export function ImageTargetRenderer({ activity, image, hotspotTarget = null, alt
     else if (activity.payload.mode === "labeling") onSubmit({ kind: "image_target", mode: "labeling", labelsByTarget: { ...labels } });
   }}>
     <p className={styles.instruction} id={`${id}-instructions`}>{activity.payload.mode === "hotspot" ? "Toca la imagen para señalar tu respuesta." : "Elige una etiqueta para cada punto numerado."}</p>
-    {activity.payload.mode === "hotspot" && activity.payload.targets.length > 1 ? <label>Consigna de selección<select disabled={disabled} value={targetKey} onChange={event => { setTargetKey(event.target.value); setPoint(null); }}>{activity.payload.targets.map(item => <option key={item.key} value={item.key}>{item.prompt}</option>)}</select></label> : null}
+    {activity.payload.mode === "hotspot" && activity.payload.targets.length > 1 ? <label>¿Qué vas a señalar?<select disabled={disabled} value={targetKey} onChange={event => { setTargetKey(event.target.value); setPoint(null); }}>{activity.payload.targets.map(item => <option key={item.key} value={item.key}>{item.prompt}</option>)}</select></label> : null}
     {activity.payload.mode === "hotspot" && target && target.prompt !== activity.prompt ? <p>{target.prompt}</p> : null}
-    {!safeImage ? <p role="alert">La imagen autorizada no está disponible. Tu respuesta aún no se ha enviado.</p> : <>
+    {!safeImage ? <p role="alert">La imagen no está disponible. Tu respuesta aún no se ha enviado.</p> : <>
       <div className={styles.tools}><label htmlFor={`${id}-zoom`}>Ampliación de imagen</label><select id={`${id}-zoom`} value={zoom} disabled={locked} onChange={event => setZoom(Number(event.target.value))}>{[1, 1.5, 2, 3].map(value => <option key={value} value={value}>{value * 100} %</option>)}</select></div>
       <div className={styles.viewport} role="region" aria-label="Área ampliada de imagen" tabIndex={0}><div ref={surface} className={styles.surface} style={{ width: `${zoom * 100}%`, height: `calc(var(--activity-image-height, 300px) * ${zoom})` }} role="group" aria-label="Imagen para responder" aria-describedby={`${id}-instructions`} aria-disabled={locked} tabIndex={activity.payload.mode === "hotspot" ? 0 : undefined}
         onClick={event => { if (locked || activity.payload.mode !== "hotspot" || !img.current) return; const box = img.current.getBoundingClientRect(); const chosen = normalizedImagePoint({ x: event.clientX, y: event.clientY }, box, natural); if (chosen) setPoint(chosen); }}
@@ -81,12 +82,12 @@ export function ImageTargetRenderer({ activity, image, hotspotTarget = null, alt
       {failed ? <div role="alert"><p>No pudimos cargar la imagen. Tu selección se conserva sin enviar.</p><button type="button" disabled={disabled} onClick={() => { setFailed(false); setRetry(value => value + 1); onRetryImage?.(); }}>Reintentar imagen</button></div> : !ready ? <p role="status">Cargando imagen…</p> : null}
     </>}
     {activity.payload.mode === "hotspot" ? <>
-      {!target ? <p role="alert">Falta la consigna autorizada para esta selección. Tu sesión se conserva.</p> : null}
-      <p role="status">{point ? "Punto seleccionado. Puedes tocar otro lugar para cambiarlo." : "Aún no has seleccionado un punto."}</p>
-      <details className={ui.disclosure}><summary>Ajustar el punto seleccionado</summary><div><p>Puedes enfocar la imagen y usar las flechas, o ajustar las coordenadas.</p><fieldset disabled={locked}><legend className="sr-only">Ajustar el punto seleccionado</legend><div className={styles.coordinates}>{(["x", "y"] as const).map(axis => <label key={axis}>{axis === "x" ? "Horizontal (%)" : "Vertical (%)"}<input type="number" min={0} max={100} step="any" value={point ? Number((point[axis] * 100).toFixed(4)) : ""} onChange={event => { if (event.target.value === "") { setPoint(null); return; } const value = Number(event.target.value); if (Number.isFinite(value)) move(axis === "x" ? value / 100 : point?.x ?? .5, axis === "y" ? value / 100 : point?.y ?? .5); }} /></label>)}</div></fieldset></div></details>
-    </> : <fieldset disabled={locked}><legend>Etiquetas de los puntos numerados</legend><div className={styles.labels}>{activity.payload.targets.map((target, index) => <label key={target.key}>{`Punto ${index + 1}: ${target.prompt}`}<select value={labels[target.key] ?? ""} onChange={event => setLabels(current => ({ ...current, [target.key]: event.target.value }))}><option value="">Elige una etiqueta</option>{activity.payload.labels.map(label => <option key={label.key} value={label.key}>{label.text}</option>)}</select></label>)}</div></fieldset>}
-    {alternative ? <details className={ui.disclosure}><summary>Otra forma de practicar</summary><div><button type="button" className="learning-secondary-button" disabled={disabled} onClick={alternative.onSelect}>{alternative.label}</button></div></details> : null}
-    <div className={ui.action}><button type="submit" className="learning-primary-button" disabled={locked || !complete}>Comprobar respuesta visual</button></div>
+      {!target ? <p role="alert">Falta la pregunta. Tu sesión se conserva.</p> : null}
+      <p role="status">{point ? "Toca otro lugar para mover el punto." : "También puedes usar las flechas del teclado."}</p>
+      <fieldset disabled={locked}><legend className="sr-only">Ajustar el punto seleccionado</legend><div className={styles.coordinates}>{(["x", "y"] as const).map(axis => <label key={axis}>{axis === "x" ? "Horizontal (%)" : "Vertical (%)"}<input type="number" min={0} max={100} step="any" value={point ? Number((point[axis] * 100).toFixed(4)) : ""} onChange={event => { if (event.target.value === "") { setPoint(null); return; } const value = Number(event.target.value); if (Number.isFinite(value)) move(axis === "x" ? value / 100 : point?.x ?? .5, axis === "y" ? value / 100 : point?.y ?? .5); }} /></label>)}</div></fieldset>
+    </> : <fieldset disabled={locked}><legend className="sr-only">Etiquetas</legend><div className={styles.labels}>{activity.payload.targets.map((target, index) => <label key={target.key}>{`Punto ${index + 1}: ${target.prompt}`}<AnswerSelect value={labels[target.key] ?? ""} choices={activity.payload.labels} placeholder="Elige una etiqueta" onChange={value => setLabels(current => ({ ...current, [target.key]: value }))} /></label>)}</div></fieldset>}
+    {alternative ? <button type="button" className="learning-secondary-button" disabled={disabled} onClick={alternative.onSelect}>{alternative.label}</button> : null}
+    <div className={ui.action}><button type="submit" className="learning-primary-button" disabled={locked || !complete}>Enviar respuesta</button></div>
   </form>;
 }
 
@@ -102,10 +103,10 @@ export function AuthorizedImageTargetRenderer({ activity, attemptId, rowVersion,
       .catch(() => { if (!controller.signal.aborted) setError(true); });
     return () => controller.abort();
   }, [attemptId, activity.key, activity.payload.assetKey, rowVersion, retry, readImage]);
-  return <>{!image ? <div role={error ? "alert" : "status"}><p>{error ? "No pudimos obtener la imagen autorizada. Tu respuesta no se ha enviado." : "Solicitando imagen autorizada…"}</p>{error ? <button type="button" disabled={disabled} onClick={() => { setImage(null); setError(false); setRetry(value => value + 1); }}>Reintentar acceso a la imagen</button> : null}</div> : null}
+  return <>{!image ? <div role={error ? "alert" : "status"}><p>{error ? "No pudimos cargar la imagen. Tu respuesta no se ha enviado." : "Cargando imagen…"}</p>{error ? <button type="button" disabled={disabled} onClick={() => { setImage(null); setError(false); setRetry(value => value + 1); }}>Reintentar imagen</button> : null}</div> : null}
     {image ? <ImageTargetRenderer activity={activity} image={image} disabled={disabled} onSubmit={onSubmit}
       onRetryImage={() => { setImage(null); setError(false); setRetry(value => value + 1); }}
-      alternative={activity.payload.accessibleAlternativeKey ? { label: "Practicar con variante de texto o tabla", onSelect: onAlternative } : null} />
-      : error && activity.payload.accessibleAlternativeKey ? <button type="button" className="learning-secondary-button" disabled={disabled} onClick={onAlternative}>Practicar con variante de texto o tabla</button> : null}
+      alternative={activity.payload.accessibleAlternativeKey ? { label: "Practicar sin imagen", onSelect: onAlternative } : null} />
+      : error && activity.payload.accessibleAlternativeKey ? <button type="button" className="learning-secondary-button" disabled={disabled} onClick={onAlternative}>Practicar sin imagen</button> : null}
   </>;
 }

@@ -79,7 +79,7 @@ test("F07 measures V2 create, resume and confirmed answer without duplicate prog
     await expect(page).toHaveURL(sessionUrl);
     expect(await (await page.request.get(`${api}/__test/counts`)).json()).toEqual(before);
     await page.getByRole("radio", { name: "Respuesta A", exact: true }).check();
-    const submit = page.getByRole("button", { name: "Comprobar respuesta", exact: true });
+    const submit = page.getByRole("button", { name: "Enviar respuesta", exact: true });
     await expect(submit).toBeEnabled();
     const confirmation = await measureClick(page, submit, "h3", "Respuesta correcta");
     await expect(page.getByRole("heading", { name: "Respuesta correcta", exact: true })).toBeFocused();

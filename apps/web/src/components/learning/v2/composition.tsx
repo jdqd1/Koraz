@@ -22,7 +22,7 @@ type Props = { assessment?: boolean; activity: V2PublicActivity; attemptId: stri
 export function ActivityComposition({ assessment, activity, attemptId, rowVersion, disabled, comparison, readImage, tools, onSubmit, onReveal, onAlternative }: Props) {
   let renderer;
   switch (activity.kind) {
-    case "study": renderer = <><p className={activity.payload.scaffold === "explanation" ? "sr-only" : styles.scaffold}>{activity.payload.scaffold === "worked_example" ? "Ejemplo resuelto" : activity.payload.scaffold === "partial_example" ? "Ejemplo con apoyo parcial" : "Estudio guiado"}<span className="sr-only">. Este apoyo es lectura; la práctica independiente se responde en otro paso.</span></p><StudyRenderer key={`${activity.key}:${rowVersion}`} activity={activity} attemptId={attemptId} rowVersion={rowVersion} readImage={readImage} disabled={disabled} onSubmit={() => onSubmit({ kind: "study", acknowledged: true })} /></>; break;
+    case "study": renderer = <><p className={activity.payload.scaffold === "explanation" ? "sr-only" : styles.scaffold}>{activity.payload.scaffold === "worked_example" ? "Ejemplo resuelto" : activity.payload.scaffold === "partial_example" ? "Ejemplo con pistas" : "Estudio guiado"}<span className="sr-only">. Podrás practicar en otro paso.</span></p><StudyRenderer key={`${activity.key}:${rowVersion}`} activity={activity} attemptId={attemptId} rowVersion={rowVersion} readImage={readImage} disabled={disabled} onSubmit={() => onSubmit({ kind: "study", acknowledged: true })} /></>; break;
     case "single_choice": renderer = <ChoiceRenderer activity={activity} disabled={disabled} tools={tools} onSubmit={optionKey => onSubmit({ kind: "single_choice", optionKey })} />; break;
     case "short_answer":
     case "constructed_response": {
@@ -50,5 +50,5 @@ export function SequenceRecap({ response, activity }: { response: V2AttemptManif
   if (response.answer.kind !== "sequence") return null;
   const items = activity?.kind === "sequence" && activity.key === response.activityKey ? activity.payload.items : [];
   const labels = response.answer.orderedKeys.map(key => items.find(item => item.key === key)?.text);
-  return <div className={styles.recap}><h3>Tu orden confirmado</h3>{labels.every(label => label !== undefined) ? <ol>{labels.map((label, index) => <li key={response.answer.kind === "sequence" ? response.answer.orderedKeys[index] : index}>{label}</li>)}</ol> : <p>Orden de {response.answer.orderedKeys.length} pasos guardado.</p>}</div>;
+  return <div className={styles.recap}><h3>Tu orden</h3>{labels.every(label => label !== undefined) ? <ol>{labels.map((label, index) => <li key={response.answer.kind === "sequence" ? response.answer.orderedKeys[index] : index}>{label}</li>)}</ol> : <p>Orden de {response.answer.orderedKeys.length} pasos guardado.</p>}</div>;
 }

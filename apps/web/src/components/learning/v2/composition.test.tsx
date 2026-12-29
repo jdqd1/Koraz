@@ -29,7 +29,7 @@ describe("T031 sequences and existing-kind compositions", () => {
   });
   it("mounts sequence in the actual player and disables the entire response during pending", () => {
     const html = renderToString(<V2Player initialAttempt={{ ...fixture.attempt, activeActivity: sequence }} initialState={fixture.state} />);
-    expect(html).toContain("Comprobar secuencia"); expect(html).toContain("Subir: Cambio"); expect(html).not.toContain("acceptedOrders");
+    expect(html).toContain("Enviar respuesta"); expect(html).toContain("Subir: Cambio"); expect(html).not.toContain("acceptedOrders");
     const disabled = renderToString(<ActivityComposition {...props} disabled activity={sequence} />);
     expect(disabled).toContain('<fieldset disabled=""'); expect(disabled).toContain('type="submit" class="learning-primary-button" disabled=""');
   });
@@ -44,7 +44,7 @@ describe("T031 sequences and existing-kind compositions", () => {
   it("shows the current authorized case child without a wrapper response or future-stage controls", () => {
     const activity = { ...sequence, representation: "case" as const, prompt: "NARRATIVA_ACTUAL\n\nOrdena estos cambios" };
     const html = renderToString(<V2Player initialAttempt={{ ...fixture.attempt, activeActivity: activity }} initialState={fixture.state} />);
-    expect(html).toContain("NARRATIVA_ACTUAL"); expect(html).toContain("Paso del caso progresivo"); expect(html).toContain("Comprobar secuencia");
+    expect(html).toContain("NARRATIVA_ACTUAL"); expect(html).toContain("Paso del caso progresivo"); expect(html).toContain("Enviar respuesta");
     for (const text of ["Siguiente etapa", "NARRATIVA_FUTURA", "acceptedOrders", "stages", "Puntuar caso"]) expect(html).not.toContain(text);
   });
   it("does not fabricate a child or permit skipping when given only a public wrapper", () => {
@@ -56,7 +56,7 @@ describe("T031 sequences and existing-kind compositions", () => {
     const study = playerFixture("study").attempt.activeActivity!;
     if (study.kind !== "study") throw new Error("study fixture");
     const html = renderToString(<ActivityComposition {...props} activity={{ ...study, payload: { ...study.payload, scaffold } }} />);
-    expect(html).toContain(scaffold === "worked_example" ? "Ejemplo resuelto" : "Ejemplo con apoyo parcial"); expect(html).toContain("otro paso");
+    expect(html).toContain(scaffold === "worked_example" ? "Ejemplo resuelto" : "Ejemplo con pistas"); expect(html).toContain("otro paso");
     const next = renderToString(<ActivityComposition {...props} activity={sequence} />);
     expect(next).not.toContain("EXPLICACION_PREVIA"); expect(next).not.toContain("Ejemplo resuelto");
   });
@@ -68,6 +68,6 @@ describe("T031 sequences and existing-kind compositions", () => {
   it.each(["comparison_table", "causal_map"] as const)("renders %s using the existing matching controls", presentation => {
     const activity: V2PublicActivity = { ...sequence, kind: "match", representation: "table", payload: { presentation, prompts: [{ key: "p", text: "Concepto" }], choices: [{ key: "q", text: "Relación" }], allowReuse: true } };
     const html = renderToString(<ActivityComposition {...props} activity={activity} />);
-    expect(html).toContain("<select"); expect(html).toContain("Comprobar relaciones"); expect(html).not.toContain("correctByPrompt");
+    expect(html).toContain("<select"); expect(html).toContain("Enviar respuesta"); expect(html).not.toContain("correctByPrompt");
   });
 });

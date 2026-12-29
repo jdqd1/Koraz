@@ -32,7 +32,7 @@ for (const passed of [true, false]) test(`XP enable a diagnostic; ${passed ? "pa
       else if (activity.kind === "short_answer") await page.getByRole("textbox", { name: "Tu respuesta", exact: true }).fill("respuesta");
       else throw new Error(`Unexpected fixture activity: ${activity.kind}`);
       const path = `/api/v2/guided-learning/attempts/${attempt.attemptId}/responses`;
-      const submit = page.getByRole("button", { name: activity.kind === "match" ? "Comprobar relaciones" : "Comprobar respuesta", exact: true });
+      const submit = page.getByRole("button", { name: "Enviar respuesta", exact: true });
       await expect(page.getByText(`Pregunta ${answered + 1} del diagnóstico`, { exact: true })).toBeVisible();
       let originalKey: string | undefined;
       let originalBody: string | null = null;
@@ -97,7 +97,6 @@ for (const passed of [true, false]) test(`XP enable a diagnostic; ${passed ? "pa
     await expect(page.getByText("50 XP acumulados", { exact: true }).first()).toBeVisible();
     await expect(page.getByText("La prueba permite avanzar sin otorgar XP ni dominio.", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Detalles de la sesión" }).click();
-    await page.getByText("Respuestas confirmadas", { exact: true }).click();
     await expect(page.getByRole("heading", { name: `Pregunta 1 · ${passed ? "Correcta" : "Por reforzar"}` })).toBeVisible();
     if (passed) {
       await page.getByRole("button", { name: "Siguiente actividad", exact: true }).click();
@@ -188,7 +187,7 @@ for (const afterCommit of [false, true]) test(`final V1 review recovers ${afterC
     }
     await route.abort();
   });
-  await page.getByRole("button", { name: "Comprobar", exact: true }).click();
+  await page.getByRole("button", { name: "Enviar respuesta", exact: true }).click();
   const pending = page.getByRole("button", { name: "Reintentar envío pendiente" });
   await expect(pending).toBeVisible();
   if (!afterCommit) await expect(page.getByRole("link", { name: "Iniciar sesión", exact: true }))

@@ -22,7 +22,7 @@ export function StudyRenderer({ activity, attemptId, rowVersion, readImage = rea
     {assetKey ? <figure>{image && !error ? <>
       {/* eslint-disable-next-line @next/next/no-img-element -- Short-lived authorized URL, with load confirmation before acknowledgement. */}
       <img src={image.url} alt={image.alt} style={{ maxWidth: "100%", height: "auto" }} onLoad={() => setLoaded(true)} onError={() => { setLoaded(false); setError(true); }} />
-    </> : null}{!loaded ? <p role={error ? "alert" : "status"}>{error || !attemptId ? "Imagen no disponible. No se registrará esta lectura hasta poder abrirla." : "Solicitando imagen autorizada…"}</p> : null}{error ? <button type="button" disabled={disabled} onClick={() => { setImage(null); setLoaded(false); setError(false); setRetry(value => value + 1); }}>Reintentar imagen</button> : null}</figure> : null}
+    </> : null}{!loaded ? <p role={error ? "alert" : "status"}>{error || !attemptId ? "Imagen no disponible. No se registrará esta lectura hasta poder abrirla." : "Cargando imagen…"}</p> : null}{error ? <button type="button" disabled={disabled} onClick={() => { setImage(null); setLoaded(false); setError(false); setRetry(value => value + 1); }}>Reintentar imagen</button> : null}</figure> : null}
     <div className={ui.action}><button type="button" className="learning-primary-button" disabled={disabled || !!assetKey && !loaded} onClick={onSubmit}>Guardar lectura</button></div>
   </section>;
 }

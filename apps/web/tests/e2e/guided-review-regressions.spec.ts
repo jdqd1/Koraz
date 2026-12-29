@@ -70,7 +70,7 @@ for (const mode of ["review", "review-card"]) for (const correct of [true, false
       await page.getByRole("button", { name: correct ? "La recordé" : "No la recordé", exact: true }).click();
     } else {
       await page.getByRole("radio").nth(correct ? 0 : 1).check();
-      await page.getByRole("button", { name: "Comprobar", exact: true }).click();
+      await page.getByRole("button", { name: "Enviar respuesta", exact: true }).click();
       const retry = { name: "Reintentar envío pendiente", exact: true };
       await expect(page.getByRole("button", retry)).toBeVisible();
       await expect(page.getByRole("radio")).toHaveCount(0);
@@ -116,7 +116,7 @@ test("F01 keeps a mixed step, a guide-only step and a retired step visible with 
   await expect(page.getByText("Material no disponible", { exact: false })).toBeVisible();
 });
 
-test("F01 offers only available help and identifies the source separately", async ({ page }) => {
+test("F01 offers only available hints", async ({ page }) => {
   const { attempt, state } = playerFixture("single_choice");
   const kinds: string[] = [];
   let hasHint = false;
@@ -135,14 +135,12 @@ test("F01 offers only available help and identifies the source separately", asyn
   await page.goto("/visual-fixtures/aprendizaje-v2?surface=player&estado=single_choice");
   const source = page.getByRole("button", { name: "Consultar fuente con ayuda" });
   const hint = page.getByRole("button", { name: "Necesito ayuda" });
-  await expect(source).toBeVisible();
+  await expect(source).toHaveCount(0);
   await expect(hint).toHaveCount(0);
   expect(kinds).toEqual([]);
-  await source.click();
-  await expect(page.getByText("Sección de la guía sintética.")).toBeVisible();
   hasHint = true;
   await page.reload();
   await hint.click();
   await expect(page.getByText("Compara el orden de A y B.")).toBeVisible();
-  expect(kinds).toEqual(["source", "hint"]);
+  expect(kinds).toEqual(["hint"]);
 });

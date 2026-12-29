@@ -53,7 +53,7 @@ test("F07 keeps the answer, feedback and exit operable across priority sizes", a
         await page.getByRole("button", { name: "Correcta", exact: true }).click();
       } else {
         await page.getByRole("radio", { name: "Respuesta A", exact: true }).check();
-        await page.getByRole("button", { name: "Comprobar respuesta", exact: true }).click();
+        await page.getByRole("button", { name: "Enviar respuesta", exact: true }).click();
       }
       await page.getByRole("button", { name: /^(Continuar|Ver cierre de sesión)$/ }).click();
     }
@@ -63,7 +63,7 @@ test("F07 keeps the answer, feedback and exit operable across priority sizes", a
   const field = page.getByRole("textbox", { name: "Tu respuesta", exact: true });
   await expect(field).toBeEnabled();
   const launchMs = performance.now() - start;
-  const submit = page.getByRole("button", { name: "Comprobar respuesta", exact: true });
+  const submit = page.getByRole("button", { name: "Enviar respuesta", exact: true });
   const sizes = [[320, 740], [360, 800], [390, 844], [430, 932], [844, 390], [390, 420], [1024, 768], [1280, 800], [1440, 900], [1920, 1080]];
   const original = page.viewportSize()!;
   const geometry = [];
@@ -379,18 +379,18 @@ test("F07 measures V1 activity launch and confirmed submission", async ({ page }
       await expect(page).toHaveURL(sessionUrl);
       expect(await counts()).toEqual(openCounts);
       await radio.check();
-      const submit = page.getByRole("button", { name: "Comprobar", exact: true });
+      const submit = page.getByRole("button", { name: "Enviar respuesta", exact: true });
       await waitForClickHandler(submit);
       await submit.scrollIntoViewIfNeeded();
       await page.evaluate(() => {
         delete document.documentElement.dataset.f07ActivationMs;
         const observeClick = (event: MouseEvent) => {
           const button = (event.target as Element).closest("button");
-          if (button?.textContent?.trim() !== "Comprobar") return;
+          if (button?.textContent?.trim() !== "Enviar respuesta") return;
           document.removeEventListener("click", observeClick, true);
           const start = performance.now();
           const observer = new MutationObserver(() => {
-            if (button.isConnected && !button.disabled && button.textContent?.trim() === "Comprobar") return;
+            if (button.isConnected && !button.disabled && button.textContent?.trim() === "Enviar respuesta") return;
             observer.disconnect();
             document.documentElement.dataset.f07ActivationMs = String(performance.now() - start);
           });
