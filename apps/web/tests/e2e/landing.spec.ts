@@ -7,7 +7,9 @@ test("la portada permite repasar sin cuenta y mantiene el destino al registrarse
   await expect(header.getByRole("link", { name: "Koraz, inicio" })).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Aprende medicina con claridad.");
   const demo = page.getByRole("region", { name: "Prueba Koraz" });
-  await demo.getByRole("tab", { name: "Flashcards" }).click();
+  await demo.getByLabel("Vista siguiente").focus();
+  await expect(demo.getByRole("link")).toHaveAttribute("href", "/acceder?next=/flashcards");
+  await expect(page.getByRole("region", { name: "Recursos de estudio" })).toHaveCount(0);
   await demo.getByRole("button", { name: "Ver respuesta" }).click();
   await expect(demo.getByRole("heading", { name: "El hueso frontal" })).toBeFocused();
   await expect(demo).not.toContainText(/Tarjeta \d+ de/);
@@ -18,8 +20,10 @@ test("la portada permite repasar sin cuenta y mantiene el destino al registrarse
   await demo.getByRole("button", { name: "Lo recordé parcialmente" }).click();
   await expect(demo).toContainText("¿Qué hueso une el borde lateral de la órbita con el arco cigomático?");
   await expect(demo.getByRole("button", { name: "Ver respuesta" })).toBeFocused();
-  const route = demo.getByRole("tab", { name: "Rutas de aprendizaje" });
-  await route.click();
+  const title = demo.locator("strong");
+  const forward = demo.getByLabel("Vista siguiente");
+  const previous = demo.getByLabel("Vista anterior");
+  await forward.click();
   const topics = demo.getByRole("list", { name: "Temas del cráneo" });
   await expect(topics).not.toContainText(/Lo recordé|Me costó/);
   const current = topics.locator("h3[aria-current=step]");
@@ -28,6 +32,7 @@ test("la portada permite repasar sin cuenta y mantiene el destino al registrarse
   await expect(topics).toContainText("fosa craneal anterior");
   await expect(topics).toHaveCSS("overflow-y", "hidden");
   await expect(topics.getByRole("button")).toHaveCount(1);
+  await topics.scrollIntoViewIfNeeded();
   await topics.getByRole("heading", { name: /cigomático/ }).click();
   await expect(current).toContainText("Hueso frontal");
   await expect(topics).toHaveJSProperty("scrollTop", 0);
@@ -41,10 +46,23 @@ test("la portada permite repasar sin cuenta y mantiene el destino al registrarse
   await expect(topics).toContainText("seno maxilar");
   await topics.getByRole("button", { name: "Volver al inicio" }).click();
   await expect(current).toContainText("Hueso frontal");
-  await expect(route).toHaveAttribute("aria-selected", "true");
+  await expect(title).toHaveText("Rutas de aprendizaje");
   await expect(topics).toHaveJSProperty("scrollTop", 0);
-  await demo.getByRole("tab", { name: "Flashcards" }).click();
-  await expect(demo.getByRole("tab", { name: "Flashcards" })).toHaveAttribute("aria-selected", "true");
+  await forward.click();
+  await expect(title).toHaveText("Guías");
+  await expect(demo.getByRole("link")).toHaveAttribute("href", "/acceder?next=/guias");
+  await expect(demo.getByRole("heading", { name: "Puntos clave" })).toBeVisible();
+  await forward.click();
+  await expect(title).toHaveText("Banco de preguntas");
+  await demo.getByRole("button", { name: /Hueso frontal/ }).click();
+  await expect(demo.getByRole("status")).toContainText("Inténtalo");
+  await demo.getByRole("button", { name: /C Maxilar/ }).click();
+  await expect(demo.getByRole("status")).toContainText("¡Correcto!");
+  await forward.click();
+  await expect(title).toHaveText("Flashcards");
+  await previous.click();
+  await expect(demo.getByRole("status")).toContainText("¡Correcto!");
+  await forward.click();
   await expect(demo.getByRole("heading", { name: "¿Qué hueso une el borde lateral de la órbita con el arco cigomático?" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Crear cuenta gratis" })).toHaveAttribute("href", "/acceder?modo=registro");
   await expect(page.locator("#planes article h3")).toHaveText(["Gratis", "Básico", "Pro"]);
@@ -88,22 +106,49 @@ test("la portada permite repasar sin cuenta y mantiene el destino al registrarse
 test("la demo se alterna hasta que recibe el foco y respeta el movimiento reducido", async ({ page }) => {
   await page.clock.install();
   await page.goto("/");
-  const cards = page.getByRole("tab", { name: "Flashcards" });
+  const cards = page.getByRole("region", { name: "Prueba Koraz" }).locator("strong");
   const demo = page.getByRole("region", { name: "Prueba Koraz" });
   await expect(demo.getByRole("button", { name: /animación/ })).toHaveCount(0);
-  await expect(cards).toHaveAttribute("aria-selected", "true");
+  await expect(cards).toHaveText("Flashcards");
   await page.clock.fastForward(7100);
-  await expect(cards).toHaveAttribute("aria-selected", "false");
-  await page.getByRole("tab", { name: "Rutas de aprendizaje" }).focus();
+  await expect(cards).toHaveText("Rutas de aprendizaje");
+  await page.getByLabel("Vista siguiente").focus();
   await page.clock.fastForward(7100);
-  await expect(cards).toHaveAttribute("aria-selected", "false");
+  await expect(cards).toHaveText("Rutas de aprendizaje");
   const moving = () => demo.evaluate(el => el.getAnimations({ subtree: true })
     .filter(a => a.playState === "running" && a.effect?.getTiming().iterations === Infinity).length);
   await expect.poll(moving).toBe(3);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.reload();
-  await expect(cards).toHaveAttribute("aria-selected", "true");
+  await expect(cards).toHaveText("Flashcards");
   await page.clock.fastForward(7100);
-  await expect(cards).toHaveAttribute("aria-selected", "true");
+  await expect(cards).toHaveText("Flashcards");
   await expect.poll(moving).toBe(0);
+});
+
+test("deslizar en la demo cambia de vista y permite bajar por la página", async ({ page, isMobile }) => {
+  test.skip(!isMobile);
+  await page.goto("/#plataforma");
+  const demo = page.locator("#plataforma");
+  await demo.getByLabel("Vista siguiente").focus();
+  const client = await page.context().newCDPSession(page);
+  async function swipe(dx: number, dy: number) {
+    const box = (await demo.boundingBox())!;
+    for (let i = 0; i <= 6; i++) {
+      await client.send("Input.dispatchTouchEvent", {
+        type: i ? "touchMove" : "touchStart",
+        touchPoints: [{ x: box.x + box.width / 2 + dx * i / 6, y: box.y + box.height / 2 + dy * i / 6 }],
+      });
+    }
+    await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  }
+  await swipe(-100, 5);
+  await expect(demo.locator("strong")).toHaveText("Rutas de aprendizaje");
+  await swipe(100, 0);
+  await expect(demo.locator("strong")).toHaveText("Flashcards");
+  const y = await page.evaluate(() => scrollY);
+  await swipe(5, -105);
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(y);
+  await expect(demo.locator("strong")).toHaveText("Flashcards");
+  await client.detach();
 });

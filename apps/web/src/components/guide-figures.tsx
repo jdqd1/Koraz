@@ -86,13 +86,15 @@ export function FigureStrip({ photos, initial = 0, open }: {
 }) {
   const track = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(initial);
+  const [direction, setDirection] = useState<1 | -1>();
   const [zoom, setZoom] = useState(1);
   const active = Math.min(index, photos.length - 1);
   const current = photos[active]!;
   const multiple = photos.length > 1;
   const { src, width, height, alt } = current;
   const responsive = open && src.startsWith("/api/guide-images/") && width && width > 800;
-  function go(direction: number) {
+  function go(direction: 1 | -1) {
+    setDirection(direction);
     setIndex((active + direction + photos.length) % photos.length);
     setZoom(1);
     track.current?.scrollTo(0, 0);
@@ -131,7 +133,7 @@ export function FigureStrip({ photos, initial = 0, open }: {
   const ratio = natural?.src === src ? natural.ratio : width && height ? width / height : undefined;
   const image = (
     // eslint-disable-next-line @next/next/no-img-element
-    <img key={src} className="rich-guide-image" src={src} alt={alt || current.title || ""}
+    <img key={`${active}:${src}`} data-direction={natural?.src === src ? direction : undefined} className="rich-guide-image" src={src} alt={alt || current.title || ""}
       onLoad={e => {
         const img = e.currentTarget;
         if (img.naturalHeight) setNatural({ src, ratio: img.naturalWidth / img.naturalHeight });

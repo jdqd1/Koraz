@@ -869,7 +869,10 @@ test("edita anotaciones y abre la figura citada dentro del carrusel", async ({ p
   await page.getByLabel("Vista previa de lector").click();
   const strip = page.locator(".guide-figure");
   await expect(strip).toHaveCount(1);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   await navigate(strip, true);
+  await expect(strip.locator(".figure-track img")).toHaveCSS("animation-name", "figure-slide");
+  await expect(strip.locator(".figure-dots i").first()).toHaveCSS("transition-property", /width/);
   await expect(strip.locator("figcaption")).toContainText("Figura 2");
   await expect(page.locator(".figure-viewer")).toHaveCount(0);
   await navigate(strip, false);
@@ -886,6 +889,9 @@ test("edita anotaciones y abre la figura citada dentro del carrusel", async ({ p
   }
   await expect(viewer.locator(".figure-dots i")).toHaveCount(2);
   await navigate(viewer, !isMobile);
+  await expect(viewer.locator(".figure-track img")).toHaveCSS("animation-name", "figure-slide");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(viewer.locator(".figure-track img")).toHaveCSS("animation-name", "none");
   await expect(viewer.locator("figcaption")).toContainText(isMobile ? "Figura 1: Frontal" : "Figura 2: Frontal");
   await page.keyboard.press("Escape");
   await expect(viewer).toHaveCount(0);

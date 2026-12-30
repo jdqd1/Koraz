@@ -37,6 +37,12 @@
 .figure-dots { display:flex; gap:5px; justify-content:center; align-items:center; height:1.25rem; }
 .figure-dots i { width:6px; height:6px; border-radius:6px; background:currentColor; opacity:.26; }
 .figure-dots i[data-active=true] { width:17px; background:var(--wine); opacity:1; }
+@media (prefers-reduced-motion: no-preference) {
+  .guide-figure .figure-dots i { transition:width .3s, background-color .3s, opacity .3s; }
+  .figure-track img[data-direction] { animation:figure-slide .34s ease-out; }
+  .figure-track img[data-direction="-1"] { --figure-slide:-16px; }
+}
+@keyframes figure-slide { from { opacity:0; translate:var(--figure-slide, 16px) 0; } }
 .figure-picker { position:fixed; inset:auto; margin:0; width:min(20rem,calc(100vw - 1rem)); padding:.35rem; overflow:auto; border:1px solid #8883; border-radius:1rem; background:Canvas; color:CanvasText; box-shadow:0 8px 26px #19203326; font-size:.9rem; }
 .figure-picker button { display:flex; align-items:center; width:100%; gap:.7rem; padding:.5rem; border:none; border-radius:.65rem; color:inherit; background:transparent; cursor:pointer; text-align:left; overflow-wrap:anywhere; }
 .figure-picker button:hover,.figure-picker button[aria-pressed=true] { background:color-mix(in srgb,var(--wine) 10%,transparent); }

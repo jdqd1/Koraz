@@ -3,21 +3,15 @@
 import Link from "next/link";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
-import { Tabs } from "radix-ui";
 import { plans } from "@cediah/contracts";
 import {
-  ArrowClockwise, BookOpen, CardsThree, Check, Exam, List, Path, X,
+  ArrowClockwise, BookOpen, CaretLeft, CaretRight, CardsThree, Check, Exam, List, Path, X,
 } from "@phosphor-icons/react";
 import { CediahLogo } from "./cediah-logo";
+import { useFigureSwipe } from "./guide-figures";
 import styles from "./landing.module.css";
 
 const registerHref = "/acceder?modo=registro";
-const resources = [
-  { name: "Rutas de aprendizaje", detail: "Avanza tema a tema con un plan de estudio.", icon: Path, href: "/aprendizaje" },
-  { name: "Guías de estudio", detail: "Consulta cada tema con ilustraciones y referencias.", icon: BookOpen, href: "/guias" },
-  { name: "Banco de preguntas", detail: "Crea exámenes y revisa tus errores.", icon: Exam, href: "/banco-de-preguntas" },
-  { name: "Flashcards", detail: "Repasa lo aprendido con repetición espaciada.", icon: CardsThree, href: "/flashcards" },
-];
 
 const cards = [
   {
@@ -39,8 +33,18 @@ const cards = [
 const ratings = ["Me costó", "Lo recordé parcialmente", "Lo recordé"] as const;
 const skull = "/anatomy/craneo-anterior.jpeg";
 
+const previews = [
+  { title: "Flashcards", icon: CardsThree, href: "/flashcards", detail: "Repasa lo aprendido con repetición espaciada." },
+  { title: "Rutas de aprendizaje", icon: Path, href: "/aprendizaje", detail: "Avanza tema a tema con un plan de estudio." },
+  { title: "Guías", icon: BookOpen, href: "/guias", detail: "Estudia cada tema con ilustraciones y referencias." },
+  { title: "Banco de preguntas", icon: Exam, href: "/banco-de-preguntas", detail: "Crea exámenes de práctica y revisa tus errores." },
+];
+
 function StudyPreview() {
-  const [view, setView] = useState("cards");
+  const [view, setView] = useState(0);
+  const [backward, setBackward] = useState(false);
+  const [choice, setChoice] = useState<string>();
+  const { title, icon: Icon, href, detail } = previews[view]!;
   const [interacted, setInteracted] = useState(false);
   const [index, setIndex] = useState(0);
   const [revealed, setRevealed] = useState(false);
@@ -55,10 +59,18 @@ function StudyPreview() {
     if (interacted) return;
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
     const timer = window.setInterval(() => {
-      if (!document.hidden && !reduced.matches) setView(current => current === "cards" ? "path" : "cards");
+      if (!document.hidden && !reduced.matches) setView(current => (current + 1) % previews.length);
     }, 7000);
     return () => clearInterval(timer);
   }, [interacted]);
+
+  function navigate(delta: number) {
+    stopSwitching();
+    setBackward(delta < 0);
+    setView(current => (current + delta + previews.length) % previews.length);
+  }
+
+  const swipe = useFigureSwipe(true, navigate);
 
   function nextCard() {
     setIndex((index + 1) % cards.length);
@@ -82,19 +94,21 @@ function StudyPreview() {
   }
 
   return (
-    <section className={styles.deck} aria-label="Prueba Koraz">
+    <section id="plataforma" className={styles.deck} aria-label="Prueba Koraz">
       <div className={styles.orbit} aria-hidden />
-      <Tabs.Root className={styles.card} value={view} onValueChange={setView}
+      <div {...swipe} className={styles.card} data-backward={backward}
         onPointerEnter={stopSwitching} onPointerDown={stopSwitching} onFocus={stopSwitching} onClick={stopSwitching}>
-        <Tabs.List className={styles.tabs} aria-label="Ejemplos de estudio">
-          <Tabs.Trigger value="cards">
-            <CardsThree size={21} weight="duotone" aria-hidden /> Flashcards
-          </Tabs.Trigger>
-          <Tabs.Trigger value="path">
-            <Path size={21} weight="bold" aria-hidden /> Rutas de aprendizaje
-          </Tabs.Trigger>
-        </Tabs.List>
-        <Tabs.Content value="cards" forceMount inert={view !== "cards"} className={styles.study}>
+        <div className={styles.tabs}>
+          <button aria-label="Vista anterior" onClick={() => navigate(-1)}><CaretLeft size={20} weight="bold" /></button>
+          <div aria-live={interacted ? "polite" : "off"} aria-atomic="true">
+            <strong key={title}><Icon size={21} weight="duotone" aria-hidden />{title}</strong>
+            <div className={styles.dots} aria-hidden>
+              {previews.map((item, i) => <span key={item.title} data-active={i === view} />)}
+            </div>
+          </div>
+          <button aria-label="Vista siguiente" onClick={() => navigate(1)}><CaretRight size={20} weight="bold" /></button>
+        </div>
+        <div inert={view !== 0} className={styles.study}>
           <div className={styles.flip} data-revealed={revealed} key={index}>
             <div className={styles.face} inert={revealed}>
               <Image src={skull} alt="Cráneo en vista anterior" width={130} height={157} loading="eager" />
@@ -121,8 +135,8 @@ function StudyPreview() {
               </div>
             </div>
           </div>
-        </Tabs.Content>
-        <Tabs.Content value="path" forceMount inert={view !== "path"} className={styles.path}>
+        </div>
+        <div inert={view !== 1} className={styles.path}>
           <div className={styles.pathTitle}>
             <div className={styles.figure}>
               <Image src={skull} alt="" width={56} height={68} />
@@ -154,8 +168,34 @@ function StudyPreview() {
               );
             })}
           </ol>
-        </Tabs.Content>
-      </Tabs.Root>
+        </div>
+        <article inert={view !== 2} className={styles.guide}>
+          <h2>La órbita ósea</h2>
+          <p>Siete huesos forman esta cavidad que protege el ojo. Sigue su contorno de arriba abajo.</p>
+          <div className={styles.plate}>
+            <Image src={skull} alt="Cráneo en vista anterior" width={86} height={104} />
+            <div><Image src={skull} alt="Detalle de la órbita izquierda" width={250} height={302} /></div>
+          </div>
+          <h3>Puntos clave</h3>
+          <ul>
+            <li>El frontal forma el techo.</li>
+            <li>El cigomático refuerza la pared lateral.</li>
+            <li>El maxilar forma gran parte del piso.</li>
+          </ul>
+        </article>
+        <div inert={view !== 3} className={styles.quiz}>
+          <h2>¿Qué hueso separa la órbita del seno maxilar?</h2>
+          {cards.map(({ topic }, i) => (
+            <button key={topic} aria-pressed={choice === topic} onClick={() => setChoice(topic)}>
+              <span>{String.fromCharCode(65 + i)}</span>{topic}
+            </button>
+          ))}
+          <p role="status">{choice && (choice === "Maxilar"
+            ? "¡Correcto! El piso de la órbita es también el techo del seno maxilar."
+            : "Inténtalo de nuevo. Busca el hueso que forma la mayor parte del piso orbitario.")}</p>
+        </div>
+        <Link className={styles.detail} key={href} href={`/acceder?next=${href}`} aria-label={`Abrir ${title}. ${detail}`}>{detail}</Link>
+      </div>
     </section>
   );
 }
@@ -243,15 +283,6 @@ export function LandingScreen() {
           </div>
           <StudyPreview />
         </div>
-        <section className={styles.resources} id="plataforma" aria-label="Recursos de estudio">
-          {resources.map(({ name, detail, icon: Icon, href }) => (
-            <Link key={href} href={`/acceder?next=${href}`}>
-              <Icon size={28} weight="duotone" aria-hidden />
-              <h2>{name}</h2>
-              <p>{detail}</p>
-            </Link>
-          ))}
-        </section>
       </div>
       <Pricing />
       <footer className={styles.footer} id="instituciones">
