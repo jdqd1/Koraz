@@ -43,7 +43,7 @@ type Feedback = {
 function getHeading(mode: AuthMode) {
   if (mode === "recover") return "Recupera tu acceso";
   if (mode === "sign-up") return "Crea tu cuenta";
-  return "Accede a Koras";
+  return "Accede a Koraz";
 }
 
 function getSubmitLabel(mode: AuthMode) {
@@ -80,7 +80,7 @@ export function AuthForm({
   const isSignUp = mode === "sign-up";
   const showPasswordRequirements =
     isSignUp &&
-    hasAttemptedSubmit &&
+    (hasAttemptedSubmit || password.length > 0) &&
     passwordRequirementChecks.some((requirement) => !requirement.test(password));
   const passwordDescriptionIds = [
     errors.password ? "auth-password-error" : undefined,

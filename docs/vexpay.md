@@ -24,9 +24,11 @@ La lista de correos separados por comas limita las cuentas que pueden facturar y
 
 | Precio en USD | Mensual | Anual |
 |---|---|---|
-| Básico | 4.99 | 47.90 |
-| Pro | 8.99 | 86.30 |
-| Premium | 12.99 | 124.70 |
+| Gratis | 0 | 0 |
+| Básico | 7.99 | 76.70 |
+| Pro | 9.99 | 95.90 |
+
+Gratis corresponde al registro sin factura. Antes de publicar, configura los cuatro identificadores de precio de Básico y Pro con estos importes. La API rechaza los precios que no coincidan. Las suscripciones anteriores mantienen su precio registrado y Premium deja de admitir altas.
 
 El resto de variables está en `apps/api/.env.example`. Se ofrecen únicamente precios configurados. Cada precio debe corresponder a un mes o un año, con cantidad de intervalos igual a uno. Reinicia la API y publica la web de prueba. Usa **Enviar prueba** en VEX Pay y comprueba una respuesta 200. Esta prueba solo confirma el canal.
 

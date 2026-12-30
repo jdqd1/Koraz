@@ -43,7 +43,7 @@ export function QuizImportDropzone({
     setStatus(null);
 
     if (!isQuizImportFile(file)) {
-      setStatus({ kind: "error", message: "Usa un archivo .json con el formato de cuestionario de Koras." });
+      setStatus({ kind: "error", message: "Usa un archivo .json con el formato de cuestionario de Koraz." });
       return;
     }
     if (file.size > MAX_QUIZ_IMPORT_FILE_BYTES) {

@@ -46,7 +46,7 @@ export function KeyPointsImportDropzone({
     setStatus(null);
 
     if (!isKeyPointsImportFile(file)) {
-      setStatus({ kind: "error", message: "Usa un archivo .json con el formato de puntos clave de Koras." });
+      setStatus({ kind: "error", message: "Usa un archivo .json con el formato de puntos clave de Koraz." });
       return;
     }
     if (file.size > MAX_KEY_POINTS_IMPORT_FILE_BYTES) {

@@ -34,7 +34,7 @@ it("reconciles only authenticated, fully paid invoices and isolates test account
     recurring: { interval: "month", intervalCount: 1 } };
   const sub = { id: "sub_1", customer: "cus_1", livemode: false, price, status: "active", latestInvoice: "in_1", cancelAtPeriodEnd: false };
   const invoice = { id: "in_1", subscription: "sub_1", customer: "cus_1", status: "open", currency: "USD",
-    amountDueUsd: "4.99", amountPaidUsd: "0.00", livemode: false, periodStart: new Date(Date.now()-1000).toISOString(),
+    amountDueUsd: "7.99", amountPaidUsd: "0.00", livemode: false, periodStart: new Date(Date.now()-1000).toISOString(),
     periodEnd: new Date(Date.now()+86400000).toISOString(), hostedInvoiceUrl: "https://pay.vexpay.app/pay/fixture" };
   const remote = vi.fn(async (url: string, init: RequestInit) => {
     const path = new URL(url).pathname;
@@ -60,6 +60,11 @@ it("reconciles only authenticated, fully paid invoices and isolates test account
   try {
     expect((await app.inject({url})).statusCode).toBe(401);
     expect((await app.inject({url, headers:{cookie:"two@example.test"}})).statusCode).toBe(503);
+    for (const plan of ["gratis", "premium"]) {
+      expect((await app.inject({ method: "POST", url, headers, payload: { plan, cycle: "mensual" } })).statusCode).toBe(400);
+    }
+    expect((await checkout()).statusCode).toBe(502);
+    price.unitAmountUsd = "7.99";
     price.livemode = true;
     expect((await checkout()).statusCode).toBe(502);
     price.livemode = false;
@@ -71,12 +76,14 @@ it("reconciles only authenticated, fully paid invoices and isolates test account
     expect((await event("partial")).statusCode).toBe(200);
     const paid = async () => (await pg.query("select 1 from vexpay_subscriptions where not live and not canceled and paid_until>now()")).rows.length;
     expect(await paid()).toBe(0);
-    invoice.amountPaidUsd = "4.99";
+    invoice.amountPaidUsd = "7.99";
     expect((await event("paid")).statusCode).toBe(200);
     expect(await paid()).toBe(1);
     const count = remote.mock.calls.length;
     await event("paid");
     expect(remote).toHaveBeenCalledTimes(count);
+    await pg.exec("update vexpay_subscriptions set plan='premium'");
+    expect((await app.inject({url,headers})).json().subscription.plan).toBe("premium");
     expect((await app.inject({url,headers,method:"POST",payload:{cancel:true}})).json().subscription.ending).toBe(true);
     sub.status = "canceled";
     await event("delayed");

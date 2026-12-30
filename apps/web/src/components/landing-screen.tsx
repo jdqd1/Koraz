@@ -1,240 +1,265 @@
 "use client";
 
 import Link from "next/link";
-import { plans as prices } from "@cediah/contracts";
-import { useState, type MouseEvent } from "react";
+import Image from "next/image";
+import { useEffect, useRef, useState } from "react";
+import { Tabs } from "radix-ui";
+import { plans } from "@cediah/contracts";
 import {
-  ArrowRight,
-  Check,
-  Crown,
-  InstagramLogo,
-  Lightning,
-  List,
-  Sparkle,
-  X,
+  ArrowClockwise, BookOpen, CardsThree, Check, Exam, List, Path, X,
 } from "@phosphor-icons/react";
-import { BrandPlatformPreview } from "./brand-platform-preview";
 import { CediahLogo } from "./cediah-logo";
-import { LandingOrbits } from "./landing-orbits";
-import styles from "./landing-orbit.module.css";
+import styles from "./landing.module.css";
 
-const planFeatures = [
-  "Todas las guías publicadas",
-  "Flashcards de las guías",
-  "Cuestionarios",
-  "Seguimiento de progreso",
-] as const;
-
-const plans = [
-  {
-    ...prices[0],
-    icon: Sparkle,
-    includedFeatures: 4,
-    popular: false,
-  },
-  {
-    ...prices[1],
-    icon: Lightning,
-    includedFeatures: 4,
-    popular: true,
-  },
-  {
-    ...prices[2],
-    icon: Crown,
-    includedFeatures: planFeatures.length,
-    popular: false,
-  },
-] as const;
-
-const footerGroups = [
-  { title: "Empresa", links: ["Sobre nosotros", "Términos", "Privacidad", "Contacto"] },
-  { title: "¿Necesitas ayuda?", links: ["Soporte", "Centro de ayuda", "Preguntas frecuentes"] },
-] as const;
-
-const accessHref = "/acceder";
 const registerHref = "/acceder?modo=registro";
+const resources = [
+  { name: "Rutas de aprendizaje", detail: "Avanza tema a tema con un plan de estudio.", icon: Path, href: "/aprendizaje" },
+  { name: "Guías de estudio", detail: "Consulta cada tema con ilustraciones y referencias.", icon: BookOpen, href: "/guias" },
+  { name: "Banco de preguntas", detail: "Crea exámenes y revisa tus errores.", icon: Exam, href: "/banco-de-preguntas" },
+  { name: "Flashcards", detail: "Repasa lo aprendido con repetición espaciada.", icon: CardsThree, href: "/flashcards" },
+];
 
-export function LandingScreen() {
-  const [billingCycle, setBillingCycle] = useState<"monthly" | "yearly">("yearly");
+const cards = [
+  {
+    topic: "Hueso frontal", question: "¿Qué hueso forma la mayor parte del techo de la órbita?", answer: "El hueso frontal",
+    lesson: "La porción orbitaria del frontal forma el techo de la órbita y, por encima, el piso de la fosa craneal anterior.",
+    x: "67%", y: "34%",
+  },
+  {
+    topic: "Hueso cigomático", question: "¿Qué hueso une el borde lateral de la órbita con el arco cigomático?", answer: "El hueso cigomático",
+    lesson: "Sigue el borde lateral de la órbita hacia abajo. El cigomático forma parte de la pared lateral y del piso orbitario.",
+    x: "78%", y: "52%",
+  },
+  {
+    topic: "Maxilar", question: "¿Qué hueso forma la mayor parte del piso de la órbita?", answer: "El maxilar",
+    lesson: "La cara orbitaria del maxilar forma gran parte del piso de la órbita. Justo debajo se encuentra el seno maxilar.",
+    x: "63%", y: "55%",
+  },
+];
+const ratings = ["Me costó", "Lo recordé parcialmente", "Lo recordé"] as const;
+const skull = "/anatomy/craneo-anterior.jpeg";
 
-  const scrollToPlans = (event: MouseEvent<HTMLAnchorElement>) => {
-    event.preventDefault();
-    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    document.getElementById("planes")?.scrollIntoView({
-      behavior: reduceMotion ? "auto" : "smooth",
-      block: "start",
+function StudyPreview() {
+  const [view, setView] = useState("cards");
+  const [interacted, setInteracted] = useState(false);
+  const [index, setIndex] = useState(0);
+  const [revealed, setRevealed] = useState(false);
+  const [step, setStep] = useState(0);
+  const route = useRef<HTMLOListElement>(null);
+  const revealButton = useRef<HTMLButtonElement>(null);
+  const answer = useRef<HTMLHeadingElement>(null);
+  const card = cards[index]!;
+  const topic = cards[step]!;
+
+  useEffect(() => {
+    if (interacted) return;
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+    const timer = window.setInterval(() => {
+      if (!document.hidden && !reduced.matches) setView(current => current === "cards" ? "path" : "cards");
+    }, 7000);
+    return () => clearInterval(timer);
+  }, [interacted]);
+
+  function nextCard() {
+    setIndex((index + 1) % cards.length);
+    setRevealed(false);
+    requestAnimationFrame(() => revealButton.current?.focus({ preventScroll: true }));
+  }
+
+  function openStep(position: number) {
+    setStep(position);
+    requestAnimationFrame(() => {
+      const list = route.current;
+      const point = list?.children[position];
+      if (!list || !(point instanceof HTMLElement)) return;
+      point.querySelector("h3")?.focus({ preventScroll: true });
+      list.scrollTo({ top: point.offsetTop });
     });
-  };
+  }
+
+  function stopSwitching() {
+    setInteracted(true);
+  }
 
   return (
-    <main className={`marketing-page marketing-page-orbit ${styles.page}`}>
-      <section className="marketing-hero" aria-labelledby="marketing-title">
-        <header className="marketing-header">
-          <Link className="marketing-brand" href="/" aria-label="Koras, inicio">
-            <CediahLogo variant="dark" priority sizes="36px" />
-          </Link>
-
-          <nav className="marketing-navigation" id="marketing-navigation" aria-label="Navegación principal">
-            <details className={styles.mobileMenu}>
-              <summary aria-label="Abrir navegación"><List size={21} aria-hidden="true" /></summary>
-              <div>
-                <Link href="/aprendizaje">Rutas</Link>
-                <Link href="/asignaturas">Materias</Link>
-                <a href="#plataforma" onClick={(event) => event.currentTarget.closest("details")?.removeAttribute("open")}>Recursos</a>
-                <a href="#planes" onClick={(event) => { scrollToPlans(event); event.currentTarget.closest("details")?.removeAttribute("open"); }}>Planes</a>
+    <section className={styles.deck} aria-label="Prueba Koraz">
+      <div className={styles.orbit} aria-hidden />
+      <Tabs.Root className={styles.card} value={view} onValueChange={setView}
+        onPointerEnter={stopSwitching} onPointerDown={stopSwitching} onFocus={stopSwitching} onClick={stopSwitching}>
+        <Tabs.List className={styles.tabs} aria-label="Ejemplos de estudio">
+          <Tabs.Trigger value="cards">
+            <CardsThree size={21} weight="duotone" aria-hidden /> Flashcards
+          </Tabs.Trigger>
+          <Tabs.Trigger value="path">
+            <Path size={21} weight="bold" aria-hidden /> Rutas de aprendizaje
+          </Tabs.Trigger>
+        </Tabs.List>
+        <Tabs.Content value="cards" forceMount inert={view !== "cards"} className={styles.study}>
+          <div className={styles.flip} data-revealed={revealed} key={index}>
+            <div className={styles.face} inert={revealed}>
+              <Image src={skull} alt="Cráneo en vista anterior" width={130} height={157} loading="eager" />
+              <h2 aria-live={interacted ? "polite" : "off"}>{card.question}</h2>
+              <button ref={revealButton} onClick={() => {
+                setRevealed(true);
+                requestAnimationFrame(() => answer.current?.focus({ preventScroll: true }));
+              }}>Ver respuesta</button>
+            </div>
+            <div className={styles.back} inert={!revealed}>
+              <div className={styles.figure}>
+                <Image src={skull} alt="" width={112} height={135} />
+                <span style={{ left: card.x, top: card.y }} />
               </div>
-            </details>
-            <div className="marketing-nav-links">
-              <a href="#marketing-title" aria-current="page">Inicio</a>
-              <Link href="/aprendizaje">Rutas</Link>
-              <Link href="/asignaturas">Materias</Link>
-              <a href="#plataforma">Recursos</a>
-              <a className="marketing-plans-link" href="#planes" onClick={scrollToPlans}>Planes</a>
+              <h2 tabIndex={-1} ref={answer}>{card.answer}</h2>
+              <button className={styles.review} onClick={() => {
+                setRevealed(false);
+                requestAnimationFrame(() => revealButton.current?.focus({ preventScroll: true }));
+              }}>
+                <ArrowClockwise size={18} weight="bold" aria-hidden /> Ver pregunta
+              </button>
+              <div className={styles.ratings} role="group" aria-label="¿Cómo te fue?">
+                {ratings.map(grade => <button key={grade} onClick={nextCard}>{grade}</button>)}
+              </div>
             </div>
-            <div className="marketing-nav-actions">
-              <Link className="marketing-login" href={accessHref}>Iniciar sesión</Link>
+          </div>
+        </Tabs.Content>
+        <Tabs.Content value="path" forceMount inert={view !== "path"} className={styles.path}>
+          <div className={styles.pathTitle}>
+            <div className={styles.figure}>
+              <Image src={skull} alt="" width={56} height={68} />
+              <span style={{ left: topic.x, top: topic.y }} />
             </div>
+            <div className={styles.summary}>
+              <h2>Huesos de la órbita</h2>
+              <progress value={step + 1} max={cards.length} aria-label="Posición en la ruta" />
+            </div>
+          </div>
+          <ol ref={route} aria-label="Temas del cráneo">
+            {cards.map(({ topic, lesson }, position) => {
+              const active = step === position;
+              return (
+                <li key={topic}>
+                  <h3 className={styles.point} aria-current={active ? "step" : undefined} tabIndex={active ? -1 : undefined}>
+                    <span>{position + 1}</span>
+                    {topic}
+                  </h3>
+                  {active && (
+                    <div className={styles.lesson}>
+                      <p>{lesson}</p>
+                      <button onClick={() => openStep((step + 1) % cards.length)}>
+                        {step === cards.length - 1 ? "Volver al inicio" : "Siguiente paso"}
+                      </button>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+        </Tabs.Content>
+      </Tabs.Root>
+    </section>
+  );
+}
+function Pricing() {
+  const [cycle, setCycle] = useState<"mensual" | "anual">("mensual");
+  const annual = cycle === "anual";
+
+  return (
+    <section className={styles.pricing} id="planes" aria-labelledby="plans-title">
+      <h2 id="plans-title">Planes de estudio</h2>
+      <div className={styles.toggle} role="group" aria-label="Frecuencia de facturación">
+        <button aria-pressed={!annual} onClick={() => setCycle("mensual")}>Mensual</button>
+        <button aria-pressed={annual} onClick={() => setCycle("anual")}>Anual <span>−20%</span></button>
+      </div>
+      <div className={styles.plans} aria-live="polite">
+        <article>
+          <h3>Gratis</h3>
+          <p><strong>$0</strong> USD / mes</p>
+          <p>Acceso al material gratuito<br />Sin datos de pago</p>
+          <Link href={registerHref}>Crear cuenta gratis</Link>
+        </article>
+        {plans.map(({ slug, name, monthlyPrice, annualPrice }) => {
+          const perMonth = annualPrice / 12;
+          const next = `/dashboard/suscripcion?plan=${slug}&cycle=${cycle}`;
+          return (
+            <article key={slug} className={slug === "pro" ? styles.featured : undefined}>
+              <h3>{name}</h3>
+              <p><strong>${(annual ? perMonth : monthlyPrice).toFixed(2)}</strong> USD / mes</p>
+              {annual ? (
+                <p>Pago anual de ${annualPrice.toFixed(2)}<br />Ahorras ${(monthlyPrice * 12 - annualPrice).toFixed(2)} al año</p>
+              ) : (
+                <p>Pago mensual<br />Con el plan anual, ${perMonth.toFixed(2)} al mes</p>
+              )}
+              <Link href={`${registerHref}&next=${encodeURIComponent(next)}`}>Elegir {name}</Link>
+            </article>
+          );
+        })}
+      </div>
+      <h3>Básico y Pro incluyen</h3>
+      <ul>
+        {["Todas las guías publicadas", "Flashcards de las guías", "Cuestionarios", "Seguimiento de progreso"].map(feature => (
+          <li key={feature}><Check size={17} weight="bold" aria-hidden />{feature}</li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+export function LandingScreen() {
+  const [menuOpen, setMenuOpen] = useState(false);
+  return (
+    <main className={styles.page} id="inicio">
+      <div className={styles.cover}>
+        <header className={styles.header} onKeyDown={event => {
+          if (event.key === "Escape" && menuOpen) {
+            setMenuOpen(false);
+            event.currentTarget.querySelector("button")?.focus();
+          }
+        }} onBlur={event => {
+          if (!event.currentTarget.contains(event.relatedTarget)) setMenuOpen(false);
+        }}>
+          <Link href="/" aria-label="Koraz, inicio"><CediahLogo priority sizes="40px" /></Link>
+          <button aria-label={menuOpen ? "Cerrar navegación" : "Abrir navegación"} aria-expanded={menuOpen}
+            aria-controls="marketing-navigation" onClick={() => setMenuOpen(!menuOpen)}>
+            {menuOpen ? <X size={24} /> : <List size={24} />}
+          </button>
+          <nav id="marketing-navigation" aria-label="Navegación principal" data-open={menuOpen}
+            onClick={() => setMenuOpen(false)}>
+            <a href="#inicio" aria-current="page">Inicio</a>
+            <Link href="/acceder?next=/aprendizaje">Rutas</Link>
+            <Link href="/acceder?next=/asignaturas">Materias</Link>
+            <a href="#plataforma">Recursos</a>
+            <a href="#planes">Planes</a>
           </nav>
+          <Link className={styles.login} href="/acceder">Iniciar sesión</Link>
         </header>
-
-        <div className={styles.heroStage}>
-          <LandingOrbits />
-          <div className="marketing-hero-inner">
-            <div className="marketing-hero-copy">
-              <h1 id="marketing-title">
-                <span>Aprende medicina</span>
-                <span>con <em>claridad.</em></span>
-              </h1>
-              <p>Una plataforma para estudiar, comprender<br className={styles.desktopBreak} /> y avanzar en tu camino en medicina.</p>
-              <div className="marketing-hero-actions">
-                <Link className="marketing-primary-button" href={registerHref}>
-                  Comenzar gratis <ArrowRight aria-hidden="true" size={20} weight="bold" />
-                </Link>
-              </div>
+        <div className={styles.hero}>
+          <div className={styles.copy}>
+            <h1 id="marketing-title">Aprende medicina <span>con claridad.</span></h1>
+            <p>Organiza tu estudio con rutas guiadas, practica con preguntas y repasa con flashcards.</p>
+            <div className={styles.actions}>
+              <Link href={registerHref}>Comenzar gratis</Link>
+              <a href="#planes">Ver planes</a>
             </div>
           </div>
+          <StudyPreview />
         </div>
-      </section>
-
-      <section className="marketing-platform" id="plataforma" aria-labelledby="platform-title">
-        <div className="marketing-platform-inner">
-          <div className="marketing-platform-copy">
-            <span className={styles.eyebrow}>TU ESPACIO DE ESTUDIO</span>
-            <h2 id="platform-title">Estudia desde cualquier lugar y dispositivo</h2>
-            <p>Tus guías, cuestionarios y rutas te acompañan estés donde estés.</p>
-            <Link className={styles.textLink} href={registerHref}>Descubre tu próxima ruta <ArrowRight size={18} aria-hidden="true" /></Link>
-          </div>
-          <div className="marketing-devices">
-            <BrandPlatformPreview />
-          </div>
-        </div>
-      </section>
-
-      <section className="marketing-pricing" id="planes" aria-labelledby="plans-title">
-        <div className="marketing-pricing-heading">
-          <span className={styles.eyebrow}>APRENDE A TU RITMO</span>
-          <h2 id="plans-title">Un plan para cada etapa de tu camino</h2>
-          <p>Compara beneficios y regístrate</p>
-          <div className="marketing-billing-switch" role="group" aria-label="Frecuencia de facturación">
-            <button
-              className={billingCycle === "monthly" ? "is-active" : ""}
-              type="button"
-              aria-pressed={billingCycle === "monthly"}
-              onClick={() => setBillingCycle("monthly")}
-            >
-              Mensual
-            </button>
-            <button
-              className={billingCycle === "yearly" ? "is-active" : ""}
-              type="button"
-              aria-pressed={billingCycle === "yearly"}
-              onClick={() => setBillingCycle("yearly")}
-            >
-              Anual <span>-20%</span>
-            </button>
-          </div>
-        </div>
-        <div className="marketing-plan-grid">
-          {plans.map((plan, planIndex) => {
-            const PlanIcon = plan.icon;
-            const annualMonthlyPrice = plan.annualPrice / 12;
-            const annualSavings = plan.monthlyPrice * 12 - plan.annualPrice;
-            const displayedPrice = billingCycle === "yearly" ? annualMonthlyPrice : plan.monthlyPrice;
-
-            return (
-              <article
-                className={`marketing-plan-card marketing-plan-tier-${planIndex + 1} ${plan.popular ? "is-popular" : ""}`}
-                key={plan.name}
-              >
-                {plan.popular ? (
-                  <span className="marketing-popular-badge"><Lightning aria-hidden="true" size={11} weight="fill" /> MÁS ELEGIDO</span>
-                ) : null}
-                <div className="marketing-plan-heading">
-                  <span className="marketing-plan-icon"><PlanIcon aria-hidden="true" size={21} weight="fill" /></span>
-                  <h3>{plan.name}</h3>
-                </div>
-                <div className="marketing-price" aria-live="polite">
-                  <strong>${displayedPrice.toFixed(2)}</strong><span>/mes</span>
-                  {billingCycle === "monthly" ? (
-                    <small className="marketing-annual-comparison">
-                      Con anual <b>${annualMonthlyPrice.toFixed(2)}/mes</b>
-                    </small>
-                  ) : null}
-                </div>
-                {billingCycle === "yearly" ? (
-                  <div className="marketing-billing-detail">
-                    <span>Pago único de <strong>${plan.annualPrice.toFixed(2)}</strong> al año</span>
-                    <b><Sparkle aria-hidden="true" size={12} weight="fill" /> Ahorras ${annualSavings.toFixed(2)}</b>
-                  </div>
-                ) : null}
-                <ul>
-                  {planFeatures.map((feature, featureIndex) => {
-                    const included = featureIndex < plan.includedFeatures;
-
-                    return (
-                      <li
-                        className={included ? "is-included" : "is-excluded"}
-                        key={feature}
-                        aria-label={`${feature}: ${included ? "incluido" : "no incluido"}`}
-                      >
-                        {included ? (
-                          <Check aria-hidden="true" size={12} weight="bold" />
-                        ) : (
-                          <X aria-hidden="true" size={12} weight="bold" />
-                        )}
-                        {feature}
-                      </li>
-                    );
-                  })}
-                </ul>
-                <Link href={`${registerHref}&next=${encodeURIComponent(`/dashboard/suscripcion?plan=${plan.slug}&cycle=${billingCycle === "yearly" ? "anual" : "mensual"}`)}`}>
-                  Elegir {plan.name} <ArrowRight aria-hidden="true" size={13} weight="bold" />
-                </Link>
-              </article>
-            );
-          })}
-        </div>
-      </section>
-
-      <footer className="marketing-footer" id="instituciones">
-        <div className="marketing-footer-inner">
-          <div className="marketing-footer-brand">
-            <Link className="marketing-brand" href="/" aria-label="Koras, inicio"><CediahLogo variant="dark" sizes="36px" /></Link>
-            <p>Aprendizaje que conecta,<br />conocimiento que se queda.</p>
-            <div className="marketing-socials" aria-label="Redes sociales" role="group">
-              <a href="#instagram" aria-label="Instagram"><InstagramLogo size={16} /></a>
-            </div>
-          </div>
-          <div className="marketing-footer-groups">
-            {footerGroups.map((group) => (
-              <div className="marketing-footer-group" key={group.title}>
-                <strong>{group.title}</strong>
-                {group.links.map((label) => <a href="#plataforma" key={label}>{label}</a>)}
-              </div>
-            ))}
-          </div>
-          <p className="marketing-copyright">© 2026 Koras. Todos los derechos reservados.</p>
-        </div>
+        <section className={styles.resources} id="plataforma" aria-label="Recursos de estudio">
+          {resources.map(({ name, detail, icon: Icon, href }) => (
+            <Link key={href} href={`/acceder?next=${href}`}>
+              <Icon size={28} weight="duotone" aria-hidden />
+              <h2>{name}</h2>
+              <p>{detail}</p>
+            </Link>
+          ))}
+        </section>
+      </div>
+      <Pricing />
+      <footer className={styles.footer} id="instituciones">
+        <Link href="#inicio" aria-label="Koraz, inicio"><CediahLogo sizes="40px" /></Link>
+        <a href="#plataforma">Recursos</a>
+        <a href="#planes">Planes</a>
+        <Link href="/acceder">Iniciar sesión</Link>
+        <small>© 2026 Koraz</small>
       </footer>
     </main>
   );

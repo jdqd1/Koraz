@@ -1,0 +1,93 @@
+.page {
+  --ink: #0d1e43;
+  --muted: #506181;
+  --blue: #1957df;
+  --line: #d9e3f4;
+  display: grid;
+  grid-template-columns: minmax(0, 460px);
+  place-content: center;
+  justify-items: center;
+  gap: 28px;
+  min-height: 100svh;
+  padding: 44px 20px 72px;
+  overflow: clip;
+  color: var(--ink);
+  background: radial-gradient(ellipse at 50% 58%, #dce8ff, transparent 66%), linear-gradient(#fff, #f3f7ff);
+  isolation: isolate;
+}
+.brand { display: flex; align-items: center; min-height: 44px; }
+.brand :global(.koraz-logo-copy strong) { letter-spacing: .12em; color: var(--ink); }
+.panel {
+  position: relative;
+  width: 100%;
+  padding: 36px 40px 26px;
+  background: white;
+  border-radius: 26px;
+  border: 1px solid #e2ebfa;
+  box-shadow: 0 22px 64px -18px #214a9c26, 0 2px 6px #0d327307;
+}
+.panel::before, .panel::after {
+  position: absolute;
+  content: "";
+  inset: -20% -85%;
+  z-index: -1;
+  pointer-events: none;
+}
+.panel::before {
+  background: radial-gradient(#bad0fb 1px, transparent 1.5px) center / 22px 22px;
+  mask-image: radial-gradient(ellipse, black 12%, transparent 70%);
+}
+.panel::after {
+  inset: 8% -43%;
+  border: 1px dashed #b9cefa;
+  border-radius: 50%;
+  transform: rotate(-24deg);
+}
+.panel form {
+  width: 100%;
+  padding: 0;
+  border: none;
+  box-shadow: none;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.panel form h1 { color: var(--ink); text-align: center; letter-spacing: -.04em; font-size: clamp(1.6rem, 5vw, 1.95rem); margin-bottom: 12px; }
+.panel form label { font-size: .91rem; font-weight: 600; }
+.panel form > input, .panel :global(.auth-input-shell) {
+  border: 1px solid #c7d4ea;
+  min-height: 52px;
+  background: #fbfcff;
+  border-radius: 12px;
+}
+.panel form input { font-size: 1rem; color: var(--ink); min-width: 0; }
+.panel form input:not([type="checkbox"]) { padding-inline: 14px; }
+.panel form :global(.auth-input-shell) input { background: transparent; }
+.panel form > input:focus, .panel :global(.auth-input-shell):focus-within { border-color: var(--blue); box-shadow: 0 0 0 3px #1957df1c; }
+.panel form > input[aria-invalid="true"], .panel :global(.auth-input-shell.is-invalid) { border-color: #bd2439; }
+.panel :global(.auth-input-shell) button { width: 44px; height: 44px; margin-right: -6px; border-radius: 10px; }
+.panel form :global(.auth-remember) { min-height: 36px; margin: 2px 0; font-weight: 500; color: var(--muted); font-size: .87rem; }
+.panel form input[type="checkbox"] { accent-color: var(--blue); width: 18px; height: 18px; }
+.panel form button[type="submit"] {
+  min-height: 52px;
+  background: var(--blue);
+  color: white;
+  border-radius: 13px;
+  font-size: 1rem;
+  box-shadow: 0 6px 14px #1957df24;
+}
+.panel form button[type="submit"]:hover:not(:disabled) { background: #1046bc; }
+.panel form p { margin: 0; font-size: .86rem; }
+.panel form :global(.auth-message) { padding: 12px; border: 0; border-radius: 10px; }
+.panel form :global(.auth-message.is-error) { color: #9b2337 !important; background: #fff0f2; }
+.panel form :global(.auth-message.is-success) { color: #06644c !important; background: #e2f9ee; }
+.panel a { color: var(--blue); font-weight: 700; font-size: .89rem; }
+.panel form a { display: grid; place-items: center; min-height: 40px; }
+.panel a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.page :is(button, a, input[type="checkbox"]):focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
+.switch { margin-top: 20px; padding-top: 22px; border-top: 1px solid var(--line); text-align: center; font-size: .9rem; line-height: 1.65; color: var(--muted); }
+@media (max-width: 520px) {
+  .page { align-content: start; padding: clamp(24px, 6svh, 54px) 14px; gap: 22px; }
+  .panel { padding: 26px clamp(16px, 6vw, 28px) 22px; border-radius: 21px; }
+  .panel :global(.password-requirements) { grid-template-columns: 1fr; }
+  .switch { text-wrap: balance; }
+}

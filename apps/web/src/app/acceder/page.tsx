@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { AuthForm } from "@/components/auth-form";
-import { BrandPlatformPreview } from "@/components/brand-platform-preview";
+import styles from "./access.module.css";
 import { CediahLogo } from "@/components/cediah-logo";
 import { getSafeNextPath } from "@/lib/auth/validation";
 
@@ -35,52 +35,23 @@ export default async function AccessPage({ searchParams }: AccessPageProps) {
   const toggleHref = `/acceder${toggleParameters.size ? `?${toggleParameters}` : ""}`;
 
   return (
-    <main className={`auth-page auth-page-paper auth-page-${mode}`}>
-      <header className="auth-header">
-        <Link className="brand" href="/" aria-label="Koras, inicio">
-          <CediahLogo variant="dark" priority />
-        </Link>
-        <div className="auth-header-actions">
-          <span>
-            {mode === "sign-up" ? "¿Ya tienes una cuenta?" : "¿Aún no tienes una cuenta?"}
-          </span>
-          <Link className="auth-mode-link" href={toggleHref}>
-            {mode === "sign-up" ? "Inicia sesión" : "Regístrate"}
-          </Link>
-        </div>
-      </header>
-      <div className="auth-content">
-        <aside className="auth-showcase" aria-label="Recursos de aprendizaje de Koras">
-          <div className="auth-showcase-copy">
-            <h2>
-              Estudia a tu manera.
-              <span>Llega más lejos.</span>
-            </h2>
-            <p>
-              Combina tus apuntes de siempre con herramientas digitales que te ayudan a avanzar.
-            </p>
-          </div>
-
-          <div className="auth-showcase-art" aria-hidden="true">
-            <BrandPlatformPreview className="brand-platform-preview-auth" />
-          </div>
-        </aside>
-
-        <section className="auth-form-panel" aria-label={mode === "sign-up" ? "Registro" : "Inicio de sesión"}>
-          <AuthForm
-            initialMessage={
-              error
-                ? callbackErrorMessages[error]
-                : mensaje
-                  ? authMessages[mensaje]
-                  : undefined
-            }
-            initialMessageTone={mensaje && !error ? "success" : "error"}
-            mode={mode}
-            nextPath={nextPath}
-          />
-        </section>
-      </div>
+    <main className={styles.page}>
+      <Link className={styles.brand} href="/" aria-label="Koraz, inicio">
+        <CediahLogo priority sizes="42px" />
+      </Link>
+      <section className={styles.panel} aria-label={mode === "sign-up" ? "Registro" : "Inicio de sesión"}>
+        <AuthForm
+          key={mode}
+          initialMessage={error ? callbackErrorMessages[error] : mensaje ? authMessages[mensaje] : undefined}
+          initialMessageTone={mensaje && !error ? "success" : "error"}
+          mode={mode}
+          nextPath={nextPath}
+        />
+        <p className={styles.switch}>
+          {mode === "sign-up" ? "¿Ya tienes una cuenta?" : "¿Aún no tienes una cuenta?"}{" "}
+          <Link href={toggleHref}>{mode === "sign-up" ? "Inicia sesión" : "Regístrate"}</Link>
+        </p>
+      </section>
     </main>
   );
 }

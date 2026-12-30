@@ -31,15 +31,16 @@ export default async function SubscriptionPage({ searchParams }: {
   const query = await searchParams;
   const data = await billing();
   const sub = data?.subscription;
-  const plan = plans.find(p => p.slug === sub?.plan);
+  const planName = sub?.plan === "premium" ? "Premium" : plans.find(p => p.slug === sub?.plan)?.name;
   const selected = sub ?? query;
   return <main className={styles.panel}>
     <h1>Mi suscripción</h1>
     {data?.test && <strong>Modo de prueba · Sin cobros reales</strong>}
     {query.error && <p role="alert">No pudimos confirmar el cambio. Verifica el estado antes de reintentar.</p>}
     {!data ? <p>Las suscripciones no están disponibles en este momento. Puedes seguir usando el material gratuito.</p>
-    : sub && plan && sub.status !== "creating" && sub.status !== "canceled" ? <>
-      <h2>{plan.name} · {sub.cycle}</h2>
+    : sub?.plan === "premium" && sub.status === "creating" ? <p>Tu solicitud de Premium sigue pendiente. Contacta con soporte para revisarla.</p>
+    : sub && sub.status !== "creating" && sub.status !== "canceled" ? <>
+      <h2>{planName} · {sub.cycle}</h2>
       <p role="status">{sub.status === "paid" && sub.paidUntil
         ? "Activa hasta el " + new Date(sub.paidUntil).toLocaleDateString("es-VE", { dateStyle: "long", timeZone: "America/Caracas" })
         : sub.status === "pending" ? "Pago pendiente" : "Suscripción vencida"}</p>
@@ -51,7 +52,7 @@ export default async function SubscriptionPage({ searchParams }: {
           <form action={change}><button name="cancel" value="yes">Confirmar cancelación al final del período</button></form>
         </details>}
     </> : <>
-      <p>{sub?.status === "creating" ? "Reanuda la creación de tu factura." : "Todos los planes dan acceso a las guías, cuestionarios y flashcards de pago."}</p>
+      <p>{sub?.status === "creating" ? "Reanuda la creación de tu factura." : "Tu plan Gratis incluye el material gratuito. Básico y Pro dan acceso a las guías, cuestionarios y flashcards de pago."}</p>
       {data.available.length ? <form action={change}>
         <fieldset>
           <legend>Plan y facturación</legend>
@@ -62,7 +63,7 @@ export default async function SubscriptionPage({ searchParams }: {
               <input required type="radio" name="offer" value={id}
                 defaultChecked={selected.plan === p.slug && selected.cycle === cycle} />
               {p.name} {cycle}
-              <b>USD {(cycle === "anual" ? p.annualPrice : p.monthlyPrice).toFixed(2)}</b>
+              {sub?.status !== "creating" && <b>USD {(cycle === "anual" ? p.annualPrice : p.monthlyPrice).toFixed(2)}</b>}
             </label>;
           }))}
         </fieldset>

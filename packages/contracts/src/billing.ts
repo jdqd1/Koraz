@@ -1,13 +1,12 @@
 import { z } from "zod";
 
 export const plans = [
-  { name: "Básico", slug: "basico", monthlyPrice: 4.99, annualPrice: 47.9 },
-  { name: "Pro", slug: "pro", monthlyPrice: 8.99, annualPrice: 86.3 },
-  { name: "Premium", slug: "premium", monthlyPrice: 12.99, annualPrice: 124.7 },
+  { name: "Básico", slug: "basico", monthlyPrice: 7.99, annualPrice: 76.70 },
+  { name: "Pro", slug: "pro", monthlyPrice: 9.99, annualPrice: 95.90 },
 ] as const;
 
 export const CheckoutSchema = z.object({
-  plan: z.enum(["basico", "pro", "premium"]),
+  plan: z.enum(["basico", "pro"]),
   cycle: z.enum(["mensual", "anual"]),
 }).strict();
 
@@ -15,6 +14,8 @@ export const BillingSchema = z.object({
   test: z.boolean(),
   available: z.array(z.string()),
   subscription: CheckoutSchema.extend({
+    // Existing Premium subscriptions remain readable and cancellable.
+    plan: CheckoutSchema.shape.plan.or(z.literal("premium")),
     status: z.enum(["creating", "pending", "paid", "expired", "canceled"]),
     paidUntil: z.string().nullable(),
     invoice: z.string().nullable(),

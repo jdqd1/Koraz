@@ -1,5 +1,17 @@
 # Inicio y navegación de Koraz
 
+## Portada pública · 29 de diciembre de 2026
+
+En la [portada](src/components/landing-screen.tsx), «Comenzar gratis» lleva al registro. Los recursos conducen al acceso con el destino solicitado. Los planes comparten beneficios y mantienen el precio y la frecuencia seleccionados. Se aplica la jerarquía de [acciones de Carbon](https://carbondesignsystem.com/components/button/usage/) (Overview, b341fcf) y la escala [expresiva](https://carbondesignsystem.com/elements/typography/overview/) (Productive and expressive type sets, 2a8ebd3) con Plus Jakarta Sans y los colores de Koraz.
+
+La [demostración](src/components/landing.module.css) usa [pestañas de Carbon](https://carbondesignsystem.com/components/tabs/usage/) (Overview, 6426d6e) para separar Flashcards y Rutas de aprendizaje. Alternan cada siete segundos hasta recibir el puntero, un toque o el foco. La órbita y las tarjetas de fondo siguen en movimiento. Con movimiento reducido se elige la vista manualmente y se desactivan las animaciones.
+
+La [lámina anterior del cráneo](public/anatomy/craneo-anterior.jpeg) es una copia estática de la fuente Sobotta del temario de Koraz. Las preguntas se contrastaron con [OpenStax, Anatomy and Physiology 2e, 7.2](https://openstax.org/books/anatomy-and-physiology-2e/pages/7-2-the-skull). Al valorar el recuerdo, la siguiente tarjeta pasa al frente. «Ver pregunta» recupera el anverso sin calificar. La ruta empieza en el hueso frontal y conserva su posición independientemente de la tarjeta. Cada punto abre una explicación y señala el hueso en la imagen. Solo «Siguiente paso» permite avanzar por los huesos de la órbita y lleva el foco al nuevo punto. El último permite volver al inicio. El progreso es local a la demostración.
+
+En [registro y acceso](src/app/acceder/page.tsx) se mantienen juntos los campos con sus etiquetas, la recuperación de contraseña y el cambio de modo. Se adaptó [Carbon, Login, Anatomy](https://carbondesignsystem.com/patterns/login-pattern/) (98ae4e9) al formulario único de Koraz. El destino elegido se conserva al cambiar de modo.
+
+En la [prueba de la portada](tests/e2e/landing.spec.ts) comprobar las pestañas, el movimiento continuo del fondo, el foco y desplazamiento de la ruta, el menú móvil, el registro gratuito y las cuatro combinaciones de suscripción. Revisar el [reflujo](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html) a partir de 320 px y el cambio a dos columnas en 801 px.
+
 ## Estudio
 
 En [Inicio](src/components/dashboard-screen.tsx), el estudiante puede retomar la última guía en un clic. Si no hay lectura, el mismo espacio permite explorar las guías. La materia se muestra junto a la acción y cada fila de la lista conserva título y materia.

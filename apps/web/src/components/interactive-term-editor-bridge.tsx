@@ -301,7 +301,7 @@ function RelatedGuidePicker({
               className={styles.input}
               disabled={busy}
               onChange={(event) => onQueryChange(event.target.value)}
-              placeholder="Buscar una guía de Koras"
+              placeholder="Buscar una guía de Koraz"
               value={query}
             />
             <button className={styles.searchButton} disabled={busy || query.trim().length < 2} type="submit">
@@ -847,7 +847,7 @@ export function InteractiveTermEditorBridge() {
                           <strong>{currentRelatedGuide.guideTitle}</strong>
                         </div>
                       ) : null}
-                      <p className={styles.smartNote}>Koras ya reconoce esta palabra automáticamente en las guías.</p>
+                      <p className={styles.smartNote}>Koraz ya reconoce esta palabra automáticamente en las guías.</p>
                       <div className={styles.actions}>
                         {canUnlink ? (
                           <button

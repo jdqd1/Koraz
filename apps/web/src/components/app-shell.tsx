@@ -81,7 +81,7 @@ export function PersistentAppShell({ children, guidedLearningEnabled = false, vi
           : pathname.startsWith("/asignaturas") ? kind === "guide" ? "guides" : kind ?? "subjects"
             : "dashboard";
   const visibleMainNavigation = getMainNavigation(guidedLearningEnabled);
-  const title = visibleMainNavigation.find((item) => item.key === activeKey)?.label ?? "Koras";
+  const title = visibleMainNavigation.find((item) => item.key === activeKey)?.label ?? "Koraz";
   return (
     <PersistentShellContext.Provider value={true}>
       <ShellChrome activeKey={activeKey} guidedLearningEnabled={guidedLearningEnabled} headerTitle={title} viewer={viewer} profilePending={profilePending}>
@@ -463,7 +463,7 @@ function ShellChrome({
             className="sidebar-brand"
             href="/dashboard"
             prefetch={prefetch}
-            aria-label="Koras, inicio"
+            aria-label="Koraz, inicio"
             onClick={closeSidebar}
             title="Ir al inicio"
           >
@@ -544,8 +544,8 @@ function ShellChrome({
           <GlobalContentSearch />
           <div className="topbar-page-context sr-only">
             {pathname.startsWith("/aprendizaje/rutas/") || pathname.startsWith("/aprendizaje/sesiones/")
-              ? <p>{headerTitle || "Koras"}</p>
-              : <h1>{headerTitle || "Koras"}</h1>}
+              ? <p>{headerTitle || "Koraz"}</p>
+              : <h1>{headerTitle || "Koraz"}</h1>}
             {headerSubtitle && <p>{headerSubtitle}</p>}
             {showBreadcrumbs && <p>Ruta actual: {breadcrumbs?.join(" / ")}</p>}
           </div>

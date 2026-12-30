@@ -14,7 +14,7 @@ export function CediahLogo({ className = "", priority = false, sizes, variant = 
 
   return (
     <span
-      aria-label="KORAS"
+      aria-label="KORAZ"
       className={`cediah-logo cediah-logo-${variant} ${className}`.trim()}
       role="img"
     >
@@ -28,7 +28,7 @@ export function CediahLogo({ className = "", priority = false, sizes, variant = 
         sizes={sizes}
       />
       <span className="koras-logo-copy koraz-logo-copy">
-        <strong>KORAS</strong>
+        <strong>KORAZ</strong>
       </span>
     </span>
   );
