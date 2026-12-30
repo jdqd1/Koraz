@@ -84,6 +84,11 @@ describe("unit and objective curriculum", () => {
     expect(html).not.toContain("actividad-apply-b");
     expect(html).not.toContain("Comparar dos situaciones nuevas");
     expect(html).toContain('aria-current="step"');
+    expect(html.match(/aria-label="Practicar de nuevo"/g)).toHaveLength(2);
+    expect(html.match(/aria-label="Abrir actividad"/g)).toHaveLength(1);
+    expect(html).not.toMatch(/>(Completada|Practicar de nuevo|Abrir actividad)</);
+    const future = renderToStaticMarkup(<UnitActivities path={fixture.path} state={fixture.state} unit={fixture.path.units[1]!} />);
+    expect(future).not.toContain("<button");
     expect(JSON.stringify(fixture.state)).toBe(before);
   });
   it("shows only the activity count when unit progress is unknown", () => {
@@ -117,7 +122,7 @@ describe("unit and objective curriculum", () => {
     const fixture = maintenanceFixture();
     for (const [path, state] of [[{ ...fixture.path, access: "revoked" as const }, fixture.state], [fixture.path, { ...fixture.state, availability: "maintenance" as const }], [fixture.path, null], [fixture.path, { ...fixture.state, pathVersionId: fixtureId(66) as typeof fixture.state.pathVersionId }]] as const) {
       const html = renderToStaticMarkup(<RouteContent path={path} state={state} />);
-      expect(html).not.toContain("Abrir actividad</button>");
+      expect(html).not.toContain('aria-label="Abrir actividad"');
       expect(html).not.toContain('aria-current="step"');
     }
   });

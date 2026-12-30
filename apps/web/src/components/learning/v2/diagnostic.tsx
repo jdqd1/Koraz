@@ -19,7 +19,7 @@ export function DiagnosticPanel({ path, state, inline }: { path: V2Path; state: 
         <strong><CheckCircle size={22} weight="fill" aria-hidden />Prueba realizada</strong>
         <Suggestions state={state} />
       </> : <>
-        <p>Descubre qué temas ya conoces y por dónde empezar. La prueba es opcional y no reduce tu progreso.</p>
+        <p>Descubre qué temas ya conoces y cuáles reforzar. La prueba es opcional y no reduce tu progreso.</p>
         {diagnostic?.assessmentKey ? <>
           <RouteAction path={path} state={state} target={{ kind: "assessment", key: diagnostic.assessmentKey }}
             label="Comenzar prueba" showReason={false} />
@@ -33,16 +33,12 @@ export function DiagnosticPanel({ path, state, inline }: { path: V2Path; state: 
 
 export function Suggestions({ state }: { state: V2State }) {
   const results = state.maintenance?.diagnostic.suggestions ?? [];
-  const priority = results.find(item => !item.known);
-  const allKnown = results.length > 0 && !priority && state.maintenance?.activities.every(activity =>
-    results.some(result => result.objectiveKey === activity.objectiveKey));
   return <div>
-    {allKnown && <p>Ya conoces los temas evaluados. Puedes omitir la ruta o practicar lo que quieras.</p>}
     {[false, true].map(known => {
     const topics = results.filter(item => item.known === known);
     return topics.length ? <section key={String(known)}>
-      <h3>{known ? "Puedes omitir" : "Te conviene priorizar"}</h3>
+      <h3>{known ? "Ya conoces" : "Te conviene priorizar"}</h3>
       <ul>{topics.map(item => <li key={item.objectiveKey}>{item.title}</li>)}</ul>
     </section> : null;
-  })}<p>Puedes abrir cualquier actividad de la ruta.</p></div>;
+  })}<p>Puedes repetir las actividades que ya completaste.</p></div>;
 }

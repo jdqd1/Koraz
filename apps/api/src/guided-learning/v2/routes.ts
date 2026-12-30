@@ -158,7 +158,10 @@ async function loadContext(transaction: Tx, userId: string, enrollmentId: string
   });
   const plannedKeys = new Set(plan.map(item => item.key));
   const pending = plan.filter(item => !done.has(item.key));
-  const open = rows.find(row => !row.completed && row.purpose === "activity" && byKey.has(row.key));
+  // Optional activities unlock as the learner reaches them, without blocking the plan.
+  const boundary = pending.length ? activities.indexOf(pending[0]!) : activities.length;
+  const available = activities.filter((item, index) => index <= boundary || done.has(item.key));
+  const open = rows.find(row => !row.completed && row.purpose === "activity" && available.some(item => item.key === row.key));
   const next = open ? byKey.get(open.key) : pending[0];
   const completedAt = !pending.length && plan.length ? new Date(Math.max(...plan.map(item => done.get(item.key)!.getTime()))).toISOString() : null;
   const state = V2RouteStateSchema.parse({
@@ -179,7 +182,7 @@ async function loadContext(transaction: Tx, userId: string, enrollmentId: string
     dispensedActivities: 0, masteredAt: null, consolidatedAt: null, objectives: [], dueReviews: 0,
     maintenance: { generatedAt: at.toISOString(), timeZone: "UTC",
       diagnostic: { status: diagnostic ? "completed" : test ? "pending" : "unavailable", assessmentKey: diagnostic ? null : test?.key ?? null, suggestions },
-      activities: activities.map(({ key, objectiveKey }) => ({ key, objectiveKey, reason: "Abrir actividad" })),
+      activities: available.map(({ key, objectiveKey }) => ({ key, objectiveKey, reason: "Abrir actividad" })),
       reviewBatch: [], agenda: [], gates: [], blockers: [], remediation: [], exhaustedBanks: [] },
   });
   return { enrollment, version, definition, state, units, done, plan };

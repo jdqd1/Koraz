@@ -11,15 +11,14 @@ export function hasNextActivity(state: V2State | null) {
   return !!state && state.availability !== "maintenance" && state.nextAction.kind !== "none" && !!state.nextAction.key;
 }
 
-export function ContinueSession({ automatic = false, state, returnTo, preferredObjectiveKey, onNext }: { automatic?: boolean; state: V2State | null; returnTo?: string | null; preferredObjectiveKey?: string; onNext: (attempt: V2Attempt, state: V2State, returnTo: string) => void }) {
+export function ContinueSession({ automatic = false, state, returnTo, onNext }: { automatic?: boolean; state: V2State | null; returnTo?: string | null; onNext: (attempt: V2Attempt, state: V2State, returnTo: string) => void }) {
   const container = useRef<HTMLDivElement>(null);
   const [launcher] = useState(() => createV2Launcher());
   const lock = useRef(false);
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
   const returnHref = safeLearningReturnHref(returnTo) ?? "/aprendizaje";
-  const preferred = state?.nextAction.kind !== "resume" && state?.maintenance?.activities.find(item => item.objectiveKey === preferredObjectiveKey);
-  const target = preferred ? { kind: "activity" as const, key: preferred.key } : state ? actionTarget(state.nextAction) : null;
-  const canContinue = state?.availability !== "maintenance" && (hasNextActivity(state) || !!preferred);
+  const target = state ? actionTarget(state.nextAction) : null;
+  const canContinue = hasNextActivity(state);
 
   async function open() {
     if (!state || !canContinue || lock.current) return;
@@ -53,7 +52,7 @@ export function ContinueSession({ automatic = false, state, returnTo, preferredO
 
   return <div ref={container}>
     {automatic && !error ? <p role="status">Preparando la siguiente actividad…</p>
-      : canContinue ? <button type="button" className="learning-primary-button" disabled={busy} onClick={() => { setBusy(true); setError(""); void open(); }}>{busy ? "Preparando…" : error ? "Reintentar" : preferred ? "Empezar por el tema recomendado" : "Siguiente actividad"}<ArrowRight aria-hidden size={19} /></button>
+      : canContinue ? <button type="button" className="learning-primary-button" disabled={busy} onClick={() => { setBusy(true); setError(""); void open(); }}>{busy ? "Preparando…" : error ? "Reintentar" : "Siguiente actividad"}<ArrowRight aria-hidden size={19} /></button>
       : <Link className="learning-primary-button" href={returnHref}>{learningReturnLabel(returnHref)}<ArrowRight aria-hidden size={19} /></Link>}
     {error ? <div role="alert"><p>{error}</p><button type="button" className="learning-secondary-button" onClick={() => window.location.reload()}>Actualizar sesión</button></div> : null}
   </div>;

@@ -15,7 +15,7 @@ import { createGuidedV2Database, seedGuidedV2Runtime, v2Id } from "./helpers/gui
 import { abdominalCandidate } from "./helpers/abdominal-candidate.js";
 import { createLearningContentResolver } from "../src/guided-learning/content-resolver.js";
 import { readEnvironment } from "../src/config.js";
-import { createGuidedV2DefinitionReader, prepareCachedGuidedV2ActivitySnapshot } from "../src/providers/postgres-guided-learning-v2.js";
+import { createPostgresGuidedV2AttemptService, createGuidedV2DefinitionReader, prepareCachedGuidedV2ActivitySnapshot } from "../src/providers/postgres-guided-learning-v2.js";
 import { prepareGuidedV2AttemptSnapshot } from "../src/guided-learning/v2/service.js";
 
 const epoch = Date.parse("2026-09-01T12:00:00Z");
@@ -120,13 +120,27 @@ describe("diagnostic admission to a selected objective", () => {
     const current = (await get()).json().state;
     expect(completed.json().state).toEqual(current);
     expect((await post(url, body, key)).json().state).toEqual(current);
-  });
-  it("allows starting a later unit and switching back without losing the first attempt", async () => {
-    const later = await begin({ kind: "activity", key: "last-learn" });
-    expect(later.statusCode).toBe(200);
+    expect(current.nextAction.key).not.toBe("learn");
     expect((await begin({ kind: "activity", key: "learn" })).statusCode).toBe(200);
-    const resumed = await begin({ kind: "activity", key: "last-learn" });
-    expect(resumed.json().attempt.attemptId).toBe(later.json().attempt.attemptId);
+  });
+  it("keeps a legacy out-of-order session locked even through a direct link", async () => {
+    const legacy = await createPostgresGuidedV2AttemptService(database).create({
+      userId: v2Id(1), enrollmentId: v2Id(8), expectedEnrollmentVersion: 1,
+      idempotencyKey: v2Id(serial++), clientAttemptId: v2Id(serial++), target: { kind: "activity", key: "last-learn" },
+    });
+    if (legacy.status !== "success") throw new Error(legacy.status);
+    expect((await get()).json().state.nextAction.key).toBe("learn");
+    const response = await app.inject({ url: `/v2/guided-learning/attempts/${legacy.value.attemptId}`, headers });
+    expect(response.statusCode).toBe(409);
+    expect((await begin({ kind: "activity", key: "learn" })).statusCode).toBe(200);
+  });
+  it("rejects later units before and during the first activity", async () => {
+    const later = () => begin({ kind: "activity", key: "last-learn" });
+    expect((await later()).statusCode).toBe(409);
+    const first = await begin({ kind: "activity", key: "learn" });
+    expect(first.statusCode).toBe(200);
+    expect((await later()).statusCode).toBe(409);
+    expect((await get()).json().state.nextAction.key).toBe(first.json().attempt.attemptId);
     expect((await get()).json().state.completedActivities).toBe(0);
     expect((await begin({ kind: "assessment", key: "diagnosis", objectiveKey: "middle" })).statusCode).toBe(409);
   });
@@ -465,9 +479,9 @@ describe("T038 bounded immutable definition cache", () => {
     expect(await read(v2Id(804))).toBe(other);
   }, 120000);
 });
-it.each([["base", "reinforce"], ["candidate", "passed"]] as const)(
+it.each(["base", "candidate"] as const)(
   "replays the audited abdominal admission on the %s package with its own published revision",
-  async (edition, expectedPlacement) => {
+  async (edition) => {
     const definition = abdominalCandidate()[edition];
     const pg = await createGuidedV2Database();
     const database = databaseFor(pg);
@@ -494,10 +508,10 @@ it.each([["base", "reinforce"], ["candidate", "passed"]] as const)(
         flags: { enabled: true, newEnrollments: true }, identityProvider: identity, provider: createGuidedV2HttpProvider(database),
       });
       let serial = 10000;
-      const post = async (path: string, payload: object, key = v2Id(serial++)) => {
+      const post = async (path: string, payload: object, expectedStatus = 200, key = v2Id(serial++)) => {
         const response = await app.inject({ method: "POST", url: "/v2/guided-learning/" + path,
           headers: { authorization: "Bearer learner", "idempotency-key": key }, payload });
-        expect(response.statusCode, response.body).toBe(200);
+        expect(response.statusCode, response.body).toBe(expectedStatus);
         return response.json();
       };
       const state = async () => {
@@ -508,10 +522,13 @@ it.each([["base", "reinforce"], ["candidate", "passed"]] as const)(
       const before = await state();
       expect(before.maintenance?.blockers).toEqual([]);
       const target = definition.activities.find(item => item.objectiveKey === "retorno-portal" && item.use === "learning")!;
-      const { attempt } = V2HttpContracts.attemptCreate.response.parse(await post("attempts", {
+      await post("attempts", {
         enrollmentId: v2Id(8), clientAttemptId: v2Id(serial++), target: { kind: "activity", key: target.key }, expectedEnrollmentVersion: before.rowVersion,
+      }, 409);
+      const { attempt } = V2HttpContracts.attemptCreate.response.parse(await post("attempts", {
+        enrollmentId: v2Id(8), clientAttemptId: v2Id(serial++), target: { kind: "activity", key: before.nextAction.key }, expectedEnrollmentVersion: before.rowVersion,
       }));
-      expect(attempt.activeActivity?.key).toBe(target.key);
+      expect(attempt.activeActivity?.key).toBe(before.nextAction.key);
       expect((await state()).completedActivities).toBe(before.completedActivities);
     } finally {
       await app.close();

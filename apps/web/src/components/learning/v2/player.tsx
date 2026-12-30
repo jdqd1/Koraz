@@ -175,8 +175,7 @@ function Session({ onNext, initialAttempt, initialState, returnTo, preview = fal
       {state && attempt.purpose === "assessment" && <Suggestions state={state} />}
       {!preview && state?.cardOffer && <CardOffer state={state} />}
       {preview ? <button type="button" className="learning-primary-button" onClick={onExit}>Cerrar vista previa</button> :
-        <ContinueSession onNext={onNext} state={state} returnTo={returnTo}
-          preferredObjectiveKey={attempt.purpose === "assessment" ? state?.maintenance?.diagnostic.suggestions?.find(item => !item.known)?.objectiveKey : undefined} />}
+        <ContinueSession onNext={onNext} state={state} returnTo={returnTo} />}
       <div className={ui.results}>
         {attempt.acceptedResponses.map((response, index) => <article key={response.activityKey}><h3>{attempt.placement ? `Pregunta ${index + 1} · ${response.score01 === null ? "Guardada" : response.score01 === 1 ? "Correcta" : "Por reforzar"}` : response.answer.kind === "study" ? "Lectura registrada" : "Respuesta guardada"}</h3>{attempt.placement && response.answer.kind === "short_answer" ? <p>Tu respuesta: {response.answer.text}</p> : null}<p>{response.feedback.explanation}</p><p>{response.feedback.commonError}</p><PartialFeedback value={response.feedback.partialScore01} /></article>)}
       </div>

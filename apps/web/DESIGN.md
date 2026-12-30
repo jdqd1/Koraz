@@ -101,7 +101,7 @@ La [prueba de navegador](tests/e2e/question-bank.spec.ts) usa datos simulados. R
 
 En la [ruta](src/components/learning/v2/path-screen.tsx), el avance de las actividades precede al próximo contenido y a un único botón principal. En móvil el botón ocupa el ancho disponible. Repasar y hacer el diagnóstico son acciones secundarias. Recursos conserva las referencias de la unidad y de sus respuestas. En una sesión se muestra el contenido y se conserva la salida, el feedback y el reintento de guardado.
 
-Se adoptó la jerarquía de [GOV.UK, Default buttons](https://design-system.service.gov.uk/components/button/) y el estado en fila de [Task list](https://design-system.service.gov.uk/components/task-list/). El orden recomendado sigue el itinerario académico. Verificar el [reflujo](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html) desde 320 px, la reanudación y el repaso con una actividad abierta. Una respuesta de repaso no completa una actividad pendiente.
+Se adoptó la jerarquía de [GOV.UK, Default buttons](https://design-system.service.gov.uk/components/button/) y el estado en fila de [Task list](https://design-system.service.gov.uk/components/task-list/). El servidor habilita la siguiente actividad del itinerario y permite repetir las completadas. En la lista, el check indica finalización y los botones de reproducción y repetición conservan nombres accesibles según [WAI-ARIA](https://www.w3.org/WAI/ARIA/apg/patterns/button/). Verificar el [reflujo](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html) desde 320 px, la reanudación y el repaso con una actividad abierta. Una respuesta de repaso no completa una actividad pendiente.
 
 ## Actividades de las rutas · 29 de diciembre de 2026
 

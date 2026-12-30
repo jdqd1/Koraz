@@ -59,7 +59,7 @@
 .stepMarker { display: grid; place-items: center; width: 24px; height: 24px; margin-top: 4px; border-radius: 50%; background: #edf1f7; color: #53637c; font-size: .75rem; font-weight: 600; }
 .activity[data-done="true"] .stepMarker { color: white; background: #07814d; }
 .activity[data-current="true"] .stepMarker { color: white; background: #075fea; }
-.activityBody { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.activityBody { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .activityHeading { flex: 1 1 260px; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 3px 9px; min-height: 32px; }
 .activityHeading > strong { flex: 1; min-width: 100px; font-size: .86rem; font-weight: 500; line-height: 1.4; overflow-wrap: anywhere; }
 .activityTypeIcon { display: inline-flex; color: #53637c; }
@@ -69,7 +69,10 @@
 .activity[data-done="true"] .activityState { color: #087344; }
 .activityBody > .activityHeading + div { margin: 0; }
 .activityBody :global(.learning-secondary-button), .review :global(.learning-secondary-button) { color: #0754c3; border: 1px solid #cbdffb; background: #f2f7ff; font-size: .8rem; min-height: 44px; border-radius: 10px; padding: 8px 12px; box-shadow: none; }
-.activityBody :global(.learning-secondary-button):hover { background: #e1eeff; }
+.activityBody button[aria-label] { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: 50%; border: none; background: transparent; }
+.activityBody button[aria-label]:hover { background: #e1eeff; }
+.activity[data-current="true"] .activityBody button[aria-label] { background: var(--route-blue, #075fea); color: white; }
+.activityBody > div:has([role="alert"]) { max-width: 50%; }
 .review { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 14px; margin: 8px 0; border-radius: 12px; background: #f2f7fd; color: #0055ad; }
 .review > div { flex: 1; min-width: min(140px, 100%); margin: 0; }
 .review strong, .review span { display: block; }
@@ -119,8 +122,6 @@
   .unitProgress { width: calc(100% + 24px); margin-inline: -12px; }
   .objectiveHeading h3 { font-size: .875rem; }
   .activityState { flex-basis: 100%; margin-left: 28px; }
-  .activityState[data-completed="true"] { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
-  .activityBody > div:has(button), .activityBody button { width: 100%; }
   .review { gap: 8px; padding: 10px; }
 }
 @media (prefers-reduced-motion: reduce) { .caret { transition: none; } .tabBody:not([hidden]) { animation: none; } }
@@ -229,7 +230,7 @@
   }
   .workspace .activity[data-done="true"]:not([data-current="true"]) .stepMarker { background: #ddf6eb; color: #087344; }
   .workspace .activity[data-current="true"] .stepMarker { box-shadow: 0 0 0 4px #dfecff, 0 0 0 7px white; }
-  .workspace .activityBody { display: grid; gap: 2px; }
+  .workspace .activityBody { gap: 6px; }
   .workspace .activityHeading { gap: 2px 6px; }
   .workspace .activityHeading > strong { font-size: .9rem; }
   .workspace .activity[data-done="true"]:not([data-current="true"]) strong { color: #435575; }
@@ -241,10 +242,10 @@
     clip-path: inset(50%);
   }
   .workspace .activityState { margin: 0; }
-  .workspace .activityBody button { width: auto; background: transparent; border: none; padding: 0 6px; margin-left: -6px; font-size: .85rem; }
+  .workspace .activityBody button[aria-label] { border: none; }
   .workspace .activity[data-current="true"] .activityBody { background: #f0f6ff; border-radius: 14px; padding: 10px 14px; margin-top: -6px; gap: 8px; }
   .workspace .activity[data-current="true"] .activityState { order: -1; }
-  .workspace .activity[data-current="true"] .activityBody button { width: 100%; margin: 0; background: var(--route-blue); color: white; }
+
   .workspace .activityBody button:active { opacity: .8; }
   .workspace .unitCheck { padding-left: 5px; gap: 18px; }
   .workspace .unitCheck[data-current="true"] :is(strong, svg) { color: #0754c3; }

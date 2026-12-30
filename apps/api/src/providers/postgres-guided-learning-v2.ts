@@ -52,8 +52,7 @@ import {
 import { guidedV2AttemptManifest } from "../guided-learning/v2/manifests.js";
 import { convertGuidedV1, readUpgradeEvidence, upgradeEvidenceVersions, acceptsUpgradeFact } from "../guided-learning/v2/upgrade.js";
 import { calculateMetricsV2, heartbeatIntervalV2, type MetricLearnerV2, type MetricAssessmentV2, type MetricHeartbeatV2 } from "../guided-learning/v2/metrics.js";
-import { rebuildGuidedV2Evidence, type GuidedV2EvidenceEvent, type GuidedV2EvidenceState } from "../guided-learning/v2/evidence.js";
-import { scheduleReviewV2, type ReviewResponseV2, type ReviewStateV2 } from "../guided-learning/v2/scheduler.js";
+import { rebuildGuidedV2Evidence, type GuidedV2EvidenceEvent } from "../guided-learning/v2/evidence.js";
 import { gradeBasicActivity, type BasicGradingResult } from "../guided-learning/v2/grading.js";
 import { hashRoutePackage } from "../guided-learning/v2/validation.js";
 import { validateBoundRoutePackage } from "../guided-learning/v2/validation.js";
@@ -1626,6 +1625,12 @@ export function createPostgresGuidedV2AttemptService(database: DatabaseClient, o
         }
         if (authorized.status !== "success") return { status: authorized.status };
         let row = authorized.row;
+        // Older sessions could have been opened ahead of the learner's place.
+        if (row.status !== "completed" && authorized.snapshot.target.kind === "activity" && options.prepareSnapshot
+          && !await options.prepareSnapshot(transaction, { userId: input.userId, enrollmentId: row.enrollment_id,
+            pathVersionId: authorized.pathVersionId, definition: authorized.definition, target: authorized.snapshot.target, at: now() })) {
+          return { status: "conflict" };
+        }
         if (row.status === "paused") row = await transaction.updateTable("learning_v2_attempts")
           .set({ status: "in_progress", row_version: sql<number>`row_version + 1`, updated_at: now() })
           .where("id", "=", row.id).returningAll().executeTakeFirstOrThrow();
@@ -1768,7 +1773,7 @@ export function createPostgresGuidedV2AttemptService(database: DatabaseClient, o
                 .doUpdateSet({ state: "completed", evidence_attempt_id: row.id,
                   row_version: sql<number>`learning_v2_activity_state.row_version + 1`, updated_at: serverTime })).execute();
             }
-            const acceptedEvent = await transaction.insertInto("learning_events").values({
+            await transaction.insertInto("learning_events").values({
               user_id: input.userId, enrollment_id: row.enrollment_id, attempt_id: null,
               event_type: "response_accepted", semantic_key: `v2-response:${row.id}:${activity.key}`,
               payload_json: { v2AttemptId: row.id, responseId: response.id, activityKey: activity.key },
