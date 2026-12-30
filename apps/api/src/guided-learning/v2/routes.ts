@@ -88,18 +88,34 @@ export async function registerGuidedV2Routes(app: FastifyInstance, dependencies:
     } });
 }
 
+// An open attempt pins the exercises, but a published rename can be shown immediately.
+async function learnerUnits(transaction: Tx, definition: RoutePackage, versionId: string,
+  publishedId: string | null, readDefinition?: GuidedV2DefinitionReader) {
+  const units = toV2PublicUnits(definition);
+  if (!publishedId || publishedId === versionId || !readDefinition) return units;
+  const published = await readDefinition(transaction, publishedId);
+  if (!published || !await v2ContentAvailable(transaction, publishedId, { pathVersionId: publishedId, definition: published })) return units;
+  const latest = new Map(toV2PublicUnits(published).flatMap(unit => unit.activities ?? []).map(item => [item.key, item]));
+  for (const unit of units) for (const item of unit.activities ?? []) {
+    const match = latest.get(item.key);
+    if (match?.kind === item.kind && match.objectiveKey === item.objectiveKey) item.displayTitle = match.displayTitle;
+  }
+  return units;
+}
+
 /** Construct policy input from the enrolled version and server receipts, never browser counters. */
 async function loadContext(transaction: Tx, userId: string, enrollmentId: string, at: Date, readOnly = false,
   loaded?: { pathVersionId: string; definition: RoutePackage }, readDefinition?: GuidedV2DefinitionReader) {
   const joined = await transaction.selectFrom("learning_enrollments as enrollment")
     .innerJoin("learning_path_versions as version", "version.id", "enrollment.path_version_id")
-    .selectAll("enrollment").select(["version.id as versionId", "version.policy_version as versionPolicy",
+    .innerJoin("learning_paths as path", "path.id", "enrollment.path_id")
+    .selectAll("enrollment").select(["path.published_version_id as publishedId", "path.archived_at as archivedAt", "version.id as versionId", "version.policy_version as versionPolicy",
       "version.status as versionStatus", "version.edit_version as versionEdit"])
     .select(sql<string>`version.updated_at::text`.as("versionUpdatedAt"))
     .where("enrollment.id", "=", enrollmentId).where("enrollment.user_id", "=", userId)
     .where("version.policy_version", "=", "guided-v2.0").executeTakeFirst();
   if (!joined) return null;
-  const { versionId, versionPolicy, versionStatus, versionEdit, versionUpdatedAt, ...enrollment } = joined;
+  const { publishedId, archivedAt, versionId, versionPolicy, versionStatus, versionEdit, versionUpdatedAt, ...enrollment } = joined;
   const reuse = loaded?.pathVersionId === enrollment.path_version_id;
   const version = { id: versionId };
   if (enrollment.status !== "active") return null;
@@ -121,7 +137,7 @@ async function loadContext(transaction: Tx, userId: string, enrollmentId: string
       and (status='completed' or (status='in_progress' and path_version_id=${version.id}))
     order by path_version_id, purpose, snapshot_json #>> '{target,key}', status, submitted_at, started_at desc
   `.execute(transaction);
-  const units = toV2PublicUnits(definition);
+  const units = await learnerUnits(transaction, definition, version.id, archivedAt ? null : publishedId, readDefinition);
   const { activities, plan } = routeSequence(units);
   const byKey = new Map(activities.map(item => [item.key, item]));
   const done = new Map<string, Date>();
@@ -158,7 +174,7 @@ async function loadContext(transaction: Tx, userId: string, enrollmentId: string
     nextAction: readOnly || !next ? { kind: "none", key: null, reason: readOnly ? "Ruta en mantenimiento" : "Ruta completada" }
       : open ? { kind: "resume", key: open.id, reason: "Continuar actividad" }
       : { kind: "activity", key: next.key, reason: "Siguiente actividad" },
-    nextActionContext: { unitKey: next?.unitKey ?? null, objectiveKey: next?.objectiveKey ?? null },
+    nextActionContext: { ...(open && { activityKey: open.key }), unitKey: next?.unitKey ?? null, objectiveKey: next?.objectiveKey ?? null },
     // Empty compatibility fields for cached clients and historical receipts.
     dispensedActivities: 0, masteredAt: null, consolidatedAt: null, objectives: [], dueReviews: 0,
     maintenance: { generatedAt: at.toISOString(), timeZone: "UTC",
@@ -262,7 +278,9 @@ export function createGuidedV2HttpProvider(database: DatabaseClient, options: { 
       ...(row.enrollmentId && !row.archived_at && row.published_version_id && row.published_version_id !== row.versionId
         ? { updateVersionId: row.published_version_id } : {}),
       availability: maintenance ? "maintenance" : "active",
-      units: toV2PublicUnits(definition).map(unit => row.enrollmentStatus === "active" ? unit : { ...unit, flashcards: [] }),
+      units: row.enrollmentStatus === "active"
+        ? await learnerUnits(transaction, definition, row.versionId, row.archived_at ? null : row.published_version_id, readDefinition)
+        : toV2PublicUnits(definition).map(unit => ({ ...unit, flashcards: [] })),
     }) } };
   });
   return { async invoke(name, userId, params, body, key) {

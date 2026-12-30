@@ -48,19 +48,30 @@ describe("unit and objective curriculum", () => {
     unit.activities!.push({ ...choice, key: "private-looking-key" }, { ...choice, key: "third", displayTitle: "Territorios vasculares" });
     const topic = unit.objectives[0]!.title;
     const html = renderToStaticMarkup(<UnitActivities path={path} state={state} unit={unit} />);
-    expect(html).toContain(`<strong>${topic}</strong>`);
+    expect(html).not.toContain(`<strong>${topic}</strong>`);
     expect(html).not.toMatch(/\(\d+\/\d+\)/);
     expect(html).toContain("Territorios vasculares");
     expect(html).toContain('id="actividad-private-looking-key"');
     expect(html).not.toContain(">private-looking-key<");
     const active = { ...state, nextAction: { ...state.nextAction, kind: "activity" as const, key: choice.key } };
-    expect(recommendationTitle(path, active)?.title).toBe(topic);
+    expect(recommendationTitle(path, active)?.title).toBe("Pregunta de opción múltiple");
     choice.displayTitle = "Trayecto de la vena cava inferior";
     const page = renderToStaticMarkup(<V2PathScreen path={path} state={active} />);
     expect(page).toContain(`<h2>${choice.displayTitle}</h2>`);
     expect(page).toContain(`<strong>${choice.displayTitle}</strong>`);
     expect(page).not.toContain("Elegir la respuesta correcta");
     expect(page).not.toMatch(/\(\d+\/\d+\)/);
+  });
+  it("uses the published activity title on resume even when the row is completed", () => {
+    const { path, state } = studentFixture("resume");
+    const unit = path.units[0]!;
+    const first = unit.activities![0]!;
+    first.displayTitle = "aorta";
+    state.nextActionContext = { unitKey: unit.key, objectiveKey: first.objectiveKey, activityKey: first.key };
+    const html = renderToStaticMarkup(<V2PathScreen path={path} state={state} />);
+    expect(html).toContain("<h2>aorta</h2>");
+    expect(html).toContain("<strong>aorta</strong>");
+    expect(html).not.toContain(`<strong>${unit.objectives[0]!.title}</strong>`);
   });
   it("shows only the selected unit and its objective's activities without changing progress", () => {
     const fixture = studentFixture();

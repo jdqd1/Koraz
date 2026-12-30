@@ -34,7 +34,7 @@ export function objectiveUpgradeHash(definition: RoutePackage, key: string, poli
   const sourceKeys = new Set([...objective.sourceKeys, ...activities.flatMap(item => [...item.sourceKeys, ...item.feedback.sourceKeys])]);
   const assetKeys = new Set(activities.flatMap(item => "assetKey" in item.payload && item.payload.assetKey ? [item.payload.assetKey] : []));
   return hashLearningSnapshot({ policy, policyVersion: definition.policyVersion, objective,
-    activities: ordered(activities), assessments: ordered(assessments),
+    activities: ordered(activities).map(({ displayTitle: _title, ...content }) => content), assessments: ordered(assessments),
     sources: ordered(definition.sources.filter(item => sourceKeys.has(item.key))),
     assets: ordered(definition.assets.filter(item => assetKeys.has(item.key))),
     review: definition.reviewPlan.objectiveKeys.includes(key) });

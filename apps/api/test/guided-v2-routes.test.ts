@@ -221,7 +221,7 @@ describe("T021 actual learner HTTP and persisted services", () => {
   it("resumes one attempt and commits learning/feedback/heartbeat with server versions", async () => {
     const created = await launch("learn"); expect(created.statusCode).toBe(200);
     const manifest = V2HttpContracts.attemptCreate.response.parse(created.json()).attempt;
-    expect((await get(`enrollments/${v2Id(8)}/state`)).json().state.nextActionContext).toEqual({ unitKey: "unit", objectiveKey: "core" });
+    expect((await get(`enrollments/${v2Id(8)}/state`)).json().state.nextActionContext).toEqual({ activityKey: "learn", unitKey: "unit", objectiveKey: "core" });
     expect((await get(`attempts/${manifest.attemptId}`)).json()).toEqual(created.json());
 
     const heartbeat = await post(`attempts/${manifest.attemptId}/heartbeat`, { clientEventId: v2Id(serial++), visible: true, interactionAgeMs: 0 });

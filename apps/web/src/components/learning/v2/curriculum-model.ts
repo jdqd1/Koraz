@@ -5,10 +5,8 @@ export type V2Unit = V2Path["units"][number];
 export type CurriculumActivity = NonNullable<V2Unit["activities"]>[number];
 export const activityFormats = { study: "Lectura", single_choice: "Pregunta de opción múltiple", short_answer: "Respuesta breve", constructed_response: "Explicación escrita", match: "Relaciones", image_target: "Práctica visual", sequence: "Ordenar elementos", case: "Caso práctico" } as const;
 
-export function activityTitle(activity: CurriculumActivity, unit: V2Unit) {
-  return activity.displayTitle?.trim()
-    || unit.objectives.find(objective => objective.key === activity.objectiveKey)?.title
-    || unit.title;
+export function activityTitle(activity: CurriculumActivity) {
+  return activity.displayTitle?.trim() || activityFormats[activity.kind];
 }
 
 /** Presentation joins only; eligibility and achievements come from the server. */
@@ -20,8 +18,9 @@ export function actionLocation(path: V2Path, state: V2State, key = state.nextAct
     if (unit) return { unit, objective: unit.objectives.find(item => item.key === destination), activity: undefined };
   }
   const context = key === state.nextAction.key ? state.nextActionContext : null;
-  const activityUnit = path.units.find(unit => unit.activities?.some(activity => activity.key === key));
-  const activity = activityUnit?.activities?.find(activity => activity.key === key);
+  const activityKey = context?.activityKey ?? key;
+  const activityUnit = path.units.find(unit => unit.activities?.some(activity => activity.key === activityKey));
+  const activity = activityUnit?.activities?.find(activity => activity.key === activityKey);
   const objectiveKey = context?.objectiveKey ?? activity?.objectiveKey
     ?? state.maintenance?.reviewBatch.find(item => item.key === key)?.objectiveKey
     ?? state.maintenance?.activities.find(item => item.key === key)?.objectiveKey
@@ -50,6 +49,6 @@ export function unitActivityProgress(unit: V2Unit, state: V2State | null) {
 }
 export function recommendationTitle(path: V2Path, state: V2State) {
   const { unit, activity, objective } = actionLocation(path, state);
-  return { unit, activity, objective, title: state.nextAction.kind === "resume" ? "Retomar actividad"
-    : activity && unit ? activityTitle(activity, unit) : "Continuar" };
+  return { unit, activity, objective, title: activity ? activityTitle(activity)
+    : state.nextAction.kind === "resume" ? "Retomar actividad" : "Continuar" };
 }

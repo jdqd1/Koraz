@@ -308,7 +308,7 @@ export const V2RouteStateSchema = z.strictObject({
   dueReviews: z.number().int().nonnegative(),
   nextAction: z.strictObject({ kind: z.enum(["resume", "remediate", "retention", "review", "gate", "activity", "none"]), key: RouteKeySchema.nullable(), reason: z.string().min(1), objectiveKey: RouteKeySchema.optional() }),
   openReviewId: Id.nullable().optional(),
-  nextActionContext: z.strictObject({ unitKey: RouteKeySchema.nullable(), objectiveKey: RouteKeySchema.nullable() }).optional(),
+  nextActionContext: z.strictObject({ activityKey: RouteKeySchema.optional(), unitKey: RouteKeySchema.nullable(), objectiveKey: RouteKeySchema.nullable() }).optional(),
   activityProgress: z.array(z.strictObject({ key: RouteKeySchema, displayTitle: z.string().optional(), optional: z.boolean().optional(), status: z.enum(["pending", "completed", "dispensed"]) })).optional(),
   motivation: z.strictObject({ totalXp: z.number().int().nonnegative(), routeXp: z.number().int().nonnegative(), extraToday: z.number().int().nonnegative(),
     rules: z.strictObject({ firstRecall: z.literal(5), mastery: z.literal(10), consolidation: z.literal(15), practice: z.literal(2), recovery: z.literal(5), dailyLimit: z.literal(20) }),

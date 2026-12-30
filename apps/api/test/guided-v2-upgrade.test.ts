@@ -74,7 +74,9 @@ describe("T034 real HTTP adoption and history", () => {
     pg = await createGuidedV2Database(); await seedGuidedV2Runtime(pg); db = databaseFor(pg);
     await pg.query("update content_items set status='published',catalog_visibility='catalog',published_at=now(),published_by=$2 where id=$1", [v2Id(3), v2Id(1)]);
     for (const id of [v2Id(6), v2Id(7)]) {
-      await pg.query("update learning_path_versions set definition_v2_json=$1,policy_json=$3 where id=$2", [JSON.stringify(fixture()), id, JSON.stringify(guidedV2PolicySnapshot)]);
+      const route = fixture();
+      if (id === v2Id(7)) route.activities[0]!.displayTitle = "aorta";
+      await pg.query("update learning_path_versions set definition_v2_json=$1,policy_json=$3 where id=$2", [JSON.stringify(route), id, JSON.stringify(guidedV2PolicySnapshot)]);
       await pg.query("insert into learning_v2_bindings(path_version_id,local_key,kind,topic_content_id) values($1,'topic','topic',$2)", [id, v2Id(3)]);
       await pg.query("update learning_path_versions set status='published',published_at=now(),published_by=$2 where id=$1", [id, v2Id(1)]);
     }
@@ -99,6 +101,13 @@ describe("T034 real HTTP adoption and history", () => {
     const opened = await service.create({ userId: v2Id(1), enrollmentId: v2Id(8), clientAttemptId: v2Id(serial++), idempotencyKey: v2Id(serial++), expectedEnrollmentVersion: 1, target: { kind: "activity", key: "recall-a" } });
     expect(opened.status).toBe("success"); if (opened.status !== "success") throw new Error("No attempt");
     expect((await get()).json().openAttempt).toBe(true);
+    const headers = { authorization: "Bearer owner" };
+    const path = (await app.inject({ url: "/v2/guided-learning/paths/runtime-route", headers })).json().path;
+    expect(path.pathVersionId).toBe(v2Id(6));
+    expect(path.units[0].activities[0]).toMatchObject({ key: "recall-a", displayTitle: "aorta" });
+    const state = (await app.inject({ url: `/v2/guided-learning/enrollments/${v2Id(8)}/state`, headers })).json().state;
+    expect(state.nextActionContext.activityKey).toBe("recall-a");
+    expect(state.activityProgress[0].displayTitle).toBe("aorta");
     expect((await post(body)).json()).toEqual({ error: "active_attempt" });
     await pg.query("update learning_v2_attempts set status='paused' where id=$1", [opened.value.attemptId]);
     expect((await post(body)).json()).toEqual({ error: "active_attempt" });
