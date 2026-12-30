@@ -108,15 +108,15 @@ function StudyPreview() {
           <button aria-label="Vista siguiente" onClick={() => navigate(1)}><CaretRight size={20} weight="bold" /></button>
         </div>
         <div className={styles.viewport}>
+          <div className={styles.dots} aria-hidden>
+            {previews.map((item, i) => <span key={item.title} data-active={i === view} />)}
+          </div>
           <div data-swipe-track data-dragged={direction === 0}>
             <div className={styles.slides} aria-live={interacted ? "polite" : "off"} aria-atomic="true">
               {previews.map(({ title, icon: Icon, detail }, i) => (
                 <div key={title} className={styles.caption} inert={view !== i} data-peek={neighbor === i ? peek : undefined}>
                   <strong><Icon size={21} weight="duotone" aria-hidden />{title}</strong>
                   <p className={styles.detail}>{detail}</p>
-                  <div className={styles.dots} aria-hidden>
-                    {previews.map((item, j) => <span key={item.title} data-active={j === i} />)}
-                  </div>
                 </div>
               ))}
             </div>

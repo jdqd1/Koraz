@@ -3,7 +3,7 @@ import { RoutePackageSchema } from "@cediah/contracts";
 import { addObjective, copyContent, moveContent, planRemoval } from "./studio-model";
 import { editorV2FixturePackage } from "./editor-fixtures";
 import { addActivityV2 } from "./activity-model";
-import { prepareAssessments } from "./assessment-editor";
+
 import { newEditorV2Draft } from "./new-draft";
 
 describe("objective authoring", () => {
@@ -53,16 +53,5 @@ describe("objective authoring", () => {
     const linked = addActivityV2(next, "study", other.key);
     linked.activities.at(-1)!.alternativeActivityKey = "study";
     expect(planRemoval(linked, target)?.next).toBe(linked);
-    const scheduled = prepareAssessments(next);
-    expect(planRemoval(scheduled, target)?.block).toContain("después de esta unidad");
-  });
-  it("prepares only missing controls without fabricating questions or overwriting editorial choices", () => {
-    const original = editorV2FixturePackage();
-    const prepared = prepareAssessments(original);
-    expect(prepareAssessments(prepared)).toEqual(prepared);
-    expect(prepared.assessments).toHaveLength(5);
-    expect(prepared.assessments[0]).toEqual(original.assessments[0]);
-    expect(prepared.activities).toBe(original.activities);
-    expect(prepared.assessments.find(a => a.kind === "unit_gate")?.candidateActivityKeys).toHaveLength(1);
   });
 });

@@ -137,6 +137,16 @@ test("deslizar en la demo cambia de vista y permite bajar por la página", async
   const demo = page.locator("#plataforma");
   await demo.getByLabel("Vista siguiente").focus();
   const client = await page.context().newCDPSession(page);
+  const dots = demo.locator("span[data-active]");
+  await expect(dots).toHaveCount(4);
+  const positions = () => dots.evaluateAll(nodes => nodes.map(node => {
+    const { x, y, width, height } = node.getBoundingClientRect();
+    return [x, y, width, height];
+  }));
+  const initial = await positions();
+  const shapes = () => dots.evaluateAll(nodes => nodes.map(node => getComputedStyle(node).clipPath));
+  const [active, inactive] = await shapes();
+  expect(active).not.toBe(inactive);
   async function swipe(dx: number, dy: number) {
     const box = (await demo.boundingBox())!;
     for (let i = 0; i <= 6; i++) {
@@ -149,6 +159,8 @@ test("deslizar en la demo cambia de vista y permite bajar por la página", async
     if (Math.abs(dx) > Math.abs(dy)) {
       await expect.poll(() => track.evaluate(el => parseFloat(getComputedStyle(el).translate))).toBeCloseTo(dx, 0);
       await expect(track.locator("[data-peek]")).toHaveCount(2);
+      await expect(track.locator("span[data-active]")).toHaveCount(0);
+      expect(await positions()).toEqual(initial);
       await expect(track.locator("[data-peek] > strong + p")).toHaveCount(1);
     }
     await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
@@ -158,6 +170,10 @@ test("deslizar en la demo cambia de vista y permite bajar por la página", async
   await expect(demo.locator("[aria-live] > :not([inert]) > strong")).toHaveText("Flashcards");
   await swipe(-100, 5);
   await expect(demo.locator("[aria-live] > :not([inert]) > strong")).toHaveText("Rutas de aprendizaje");
+  await expect(dots.nth(1)).toHaveAttribute("data-active", "true");
+  expect(await positions()).toEqual(initial);
+  await expect.poll(shapes).toEqual([inactive, active, inactive, inactive]);
+  expect(await positions()).toEqual(initial);
   await swipe(100, 0);
   await expect(demo.locator("[aria-live] > :not([inert]) > strong")).toHaveText("Flashcards");
   const y = await page.evaluate(() => scrollY);

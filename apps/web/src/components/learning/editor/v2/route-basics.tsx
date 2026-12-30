@@ -35,14 +35,6 @@ export function RouteBasicsV2(props: FormPropsV2) {
   const pkg = draft.package;
   const used = new Set([...pkg.activities, ...pkg.objectives].flatMap(item => item.conceptIds ?? []));
   const unused = pkg.concepts?.filter(item => !used.has(item.id)) ?? [];
-  const source = pkg.sources.length === 1 ? pkg.sources[0] : undefined;
-  function applySource(key: string) {
-    onChange({ ...draft, package: { ...pkg,
-      objectives: pkg.objectives.map(item => item.sourceKeys.length ? item : { ...item, sourceKeys: [key] }),
-      activities: pkg.activities.map(item => ({ ...item, sourceKeys: item.sourceKeys.length ? item.sourceKeys : [key],
-        feedback: item.feedback.sourceKeys.length ? item.feedback : { ...item.feedback, sourceKeys: [key] } })),
-    } });
-  }
   function patch(values: Partial<typeof route>) { onChange({ ...draft, package: { ...draft.package, route: { ...route, ...values } } }); }
   return <div className={local.basicsLayout}>
     <section className={styles.card}>
@@ -59,8 +51,6 @@ export function RouteBasicsV2(props: FormPropsV2) {
     </details>}
     </section>
     <div className={styles.card}>
-    {source && (pkg.activities.some(a => !a.sourceKeys.length || !a.feedback.sourceKeys.length) || pkg.objectives.some(o => !o.sourceKeys.length)) &&
-      <button type="button" className={styles.textButton} disabled={disabled} onClick={() => applySource(source.key)}>Usar «{source.title || "Fuente 1"}» donde falte una referencia</button>}
     <SourcesV2 {...props} {...catalog} />
     </div>
   </div>;

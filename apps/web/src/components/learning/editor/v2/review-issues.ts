@@ -70,7 +70,7 @@ export function reviewTaskV2(issue: Issue, pkg: RoutePackage, bindings?: V2Bound
   const task: ReviewTaskV2 = {
     ...(commonCopy[issue.code as IssueCode] ?? { title: "Revisa este dato de la ruta", detail: "Abre el elemento indicado y comprueba su contenido antes de continuar." }),
     path: issue.path,
-    group: owner === "activities" ? "Actividades" : owner === "assessments" || owner === "reviewPlan" ? "Evaluación y repaso" : owner === "sources" || owner === "assets" || owner === "bindings" ? "Fuentes y archivos" : owner === "objectives" || owner === "units" ? "Objetivos y unidades" : "Revisión",
+    group: owner === "activities" ? "Actividades" : owner === "assessments" || owner === "reviewPlan" ? "Diagnóstico" : owner === "sources" || owner === "assets" || owner === "bindings" ? "Fuentes y archivos" : owner === "objectives" || owner === "units" ? "Objetivos y unidades" : "Revisión",
     action: owner === "activities" ? "Editar actividad" : owner === "objectives" ? "Revisar objetivo" : owner === "units" ? "Revisar unidad" : owner === "sources" ? "Completar fuente" : owner === "assets" ? "Revisar archivo" : owner === "assessments" || owner === "reviewPlan" ? "Revisar evaluación" : "Revisar contenido",
     context: objective ? `Objetivo: ${objective.title || "Sin título"}` : activity ? `Actividad: ${activity.prompt || "Sin consigna"}` : unit ? `Unidad: ${unit.title || "Sin título"}` : source ? `Fuente: ${source.title || "Sin nombre"}` : asset ? `Archivo: ${asset.originalFileName}` : "",
   };
@@ -78,7 +78,7 @@ export function reviewTaskV2(issue: Issue, pkg: RoutePackage, bindings?: V2Bound
   const activities = () => Object.assign(task, { group: "Actividades", action: "Abrir actividades", path: "activity.new" });
   const assessments = () => {
     const gateIndex = pkg.assessments.findIndex(item => item.kind === "unit_gate" && item.afterUnitKey === (objective?.unitKey ?? unit?.key));
-    Object.assign(task, { group: "Evaluación y repaso", action: "Configurar evaluación", path: owner === "assessments" && pkg.assessments[index] ? issue.path : gateIndex >= 0 && issue.code === "CRITICAL_GATE_MISSING" ? `/assessments/${gateIndex}/objectiveKeys` : "assessment.newKind" });
+    Object.assign(task, { group: "Diagnóstico", action: "Configurar evaluación", path: owner === "assessments" && pkg.assessments[index] ? issue.path : gateIndex >= 0 && issue.code === "CRITICAL_GATE_MISSING" ? `/assessments/${gateIndex}/objectiveKeys` : "assessment.newKind" });
   };
 
   if (issue.code === "SCHEMA_INVALID") {

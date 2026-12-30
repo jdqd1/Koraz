@@ -128,15 +128,24 @@ export function validatePortablePublication(pkg: RoutePackage): RouteValidationI
   const issues: RouteValidationIssue[] = [];
   const add = (code: string, path: string, message: string, suggestedFix: string, severity: "error" | "warning" = "error") => issues.push({ code, severity, path, message, suggestedFix });
   const activityByKey = new Map(pkg.activities.map((item) => [item.key, item]));
-  const sourceByKey = new Map(pkg.sources.map((item) => [item.key, item]));
-  const assessmentsByKind = new Map<string, typeof pkg.assessments>();
-  for (const assessment of pkg.assessments) assessmentsByKind.set(assessment.kind, [...(assessmentsByKind.get(assessment.kind) ?? []), assessment]);
-  if (!pkg.units.length || !pkg.objectives.some((objective) => objective.criticality === "core" && objective.required))
-    add("OBJECTIVE_COVERAGE", "/objectives", "La ruta necesita una unidad y un objetivo CORE requerido.", "Añade una unidad y un objetivo CORE requerido.");
+  if (!pkg.units.length) add("OBJECTIVE_COVERAGE", "/units", "Faltan unidades.", "Añade una unidad.");
+  const ids = new Set<string>();
+  const children = new Set(pkg.activities.flatMap(a => a.kind === "case" ? a.payload.stages.map(stage => stage.childActivityKey) : []));
+  for (const [i, unit] of pkg.units.entries()) {
+    if (!unit.activityKeys.some(key => {
+      const item = activityByKey.get(key);
+      return item && isInitialPool(item) && !children.has(key) && unit.objectiveKeys.includes(item.objectiveKey);
+    })) add("OBJECTIVE_COVERAGE", `/units/${i}`, "La unidad no tiene actividades.", "Añade una actividad.");
+    for (const card of unit.flashcards ?? []) {
+      if (ids.has(card.id)) add("DUPLICATE_KEY", `/units/${i}/flashcards`, "Tarjeta duplicada.", "Usa un identificador único.");
+      ids.add(card.id);
+    }
+  }
   if (pkg.editorial.unresolvedIssues.some((issue) => issue.severity === "error"))
     add("OBJECTIVE_COVERAGE", "/editorial/unresolvedIssues", "Hay incidencias editoriales abiertas.", "Resuelve cada incidencia antes de publicar.");
 
   for (const [i, source] of pkg.sources.entries()) {
+    if (source.kind === "guide") continue;
     if (!source.excerpt.trim() || !(source.locator.heading.trim() || source.locator.sectionPath.length || source.locator.page))
       add("SOURCE_UNRESOLVED", `/sources/${i}`, "La fuente no tiene fragmento localizable.", "Añade texto de fragmento y sección o página verificable.");
     if (source.verification === "unverified")
@@ -152,151 +161,24 @@ export function validatePortablePublication(pkg: RoutePackage): RouteValidationI
       add("ASSET_RIGHTS", `/assets/${i}/credit`, "Falta el crédito exigido para la imagen licenciada.", "Añade el crédito y verifica sus términos.");
   }
 
-  const familyUse = new Map<string, { activityKey: string; objectiveKey: string; use: string }[]>();
   for (const [i, activity] of pkg.activities.entries()) {
-    const family = familyUse.get(activity.equivalenceKey) ?? [];
-    family.push({ activityKey: activity.key, objectiveKey: activity.objectiveKey, use: activity.use });
-    familyUse.set(activity.equivalenceKey, family);
-    if (!activity.sourceKeys.some((key) => sourceByKey.get(key)?.excerpt.trim()))
-      add("REFERENCE_MISSING", `/activities/${i}/sourceKeys`, "La actividad no remite a un fragmento fuente.", "Vincula al menos una fuente con fragmento verificable.");
-    if (!activity.feedback.sourceKeys.some((key) => sourceByKey.get(key)?.excerpt.trim()))
-      add("REFERENCE_MISSING", `/activities/${i}/feedback/sourceKeys`, "El feedback carece de fuente.", "Vincula el feedback con el fragmento que fundamenta la corrección.");
     if (/\b(?:TODO|TBD|por completar)\b/i.test(`${activity.prompt} ${activity.feedback.explanation}`))
       add("OBJECTIVE_COVERAGE", `/activities/${i}`, "La actividad contiene texto pendiente.", "Sustituye el marcador por contenido revisado.");
   }
-  for (const [family, uses] of familyUse) {
-    if (uses.some((item) => reserveUses.includes(item.use as typeof reserveUses[number])) && uses.length > 1) {
-      const first = uses.find((item) => reserveUses.includes(item.use as typeof reserveUses[number]))!;
-      const i = pkg.activities.findIndex((activity) => activity.key === first.activityKey);
-      add("RESERVE_LEAK", `/activities/${i}/equivalenceKey`, `La familia reservada ${family} aparece en otro pool u objetivo.`, "Usa una familia exclusiva para cada reserva final o diferida.");
-    }
+  const tests = pkg.assessments.filter(item => item.kind === "diagnostic");
+  if (tests.length > 1) add("OBJECTIVE_COVERAGE", "/assessments", "Hay varios diagnósticos.", "Conserva uno.");
+  for (const test of tests) {
+    if (!test.candidateActivityKeys.length || new Set(test.candidateActivityKeys).size !== test.candidateActivityKeys.length ||
+        test.candidateActivityKeys.some(key => {
+          const item = activityByKey.get(key);
+          return !item || item.use !== "diagnostic" || !["single_choice","short_answer","match","sequence","image_target"].includes(item.kind);
+        })) add("OBJECTIVE_COVERAGE", "/assessments", "Diagnóstico incompleto.", "Selecciona preguntas de diagnóstico con corrección automática.");
   }
-
-  for (const [i, objective] of pkg.objectives.entries()) {
-    const own = pkg.activities.filter((activity) => activity.objectiveKey === objective.key);
-    const explanation = own.filter((activity) => activity.kind === "study" && activity.phase === "learn" && isInitialPool(activity));
-    const retrieval = own.filter((activity) => activity.phase === "retrieve" && isObjectiveItem(activity) && isInitialPool(activity));
-    const elaboration = own.filter((activity) => activity.phase === "elaborate" && activity.kind !== "study" && activity.kind !== "case" && isInitialPool(activity));
-    const application = own.filter((activity) => activity.phase === "apply" && isObjectiveItem(activity) && isInitialPool(activity));
-    if (!objective.sourceKeys.some((key) => sourceByKey.get(key)?.excerpt.trim()))
-      add("REFERENCE_MISSING", `/objectives/${i}/sourceKeys`, "El objetivo no tiene fragmento fuente.", "Vincula una fuente localizable con texto y hash.");
-    if (!explanation.length || !retrieval.length || !elaboration.length || !application.length)
-      add("OBJECTIVE_COVERAGE", `/objectives/${i}`, `Ciclo incompleto para ${objective.key}: explicación, recuperación, elaboración y aplicación son obligatorias.`, "Añade las fases que faltan con respuesta explícita donde corresponde.");
-    const initial = own.filter((activity) => isInitialPool(activity) && isObjectiveItem(activity));
-    const initialFamilies = new Set(initial.map((activity) => activity.equivalenceKey));
-    const retrievalFamilies = new Set(retrieval.map((activity) => activity.equivalenceKey));
-    const applicationFamilies = new Set(application.map((activity) => activity.equivalenceKey));
-    if (objective.required) {
-      if (initialFamilies.size < 5 || retrievalFamilies.size < 2 || !application.some((activity) => explanation.every((study) => study.representation !== activity.representation)))
-        add("BANK_TOO_SMALL", `/objectives/${i}`, `Banco insuficiente para ${objective.key}: requiere cinco familias objetivas, dos de recuperación y aplicación en otra representación.`, "Añade variantes con equivalenceKey distintos y una aplicación de modalidad diferente.");
-      const reserves = reserveUses.map((use) => new Set(own.filter((activity) => activity.use === use && isObjectiveItem(activity)).map((activity) => activity.equivalenceKey)));
-      if (reserves.some((set) => set.size < 1) || new Set([...initialFamilies, ...reserves.flatMap((set) => [...set])]).size < initialFamilies.size + reserves.reduce((sum, set) => sum + set.size, 0))
-        add("RESERVE_LEAK", `/objectives/${i}`, `Faltan reservas disjuntas final, retención7 o retención30 para ${objective.key}.`, "Añade una familia exclusiva para cada evaluación reservada.");
-    } else if (!retrievalFamilies.size || !applicationFamilies.size)
-      add("OBJECTIVE_COVERAGE", `/objectives/${i}`, `El objetivo opcional ${objective.key} necesita recuperación y aplicación.`, "Añade una actividad objetiva de cada fase.");
-    if (objective.criticality === "core") {
-      const gate = (assessmentsByKind.get("unit_gate") ?? []).find((assessment) => assessment.afterUnitKey === objective.unitKey && assessment.objectiveKeys.includes(objective.key));
-      if (!gate || !gate.candidateActivityKeys.some((key) => {
-        const candidate = activityByKey.get(key);
-        return candidate?.objectiveKey === objective.key && isObjectiveItem(candidate);
-      })) add("CRITICAL_GATE_MISSING", `/objectives/${i}`, `CORE ${objective.key} no tiene comprobación objetiva en su gate.`, "Incluye el objetivo y un ítem objetivo en la evaluación unit_gate de su unidad.");
-      for (const [j, misconception] of objective.misconceptions.entries()) {
-        if (!misconception.critical) continue;
-        const remediation = activityByKey.get(misconception.remediationActivityKey);
-        const verification = misconception.verificationActivityKeys.map((key) => activityByKey.get(key)).filter((activity): activity is RouteActivity => Boolean(activity));
-        const identifiable = own.some((activity) => isObjectiveItem(activity) && activity.misconceptionMappings.some((mapping) => mapping.misconceptionKey === misconception.key));
-        if (!identifiable || !remediation || remediation.objectiveKey !== objective.key || remediation.phase !== "remediate" || !verification.some((activity) => activity.objectiveKey === objective.key && isObjectiveItem(activity) && !reserveUses.includes(activity.use as typeof reserveUses[number])))
-          add("CRITICAL_GATE_MISSING", `/objectives/${i}/misconceptions/${j}`, "Error crítico sin respuesta identificable, remediación o verificación objetiva resoluble.", "Mapea una respuesta al error y vincula una actividad remediate y una verificación objetiva del mismo objetivo.");
-      }
-    }
-    if (objective.required) for (const activity of own) if (activity.kind === "constructed_response") {
-      const verification = activity.payload.verificationActivityKey ? activityByKey.get(activity.payload.verificationActivityKey) : null;
-      if (!verification || verification.objectiveKey !== objective.key || !isObjectiveItem(verification) || !isInitialPool(verification))
-        add("OBJECTIVE_COVERAGE", `/activities/${pkg.activities.indexOf(activity)}/payload/verificationActivityKey`, "Una respuesta autorreportada del objetivo requerido carece de verificación objetiva utilizable.", "Vincula una actividad objetiva de aprendizaje o gate del mismo objetivo.");
-    }
-    if ((pkg.route.discipline === "anatomy" || pkg.route.discipline === "histology") && objective.verb === "identify" && !own.some((activity) => activity.kind === "image_target"))
-      add("ASSET_REQUIRED", `/objectives/${i}`, "La identificación espacial requiere una imagen revisada.", "Añade image_target con asset y alternativa accesible.");
-  }
-
-  validateAssessmentCoverage(pkg, assessmentsByKind, activityByKey, add);
   validateCases(pkg, activityByKey, add);
   return issues;
 }
 
 type AddPublicationIssue = (code: string, path: string, message: string, suggestedFix: string, severity?: "error" | "warning") => void;
-
-function validateAssessmentCoverage(pkg: RoutePackage, byKind: Map<string, RoutePackage["assessments"]>, activityByKey: Map<string, RouteActivity>, add: AddPublicationIssue): void {
-  const required = new Set(pkg.objectives.filter((objective) => objective.required).map((objective) => objective.key));
-  const candidateOwner = new Map<string, { key: string; kind: string }>();
-  for (const [i, assessment] of pkg.assessments.entries()) {
-    if (assessment.kind === "diagnostic" && assessment.thresholdPercent !== 80)
-      add("OBJECTIVE_COVERAGE", `/assessments/${i}/thresholdPercent`, "El diagnóstico usa 80 solo como campo no operativo.", "Fija thresholdPercent=80 sin usarlo como gate.");
-    for (const [j, key] of assessment.candidateActivityKeys.entries()) {
-      const previous = candidateOwner.get(key);
-      if (previous && (previous.key === assessment.key || ["diagnostic", ...reserveUses].includes(previous.kind) || ["diagnostic", ...reserveUses].includes(assessment.kind)))
-        add("RESERVE_LEAK", `/assessments/${i}/candidateActivityKeys/${j}`, `El ítem ${key} ya está en ${previous.key}.`, "Usa un ítem exclusivo para diagnóstico o reserva.");
-      else if (!previous) candidateOwner.set(key, { key: assessment.key, kind: assessment.kind });
-      const activity = activityByKey.get(key);
-      if (!activity) continue;
-      const expectedUse = assessment.kind;
-      if (expectedUse === "diagnostic" || expectedUse === "final" || expectedUse === "retention7" || expectedUse === "retention30") {
-        if (activity.use !== expectedUse) add("RESERVE_LEAK", `/assessments/${i}/candidateActivityKeys/${j}`, `El ítem ${key} pertenece a ${activity.use}, no a ${expectedUse}.`, "Usa un ítem reservado exclusivamente para esta evaluación.");
-      } else if (!isInitialPool(activity)) add("RESERVE_LEAK", `/assessments/${i}/candidateActivityKeys/${j}`, `La evaluación reutiliza una reserva ${key}.`, "Selecciona una actividad learning o gate.");
-      if (!assessment.objectiveKeys.includes(activity.objectiveKey))
-        add("OBJECTIVE_COVERAGE", `/assessments/${i}/candidateActivityKeys/${j}`, `El objetivo de ${key} no está en la evaluación.`, "Incluye su objetivo o retira el ítem.");
-    }
-  }
-  for (const [i, unit] of pkg.units.entries()) {
-    const gates = (byKind.get("unit_gate") ?? []).filter((assessment) => assessment.afterUnitKey === unit.key);
-    if (!gates.length)
-      add("CRITICAL_GATE_MISSING", `/units/${i}`, `La unidad ${unit.key} no tiene gate.`, "Añade un assessment unit_gate después de esta unidad.");
-    for (const key of unit.objectiveKeys.filter((objectiveKey) => required.has(objectiveKey))) if (!gates.some((assessment) => assessment.objectiveKeys.includes(key) && assessment.candidateActivityKeys.some((activityKey) => {
-      const activity = activityByKey.get(activityKey);
-      return activity?.objectiveKey === key && isObjectiveItem(activity);
-    }))) add("CRITICAL_GATE_MISSING", `/units/${i}`, `El gate de ${unit.key} no comprueba ${key}.`, "Incluye un ítem objetivo de cada objetivo requerido de la unidad.");
-  }
-  const expectedCheckpointPositions: number[] = [];
-  for (let i = 2; i < pkg.units.length; i += 3) expectedCheckpointPositions.push(i);
-  if (pkg.units.length > 1 && pkg.units.length % 3 >= 2) expectedCheckpointPositions.push(pkg.units.length - 1);
-  const expectedCheckpoints = new Set(expectedCheckpointPositions.map((i) => pkg.units[i]!.key));
-  for (const [segmentIndex, position] of expectedCheckpointPositions.entries()) {
-    const key = pkg.units[position]!.key;
-    const checkpoint = (byKind.get("checkpoint") ?? []).filter((assessment) => assessment.afterUnitKey === key);
-    if (!checkpoint.length) add("OBJECTIVE_COVERAGE", "/assessments", `Falta checkpoint después de ${key}.`, "Añade un checkpoint para el segmento completado.");
-    const from = segmentIndex * 3;
-    const segmentObjectives = pkg.units.slice(from, position + 1).flatMap((unit) => unit.objectiveKeys).filter((objectiveKey) => required.has(objectiveKey));
-    for (const objectiveKey of segmentObjectives) if (!checkpoint.some((assessment) => assessment.objectiveKeys.includes(objectiveKey) && assessment.candidateActivityKeys.some((activityKey) => activityByKey.get(activityKey)?.objectiveKey === objectiveKey)))
-      add("OBJECTIVE_COVERAGE", "/assessments", `Checkpoint ${key} omite ${objectiveKey}.`, "Incluye un ítem objetivo de cada objetivo requerido del segmento.");
-  }
-  for (const [i, assessment] of pkg.assessments.entries()) if (assessment.kind === "checkpoint" && (!assessment.afterUnitKey || !expectedCheckpoints.has(assessment.afterUnitKey)))
-    add("OBJECTIVE_COVERAGE", `/assessments/${i}/afterUnitKey`, "Checkpoint fuera de la cadencia de tres unidades.", "Ubícalo tras la tercera unidad o un remanente de dos.");
-  for (const kind of reserveUses) {
-    const assessments = byKind.get(kind) ?? [];
-    if (!assessments.length) add("RESERVE_LEAK", "/assessments", `Falta evaluación ${kind}.`, "Crea la evaluación con ítems reservados exclusivos.");
-    for (const key of required) if (!assessments.some((assessment) => assessment.objectiveKeys.includes(key) && assessment.candidateActivityKeys.some((activityKey) => activityByKey.get(activityKey)?.objectiveKey === key)))
-      add("RESERVE_LEAK", "/assessments", `La evaluación ${kind} no cubre ${key}.`, "Añade una reserva objetiva de ese objetivo.");
-  }
-  for (const key of required) if (!pkg.reviewPlan.objectiveKeys.includes(key))
-    add("OBJECTIVE_COVERAGE", "/reviewPlan/objectiveKeys", `El plan de repaso omite ${key}.`, "Incluye cada objetivo requerido.");
-
-  const diagnostic = byKind.get("diagnostic") ?? [];
-  if (!diagnostic.length) add("OBJECTIVE_COVERAGE", "/assessments", "Falta diagnóstico de orientación.", "Añade un assessment diagnostic de bajo riesgo.");
-  const diagnosticItems = diagnostic.flatMap((assessment) => assessment.candidateActivityKeys.map((key) => activityByKey.get(key)).filter((item): item is RouteActivity => Boolean(item)));
-  const diagnosticEligible = pkg.objectives.filter((objective) => objective.criticality === "core" && objective.prerequisiteKeys.length === 0);
-  if (diagnostic.length) {
-    if (diagnosticItems.length > 8 || (pkg.objectives.length >= 4 && diagnosticItems.length < 4) || (pkg.objectives.length < 4 && diagnosticItems.length < diagnosticEligible.length))
-      add("OBJECTIVE_COVERAGE", "/assessments", "Diagnóstico fuera de cobertura: requiere 4–8 ítems, o todos los CORE raíz disponibles si hay menos de cuatro objetivos.", "Ajusta el banco diagnóstico de raíces CORE.");
-    else if (diagnosticItems.length < 4)
-      add("OBJECTIVE_COVERAGE", "/assessments", "Diagnóstico limitado por una ruta con menos de cuatro objetivos.", "Registra esta limitación editorial.", "warning");
-    if (pkg.objectives.length < 4 && diagnosticEligible.some((objective) => !diagnosticItems.some((activity) => activity.objectiveKey === objective.key)))
-      add("OBJECTIVE_COVERAGE", "/assessments", "El diagnóstico no cubre todos los CORE raíz de esta ruta corta.", "Añade un ítem diagnóstico por cada CORE raíz disponible.");
-    for (const activity of diagnosticItems) {
-      const objective = pkg.objectives.find((item) => item.key === activity.objectiveKey);
-      if (!objective || objective.criticality !== "core" || objective.prerequisiteKeys.length)
-        add("OBJECTIVE_COVERAGE", `/activities/${pkg.activities.indexOf(activity)}`, "El diagnóstico debe usar objetivos CORE raíz.", "Sustituye por un ítem de objetivo CORE sin prerrequisitos.");
-    }
-  }
-}
 
 function validateCases(pkg: RoutePackage, activityByKey: Map<string, RouteActivity>, add: AddPublicationIssue): void {
   const childOwner = new Map<string, string>();

@@ -193,6 +193,7 @@ const V2CurriculumActivitySchema = z.strictObject({
 });
 const V2CurriculumResourceSchema = RouteSourceSchema.pick({ key: true, title: true, citation: true, locator: true, url: true }).extend({ kind: RouteSourceSchema.shape.kind.optional() }).strict();
 const V2PublicUnitSchema = z.strictObject({
+  flashcards: RoutePackageSchema.shape.units.element.shape.flashcards,
   key: RouteKeySchema, title: z.string(),
   objectives: z.array(z.strictObject({ key: RouteKeySchema, title: z.string(), criticality: RoutePackageSchema.shape.objectives.element.shape.criticality })),
   // Optional for older servers and stored receipts, never fabricated by the client.
@@ -208,16 +209,8 @@ export function toV2PublicUnits(definition: RoutePackage): z.infer<typeof V2Publ
       const activity = activities.get(key);
       return activity && ["learning", "gate"].includes(activity.use) && !children.has(key) && unit.objectiveKeys.includes(activity.objectiveKey) ? [activity] : [];
     });
-    const sourceKeys = new Set(unit.objectiveKeys.flatMap(key => objectives.get(key)?.sourceKeys ?? []));
-    for (const activity of entries) {
-      const items = activity.kind === "case" ? [activity, ...activity.payload.stages.map(stage => activities.get(stage.childActivityKey))] : [activity];
-      for (const item of items) {
-        if (!item) continue;
-        for (const key of [...item.sourceKeys, ...item.feedback.sourceKeys]) sourceKeys.add(key);
-      }
-    }
     return {
-      key: unit.key, title: unit.title,
+      key: unit.key, title: unit.title, flashcards: unit.flashcards,
       objectives: unit.objectiveKeys.flatMap(key => {
         const objective = objectives.get(key);
         return objective ? [{ key: objective.key, title: objective.title, criticality: objective.criticality }] : [];
@@ -225,7 +218,7 @@ export function toV2PublicUnits(definition: RoutePackage): z.infer<typeof V2Publ
       activities: entries.map(activity => ({ key: activity.key, objectiveKey: activity.objectiveKey, kind: activity.kind, phase: activity.phase, required: activity.required,
         ...(activity.displayTitle ? { displayTitle: activity.displayTitle } : {}),
         ...(activity.kind === "study" ? { scaffold: activity.payload.scaffold } : {}) })),
-      resources: definition.sources.filter(source => sourceKeys.has(source.key)).map(({ key, title, citation, locator, url, kind }) => ({ key, title, citation, locator, url, kind })),
+      resources: definition.sources.filter(source => source.kind === "guide" && unit === definition.units[0]).map(({ key, title, citation, locator, url, kind }) => ({ key, title, citation, locator, url, kind })),
     };
   });
 }
@@ -282,7 +275,9 @@ const MaintenanceMeasurement = z.strictObject({ dueAt: Timestamp.nullable(), acc
 export const V2MaintenanceSchema = z.strictObject({
   generatedAt: Timestamp,
   timeZone: TimeZoneSchema,
-  diagnostic: z.strictObject({ status: z.enum(["pending", "completed", "omitted", "unavailable"]), assessmentKey: RouteKeySchema.nullable() }),
+  diagnostic: z.strictObject({
+    suggestions: z.array(z.strictObject({ objectiveKey: RouteKeySchema, title: z.string(), known: z.boolean() })).optional(),
+    status: z.enum(["pending", "completed", "omitted", "unavailable"]), assessmentKey: RouteKeySchema.nullable() }),
   activities: z.array(z.strictObject({ key: RouteKeySchema, objectiveKey: RouteKeySchema, reason: z.string().min(1) })),
   reviewBatch: z.array(z.strictObject({ key: RouteKeySchema, objectiveKey: RouteKeySchema, dueAt: Timestamp })).max(10),
   agenda: z.array(z.strictObject({ objectiveKey: RouteKeySchema, dueAt: Timestamp, retention7: MaintenanceMeasurement, retention30: MaintenanceMeasurement })),
@@ -302,6 +297,7 @@ export const ConceptReportSchema = z.strictObject({
   resource: AcademicResourceSchema.pick({ title: true, kind: true, slug: true, heading: true, anchor: true }).nullable(),
 });
 export const V2RouteStateSchema = z.strictObject({
+  cardOffer: z.strictObject({ unitKeys: Keys, title: z.string() }).optional(),
   concepts: z.array(ConceptReportSchema).optional(),
   engineVersion: V2EngineVersionSchema, enrollmentId: V2EnrollmentIdSchema,
   pathVersionId: V2PathVersionIdSchema, rowVersion: Version,
@@ -463,6 +459,8 @@ export const V2HttpContracts = {
   editorExport: route("GET", "/v2/editor/learning-paths/:id/export", PathParams, Empty, Empty, z.strictObject({ package: RoutePackageSchema, bindings: V2BindingsSchema })),
   editorPreview: route("POST", "/v2/editor/learning-paths/:id/preview", PathParams, Empty, PackageAndBindings, PreviewResponse),
   publicPath: route("GET", "/v2/guided-learning/paths/:slug", SlugParams, Empty, Empty, z.strictObject({ path: V2PublicPathSchema })),
+  saveCards: route("POST", "/v2/guided-learning/enrollments/:id/flashcards", EnrollmentParams, Empty,
+    z.strictObject({ pathVersionId: V2PathVersionIdSchema, unitKeys: Keys.min(1).max(30) }), z.strictObject({ affected: z.int().nonnegative() })),
   enrollmentCreate: route("POST", "/v2/guided-learning/enrollments", Empty, Empty, z.strictObject({ pathId: V2PathIdSchema }), StateResponse),
   reviewQueue: route("GET", "/v2/guided-learning/reviews", Empty, Empty, Empty,
     z.strictObject({ classicCards: z.number().int().positive().optional(), routes: z.array(z.strictObject({ enrollmentId: z.uuid(), count: z.number().int().positive() })) })),

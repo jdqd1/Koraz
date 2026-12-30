@@ -172,3 +172,13 @@
   .tools { gap: 0 20px; }
   .tools > button { font-size: .86rem; }
 }
+
+.resourcesView, .resourcesView section { display:grid; gap:16px; min-width:0; justify-items:start; overflow-wrap:anywhere; }
+.resourcesView section { width:100%; padding:clamp(16px,3vw,28px); background:white; border:1px solid var(--route-line); border-radius:16px; }
+.resourcesView p, .deck span { color:var(--route-muted); font-size:.9rem; }
+.resourcesView a, .deck summary { color:var(--route-blue); cursor:pointer; padding-block:10px; font-weight:600; }
+.deck { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; width:100%; border-top:1px solid var(--route-line); padding-top:16px; }
+.deck > div:first-child { flex:1 1 280px; min-width:0; }
+.deck h3 { font-size:1rem; }
+.deck details { flex-basis:100%; min-width:0; }
+.deck article { padding:12px; background:var(--route-soft); margin-block:6px; border-radius:10px; white-space:pre-wrap; }

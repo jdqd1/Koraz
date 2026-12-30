@@ -878,7 +878,7 @@ test("edita anotaciones y abre la figura citada dentro del carrusel", async ({ p
   await navigate(strip, true);
   await expect(strip.locator("figcaption")).toContainText("Figura 2");
   await expect(strip.locator(".figure-track img")).toHaveCSS("animation-name", isMobile ? "none" : "figure-slide");
-  await expect(strip.locator(".figure-dots i").first()).toHaveCSS("transition-property", /width/);
+  await expect(strip.locator(".figure-dots i").first()).toHaveCSS("transition-property", /clip-path/);
   await expect(strip.locator("figcaption")).toContainText("Figura 2");
   await expect(page.locator(".figure-viewer")).toHaveCount(0);
   await navigate(strip, false);

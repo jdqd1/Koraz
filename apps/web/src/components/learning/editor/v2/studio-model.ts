@@ -9,7 +9,6 @@ export function addObjective(pkg: RoutePackage, unitKey = pkg.units.at(-1)?.key)
   const unit = next.units.find(item => item.key === unitKey) ?? next.units[0]!;
   const key = nextLocalKeyV2("objetivo", next.objectives.map(o => o.key));
   unit.objectiveKeys.push(key);
-  next.reviewPlan.objectiveKeys.push(key);
   next.objectives.push({ key, title: "", unitKey: unit.key, verb: "identify", criticality: "core", required: true,
     prerequisiteKeys: [], comparisonGroup: null, misconceptions: [], sourceKeys: next.sources.length === 1 ? [next.sources[0]!.key] : [] });
   return next;
@@ -36,7 +35,6 @@ export function copyContent(pkg: RoutePackage, owner: string, activityKey?: stri
     }
     next.objectives.push(objective);
     unit.objectiveKeys.splice(unit.objectiveKeys.indexOf(owner) + 1, 0, objective.key);
-    if (objective.required) next.reviewPlan.objectiveKeys.push(objective.key);
   }
   for (const item of copies) {
     // Copies remain in the same evidence family until genuinely new content is authored.
@@ -66,13 +64,12 @@ export function planRemoval(pkg: RoutePackage, { kind, key }: RemovalTarget) {
   const objective = kind === "objetivo" ? pkg.objectives.find(o => o.key === key) : undefined;
   if (!unit && !objective) return null;
   const title = (unit ?? objective)?.title || (unit ? "Unidad sin título" : "Objetivo sin título");
-  if (unit && pkg.assessments.some(a => a.afterUnitKey === key)) {
-    return { title, block: "Hay una evaluación programada después de esta unidad. Cambia su ubicación en Evaluación y repaso.", next: pkg };
-  }
   const owners = new Set(unit ? pkg.objectives.filter(o => o.unitKey === key).map(o => o.key) : [key]);
   const own = new Set(pkg.activities.filter(a => owners.has(a.objectiveKey)).map(a => a.key));
   // References within the deleted branch disappear together. Only external ones can block it.
-  const remaining = { ...pkg, objectives: pkg.objectives.filter(o => !owners.has(o.key)),
+  const assessments = pkg.assessments.filter(item => item.afterUnitKey !== key).map(item => ({ ...item,
+    objectiveKeys: item.objectiveKeys.filter(id => !owners.has(id)), candidateActivityKeys: item.candidateActivityKeys.filter(id => !own.has(id)) }));
+  const remaining = { ...pkg, assessments, objectives: pkg.objectives.filter(o => !owners.has(o.key)),
     activities: pkg.activities.filter(a => !own.has(a.key)) };
   for (const id of owners) {
     const block = objectiveDeletionBlockV2(remaining, id);
@@ -82,7 +79,7 @@ export function planRemoval(pkg: RoutePackage, { kind, key }: RemovalTarget) {
     const block = activityDeletionBlockV2(remaining, id);
     if (block) return { title, block, next: pkg };
   }
-  let next = { ...pkg, activities: remaining.activities };
+  let next = { ...pkg, assessments, activities: remaining.activities };
   for (const id of owners) next = deleteObjectiveV2(next, id);
   next.units = next.units.filter(u => !unit || u.key !== key).map(u => ({ ...u, activityKeys: u.activityKeys.filter(id => !own.has(id)) }));
   return { title, block: null, next };

@@ -12,7 +12,7 @@ const sources = `
     and (not i.requires_subscription or $2) and c->>'id' is not null
 `;
 const collection = `
-  select f.id, f.version, f.source_id as "sourceId", f.source_card_id as "sourceCardId",
+  select f.id, f.version, f.enrollment_id as "enrollmentId", f.unit_key as "unitKey", f.route_card_id as "routeCardId", f.source_id as "sourceId", f.source_card_id as "sourceCardId",
     coalesce(s.title, f.deck) as deck, coalesce(s.front, f.front) as front, coalesce(s.back, f.back) as back,
     coalesce(s.revision, 1) as revision,
     case when f.revision <> coalesce(s.revision,1) then 0 else f.box end as box,
@@ -22,7 +22,9 @@ const collection = `
     ${sources}
       and i.id in (select source_id from study_flashcards where user_id=$1 and source_id is not null)
   ) s on s.id=f.source_id and s.card_id=f.source_card_id::text
-  where f.user_id=$1 and (f.source_id is null or s.id is not null)
+  where f.user_id=$1 and (f.enrollment_id is null or exists (
+    select 1 from learning_enrollments e where e.id=f.enrollment_id and e.user_id=$1 and e.status='active'
+  )) and (f.source_id is null or s.id is not null)
 `;
 
 export async function changeFlashcard(pool: Pool, owner: string, paid: boolean, input: FlashcardChange) {
@@ -52,7 +54,7 @@ export async function changeFlashcard(pool: Pool, owner: string, paid: boolean, 
     const result = await pool.query(`update study_flashcards set version=version+1,deck=$4,front=$5,back=$6,
       box=case when front=$5 and back=$6 then box else 0 end,
       due_at=case when front=$5 and back=$6 then due_at else now() end
-      where user_id=$1 and id=$2 and version=$3 and source_id is null`,
+      where user_id=$1 and id=$2 and version=$3 and source_id is null and enrollment_id is null`,
     [...key, input.deck, input.front, input.back]);
     return result.rowCount ? { affected: 1 } : null;
   }
@@ -69,7 +71,7 @@ export async function changeFlashcard(pool: Pool, owner: string, paid: boolean, 
   return result.rows[0] ? { affected: 1, review: result.rows[0] } : null;
 }
 
-const collectionQuery = z.union([z.strictObject({ sourceId: z.uuid().optional() }), z.strictObject({ view: z.literal("status") })]);
+const collectionQuery = z.union([z.strictObject({ sourceId: z.uuid().optional(), enrollmentId: z.uuid().optional() }), z.strictObject({ view: z.literal("status") })]);
 
 export function registerFlashcards(app: FastifyInstance, pool: Pool | undefined,
   authenticate: (request: FastifyRequest) => Promise<string | 401 | 503>,
@@ -89,8 +91,8 @@ export function registerFlashcards(app: FastifyInstance, pool: Pool | undefined,
           return { now: new Date().toISOString(), nextDueAt: result.rows[0].nextDueAt?.toISOString() ?? null };
         }
         const result = await pool.query(`${collection}
-          and ($3::uuid is null or f.source_id=$3) order by "dueAt", f.id`,
-        [owner, await canReadPaid(request), filter.data.sourceId ?? null]);
+          and ($3::uuid is null or f.source_id=$3) and ($4::uuid is null or f.enrollment_id=$4) order by "dueAt", f.id`,
+        [owner, await canReadPaid(request), filter.data.sourceId ?? null, filter.data.enrollmentId ?? null]);
         const cards = result.rows.map(row => ({ ...row, dueAt: row.dueAt.toISOString() }));
         return FlashcardCollectionSchema.parse({ now: new Date().toISOString(), cards });
       }

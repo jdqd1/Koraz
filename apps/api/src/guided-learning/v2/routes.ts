@@ -11,22 +11,13 @@ import {
 } from "@cediah/contracts";
 import type { DatabaseClient, CediahDatabase } from "../../db/database.js";
 import { resolveGuidedUser, sendGuidedUserError } from "../http.js";
-import { learningTimeZone } from "../time-zone.js";
 import { createPostgresGuidedV2AttemptService, createPostgresGuidedV2MetricsService,
-  v2ContentAvailable, v2RebuildEvidence, v2Receipt, v2LockActor, createGuidedV2DefinitionReader, prepareCachedGuidedV2ActivitySnapshot, readGuidedV2SourceFacts, createGuidedV2SnapshotReader,
-  type GuidedV2DefinitionReader, type GuidedV2EvidenceReadFacts, type GuidedV2SnapshotReader } from "../../providers/postgres-guided-learning-v2.js";
+  v2ContentAvailable, v2Receipt, v2LockActor, createGuidedV2DefinitionReader, prepareCachedGuidedV2ActivitySnapshot, createGuidedV2SnapshotReader,
+  type GuidedV2DefinitionReader, type GuidedV2SnapshotReader } from "../../providers/postgres-guided-learning-v2.js";
 import { parseGuidedV2AttemptSnapshot } from "./service.js";
-import { selectGuidedV2NextAction, selectGuidedV2Diagnostic, createReviewSelector } from "./selection.js";
-import { selectAssessmentV2, type AssessmentExposureV2, type AssessmentPlanV2 } from "./assessments.js";
-import { reviewDueV2, type ReviewStateV2 } from "./scheduler.js";
-import { hashRoutePackage } from "./validation.js";
-import type { GuidedV2EvidenceEvent } from "./evidence.js";
 import { hashLearningSnapshot } from "../snapshot-hash.js";
 import { guidedV2FeedbackSources } from "./manifests.js";
-import { academicResources, conceptReports } from "./concepts.js";
-import { placementOffers } from "./placement.js";
-import { readMotivationV2 } from "./motivation.js";
-import { planGuidedV2Upgrade, adoptGuidedV2Upgrade, acceptsUpgradeFact, readGuidedV2VersionHistory } from "./upgrade.js";
+import { planGuidedV2Upgrade, adoptGuidedV2Upgrade, acceptsUpgradeFact, upgradeEvidenceVersions } from "./upgrade.js";
 
 type Tx = Transaction<CediahDatabase>;
 type Failure = { status: string };
@@ -40,7 +31,7 @@ type HttpEndpoint = { name: string; method: "GET" | "POST"; path: string;
   body: z.ZodType<Record<string, unknown>>; headers: z.ZodType<Record<string, unknown>>; response: z.ZodType };
 
 const empty = z.strictObject({});
-const learnerNames = ["reviewQueue", "publicPath", "enrollmentCreate", "enrollmentState", "attemptCreate", "attemptGet",
+const learnerNames = ["saveCards", "reviewQueue", "publicPath", "enrollmentCreate", "enrollmentState", "attemptCreate", "attemptGet",
   "attemptHelp", "attemptImage", "attemptAlternative", "attemptResponse", "attemptComplete", "attemptHeartbeat", "upgradePreview", "upgradeCommit"] as const;
 
 /** Every endpoint validates its versioned request/response, including failure and flag paths. */
@@ -118,167 +109,59 @@ async function loadContext(transaction: Tx, userId: string, enrollmentId: string
         .where("id", "=", versionId).executeTakeFirst())?.definition_v2_json);
   if (!parsed.success || !parsed.data || !(await v2ContentAvailable(transaction, version.id, { pathVersionId: version.id, definition: parsed.data }))) return null;
   const definition = parsed.data;
-  const facts = await readGuidedV2SourceFacts(transaction, userId, enrollmentId, version.id);
-  const readFacts: { value?: GuidedV2EvidenceReadFacts } = {};
-  const evidence = await v2RebuildEvidence(transaction, userId, enrollmentId, version.id, at, { persist: !readOnly, award, readSnapshot,
-    loaded: { userId, enrollmentId, pathVersionId: version.id, definition, facts }, onReadFacts: value => { readFacts.value = value; } });
-  const { attempts, responses, versions } = facts;
-  const snapshots = readFacts.value!.snapshots;
-  const snapshotActivities = new Map([...snapshots].map(([key, snapshot]) => [key, new Map(snapshot?.activities.map((item) => [item.key, item]) ?? [])]));
-  const evidenceByKey = new Map(evidence.objectives.map((item) => [item.objectiveKey, item]));
-  // Reuse this operation's fresh source facts. Rebuild writes only reward,
-  // schedule and route metrics; none changes presentation/help exposures.
-  const events = readFacts.value!.events.filter(event => event.occurred_at <= at);
-  const exposures: AssessmentExposureV2[] = [];
-  const policyEvents: GuidedV2EvidenceEvent[] = [];
-  for (const response of responses) exposures.push({ semanticKey: `response:${response.id}`, at: response.accepted_at.toISOString(),
-    objectiveKey: response.objective_key, equivalenceKey: response.equivalence_key, modality: response.modality, audience: "student", kind: "response" });
-  for (const response of responses) {
-    const activity = snapshotActivities.get(response.attempt_id)?.get(response.activity_key);
-    if (!activity) continue;
-    const grading = response.grading_json;
-    policyEvents.push({ kind: "response", id: response.id, semanticKey: `response:${response.id}`, at: response.accepted_at.toISOString(),
-      attemptId: response.attempt_id, activityKey: response.activity_key, objectiveKey: response.objective_key,
-      equivalenceKey: response.equivalence_key, phase: activity.phase, modality: response.modality, purpose: response.purpose,
-      gradingSource: response.grading_source, score01: response.score01, assisted: response.assisted, valid: true,
-      responseKey: grading && typeof grading === "object" && !Array.isArray(grading) && typeof grading.responseKey === "string" ? grading.responseKey : null });
+  const versions = await upgradeEvidenceVersions(transaction, enrollmentId, version.id);
+  // Read only target keys and dates. Never replay answers or load bank snapshots for progress.
+  const { rows } = await sql<{ id: string; key: string; purpose: string; version: string; completed: Date | null }>`
+    select distinct on (path_version_id, purpose, snapshot_json #>> '{target,key}', status)
+      id, snapshot_json #>> '{target,key}' as key, purpose, path_version_id as version, submitted_at as completed
+    from learning_v2_attempts
+    where user_id=${userId} and enrollment_id=${enrollmentId} and path_version_id=any(${[...versions.keys()]}::uuid[])
+      and (purpose='activity' or (purpose='assessment' and snapshot_json->'placement' is null))
+      and (status='completed' or (status='in_progress' and path_version_id=${version.id}))
+    order by path_version_id, purpose, snapshot_json #>> '{target,key}', status, submitted_at, started_at desc
+  `.execute(transaction);
+  const units = toV2PublicUnits(definition);
+  const activities = units.flatMap(unit => (unit.activities ?? []).map(item => ({ ...item, unitKey: unit.key })));
+  const byKey = new Map(activities.map(item => [item.key, item]));
+  const done = new Map<string, Date>();
+  for (const row of rows) {
+    const item = byKey.get(row.key);
+    if (row.completed && row.purpose === "activity" && item && acceptsUpgradeFact(versions, row.version, item.objectiveKey)) {
+      const prior = done.get(row.key);
+      if (!prior || prior > row.completed) done.set(row.key, row.completed);
+    }
   }
-  for (const event of events) {
-    const payload = event.payload_json;
-    if (!payload || typeof payload !== "object" || Array.isArray(payload) || typeof payload.v2AttemptId !== "string") continue;
-    const snapshot = snapshots.get(payload.v2AttemptId);
-    const key = typeof payload.activityKey === "string" ? payload.activityKey : snapshot?.orderedKeys[0];
-    const activity = key ? snapshotActivities.get(payload.v2AttemptId)?.get(key) : undefined;
-    if (activity && snapshot && !acceptsUpgradeFact(versions, snapshot.pathVersionId, activity.objectiveKey)) continue;
-    if (activity && ["activity_presented", "help_requested"].includes(event.event_type)) exposures.push({ semanticKey: event.semantic_key,
-      at: event.occurred_at.toISOString(), objectiveKey: activity.objectiveKey, equivalenceKey: activity.equivalenceKey,
-      modality: activity.representation, audience: "student", kind: payload.kind === "reveal" ? "reveal" : "presentation" });
-    if (activity && ["activity_presented", "help_requested"].includes(event.event_type)) policyEvents.push({ id: event.id,
-      semanticKey: event.semantic_key, at: event.occurred_at.toISOString(), activityKey: activity.key,
-      ...(payload.kind === "reveal" ? { kind: "reveal" as const } : { kind: "interaction" as const, assisted: event.event_type === "help_requested" }) });
-  }
-  const reviews = readFacts.value!.reviews.filter(row => row.user_id === userId && row.enrollment_id === enrollmentId && row.path_version_id === version.id);
-  const reviewStates = reviews.map((row) => ({ objectiveKey: row.objective_key,
-    firstMasteredAt: evidenceByKey.get(row.objective_key)?.firstMasteredAt ?? "",
-    state: { stage: row.stage, lapses: row.lapses, dueAt: row.due_at.toISOString(), lastAppliedResponseId: row.last_applied_response_id,
-      lastExtendedAt: row.last_extended_at?.toISOString() ?? null, retention7DueAt: row.retention7_due_at?.toISOString() ?? null,
-      retention7AcceptedAt: row.retention7_accepted_at?.toISOString() ?? null, retention30DueAt: row.retention30_due_at?.toISOString() ?? null,
-      retention30AcceptedAt: row.retention30_accepted_at?.toISOString() ?? null } as ReviewStateV2 }));
-  const dueCards = reviewStates.filter(row => Date.parse(row.state.dueAt) <= at.getTime());
-  const due = reviewStates.map((row) => ({ ...row, due: reviewDueV2(row.state, at) })).filter((row) => row.due.kind !== null);
-  const completedAssessmentKeys = attempts.filter((item) => item.path_version_id === version.id && item.status === "completed").flatMap((item) => {
-    const snapshot = snapshots.get(item.id); return snapshot?.target.kind === "assessment" && !snapshot.placement ? [snapshot.target.key] : [];
+  const test = definition.assessments.find(item => item.kind === "diagnostic" && item.candidateActivityKeys.length);
+  const diagnostic = rows.find(row => row.version === version.id && row.purpose === "assessment" && row.key === test?.key && row.completed);
+  const results = diagnostic ? await transaction.selectFrom("learning_v2_responses").select(["objective_key", "score01", "assisted"])
+    .where("attempt_id", "=", diagnostic.id).where("user_id", "=", userId).execute() : [];
+  const suggestions = definition.objectives.flatMap(({ key, title }) => {
+    const answers = results.filter(item => item.objective_key === key);
+    return answers.length ? [{ objectiveKey: key, title, known: answers.every(item => item.score01 === 1 && !item.assisted) }] : [];
   });
-  const diagnosticStatus = definition.assessments.some((item) => item.kind === "diagnostic" && completedAssessmentKeys.includes(item.key))
-    ? "completed" as const : attempts.some((item) => item.purpose === "activity") ? "omitted" as const : "pending" as const;
-  const completedCaseKeys = attempts.filter((item) => item.path_version_id === version.id && item.status === "completed").flatMap((item) => {
-    const snapshot = snapshots.get(item.id);
-    return snapshot?.target.kind === "activity"
-      && snapshot.activities.some((activity) => activity.kind === "case" && activity.key === snapshot.target.key)
-      ? [snapshot.target.key] : [];
+  const required = activities.filter(item => item.required && item.phase !== "remediate");
+  const plan = required.length ? required : activities;
+  const pending = plan.filter(item => !done.has(item.key));
+  const open = rows.find(row => !row.completed && row.purpose === "activity" && byKey.has(row.key));
+  const next = open ? byKey.get(open.key) : pending[0];
+  const completedAt = !pending.length && plan.length ? new Date(Math.max(...plan.map(item => done.get(item.key)!.getTime()))).toISOString() : null;
+  const state = V2RouteStateSchema.parse({
+    engineVersion: "guided-v2", enrollmentId, pathVersionId: version.id, rowVersion: enrollment.row_version,
+    completedActivities: plan.length - pending.length, plannedRequiredActivities: plan.length, completedAt,
+    activityProgress: activities.map(item => ({ key: item.key, status: done.has(item.key) ? "completed" : "pending" })),
+    availability: readOnly ? "maintenance" : "active",
+    nextAction: readOnly || !next ? { kind: "none", key: null, reason: readOnly ? "Ruta en mantenimiento" : "Ruta completada" }
+      : open ? { kind: "resume", key: open.id, reason: "Continuar actividad" }
+      : { kind: "activity", key: next.key, reason: "Siguiente actividad" },
+    nextActionContext: { unitKey: next?.unitKey ?? null, objectiveKey: next?.objectiveKey ?? null },
+    // Empty compatibility fields for cached clients and historical receipts.
+    dispensedActivities: 0, masteredAt: null, consolidatedAt: null, objectives: [], dueReviews: 0,
+    maintenance: { generatedAt: at.toISOString(), timeZone: "UTC",
+      diagnostic: { status: diagnostic ? "completed" : test ? "pending" : "unavailable", assessmentKey: diagnostic ? null : test?.key ?? null, suggestions },
+      activities: activities.map(({ key, objectiveKey }) => ({ key, objectiveKey, reason: "Abrir actividad" })),
+      reviewBatch: [], agenda: [], gates: [], blockers: [], remediation: [], exhaustedBanks: [] },
   });
-  const sessionAttempts = new Set(responses.filter((response) => at.getTime() - response.accepted_at.getTime() < 86400000).map((response) => response.attempt_id));
-  const admissionOffers = placementOffers(definition, evidence, policyEvents, attempts.flatMap(item => {
-    const snapshot = snapshots.get(item.id);
-    return item.status === "completed" && item.path_version_id === version.id && snapshot?.placement ? [{ snapshot,
-      answers: responses.filter(response => response.attempt_id === item.id).map(response => ({ activityKey: response.activity_key,
-        score01: response.score01, gradingSource: response.grading_source, assisted: response.assisted })) }] : [];
-  }), at.toISOString(), version.id);
-  const admissions = new Set(admissionOffers.filter(item => item.status === "passed").map(item => item.objectiveKey));
-  const accessibleEvidence = { ...evidence, availability: evidence.availability.map(item => admissions.has(item.objectiveKey)
-    ? { ...item, available: true, blockedBy: [] } : item) };
-  const selectReview = createReviewSelector(definition, policyEvents, at.toISOString());
-  const selection = selectGuidedV2NextAction({ definition, evidence: accessibleEvidence,
-    events: policyEvents, sessionAttemptIds: attempts.filter((item) => sessionAttempts.has(item.id)).map((item) => item.id), diagnosticStatus,
-    completedActivityKeys: [...responses.filter((item) => ["learning", "gate"].includes(item.purpose)).map((item) => item.activity_key),
-      ...completedCaseKeys],
-    dispensedActivityKeys: evidence.activityProgress.filter(item => item.status === "dispensed").map(item => item.key), completedAssessmentKeys,
-    openAttempts: attempts.filter((item) => item.path_version_id === version.id && item.status === "in_progress" && item.purpose !== "review").map((item) => ({ key: item.id,
-      openedAt: events.find((event) => event.semantic_key === `v2-presented:${item.id}`)?.occurred_at.toISOString() ?? item.started_at.toISOString() })),
-    retentionDue: due.flatMap((row) => definition.assessments.filter((item) => item.kind === row.due.kind).map((item) => ({ key: item.key, dueAt: row.due.dueAt! }))),
-    reviewDue: dueCards.flatMap((row) => {
-      const activity = selectReview(row.objectiveKey);
-      return activity ? [{ key: activity.key, objectiveKey: row.objectiveKey, dueAt: row.state.dueAt }] : [];
-    }) }, at.toISOString());
-  // An unavailable verification or a scheduled review must not strand unfinished lessons.
-  if (["none", "review", "retention"].includes(selection.nextAction.kind)) {
-    const pending = new Set(evidence.activityProgress.filter(item => item.status === "pending").map(item => item.key));
-    const available = new Set(accessibleEvidence.availability.filter(item => item.available).map(item => item.objectiveKey));
-    const lesson = definition.activities.find(item => item.required && item.phase !== "remediate"
-      && available.has(item.objectiveKey) && pending.has(item.key));
-    if (lesson) selection.nextAction = { kind: "activity", key: lesson.key, reason: "Siguiente actividad" };
-  }
-  const motivation = await readMotivationV2(transaction, { userId, pathVersionId: version.id, definition, evidence: accessibleEvidence,
-    events: policyEvents, at, pausedObjectiveKeys: selection.pausedObjectiveKeys,
-    hiddenAssessmentAttemptIds: attempts.filter(item => item.purpose === "assessment" && item.status !== "completed").map(item => item.id) });
-  const placements = admissionOffers.map(item => {
-    const requiredXp = item.prerequisiteKeys.length * 20, remainingXp = Math.max(0, requiredXp - motivation.totalXp);
-    return { ...item, requiredXp, remainingXp: item.status === "passed" ? 0 : remainingXp,
-      status: item.status === "available" && remainingXp > 0 ? "xp_required" as const : item.status };
-  });
-  const final = definition.assessments.find((item) => item.kind === "final" && !completedAssessmentKeys.includes(item.key));
-  if (selection.nextAction.kind === "none" && final && evidence.route.plannedRequiredActivities > 0
-    && evidence.route.completedActivities + evidence.route.dispensedActivities === evidence.route.plannedRequiredActivities) {
-    selection.nextAction = { kind: "gate", key: final.key, reason: "Evaluación final disponible; las actividades completadas no implican dominio acreditado" };
-  }
-  const pendingActivities = new Set(evidence.activityProgress.filter(item => item.status === "pending").map(item => item.key));
-  const pendingWork = selection.availableActivities.some(item => pendingActivities.has(item.key)
-    && definition.activities.some(activity => activity.key === item.key && activity.required && activity.phase !== "remediate"));
-  const admission = placements.find(item => item.status === "available" && item.assessmentKey);
-  if (admission && !pendingWork && ["activity", "review", "none"].includes(selection.nextAction.kind)) {
-    selection.nextAction = { kind: "gate", key: admission.assessmentKey, objectiveKey: admission.objectiveKey,
-      reason: "Puedes comprobar los conocimientos previos para entrar al siguiente objetivo. La práctica y los repasos siguen disponibles." };
-  }
-  const timeZone = await learningTimeZone(transaction, userId);
-  const measurement = (firstMasteredAt: string, dueAt: string | null, acceptedAt: string | null) => ({ dueAt, acceptedAt,
-    elapsedDays: acceptedAt && firstMasteredAt ? Math.max(0, (Date.parse(acceptedAt) - Date.parse(firstMasteredAt)) / 86400000) : null });
-  // Explicit public allowlist: no activity payloads, reserves, sources, mappings or solutions.
-  const maintenance = {
-    generatedAt: at.toISOString(), timeZone,
-    diagnostic: { status: selection.diagnostic.assessmentKey && selection.diagnostic.activityKeys.length ? diagnosticStatus : "unavailable",
-      assessmentKey: diagnosticStatus !== "completed" && selection.diagnostic.activityKeys.length ? selection.diagnostic.assessmentKey : null },
-    activities: selection.availableActivities.map(({ key, objectiveKey, reason }) => ({ key, objectiveKey, reason })),
-    reviewBatch: selection.reviewBatch.map(({ key, objectiveKey, dueAt }) => ({ key, objectiveKey, dueAt })),
-    agenda: reviewStates.map(({ objectiveKey, firstMasteredAt, state: review }) => ({ objectiveKey, dueAt: review.dueAt,
-      retention7: measurement(firstMasteredAt, review.retention7DueAt, review.retention7AcceptedAt),
-      retention30: measurement(firstMasteredAt, review.retention30DueAt, review.retention30AcceptedAt) })),
-    gates: evidence.gates.map(({ unitKey, passed, score, thresholdPercent, missingCoreKeys, criticalErrorKeys }) => ({ unitKey, passed, score, thresholdPercent, missingCoreKeys, criticalErrorKeys })),
-    blockers: accessibleEvidence.availability.filter(item => !item.available).map(({ objectiveKey, blockedBy }) => ({ objectiveKey, blockedBy })),
-    remediation: selection.remediationOffers.map(({ objectiveKey, confusion, message, activityKey, bankExhausted, availableAfter, pauseOffered }) => ({ objectiveKey, confusion, message,
-      activityKey: activityKey && (selection.nextAction.key === activityKey || selection.availableActivities.some(item => item.key === activityKey)) ? activityKey : null,
-      bankExhausted, availableAfter, pauseOffered })),
-    exhaustedBanks: selection.exhaustedBanks.map(({ objectiveKey, availableAfter }) => ({ objectiveKey, availableAfter })),
-    placements: placements.map(({ objectiveKey, assessmentKey, status, prerequisiteKeys, missingObjectiveKeys, availableAfter, requiredXp, remainingXp }) => ({ objectiveKey, assessmentKey, status, prerequisiteKeys, missingObjectiveKeys, availableAfter, requiredXp, remainingXp })),
-  };
-  const hidden = new Set(attempts.filter(item => item.purpose === "assessment" && item.status !== "completed").map(item => item.id));
-  const references = definition.concepts?.flatMap(item => item.resources) ?? [];
-  const concepts = readOnly ? undefined : conceptReports(definition, policyEvents, at, hidden, await academicResources(transaction, references),
-    undefined, motivation.practiceOffers.filter(item => item.available && item.reason === "correct_error").map(item => item.key));
-  const state = V2RouteStateSchema.parse({ concepts, engineVersion: "guided-v2", enrollmentId, pathVersionId: version.id, rowVersion: enrollment.row_version,
-    completedActivities: evidence.route.completedActivities, dispensedActivities: evidence.route.dispensedActivities,
-    plannedRequiredActivities: evidence.route.plannedRequiredActivities, completedAt: evidence.route.completedAt,
-    masteredAt: evidence.route.masteredAt, consolidatedAt: evidence.route.consolidatedAt,
-    objectives: evidence.objectives.map(({ objectiveKey, label, objectiveScore, criticalErrorOpen, assisted, applicationDemonstrated, reviewDue,
-      firstMasteredAt, firstConsolidatedAt }) => ({ objectiveKey, label, objectiveScore, criticalErrorOpen, assisted, applicationDemonstrated,
-    reviewDue, firstMasteredAt, firstConsolidatedAt })), dueReviews: dueCards.length,
-    availability: readOnly ? "maintenance" : "active", versionHistory: await readGuidedV2VersionHistory(transaction, enrollmentId),
-    activityProgress: evidence.activityProgress,
-    motivation,
-    openReviewId: attempts.find(item => item.path_version_id === version.id && item.purpose === "review" && item.status === "in_progress")?.id ?? null,
-    nextActionContext: (() => {
-      const action = selection.nextAction;
-      const target = action.kind === "resume" && action.key ? snapshots.get(action.key)?.target : null;
-      const activityKey = target && target.kind !== "assessment" ? target.key : ["activity", "review", "remediate"].includes(action.kind) ? action.key : null;
-      const activity = definition.activities.find(item => item.key === activityKey);
-      const assessmentKey = target?.kind === "assessment" ? target.key : ["gate", "retention"].includes(action.kind) ? action.key : null;
-      const assessment = definition.assessments.find(item => item.key === assessmentKey);
-      const objectiveKey = action.objectiveKey ?? (target?.kind === "assessment" ? target.objectiveKey : null)
-        ?? activity?.objectiveKey ?? (assessment?.objectiveKeys.length === 1 ? assessment.objectiveKeys[0]! : null);
-      const unitKey = assessment?.afterUnitKey ?? definition.objectives.find(item => item.key === objectiveKey)?.unitKey ?? null;
-      return { unitKey, objectiveKey };
-    })(),
-    nextAction: readOnly ? { kind: "none", key: null, reason: "Ruta en mantenimiento; tu versión y tu historial se conservan." } : selection.nextAction, maintenance });
-  return { enrollment, version, definition, evidence, attempts, responses, exposures, reviewStates, selection, state, diagnosticStatus, placements };
+  return { enrollment, version, definition, state, units, done, plan };
 }
 
 export function createGuidedV2HttpProvider(database: DatabaseClient, options: { now?: () => Date; assetStorage?: Pick<S3ObjectStorage, "bucket" | "createDownloadUrl"> } = {}): GuidedV2HttpProvider {
@@ -314,56 +197,11 @@ export function createGuidedV2HttpProvider(database: DatabaseClient, options: { 
   const attempts = createPostgresGuidedV2AttemptService(database, { now, assetStorage: options.assetStorage, prepareSnapshot: async (transaction, input) => {
     const current = await context(transaction, input.userId, input.enrollmentId, input.at, false, true,
       { pathVersionId: input.pathVersionId, definition: input.definition });
-    if (!current || current.attempts.some(item => item.status === "in_progress" && (item.purpose === "review") === (input.target.kind === "review"))) return null;
-    // Only assessment candidate lists are adapted. Activity/review selection
-    // reads the pinned definition without cloning the entire bank.
-    const definition: RoutePackage = input.target.kind === "assessment"
-      ? { ...input.definition, assessments: input.definition.assessments.map((item) => item.key === input.target.key ? { ...item } : item) }
-      : input.definition;
-    let novelKeys: string[] = [];
-    let assessmentSelection: AssessmentPlanV2 | null = null;
-    const placementObjectiveKey = input.target.kind === "assessment" ? input.target.objectiveKey : undefined;
+    if (!current || input.target.kind === "review") return null;
     if (input.target.kind === "assessment") {
-      const assessment = definition.assessments.find((item) => item.key === input.target.key);
-      if (!assessment) return null;
-      if (assessment.kind === "diagnostic") {
-        if (input.target.objectiveKey) {
-          const placement = current.placements.find(item => item.objectiveKey === placementObjectiveKey && item.assessmentKey === assessment.key && item.status === "available");
-          if (!placement) return null;
-          assessment.candidateActivityKeys = placement.activityKeys;
-        } else {
-          if (current.diagnosticStatus === "completed") return null;
-          assessment.candidateActivityKeys = selectGuidedV2Diagnostic(definition).activityKeys;
-        }
-      } else if (assessment.kind === "unit_gate") {
-        if (input.target.objectiveKey) return null;
-        if (current.selection.nextAction.key !== assessment.key) return null;
-      } else {
-        if (input.target.objectiveKey) return null;
-        if (["checkpoint", "unit_gate"].includes(assessment.kind) && current.selection.nextAction.key !== assessment.key) return null;
-        if (assessment.kind === "final" && current.state.completedActivities + current.state.dispensedActivities < current.state.plannedRequiredActivities) return null;
-        const selected = selectAssessmentV2({ definition, pathVersionId: input.pathVersionId, assessmentKey: assessment.key, nowUtc: input.at.toISOString(),
-          introducedObjectiveKeys: current.evidence.objectives.filter((item) => item.label !== "new").map((item) => item.objectiveKey),
-          objectiveStates: current.evidence.objectives, exposures: current.exposures, retentionStates: current.reviewStates.filter((item) => item.firstMasteredAt) });
-        if (selected.status !== "success") return null;
-        assessmentSelection = selected.plan;
-        const items = selected.plan.segments.flatMap((segment) => segment.items);
-        assessment.candidateActivityKeys = items.map((item) => item.activity.key);
-        novelKeys = items.filter((item) => item.novelAtPresentation).map((item) => item.activity.key);
-      }
-    } else {
-      const key = input.target.key;
-      const activity = definition.activities.find((item) => item.key === key);
-      if (!activity || !["learning", "gate"].includes(activity.use)) return null;
-      if (input.target.kind === "review" ? !current.selection.reviewBatch.some((item) => item.key === key)
-        : !current.selection.availableActivities.some((item) => item.key === key) && current.selection.nextAction.key !== key
-          && !current.state.motivation?.practiceOffers.some(item => item.key === key && item.available)) return null;
-    }
-    const snapshot = prepareCachedGuidedV2ActivitySnapshot(definition, input.pathVersionId, input.target);
-    const placement = placementObjectiveKey ? current.placements.find(item => item.objectiveKey === placementObjectiveKey) : null;
-    return snapshot ? { ...snapshot, contentHash: definition === input.definition ? snapshot.contentHash : hashRoutePackage(input.definition), novelKeys,
-      ...(placement ? { placement: { objectiveKey: placement.objectiveKey, prerequisiteKeys: placement.prerequisiteKeys } } : {}),
-      ...(assessmentSelection ? { assessmentSelection } : {}) } : null;
+      if (input.target.objectiveKey || current.state.maintenance?.diagnostic.assessmentKey !== input.target.key) return null;
+    } else if (!current.state.maintenance?.activities.some(item => item.key === input.target.key)) return null;
+    return prepareCachedGuidedV2ActivitySnapshot(input.definition, input.pathVersionId, input.target);
   } });
   const metrics = createPostgresGuidedV2MetricsService(database, { now });
   const projectAttempt = async (manifest: z.infer<typeof V2AttemptManifestSchema>, userId: string) => {
@@ -426,18 +264,26 @@ export function createGuidedV2HttpProvider(database: DatabaseClient, options: { 
       const at = now();
       const candidates = await loadReviewCandidates(database, { userId, now: at, cardsOnly: true, freeOnly: params.freeOnly === true });
       const classicCards = (await filterReviewCandidateOverrides(database, { userId, now: at, candidates })).length;
-      const routes = maintenance ? [] : await database.selectFrom("learning_v2_review_state as r")
-        .innerJoin("learning_enrollments as e", join => join.onRef("e.id", "=", "r.enrollment_id")
-          .onRef("e.user_id", "=", "r.user_id").onRef("e.path_version_id", "=", "r.path_version_id"))
-        .innerJoin("learning_paths as p", "p.id", "e.path_id")
-        .where("r.user_id", "=", userId).where("e.status", "=", "active").where("p.archived_at", "is", null)
-        .where("r.due_at", "<=", at)
-        .select(["e.id as enrollmentId", sql<number>`count(*)::int`.as("count")])
-        .groupBy("e.id").orderBy(sql`min(r.due_at)`).orderBy("e.id").execute();
-      return { status: "success", value: { routes, ...(classicCards ? { classicCards } : {}) } };
+      return { status: "success", value: { routes: [], ...(classicCards ? { classicCards } : {}) } };
     }
     if (name === "publicPath") return path(userId, String(params.slug), maintenance);
     if (name === "enrollmentState") return state(userId, String(params.id), maintenance);
+    if (name === "saveCards") return locked(userId, async transaction => {
+      const input = V2HttpContracts.saveCards.body.parse(body);
+      const current = await context(transaction, userId, String(params.id), now());
+      if (!current || current.version.id !== input.pathVersionId) return { status: "conflict" };
+      const selected = new Set(input.unitKeys);
+      const cards = current.units.filter(unit => selected.has(unit.key)).flatMap(unit =>
+        (unit.flashcards ?? []).map(card => ({ ...card, unit: unit.key, deck: current.definition.route.title + " · " + unit.title })));
+      if (!cards.length) return { status: "not_found" };
+      const result = await sql`
+        insert into study_flashcards(user_id, enrollment_id, unit_key, route_card_id, deck, front, back)
+        select ${userId}, ${current.enrollment.id}, unit, id, left(deck,100), front, back
+        from jsonb_to_recordset(${JSON.stringify(cards)}::jsonb) as c(unit text, id uuid, deck text, front text, back text)
+        on conflict (user_id, enrollment_id, route_card_id) where enrollment_id is not null do nothing
+      `.execute(transaction);
+      return { status: "success", value: { affected: Number(result.numAffectedRows) } };
+    });
     if (name === "enrollmentCreate") {
       return locked(userId, async (transaction) => v2Receipt(transaction, userId, key,
         { method: "POST", route: "/v2/guided-learning/enrollments", body }, async () => {
@@ -571,7 +417,14 @@ export function createGuidedV2HttpProvider(database: DatabaseClient, options: { 
         const current = await context(transaction, userId, enrollmentId, at, false, true, definition, readSnapshot);
         if (!current || current.version.id !== definition.pathVersionId) throw new Error("Enrollment changed during mutation");
         projected = current.state;
-        return current.evidence;
+        if (name === "attemptComplete" && owned.value.purpose === "activity") {
+          const key = await transaction.selectFrom("learning_v2_attempts").select(sql<string>`snapshot_json #>> '{target,key}'`.as("target"))
+            .where("id", "=", attemptId).executeTakeFirstOrThrow();
+          const unit = current.units.find(item => item.activities?.some(activity => activity.key === key.target));
+          const eligible = projected.completedAt ? current.units : unit && current.plan.filter(a => a.unitKey === unit.key).every(a => current.done.has(a.key)) ? [unit] : [];
+          const unitKeys = eligible.filter(item => item.flashcards?.length).map(item => item.key);
+          if (unitKeys.length) projected.cardOffer = { unitKeys, title: projected.completedAt ? "Ruta completada" : "Unidad completada" };
+        }
       };
       const mutation = { userId, attemptId, idempotencyKey: key, definition: loadedDefinition, readSnapshot, rebuildWithState };
       const result = name === "attemptResponse"

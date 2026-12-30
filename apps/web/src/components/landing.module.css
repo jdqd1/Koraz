@@ -147,11 +147,12 @@
 .caption strong, .dots { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .caption strong { font-size: 1rem; line-height: 1.25; letter-spacing: -.02em; }
 .caption strong svg { color: var(--blue); }
-.dots { margin-top: 7px; gap: 5px; }
-.dots span { width: 6px; height: 6px; background: #cad7ef; border-radius: 6px; }
-.dots [data-active=true] { width: 19px; background: var(--blue); }
-.viewport { overflow: clip; }
-.slides + .slides { margin-top: 14px; }
+.dots { grid-area: 2 / 1; margin-top: 7px; gap: 0; }
+.dots span { width: 19px; height: 7px; background: #cad7ef; clip-path: inset(0 6px round 7px); }
+.dots [data-active=true] { background: var(--blue); clip-path: inset(0 round 7px); }
+.viewport { overflow: clip; display: grid; grid-template-columns: minmax(0, 1fr); }
+.viewport > [data-swipe-track] { grid-area: 1 / 1 / 4 / 2; display: grid; grid-template-rows: subgrid; grid-template-columns: minmax(0, 1fr); }
+.slides + .slides { grid-row: 3; margin-top: 14px; }
 .slides { display: grid; grid-template-columns: minmax(0,1fr); }
 .study, .path, .guide, .quiz {
   grid-area: 1 / 1;
@@ -406,6 +407,7 @@
   .card[data-backward=true] { --slide: -16px; }
   .card [data-dragged=false] .slides > :not([inert]) { animation: slide .34s ease-out; }
   .tabs { transition: opacity .12s; }
+  .dots span { transition: clip-path .3s ease, background-color .2s; }
   .card [data-dragged=false] .slides > [inert] { transition: opacity .16s; }
   .flip { transition: transform .5s cubic-bezier(.3,.75,.3,1); animation: deal .52s cubic-bezier(.2,.75,.3,1); }
   .path ol { scroll-behavior: smooth; }

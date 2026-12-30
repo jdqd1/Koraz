@@ -13,7 +13,8 @@ export function GET(request: Request) {
     });
   }
   const sourceId = params.get("sourceId");
-  const path = sourceId === null ? apiPath : apiPath + "?sourceId=" + encodeURIComponent(sourceId);
+  const enrollment = params.get("enrollmentId");
+  const path = enrollment ? apiPath + "?enrollmentId=" + encodeURIComponent(enrollment) : sourceId === null ? apiPath : apiPath + "?sourceId=" + encodeURIComponent(sourceId);
   return forwardGuidedLearningRequest({ apiPath: path, method: "GET", request, responseSchema: FlashcardCollectionSchema });
 }
 export function POST(request: Request) {

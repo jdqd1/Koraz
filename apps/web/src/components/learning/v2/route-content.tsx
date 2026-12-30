@@ -2,10 +2,10 @@
 
 import { CaretLeft, CaretRight, Check } from "@phosphor-icons/react/dist/ssr";
 import { useSearchParams } from "next/navigation";
-import { RouteDetailContent } from "../route-detail-content";
+
 import { contextFromQuery, learningRouteHref, type LearningRouteContext } from "@/lib/learning-navigation";
 import { stateMatches, type V2Path, type V2State } from "./model";
-import { UnitActivities, CurriculumResources } from "./curriculum";
+import { UnitActivities } from "./curriculum";
 import { actionLocation, unitActivityProgress, type V2Unit } from "./curriculum-model";
 import styles from "./curriculum.module.css";
 
@@ -67,8 +67,6 @@ export function RouteContent({ path, state: snapshot, focusUnit, returnTo, conte
         </button>;
       })}
     </nav> : null}
-    <RouteDetailContent slug={path.slug} context={{ ...context, unit: selected.key }} unitHeader={heading}
-      activities={<UnitActivities key={selected.key} path={path} state={state} unit={selected} returnTo={returnTo} />}
-      resources={<CurriculumResources path={path} unit={selected} returnTo={returnTo} />} />
+    <div>{heading}<UnitActivities key={selected.key} path={path} state={state} unit={selected} returnTo={returnTo} /></div>
   </div>;
 }

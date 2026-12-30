@@ -39,9 +39,13 @@
 .figure-viewer::backdrop { background:#100e13c9; }
 .figure-dots { display:flex; gap:5px; justify-content:center; align-items:center; height:1.25rem; }
 .figure-dots i { width:6px; height:6px; border-radius:6px; background:currentColor; opacity:.26; }
-.figure-dots i[data-active=true] { width:17px; background:var(--wine); opacity:1; }
+.figure-node .figure-dots i[data-active=true] { width:17px; }
+.guide-figure .figure-dots { gap:0; }
+.guide-figure .figure-dots i { width:18px; clip-path:inset(0 6px round 6px); }
+.guide-figure .figure-dots i[data-active=true] { clip-path:inset(0 round 6px); }
+.figure-dots i[data-active=true] { background:var(--wine); opacity:1; }
 @media (prefers-reduced-motion: no-preference) {
-  .guide-figure .figure-dots i { transition:width .3s, background-color .3s, opacity .3s; }
+  .guide-figure .figure-dots i { transition:clip-path .3s ease, background-color .2s, opacity .2s; }
   .figure-track img[data-direction] { animation:figure-slide .34s ease-out; }
   .figure-track img[data-direction="-1"] { --figure-slide:-16px; }
 }

@@ -1,7 +1,7 @@
 import { FlashcardCollectionSchema, FlashcardResultSchema, type FlashcardChange } from "@cediah/contracts";
 
-export async function readFlashcards(signal: AbortSignal, sourceId?: string) {
-  const filter = sourceId ? "?sourceId=" + encodeURIComponent(sourceId) : "";
+export async function readFlashcards(signal: AbortSignal, sourceId?: string, enrollmentId?: string) {
+  const filter = enrollmentId ? "?enrollmentId=" + encodeURIComponent(enrollmentId) : sourceId ? "?sourceId=" + encodeURIComponent(sourceId) : "";
   const response = await fetch("/api/flashcards" + filter, { cache: "no-store", signal });
   if (!response.ok) throw new Error("No pudimos cargar tus tarjetas.");
   return FlashcardCollectionSchema.parse(await response.json());

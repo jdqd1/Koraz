@@ -143,3 +143,8 @@
   .shell .heading textarea {font-size:15px;padding:6px}
   .top h1 {font-size:23px}
 }
+
+.cardFields { display:grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,220px),1fr)); gap:12px; padding-block:12px; border-top:1px solid #dfe6f1; }
+.cardFields label { display:grid; gap:6px; font-size:.88rem; }
+.cardFields textarea { width:100%; min-height:78px; resize:vertical; }
+.cardFields > div { grid-column:1/-1; display:flex; flex-wrap:wrap; gap:12px; }

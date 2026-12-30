@@ -4,7 +4,7 @@ import { V2EnrollmentIdSchema, V2PathVersionIdSchema } from "@cediah/contracts";
 import { studentFixture, fixtureId } from "./fixtures";
 import { maintenanceFixture } from "./maintenance-fixtures";
 import { RouteContent } from "./route-content";
-import { UnitActivities, CurriculumResources } from "./curriculum";
+import { UnitActivities } from "./curriculum";
 import { actionLocation, resumedActivityLocation, recommendationTitle, unitActivityProgress, unitRecommendation } from "./curriculum-model";
 import { RouteReason } from "./route-reason";
 
@@ -137,15 +137,6 @@ describe("unit and objective curriculum", () => {
       expect(html).not.toContain("Abrir actividad</button>");
       expect(html).not.toContain('aria-current="step"');
     }
-  });
-  it("keeps resource references in their own unit and does not invent missing links", () => {
-    const fixture = studentFixture();
-    const first = renderToStaticMarkup(<CurriculumResources path={fixture.path} unit={fixture.path.units[0]!} />);
-    expect(first).toContain('href="https://example.test/source-a"');
-    expect(first).toContain("Página 2");
-    const second = renderToStaticMarkup(<CurriculumResources path={fixture.path} unit={fixture.path.units[1]!} />);
-    expect(second).not.toContain("source-a");
-    expect(second).toContain("no tiene recursos de referencia asociados");
   });
   it("formats UTC reasons for people and retains the exact instant", () => {
     const instant = "2026-10-14T05:00:14.480Z";

@@ -10,9 +10,7 @@ import { activityIconsV2 } from "./activity-picker";
 import { addObjective, copyContent, moveContent } from "./studio-model";
 import { normalizeFieldPathV2, type FormPropsV2 } from "./sources-fields";
 import { nextLocalKeyV2 } from "./editor-model";
-import { DependencyOrderV2 } from "./dependencies";
 import { EditorDisclosureV2 } from "./editor-disclosure";
-import { ObjectiveSettingsV2 } from "./objectives";
 import { RemoveButton, UnitGroup, UnitNavigator, type UnitNavigation } from "./unit-navigator";
 import local from "./styles.module.css";
 import styles from "../route-editor.module.css";
@@ -33,17 +31,6 @@ export function Studio({ draft, onChange, disabled, issues = [], unit, selectUni
   const drag = useRef<string | null>(null);
   const objectives = new Map(pkg.objectives.map(item => [item.key, item]));
   const activities = new Map(pkg.activities.map(item => [item.key, item]));
-  const sources = pkg.sources.filter(source => source.excerpt.trim() && source.excerpt.length <= 10000);
-  function reuse(owner: string, sourceKey: string) {
-    const source = sources.find(item => item.key === sourceKey);
-    const next = addActivityV2(pkg, "study", owner);
-    const item = next.activities[pkg.activities.length];
-    if (!source || item?.kind !== "study") return;
-    const title = source.locator.heading || source.title;
-    change(replaceActivityV2(next, { ...item, prompt: title, sourceKeys: [source.key],
-      payload: { ...item.payload, body: source.excerpt }, feedback: { ...item.feedback, sourceKeys: [source.key] } }));
-    setLastPreset("study"); select(item.key);
-  }
   function change(next: RoutePackage) {
     if (disabled) return;
     if (next === pkg) { notify("Revisa las dependencias y los límites antes de cambiar este elemento."); return; }
@@ -59,15 +46,12 @@ export function Studio({ draft, onChange, disabled, issues = [], unit, selectUni
   function createUnit() {
     if (disabled || pkg.units.length >= 30) return;
     const key = nextLocalKeyV2("unidad", pkg.units.map(item => item.key));
-    change({ ...pkg, units: [...pkg.units, { key, title: `Unidad ${pkg.units.length + 1}`,
-      objectiveKeys: [], activityKeys: [], support: "full", estimatedMinutes: null }] });
+    const next = addObjective({ ...pkg, units: [...pkg.units, { key, title: `Unidad ${pkg.units.length + 1}`,
+      objectiveKeys: [], activityKeys: [], support: "full", estimatedMinutes: null }] }, key);
+    next.objectives.at(-1)!.title = next.units.at(-1)!.title;
+    change(next);
     chooseUnit(key);
     requestAnimationFrame(() => { unitTitle.current?.focus(); unitTitle.current?.select(); });
-  }
-  function locateObjective(key: string) {
-    const index = pkg.objectives.findIndex(item => item.key === key);
-    if (index < 0) return;
-    onLocate(`package.objectives.${index}.title`);
   }
   function createObjective() {
     if (pkg.objectives.length >= 200) return;
@@ -154,7 +138,7 @@ export function Studio({ draft, onChange, disabled, issues = [], unit, selectUni
         {unit?.objectiveKeys.map(key => {
           const objective = objectives.get(key);
           if (!objective) return null;
-          const keys = unit.activityKeys.filter(id => activities.get(id)?.objectiveKey === key);
+          const keys = unit.activityKeys.filter(id => activities.get(id)?.objectiveKey === key && ["learning", "gate"].includes(activities.get(id)!.use));
           const open = !folded.includes(key);
           const path = `package.objectives.${pkg.objectives.indexOf(objective)}`;
           return <section key={key} className={ui.objective} aria-label={objective.title || "Nuevo objetivo"}>
@@ -207,13 +191,6 @@ export function Studio({ draft, onChange, disabled, issues = [], unit, selectUni
                     </DropdownMenu.Portal>
                   </DropdownMenu.Root>
                 </div>
-                <ObjectiveSettingsV2 pkg={pkg} objective={objective} path={path} issues={issues} disabled={disabled} change={change} selectUnit={chooseUnit}>
-                  {sources.length > 0 && <select value="" aria-label="Usar fragmento" disabled={pkg.activities.length >= 2000}
-                    onChange={event => reuse(key, event.target.value)}>
-                    <option value="" disabled>Usar fragmento</option>
-                    {sources.map(source => <option key={source.key} value={source.key}>{source.locator.heading || source.title}</option>)}
-                  </select>}
-                </ObjectiveSettingsV2>
               </div>
             </div>}
           </section>;
@@ -221,10 +198,35 @@ export function Studio({ draft, onChange, disabled, issues = [], unit, selectUni
       </fieldset>
         <button className={unit?.objectiveKeys.length ? styles.textButton : styles.primaryAction} data-field-path="package.objectives"
           type="button" disabled={disabled || pkg.objectives.length >= 200} onClick={createObjective}><Plus size={16} aria-hidden /> Añadir objetivo</button>
-      {pkg.objectives.length > 0 && <EditorDisclosureV2 title="Orden de aprendizaje">
-        <DependencyOrderV2 pkg={pkg} onLocate={locateObjective} embedded />
-      </EditorDisclosureV2>}
+      {unit && <UnitCards key={unit.key} unit={unit} disabled={disabled}
+        update={flashcards => change({ ...pkg, units: pkg.units.map(item => item === unit ? { ...unit, flashcards } : item) })} />}
       </div>
     </div>
   </div>;
+}
+
+type Unit = RoutePackage["units"][number];
+function UnitCards({ unit, disabled, update }: { unit: Unit; disabled: boolean; update: (cards: Unit["flashcards"]) => void }) {
+  const cards = unit.flashcards ?? [];
+  function move(index: number, offset: number) {
+    const next = [...cards];
+    next.splice(index + offset, 0, ...next.splice(index, 1));
+    update(next);
+  }
+  return <fieldset className={styles.fieldset} disabled={disabled}>
+    <legend>Flashcards · {cards.length}</legend>
+    {cards.map((card, i) => <div key={card.id} className={ui.cardFields}>
+      {(["front", "back"] as const).map(side => <label key={side}>{side === "front" ? "Pregunta" : "Respuesta"}
+        <textarea value={card[side]} required maxLength={side === "front" ? 2000 : 4000}
+          onChange={event => update(cards.map(item => item === card ? { ...item, [side]: event.target.value } : item))} />
+      </label>)}
+      <div>
+        <button className={styles.textButton} type="button" disabled={!i} onClick={() => move(i,-1)}>Subir</button>
+        <button className={styles.textButton} type="button" disabled={i === cards.length - 1} onClick={() => move(i,1)}>Bajar</button>
+        <button className={styles.textButton} type="button" onClick={() => update(cards.filter(item => item !== card))}>Quitar</button>
+      </div>
+    </div>)}
+    <button type="button" className={styles.textButton} disabled={cards.length >= 200}
+      onClick={() => update([...cards, { id: crypto.randomUUID(), front: "", back: "" }])}>Añadir flashcard</button>
+  </fieldset>;
 }

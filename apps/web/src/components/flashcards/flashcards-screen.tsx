@@ -1,6 +1,5 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import { ReviewLauncher } from "../learning/review-launcher";
 import { createV2Reader } from "../learning/v2/client";
 import Link from "next/link";
@@ -13,10 +12,9 @@ import { changeFlashcard, readFlashcards } from "./client";
 import { GuideCardDialog, ReviewSession } from "./study";
 import styles from "./flashcards.module.css";
 
-const RouteReviews = dynamic(() => import("./route-reviews"), { loading: () => <p role="status">Preparando repaso…</p> });
 
 function deckKey(card: StudyCard) {
-  return card.sourceId ?? "personal:" + card.deck;
+  return card.enrollmentId ? card.enrollmentId + ":" + card.unitKey : card.sourceId ?? "personal:" + card.deck;
 }
 
 function CardEditor({ card, decks, onDone }: { card?: StudyCard; decks: string[]; onDone: (saved: boolean) => void }) {
@@ -70,7 +68,6 @@ export function FlashcardsScreen({ guided, userId }: { guided: boolean; userId: 
   const [open, setOpen] = useState("");
   const [editing, setEditing] = useState<StudyCard | "new" | null>(null);
   const [classic, setClassic] = useState(0);
-  const [routes, setRoutes] = useState<{ enrollmentId: string; count: number }[]>([]);
   const [checkingRoutes, setCheckingRoutes] = useState(guided);
   const [routeError, setRouteError] = useState(false);
   const [global, setGlobal] = useState(false);
@@ -95,7 +92,7 @@ export function FlashcardsScreen({ guided, userId }: { guided: boolean; userId: 
       }
     }
     if (guided) void createV2Reader().reviews(controller.signal).then(data => {
-      if (!controller.signal.aborted) { setClassic(data.classicCards ?? 0); setRoutes(data.routes); setRouteError(false); }
+      if (!controller.signal.aborted) { setClassic(data.classicCards ?? 0); setRouteError(false); }
     }).catch(() => { if (!controller.signal.aborted) setRouteError(true); }).finally(() => { if (!controller.signal.aborted) setCheckingRoutes(false); });
     void load();
     return () => { controller.abort(); clearTimeout(timer); };
@@ -104,7 +101,6 @@ export function FlashcardsScreen({ guided, userId }: { guided: boolean; userId: 
   function refresh() {
     setCheckingRoutes(guided);
     setClassic(0);
-    setRoutes([]);
     setCollection(null);
     setError("");
     setReload(value => value + 1);
@@ -133,14 +129,13 @@ export function FlashcardsScreen({ guided, userId }: { guided: boolean; userId: 
     decks.get(key)!.push(card);
   }
   if (editing) return <CardEditor card={editing === "new" ? undefined : editing}
-    decks={[...new Set(cards.flatMap(card => card.sourceId ? [] : [card.deck]))]}
+    decks={[...new Set(cards.flatMap(card => card.sourceId || card.enrollmentId ? [] : [card.deck]))]}
     onDone={saved => { setEditing(null); if (saved) { setQuery(""); refresh(); } }} />;
-  const routeCount = classic + routes.reduce((sum, route) => sum + route.count, 0);
+  const routeCount = classic;
   const total = due.length + routeCount;
   function exit() { setSession(null); setGlobal(false); refresh(); }
   if (session) return <ReviewSession queue={session} onExit={exit}
     onFinished={global && routeCount ? () => setSession(null) : undefined} />;
-  if (global && routes.length) return <RouteReviews routes={routes} onExit={exit} onFinished={classic ? () => setRoutes([]) : undefined} />;
   if (global && classic) return <ReviewLauncher key={classic} minutes={10} cardsOnly userId={userId}
     onExit={exit} onFinished={count => { if (count >= classic) exit(); else setClassic(classic - count); }} />;
 
@@ -179,7 +174,7 @@ export function FlashcardsScreen({ guided, userId }: { guided: boolean; userId: 
             <div className={styles.deck}>
               <button className={styles.toggle} aria-expanded={expanded} onClick={() => setOpen(expanded ? "" : key)}>
                 <CardsThree size={24} weight="duotone" aria-hidden />
-                <span>{first.deck}<small>{first.sourceId ? "Koraz" : "Personal"} · {items.length} {items.length === 1 ? "tarjeta" : "tarjetas"}</small></span>
+                <span>{first.deck}<small>{first.enrollmentId ? "Ruta" : first.sourceId ? "Koraz" : "Personal"} · {items.length} {items.length === 1 ? "tarjeta" : "tarjetas"}</small></span>
                 <CaretRight aria-hidden size={15} />
               </button>
               {pending.length ? <button className={styles.link} onClick={() => setSession(pending)}>Estudiar ({pending.length})</button> :
@@ -190,7 +185,7 @@ export function FlashcardsScreen({ guided, userId }: { guided: boolean; userId: 
                 <button className={styles.prompt} onClick={() => setPreview([card, ...items.slice(index + 1), ...items.slice(0, index)])}>
                   {card.front}<small>{card.box ? "Caja " + card.box : "Nueva"} · {card.dueAt <= collection.now ? "Disponible ahora" : new Date(card.dueAt).toLocaleString("es", { dateStyle: "medium", timeStyle: "short" })}</small>
                 </button>
-                {!card.sourceId && <button className={styles.icon} aria-label="Editar tarjeta" onClick={() => setEditing(card)}><PencilSimple size={18} /></button>}
+                {!card.sourceId && !card.enrollmentId && <button className={styles.icon} aria-label="Editar tarjeta" onClick={() => setEditing(card)}><PencilSimple size={18} /></button>}
                 <button className={styles.icon} disabled={busy} aria-label="Retirar tarjeta" onClick={() => remove(card)}><Trash size={18} /></button>
               </div>)}
             </div>}

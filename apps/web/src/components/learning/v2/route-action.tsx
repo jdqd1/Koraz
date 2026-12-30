@@ -12,18 +12,10 @@ import type { V2AttemptTarget } from "@cediah/contracts";
 export type V2LaunchTarget = V2AttemptTarget;
 /** A display offer is launchable only while it occurs in this server snapshot. */
 export function authorizedMaintenanceTarget(state: V2State, target: V2LaunchTarget) {
-  if (target.kind === "review") return !state.openReviewId && !!state.maintenance?.reviewBatch.some(item => item.key === target.key);
-  if (state.nextAction.kind === "resume") return false;
-  if (target.kind === "assessment" && target.objectiveKey) return state.maintenance?.placements?.some(item => item.objectiveKey === target.objectiveKey
-    && item.assessmentKey === target.key && item.status === "available") ?? false;
-  const recommended = actionTarget(state.nextAction);
-  if (recommended?.kind === target.kind && recommended.key === target.key) return true;
+  if (target.kind === "review") return false;
   const maintenance = state.maintenance;
-  if (!maintenance) return false;
-  if (target.kind === "assessment") return maintenance.diagnostic.status !== "completed" && maintenance.diagnostic.status !== "unavailable" && maintenance.diagnostic.assessmentKey === target.key;
-  return maintenance.activities.some(item => item.key === target.key)
-    || state.motivation?.practiceOffers.some(item => item.key === target.key && item.available)
-    || maintenance.remediation.some(item => item.activityKey === target.key && !item.bankExhausted && !item.pauseOffered);
+  if (target.kind === "assessment") return !target.objectiveKey && maintenance?.diagnostic.assessmentKey === target.key;
+  return maintenance?.activities.some(item => item.key === target.key) ?? false;
 }
 
 export function RouteAction({ path, state, returnTo, target: offeredTarget, diagnostic, label, showReason = true, appearance = "primary" }: { path: V2Path; state: V2State | null; returnTo?: string | null; target?: V2LaunchTarget; diagnostic?: boolean; label?: string; showReason?: boolean; appearance?: "primary" | "secondary" }) {

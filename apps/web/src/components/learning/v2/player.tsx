@@ -1,4 +1,6 @@
 "use client";
+import { Suggestions } from "./diagnostic";
+import { CardOffer } from "./resources";
 
 import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -123,7 +125,7 @@ function Session({ onNext, onReviewed, initialAttempt, initialState, returnTo, p
     setFeedback(null); setHelp(null);
   }
   // Opening completed history must never start another attempt.
-  const advance = !preview && !onReviewed && attempt.purpose !== "review" && state?.nextAction.kind !== "review" && state?.nextAction.kind !== "retention" && !attempt.placement && initialAttempt.status === "open"
+  const advance = !preview && !onReviewed && !state?.cardOffer && attempt.purpose === "activity" && state?.nextAction.kind !== "review" && state?.nextAction.kind !== "retention" && !attempt.placement && initialAttempt.status === "open"
     && attempt.status === "completed" && hasNextActivity(state);
   const Surface = preview ? "div" : "main";
   const returnHref = safeLearningReturnHref(returnTo) ?? "/aprendizaje";
@@ -143,7 +145,7 @@ function Session({ onNext, onReviewed, initialAttempt, initialState, returnTo, p
     </aside> : null}
   </div> : null;
   return <Surface className={preview ? ui.session : `${ui.session} ${ui.immersive} ${ui.guided}`}><section aria-label="Sesión de aprendizaje" data-engine-version="guided-v2">
-    <ActivityHeader title={attempt.placement ? "Prueba de conocimientos" : attempt.purpose === "review" ? "Repaso" : attempt.purpose === "assessment" ? "Comprobación" : (visibleActivity ?? submittedActivity)?.kind === "study" ? "Lectura" : "Práctica"} sessionLabel={preview ? "Vista previa · sin guardar progreso" : undefined} returnHref={returnHref} returnLabel={preview ? "Cerrar vista previa" : onReviewed ? "Salir del repaso" : learningReturnLabel(returnHref)} onExit={onExit} completed={state ? state.completedActivities + state.dispensedActivities : undefined} total={attempt.purpose === "review" ? undefined : state?.plannedRequiredActivities} />
+    <ActivityHeader title={attempt.placement ? "Prueba de conocimientos" : attempt.purpose === "review" ? "Repaso" : attempt.purpose === "assessment" ? "Diagnóstico" : (visibleActivity ?? submittedActivity)?.kind === "study" ? "Lectura" : "Práctica"} sessionLabel={preview ? "Vista previa · sin guardar progreso" : undefined} returnHref={returnHref} returnLabel={preview ? "Cerrar vista previa" : onReviewed ? "Salir del repaso" : learningReturnLabel(returnHref)} onExit={onExit} completed={state ? state.completedActivities + state.dispensedActivities : undefined} total={attempt.purpose === "review" ? undefined : state?.plannedRequiredActivities} />
     <p className="sr-only" role="status" aria-live="polite">{message}</p>
     {hasError ? <div className={ui.notice} role="alert"><p>{pending && (message.startsWith("Vuelve a iniciar") || message.startsWith("Espera un momento")) ? message : pending ? "No pudimos confirmar el envío. Vuelve a intentarlo para continuar." : message}</p>
       {pending && message.startsWith("Vuelve a iniciar") ? <Link className="learning-secondary-button"
@@ -157,7 +159,6 @@ function Session({ onNext, onReviewed, initialAttempt, initialState, returnTo, p
       <div className={ui.feedback} data-tone={feedback.score01 === 0 ? "incorrect" : feedback.score01 === null ? "neutral" : "correct"} role="status" aria-live="polite">
         <h3 ref={heading} tabIndex={-1}>{feedback.score01 === 0 ? <ArrowCounterClockwise aria-hidden size={23} /> : <CheckCircle aria-hidden size={23} />}{feedback.score01 === 1 ? "Respuesta correcta" : feedback.score01 === 0 ? "Revisemos la respuesta" : "Práctica registrada"}</h3>
         <PartialFeedback value={feedback.partialScore01} />
-        {attempt.earnedXp ? <p>+{attempt.earnedXp} XP ganados en esta sesión</p> : null}
         {feedback.explanation ? <p>{feedback.explanation}</p> : null}
         {feedback.commonError && feedback.commonError !== feedback.explanation ? <p>{feedback.commonError}</p> : null}
       </div>
@@ -165,14 +166,13 @@ function Session({ onNext, onReviewed, initialAttempt, initialState, returnTo, p
     </section> : advance ? <ContinueSession automatic onNext={onNext} state={state} returnTo={returnTo} />
       : attempt.status === "completed" ? <section className={ui.completion}>
       <CheckCircle aria-hidden size={56} weight="duotone" />
-      <h2 ref={heading} tabIndex={-1}>{attempt.placement ? attempt.placement.status === "passed" ? "Puedes avanzar a tu objetivo" : "Refuerza los conocimientos previos" : "Sesión completada"}</h2>
-      {attempt.placement ? <p>{attempt.placement.status === "passed" ? "Ya puedes empezar el objetivo elegido." : "Practica los temas pendientes antes de avanzar."}</p> : null}
-      {attempt.earnedXp ? <strong className={ui.reward}>+{attempt.earnedXp} XP</strong> : null}
+      <h2 ref={heading} tabIndex={-1}>{attempt.purpose === "assessment" ? "Resultado del diagnóstico" : state?.cardOffer?.title ?? (state?.completedAt ? "Ruta completada" : "Actividad completada")}</h2>
+      {state && attempt.purpose === "assessment" && <Suggestions state={state} />}
+      {!preview && state?.cardOffer && <CardOffer state={state} />}
       {preview ? <button type="button" className="learning-primary-button" onClick={onExit}>Cerrar vista previa</button> : <ContinueSession reviewOnly={attempt.purpose === "review"} onNext={onNext} state={state} returnTo={returnTo} preferredObjectiveKey={attempt.placement?.status === "passed" ? attempt.placement.objectiveKey : attempt.placement?.failedObjectiveKeys[0]} />}
       <div className={ui.results}>
         {attempt.acceptedResponses.map((response, index) => <article key={response.activityKey}><h3>{attempt.placement ? `Pregunta ${index + 1} · ${response.score01 === null ? "Guardada" : response.score01 === 1 ? "Correcta" : "Por reforzar"}` : response.answer.kind === "study" ? "Lectura registrada" : "Respuesta guardada"}</h3>{attempt.placement && response.answer.kind === "short_answer" ? <p>Tu respuesta: {response.answer.text}</p> : null}<p>{response.feedback.explanation}</p><p>{response.feedback.commonError}</p><PartialFeedback value={response.feedback.partialScore01} /></article>)}
       </div>
-      {!preview && returnHref !== "/aprendizaje/repaso" ? <Link href="/aprendizaje/repaso">Ver repasos pendientes</Link> : null}
     </section> : attempt.status !== "open" ? <section className={ui.completion}><h2 ref={heading} tabIndex={-1}>{attempt.status === "paused" ? "Sesión pausada" : "Sesión cerrada"}</h2><p>Tu historial se conserva.</p><Link href={returnHref} className="learning-primary-button">{learningReturnLabel(returnHref)}</Link></section>
       : activity ? <section key={activity.key} className={ui.content} aria-busy={busy}>
         {narrative ? <p className={ui.context}>{narrative}</p> : null}

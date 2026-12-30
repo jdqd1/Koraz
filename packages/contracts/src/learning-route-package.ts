@@ -65,6 +65,8 @@ export const RouteObjectiveSchema = z.strictObject({
 }).refine((value) => value.criticality !== "core" || value.required, { path: ["required"], message: "Un objetivo core debe ser requerido" });
 
 export const RouteUnitSchema = z.strictObject({
+  flashcards: z.array(z.strictObject({ id: z.uuid(), front: z.string().trim().min(1).max(2000),
+    back: z.string().trim().min(1).max(4000) })).max(200).optional(),
   key: RouteKeySchema,
   title: Text(240),
   objectiveKeys: Keys,

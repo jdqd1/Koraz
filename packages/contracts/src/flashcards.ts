@@ -27,6 +27,7 @@ export const FlashcardCollectionSchema = z.object({
   now: z.iso.datetime(),
   cards: z.array(z.object({
     ...identity, ...personal, deck: z.string().min(1),
+    enrollmentId: z.uuid().nullish(), unitKey: z.string().nullish(), routeCardId: z.uuid().nullish(),
     sourceId: z.uuid().nullable(), sourceCardId: z.uuid().nullable(),
     revision: z.int().positive(), box: z.int().min(0).max(LeitnerDays.length),
     dueAt: z.iso.datetime(),

@@ -41,7 +41,7 @@ function fieldIssueLabel(path: string, draft: EditorV2Draft) {
   if (path === "package.route.summary") return "Completa la descripción de la ruta.";
   if (path.startsWith("package.objectives")) return "Revisa los objetivos de la ruta.";
   if (path.startsWith("package.units") || path.startsWith("package.activities")) return "Revisa las unidades y actividades del recorrido.";
-  if (path.startsWith("package.assessments") || path.startsWith("package.reviewPlan")) return "Revisa la evaluación y el repaso.";
+  if (path.startsWith("package.assessments") || path.startsWith("package.reviewPlan")) return "Revisa el diagnóstico.";
   return "Revisa los datos y las fuentes antes de guardar.";
 }
 
@@ -82,7 +82,6 @@ export function EditorShellV2(props: {
   }
   const [folded, fold] = useState<string[]>([]);
   const [lastPreset, setLastPreset] = useState<ActivityPresetV2>("single_choice");
-  const [assessmentKey, setAssessmentKey] = useState<string | null>("");
   const [showActivities, setShowActivities] = useState(false);
   const [activityKey, selectActivity] = useState("");
   const [removal, setRemoval] = useState<RemovalTarget | null>(null);
@@ -109,7 +108,7 @@ export function EditorShellV2(props: {
     setShowActivities(true);
     requestAnimationFrame(() => surfaceRef.current?.querySelector<HTMLTextAreaElement>("[data-activity-form] textarea")?.focus());
   }
-  const mobileStepLabels = ["Detalles", "Unidades", "Evaluación y repaso", "Publicar"];
+  const mobileStepLabels = ["Detalles", "Unidades", "Diagnóstico", "Publicar"];
   const saveNotice = ["", "Cambios sin guardar. La revisión anterior ya no acredita esta copia.", "Borrador confirmado por el servidor."].includes(state.notice) ? "" : state.notice;
   const published = state.confirmed?.status === "published";
   const saveStatus = busy ? state.operation === "loading" ? "Procesando…" : "Guardando…" : disabled ? "Solo lectura" : state.dirty ? "Sin guardar" : "Borrador al día";
@@ -154,9 +153,7 @@ export function EditorShellV2(props: {
       const objective = pkg.objectives[Number(target[2])];
       if (objective) fold(prev => prev.filter(key => key !== objective.key));
     }
-    const assessment = /^package\.assessments\.(\d+)/.exec(normalized);
-    if (assessment) setAssessmentKey(pkg.assessments[Number(assessment[1])]?.key ?? "");
-    if (normalized.startsWith("package.reviewPlan")) setAssessmentKey(null);
+
     const activityTarget = /^package\.activities\.(\d+)/.exec(normalized);
     if (activityTarget) {
       const id = pkg.activities[Number(activityTarget[1])]?.key;
@@ -253,7 +250,7 @@ export function EditorShellV2(props: {
           </AlertDialog.Portal>
         </AlertDialog.Root>}
       </Tabs.Content>
-      <Tabs.Content className={styles.panel} value="assessment"><AssessmentEditorV2 selectedKey={assessmentKey} onSelect={setAssessmentKey} draft={state.draft} disabled={disabled} onChange={editDraft} issues={errors} /></Tabs.Content>
+      <Tabs.Content className={styles.panel} value="assessment"><AssessmentEditorV2 draft={state.draft} disabled={disabled} onChange={editDraft} issues={errors} /></Tabs.Content>
       <Tabs.Content className={styles.panel} value="review">{showImport || editor.recoveryCandidate ? <p>Cierra la importación o resuelve la copia local para continuar la revisión.</p> : <ReviewWorkflowV2 state={state} controller={controller} canReview={props.canReview} canPublish={props.canPublish} onLocate={locate} />}</Tabs.Content>
       </div>}
     </Tabs.Root>

@@ -51,7 +51,6 @@ import {
 } from "../guided-learning/v2/service.js";
 import { guidedV2AttemptManifest } from "../guided-learning/v2/manifests.js";
 import { convertGuidedV1, readUpgradeEvidence, upgradeEvidenceVersions, acceptsUpgradeFact } from "../guided-learning/v2/upgrade.js";
-import { awardObjectiveV2, awardPracticeV2, lockLearningRewards } from "../guided-learning/rewards.js";
 import { calculateMetricsV2, heartbeatIntervalV2, type MetricLearnerV2, type MetricAssessmentV2, type MetricHeartbeatV2 } from "../guided-learning/v2/metrics.js";
 import { rebuildGuidedV2Evidence, type GuidedV2EvidenceEvent, type GuidedV2EvidenceState } from "../guided-learning/v2/evidence.js";
 import { scheduleReviewV2, type ReviewResponseV2, type ReviewStateV2 } from "../guided-learning/v2/scheduler.js";
@@ -69,7 +68,7 @@ type Tx = Transaction<CediahDatabase>;
 type Path = Selectable<LearningPathTable>;
 type Version = Selectable<LearningPathVersionTable>;
 type LoadedDefinition = { pathVersionId: string; definition: RoutePackage };
-type MutationEvidence = (transaction: Tx, enrollmentId: string, definition: LoadedDefinition, at: Date) => Promise<GuidedV2EvidenceState>;
+type MutationEvidence = (transaction: Tx, enrollmentId: string, definition: LoadedDefinition, at: Date) => Promise<void>;
 type GuidedV2AssetStorage = Pick<S3ObjectStorage, "bucket" | "createDownloadUrl"> & Partial<Pick<S3ObjectStorage, "hashObject">>;
 export type GuidedV2DefinitionMetadata = Pick<Version, "id" | "policy_version" | "status" | "edit_version"> & { updatedAt: string };
 export type GuidedV2DefinitionReader = (transaction: Tx, id: string, metadata?: GuidedV2DefinitionMetadata | null) => Promise<RoutePackage | null>;
@@ -1285,11 +1284,8 @@ async function v2AttemptManifestFromRow(transaction: Tx, row: AttemptRow,
     if (!parsed.success) return null;
     definition = parsed.data;
   }
-  const rewards = await transaction.selectFrom("learning_rewards as reward").innerJoin("learning_events as event", "event.id", "reward.event_id")
-    .select(sql<string>`coalesce(sum(reward.xp),0)::text`.as("xp")).where("reward.user_id", "=", row.user_id)
-    .where(sql<string>`event.payload_json->>'v2AttemptId'`, "=", row.id).executeTakeFirstOrThrow();
   return guidedV2AttemptManifest({ attemptId: row.id, enrollmentId: row.enrollment_id,
-    earnedXp: Number(rewards.xp),
+    earnedXp: 0,
     pathVersionId: row.path_version_id, purpose: row.purpose, rowVersion: row.row_version,
     status: row.status, snapshot, resume, responses, sources: definition.sources });
 }
@@ -1489,177 +1485,6 @@ function replayEvidence(definition: RoutePackage, pathVersionId: string, facts: 
 }
 
 /** Source facts are append-only responses and semantic events, never the derived cache. */
-export async function v2RebuildEvidence(transaction: Tx, userId: string, enrollmentId: string, pathVersionId: string, now: Date,
-  options: { persist?: boolean; award?: boolean; readSnapshot?: GuidedV2SnapshotReader; onReadFacts?: (facts: GuidedV2EvidenceReadFacts) => void;
-    definition?: { pathVersionId: string; definition: RoutePackage }; loaded?: {
-    userId: string; enrollmentId: string; pathVersionId: string; definition: RoutePackage;
-    facts: GuidedV2SourceFacts;
-  } } = {}): Promise<GuidedV2EvidenceState> {
-  // Caller may reuse facts only within the same actor-locked operation, before
-  // any mutation. Mutation callers continue to read fresh append-only facts.
-  const loaded = options.loaded?.userId === userId && options.loaded.enrollmentId === enrollmentId
-    && options.loaded.pathVersionId === pathVersionId ? options.loaded : undefined;
-  const definition = loaded?.definition ?? (options.definition?.pathVersionId === pathVersionId ? options.definition.definition : undefined)
-    ?? RoutePackageSchema.parse((await transaction.selectFrom("learning_path_versions")
-    .select("definition_v2_json").where("id", "=", pathVersionId).executeTakeFirstOrThrow()).definition_v2_json);
-  const facts = loaded?.facts ?? await readGuidedV2SourceFacts(transaction, userId, enrollmentId, pathVersionId);
-  const { attempts, events } = facts;
-  const { achievements, timeline, snapshots, storedByAttempt, responsesById, inheritedResponseTimes } =
-    replayEvidence(definition, pathVersionId, facts, options.readSnapshot);
-  const factsByObjective = new Map<string, Extract<GuidedV2EvidenceEvent, { kind: "response" }>[]>();
-  for (const event of timeline) if (event.kind === "response") {
-    const facts = factsByObjective.get(event.objectiveKey) ?? [];
-    facts.push(event); factsByObjective.set(event.objectiveKey, facts);
-  }
-  const reviewRows = await transaction.selectFrom("learning_v2_review_state").selectAll()
-    .select(sql<boolean>`due_at <= ${now}`.as("dueNow"))
-    .where("user_id", "=", userId).where("path_version_id", "=", pathVersionId)
-    .orderBy("objective_key").forUpdate().execute();
-  const currentReviews = new Map(reviewRows.map(row => [row.objective_key, row]));
-  for (const objective of achievements.objectives) {
-    let agenda: ReviewStateV2 | null = null;
-    const history: ReviewResponseV2[] = [];
-    const facts = [...(factsByObjective.get(objective.objectiveKey) ?? [])]
-      .sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.id.localeCompare(b.id));
-    for (const event of facts) {
-      if (event.kind !== "response") continue;
-      const stored = storedByAttempt.get(event.attemptId)!.get(event.activityKey)!;
-      const answer = V2AnswerSchema.safeParse(stored.answer_json);
-      const grading = stored.grading_json as BasicGradingResult;
-      const partial = "feedback" in grading ? grading.feedback?.partialScore01 : undefined;
-      const receipt: ReviewResponseV2 = { responseId: stored.id, sessionId: stored.attempt_id, acceptedAt: event.at,
-        gradingSource: event.gradingSource,
-        score01: event.gradingSource === "server" && partial !== undefined && partial > 0 && partial < 1 ? partial : event.score01,
-        assisted: event.assisted || grading.status === "practice",
-        selfRating: answer.success && "selfRating" in answer.data ? answer.data.selfRating ?? null : null,
-        purpose: event.purpose, phase: event.phase, valid: event.valid };
-      const next = scheduleReviewV2(agenda, receipt, history, objective.firstMasteredAt);
-      if (next !== agenda) history.push(receipt);
-      agenda = next;
-    }
-    if (!agenda || options.persist === false) continue;
-    const values = {
-      stage: agenda.stage, lapses: agenda.lapses, due_at: new Date(agenda.dueAt),
-      // This FK is version-scoped. Preserve the original receipt in history rather
-      // than inventing a response in the adopted version to satisfy the FK.
-      last_applied_response_id: responsesById.get(agenda.lastAppliedResponseId ?? "")?.path_version_id === pathVersionId ? agenda.lastAppliedResponseId : null,
-      last_extended_at: agenda.lastExtendedAt ? new Date(agenda.lastExtendedAt) : null,
-      retention7_due_at: agenda.retention7DueAt ? new Date(agenda.retention7DueAt) : null,
-      retention7_accepted_at: agenda.retention7AcceptedAt ? new Date(agenda.retention7AcceptedAt) : null,
-      retention30_due_at: agenda.retention30DueAt ? new Date(agenda.retention30DueAt) : null,
-      retention30_accepted_at: agenda.retention30AcceptedAt ? new Date(agenda.retention30AcceptedAt) : null,
-    };
-    const existing = currentReviews.get(objective.objectiveKey);
-    if (existing && Object.entries(values).every(([key, value]) => {
-      const current = existing[key as keyof typeof existing];
-      return current instanceof Date && value instanceof Date ? current.getTime() === value.getTime() : current === value;
-    })) continue;
-    const updatedReview = await transaction.insertInto("learning_v2_review_state").values({
-      user_id: userId, enrollment_id: enrollmentId, path_version_id: pathVersionId,
-      objective_key: objective.objectiveKey, ...values, updated_at: now,
-    }).onConflict((conflict) => conflict.columns(["user_id", "path_version_id", "objective_key"]).doUpdateSet({
-      ...values, row_version: sql<number>`learning_v2_review_state.row_version + 1`, updated_at: now,
-    })).returningAll().returning(sql<boolean>`due_at <= ${now}`.as("dueNow")).executeTakeFirstOrThrow();
-    currentReviews.set(objective.objectiveKey, updatedReview);
-    if (agenda.dueAt && agenda.lastAppliedResponseId) await v2MetricEvent(transaction, {
-      userId, enrollmentId, pathVersionId, kind: "review_scheduled",
-      semanticKey: `v2-schedule:${pathVersionId}:${objective.objectiveKey}:${agenda.lastAppliedResponseId}`,
-      at: now, objective: { objectiveKey: objective.objectiveKey, dueAt: agenda.dueAt },
-    });
-  }
-  // Return exact freshly locked/returned rows, in a stable order for replays.
-  options.onReadFacts?.({ events, snapshots, reviews: [...currentReviews.values()]
-    .sort((a,b) => a.objective_key.localeCompare(b.objective_key)) });
-  // Due dates annotate the replay result; they never affect mastery or gates.
-  // Both locked and newly written rows use the original PostgreSQL comparison,
-  // retaining timestamp precision without a second round trip.
-  const dueKeys = new Set([...currentReviews.values()]
-    .filter(row => row.enrollment_id === enrollmentId && row.dueNow).map(row => row.objective_key));
-  const state = { ...achievements, objectives: achievements.objectives.map((objective) => ({ ...objective, reviewDue: dueKeys.has(objective.objectiveKey) })) };
-  if (options.persist === false) return state;
-  const desired = state.objectives.map(objective => ({ objective_key: objective.objectiveKey,
-    evidence_json: objective, error_json: { open: objective.openCriticalErrors },
-    first_mastered_at: objective.firstMasteredAt, first_consolidated_at: objective.firstConsolidatedAt }));
-  // Compare JSONB inside PostgreSQL and return only keys/booleans, while retaining
-  // every original row lock in objective order. Date truncation matches the JS
-  // driver's millisecond precision used by the previous comparison.
-  const cached = await sql<{ objectiveKey: string; unchanged: boolean }>`
-    select stored.objective_key as "objectiveKey",
-      (stored.evidence_json is not distinct from expected.evidence_json
-        and stored.error_json is not distinct from expected.error_json
-        and date_trunc('milliseconds',stored.first_mastered_at) is not distinct from expected.first_mastered_at
-        and date_trunc('milliseconds',stored.first_consolidated_at) is not distinct from expected.first_consolidated_at) as unchanged
-    from learning_v2_objective_state stored
-    left join jsonb_to_recordset(${JSON.stringify(desired)}::jsonb) as expected(objective_key text,
-      evidence_json jsonb,error_json jsonb,first_mastered_at timestamptz,first_consolidated_at timestamptz)
-      on expected.objective_key=stored.objective_key
-    where stored.user_id=${userId}::uuid and stored.enrollment_id=${enrollmentId}::uuid and stored.path_version_id=${pathVersionId}::uuid
-    order by stored.objective_key for update of stored`.execute(transaction);
-  const unchanged = new Set(cached.rows.filter(row => row.unchanged).map(row => row.objectiveKey));
-  const changedObjectives: Insertable<CediahDatabase["learning_v2_objective_state"]>[] = [];
-  for (const objective of [...state.objectives].sort((a, b) => a.objectiveKey.localeCompare(b.objectiveKey))) {
-    const error = { open: objective.openCriticalErrors };
-    if (unchanged.has(objective.objectiveKey)) continue;
-    changedObjectives.push({
-      user_id: userId, enrollment_id: enrollmentId, path_version_id: pathVersionId, objective_key: objective.objectiveKey,
-      evidence_json: objective as JsonValue, error_json: error as JsonValue,
-      first_mastered_at: objective.firstMasteredAt ? new Date(objective.firstMasteredAt) : null,
-      first_consolidated_at: objective.firstConsolidatedAt ? new Date(objective.firstConsolidatedAt) : null,
-      updated_at: now,
-    });
-  }
-  // One ordered write for all changed objectives, preserving the existing actor
-  // lock, conflict keys, row-version increments and unchanged-row fast path.
-  if (changedObjectives.length) await transaction.insertInto("learning_v2_objective_state").values(changedObjectives)
-    .onConflict((conflict) => conflict.columns(["enrollment_id", "path_version_id", "objective_key"]).doUpdateSet({
-      evidence_json: sql<JsonValue>`excluded.evidence_json`, error_json: sql<JsonValue>`excluded.error_json`,
-      first_mastered_at: sql<Date | null>`excluded.first_mastered_at`,
-      first_consolidated_at: sql<Date | null>`excluded.first_consolidated_at`,
-      row_version: sql<number>`learning_v2_objective_state.row_version + 1`, updated_at: now,
-    })).execute();
-  const awards: Parameters<typeof awardObjectiveV2>[1][] = [];
-  const attemptStatus = new Map(attempts.map(item => [item.id, item.status]));
-  for (const objective of options.award === false ? [] : state.objectives) {
-    const firstRecall = (factsByObjective.get(objective.objectiveKey) ?? []).filter((event) =>
-      event.valid && !event.assisted && event.gradingSource === "server" && event.score01 === 1
-      && event.phase === "retrieve" && event.purpose !== "diagnostic" && event.purpose !== "preview")
-      .sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id))[0];
-    for (const [kind, acceptedAt] of [
-      ["v2_objective_recalled", firstRecall?.at],
-      ["v2_objective_mastered", objective.firstMasteredAt],
-      ["v2_objective_consolidated", objective.firstConsolidatedAt],
-    ] as const) if (acceptedAt && !inheritedResponseTimes.get(objective.objectiveKey)?.has(acceptedAt)) {
-      const source = (factsByObjective.get(objective.objectiveKey) ?? []).find(event => event.at === acceptedAt);
-      // Reward changes must not reveal a protected assessment's item grading.
-      if (source && snapshots.get(source.attemptId)?.target.kind === "assessment"
-        && ["in_progress", "paused"].includes(attemptStatus.get(source.attemptId) ?? "")) continue;
-      awards.push({ userId, enrollmentId, pathVersionId, objectiveKey: objective.objectiveKey, kind,
-        acceptedAt: new Date(acceptedAt), attemptId: source?.attemptId });
-    }
-  }
-  // Read completed event/reward pairs once in this actor-locked operation. Keep
-  // the original award function for new awards and for incomplete pairs, so its
-  // conflict handling and repair behavior remain authoritative.
-  if (awards.length) {
-    const keyOf = (award: typeof awards[number]) => `v2:${pathVersionId}:${award.objectiveKey}:${award.kind}`;
-    const completed = await transaction.selectFrom("learning_rewards as reward")
-      .innerJoin("learning_events as event", join => join.onRef("event.id", "=", "reward.event_id")
-        .onRef("event.user_id", "=", "reward.user_id").onRef("event.semantic_key", "=", "reward.award_key"))
-      .select("reward.award_key").where("reward.user_id", "=", userId)
-      .where("reward.award_key", "in", awards.map(keyOf)).execute();
-    const completedKeys = new Set(completed.map(row => row.award_key));
-    for (const award of awards) if (!completedKeys.has(keyOf(award))) await awardObjectiveV2(transaction, award);
-  }
-  const recordedEvents = new Set(events.map(event => event.semantic_key));
-  for (const kind of ["completed", "mastered", "consolidated"] as const) {
-    const at = state.route[`${kind}At`];
-    const semanticKey = `v2-route:${pathVersionId}:${kind}`;
-    if (at && !recordedEvents.has(semanticKey)) await v2MetricEvent(transaction, { userId, enrollmentId, pathVersionId,
-      kind: `route_${kind}`, semanticKey, at: new Date(at) });
-  }
-  return state;
-}
-
 /** Runtime mutations are deliberately separate from editorial storage. */
 export function createPostgresGuidedV2AttemptService(database: DatabaseClient, options: {
   now?: () => Date;
@@ -1717,24 +1542,9 @@ export function createPostgresGuidedV2AttemptService(database: DatabaseClient, o
               event_type: "help_requested", semantic_key: `v2-alternative:${row.id}:${input.activityKey}`,
               payload_json: { v2AttemptId: row.id, activityKey: input.activityKey, alternativeActivityKey: variant.key, modality: variant.representation, kind: "accessible_practice" },
               policy_version: "guided-v2.0", ...await learningEventTime(transaction, input.userId, now()) }).onConflict(conflict => conflict.columns(["user_id", "semantic_key"]).doNothing()).execute();
-            await v2RebuildEvidence(transaction, input.userId, row.enrollment_id, row.path_version_id, now(), { definition: authorized });
             const manifest = await v2AttemptManifestFromRow(transaction, updated, authorized);
             return manifest ? { status: "success", value: manifest } : { status: "conflict" };
           }, value => v2ReplayAvailability(transaction, input.userId, value.attemptId, readDefinition));
-      });
-    },
-    async readEvidence(input: { userId: string; enrollmentId: string }): Promise<GuidedV2AttemptResult<GuidedV2EvidenceState>> {
-      return database.transaction().execute(async (transaction) => {
-        const actor = await v2LockActor(transaction, input.userId);
-        if (!actor) return { status: "forbidden" };
-        const enrollment = await transaction.selectFrom("learning_enrollments").selectAll()
-          .where("id", "=", input.enrollmentId).where("user_id", "=", input.userId).forUpdate().executeTakeFirst();
-        if (!enrollment) return { status: "not_found" };
-        if (enrollment.status !== "active") return { status: "access_revoked" };
-        const version = await transaction.selectFrom("learning_path_versions").select("policy_version")
-          .where("id", "=", enrollment.path_version_id).executeTakeFirst();
-        if (version?.policy_version !== "guided-v2.0") return { status: "conflict" };
-        return { status: "success", value: await v2RebuildEvidence(transaction, input.userId, enrollment.id, enrollment.path_version_id, now()) };
       });
     },
     async create(input: { userId: string; idempotencyKey: string; clientAttemptId: string;
@@ -1774,6 +1584,20 @@ export function createPostgresGuidedV2AttemptService(database: DatabaseClient, o
               : prepareCachedGuidedV2ActivitySnapshot(definition.data, version.id, input.target);
             if (!snapshot) return { status: options.prepareSnapshot ? "conflict" : "not_found" };
             if (input.target.kind === "assessment" && input.target.objectiveKey && !snapshot.placement) return { status: "conflict" };
+            // Switching activities keeps the previous answers available to resume.
+            await transaction.updateTable("learning_v2_attempts").set({ status: "paused", updated_at: now(), row_version: sql<number>`row_version + 1` })
+              .where("enrollment_id", "=", enrollment.id).where("user_id", "=", input.userId).where("status", "=", "in_progress").execute();
+            const prior = await transaction.selectFrom("learning_v2_attempts").select("id")
+              .where("enrollment_id", "=", enrollment.id).where("user_id", "=", input.userId).where("path_version_id", "=", version.id)
+              .where("status", "=", "paused").where("purpose", "=", input.target.kind)
+              .where(sql<string>`snapshot_json #>> '{target,key}'`, "=", input.target.key)
+              .where(sql<boolean>`snapshot_json->'placement' is null`).orderBy("updated_at", "desc").executeTakeFirst();
+            if (prior) {
+              const restored = await transaction.updateTable("learning_v2_attempts").set({ status: "in_progress", updated_at: now(), row_version: sql<number>`row_version + 1` })
+                .where("id", "=", prior.id).returningAll().executeTakeFirstOrThrow();
+              const manifest = await v2AttemptManifestFromRow(transaction, restored, { pathVersionId: version.id, definition: definition.data });
+              return manifest ? { status: "success", value: manifest } : { status: "conflict" };
+            }
             const created = await transaction.insertInto("learning_v2_attempts").values({
               user_id: input.userId, enrollment_id: enrollment.id, path_version_id: version.id,
               client_attempt_id: input.clientAttemptId, purpose: input.target.kind,
@@ -1787,11 +1611,6 @@ export function createPostgresGuidedV2AttemptService(database: DatabaseClient, o
             }).execute();
             await v2MetricEvent(transaction, { userId: input.userId, enrollmentId: enrollment.id, pathVersionId: version.id,
               kind: "route_started", semanticKey: `v2-route-started:${enrollment.id}:${version.id}`, at: now() });
-            if (snapshot.activities.some((item) => item.key === input.target.key && item.phase === "remediate")) {
-              await v2MetricEvent(transaction, { userId: input.userId, enrollmentId: enrollment.id, pathVersionId: version.id,
-                kind: "remediation_started", semanticKey: `v2-remediation:${created.id}`, at: now() });
-            }
-            await v2RebuildEvidence(transaction, input.userId, enrollment.id, version.id, now(), { definition: { pathVersionId: version.id, definition: definition.data } });
             const manifest = await v2AttemptManifestFromRow(transaction, created, { pathVersionId: version.id, definition: definition.data });
             return manifest ? { status: "success", value: manifest } : { status: "conflict" };
           }, (value) => v2ReplayAvailability(transaction, input.userId, value.attemptId, readDefinition));
@@ -1854,7 +1673,6 @@ export function createPostgresGuidedV2AttemptService(database: DatabaseClient, o
               payload_json: { v2AttemptId: row.id, activityKey: activity.key, kind: input.kind }, policy_version: "guided-v2.0",
               ...await learningEventTime(transaction, input.userId, now()),
             }).onConflict((conflict) => conflict.columns(["user_id", "semantic_key"]).doNothing()).execute();
-            await v2RebuildEvidence(transaction, input.userId, row.enrollment_id, row.path_version_id, now(), { definition: authorized });
             const manifest = await v2AttemptManifestFromRow(transaction, updated, authorized);
             return manifest ? { status: "success", value: { help: { kind: input.kind, text }, attempt: manifest } } : { status: "conflict" };
           }, (value) => v2ReplayAvailability(transaction, input.userId, value.attempt.attemptId, readDefinition));
@@ -1868,7 +1686,6 @@ export function createPostgresGuidedV2AttemptService(database: DatabaseClient, o
       const answer = V2AnswerSchema.safeParse(input.answer);
       if (!answer.success) return { status: "invalid_answer" };
       return database.transaction().execute(async (transaction) => {
-        await lockLearningRewards(transaction, input.userId);
         const actor = await v2LockActor(transaction, input.userId);
         if (!actor) return { status: "forbidden" };
         return v2Receipt<GuidedV2ResponseReceipt>(transaction, input.userId, input.idempotencyKey,
@@ -1957,14 +1774,7 @@ export function createPostgresGuidedV2AttemptService(database: DatabaseClient, o
               payload_json: { v2AttemptId: row.id, responseId: response.id, activityKey: activity.key },
               policy_version: "guided-v2.0", ...await learningEventTime(transaction, input.userId, serverTime),
             }).returning("id").executeTakeFirstOrThrow();
-            if (row.purpose !== "assessment" && graded.gradingSource === "server" && graded.score01 === 1
-              && !resume.accessiblePractice && !resume.assistedKeys.includes(activity.key)) await awardPracticeV2(transaction, {
-                userId: input.userId, pathVersionId: row.path_version_id, objectiveKey: activity.objectiveKey,
-                equivalenceKey: activity.equivalenceKey, responseId: response.id, eventId: acceptedEvent.id, acceptedAt: serverTime,
-              });
-            if (input.rebuildWithState) await input.rebuildWithState(transaction, row.enrollment_id, authorized, serverTime);
-            else await v2RebuildEvidence(transaction, input.userId, row.enrollment_id, row.path_version_id, serverTime,
-              { definition: authorized, readSnapshot: input.readSnapshot });
+            await input.rebuildWithState?.(transaction, row.enrollment_id, authorized, serverTime);
             const manifest = await v2AttemptManifestFromRow(transaction, updated, authorized);
             const feedback = graded.feedback;
             return manifest ? { status: "success", value: { accepted: true, attempt: manifest,
@@ -2009,23 +1819,7 @@ export function createPostgresGuidedV2AttemptService(database: DatabaseClient, o
               payload_json: { v2AttemptId: row.id, responsesCount: count.count },
               policy_version: "guided-v2.0", ...await learningEventTime(transaction, input.userId, serverTime),
             }).execute();
-            if (snapshot.target.kind === "assessment") {
-              const kind = authorized.definition.assessments.find((item) => item.key === snapshot.target.key)?.kind;
-              if (kind) await v2MetricEvent(transaction, { userId: input.userId, enrollmentId: row.enrollment_id,
-                pathVersionId: row.path_version_id, kind: kind.startsWith("retention") ? "retention_submitted" : `${kind}_submitted`,
-                semanticKey: `v2-assessment-submitted:${row.id}`, at: serverTime });
-            }
-            const state = input.rebuildWithState
-              ? await input.rebuildWithState(transaction, row.enrollment_id, authorized, serverTime)
-              : await v2RebuildEvidence(transaction, input.userId, row.enrollment_id, row.path_version_id, serverTime,
-                { definition: authorized, readSnapshot: input.readSnapshot });
-            if (snapshot.target.kind === "assessment") {
-              const gate = authorized.definition.assessments.find((item) => item.key === snapshot.target.key && item.kind === "unit_gate");
-              if (gate && state.gates.some((item) => item.unitKey === gate.afterUnitKey && item.passed)) {
-                await v2MetricEvent(transaction, { userId: input.userId, enrollmentId: row.enrollment_id,
-                  pathVersionId: row.path_version_id, kind: "gate_passed", semanticKey: `v2-gate:${row.id}`, at: serverTime });
-              }
-            }
+            await input.rebuildWithState?.(transaction, row.enrollment_id, authorized, serverTime);
             const manifest = await v2AttemptManifestFromRow(transaction, updated, authorized);
             return manifest ? { status: "success", value: manifest } : { status: "conflict" };
           }, (value) => v2ReplayAvailability(transaction, input.userId, value.attemptId, readDefinition));
