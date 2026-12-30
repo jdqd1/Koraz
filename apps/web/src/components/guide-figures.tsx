@@ -1,5 +1,6 @@
 "use client";
 
+import { flushSync } from "react-dom";
 import { useEffect, useRef, useState } from "react";
 import type { RichTextDocument, RichTextNode } from "@cediah/contracts";
 import { CaretLeft, CaretRight, X } from "@phosphor-icons/react";
@@ -41,27 +42,80 @@ export function indexFigures(doc: RichTextDocument, safe: (src: unknown) => stri
   return { paths, ids };
 }
 
-export function useFigureSwipe(enabled: boolean, go: (direction: 1 | -1) => void) {
-  const start = useRef<{ x: number; y: number } | null>(null);
+type Direction = 1 | -1;
+
+export function useFigureSwipe(enabled: boolean, go: (direction: Direction, dragged: boolean) => void,
+  preview?: (direction: Direction | null) => void) {
+  const start = useRef<{ x: number; y: number; track: HTMLElement | null; dx: number } | null>(null);
   const swiped = useRef(false);
+  const settling = useRef<Animation | null>(null);
+  useEffect(() => () => settling.current?.cancel(), []);
+
+  function finish(commit: boolean, releasedX = 0) {
+    const gesture = start.current;
+    start.current = null;
+    if (!gesture) return;
+    const { track, dx } = gesture;
+    const direction = releasedX < 0 ? 1 : -1;
+    if (!track || !dx) {
+      if (track) { track.style.removeProperty("translate"); preview?.(null); }
+      if (commit) go(direction, false);
+      return;
+    }
+    const end = commit ? -direction * track.clientWidth : 0;
+    const animation = track.animate([{ translate: dx + "px" }, { translate: end + "px" }],
+      { duration: 240, easing: "cubic-bezier(.2,.75,.25,1)", fill: "forwards" });
+    settling.current = animation;
+    animation.onfinish = () => {
+      track.style.removeProperty("translate");
+      animation.cancel();
+      settling.current = null;
+      flushSync(() => {
+        preview?.(null);
+        if (commit) go(direction, true);
+      });
+    };
+  }
+
   return {
     onTouchStart(e: React.TouchEvent) {
+      if (start.current) finish(false);
       swiped.current = false;
       const t = e.touches[0];
-      start.current = enabled && t && e.touches.length === 1 && !(e.target as Element).closest(".figure-drag > svg")
-        ? { x: t.clientX, y: t.clientY } : null;
+      if (!enabled || !t || e.touches.length !== 1 || settling.current ||
+          (e.target as Element).closest(".figure-drag > svg")) return;
+      const track = preview && !matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? e.currentTarget.querySelector<HTMLElement>("[data-swipe-track]") : null;
+      start.current = { x: t.clientX, y: t.clientY, track, dx: 0 };
     },
-    onTouchCancel() { start.current = null; },
+    onTouchMove(e: React.TouchEvent) {
+      const gesture = start.current;
+      const t = e.touches[0];
+      if (!gesture?.track || !t || e.touches.length !== 1) return;
+      const dx = t.clientX - gesture.x;
+      const dy = t.clientY - gesture.y;
+      if (!swiped.current) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) < 6) return;
+        if (Math.abs(dx) < Math.abs(dy) * 1.4) { start.current = null; return; }
+        swiped.current = true;
+      }
+      const width = gesture.track.clientWidth;
+      gesture.dx = Math.max(-width, Math.min(dx, width));
+      preview?.(dx < 0 ? 1 : -1);
+      gesture.track.style.translate = gesture.dx + "px";
+    },
+    onTouchCancel() { finish(false); },
     onTouchEnd(e: React.TouchEvent) {
       const origin = start.current;
-      start.current = null;
       const t = e.changedTouches[0];
-      if (!origin || !t || !enabled || e.touches.length) return;
+      if (!origin || !t || !enabled || e.touches.length) return finish(false);
       const dx = t.clientX - origin.x, dy = t.clientY - origin.y;
-      if (Math.abs(dx) < 32 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
-      swiped.current = true;
-      e.preventDefault();
-      go(dx < 0 ? 1 : -1);
+      const commit = Math.abs(dx) >= 32 && Math.abs(dx) >= Math.abs(dy) * 1.4;
+      if (commit || swiped.current) {
+        swiped.current = true;
+        e.preventDefault();
+      }
+      finish(commit, dx);
     },
     onClickCapture(e: React.MouseEvent) {
       if (swiped.current && e.detail && (e.nativeEvent as PointerEvent).pointerType !== "mouse") {
@@ -86,15 +140,16 @@ export function FigureStrip({ photos, initial = 0, open }: {
 }) {
   const track = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(initial);
-  const [direction, setDirection] = useState<1 | -1>();
+  const [direction, setDirection] = useState<Direction>();
+  const [peek, setPeek] = useState<Direction | null>(null);
   const [zoom, setZoom] = useState(1);
   const active = Math.min(index, photos.length - 1);
   const current = photos[active]!;
   const multiple = photos.length > 1;
   const { src, width, height, alt } = current;
   const responsive = open && src.startsWith("/api/guide-images/") && width && width > 800;
-  function go(direction: 1 | -1) {
-    setDirection(direction);
+  function go(direction: Direction, dragged = false) {
+    setDirection(dragged ? undefined : direction);
     setIndex((active + direction + photos.length) % photos.length);
     setZoom(1);
     track.current?.scrollTo(0, 0);
@@ -128,20 +183,28 @@ export function FigureStrip({ photos, initial = 0, open }: {
       el.removeEventListener("touchmove", touch);
     };
   }, [open]);
-  const swipe = useFigureSwipe(multiple && zoom === 1, go);
+  const swipe = useFigureSwipe(multiple && zoom === 1, go, setPeek);
   const [natural, setNatural] = useState<{ src: string; ratio: number }>();
   const ratio = natural?.src === src ? natural.ratio : width && height ? width / height : undefined;
+  const neighbor = peek && photos[(active + peek + photos.length) % photos.length];
   const image = (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img key={`${active}:${src}`} data-direction={natural?.src === src ? direction : undefined} className="rich-guide-image" src={src} alt={alt || current.title || ""}
-      onLoad={e => {
-        const img = e.currentTarget;
-        if (img.naturalHeight) setNatural({ src, ratio: img.naturalWidth / img.naturalHeight });
-      }}
-      width={width ?? undefined} height={height ?? undefined}
-      srcSet={responsive ? src + "?size=small 800w, " + src + " " + width + "w" : undefined}
-      sizes={responsive ? "(max-width: 800px) 100vw, 800px" : undefined}
-      loading={open ? "lazy" : "eager"} decoding="async" />
+    <>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img key={`${active}:${src}`} data-direction={natural?.src === src ? direction : undefined} className="rich-guide-image" src={src} alt={alt || current.title || ""}
+        onLoad={e => {
+          const img = e.currentTarget;
+          if (img.naturalHeight) setNatural({ src, ratio: img.naturalWidth / img.naturalHeight });
+        }}
+        width={width ?? undefined} height={height ?? undefined}
+        srcSet={responsive ? src + "?size=small 800w, " + src + " " + width + "w" : undefined}
+        sizes={responsive ? "(max-width: 800px) 100vw, 800px" : undefined}
+        loading={open ? "lazy" : "eager"} decoding="async" />
+      {neighbor && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img className="rich-guide-image figure-neighbor" alt="" src={neighbor.src}
+          style={{ left: peek === 1 ? "100%" : "-100%" }} />
+      )}
+    </>
   );
   return <figure className="guide-figure" aria-label={title(current)} data-multiple={multiple}
     onKeyDown={e => {
@@ -152,9 +215,9 @@ export function FigureStrip({ photos, initial = 0, open }: {
     <div className="figure-frame">
       <div ref={track} {...swipe} className="figure-track" data-zoomed={zoom > 1}
         style={open ? undefined : { aspectRatio: ratio }} tabIndex={open ? undefined : 0}>
-        {open ? <button type="button" aria-label={"Ampliar " + title(current)}
+        {open ? <button data-swipe-track type="button" aria-label={"Ampliar " + title(current)}
           onClick={() => open({ photos, index: active })}>{image}</button>
-          : <div style={{ width: zoom * 100 + "%", height: zoom * 100 + "%" }}>{image}</div>}
+          : <div data-swipe-track style={{ width: zoom * 100 + "%", height: zoom * 100 + "%" }}>{image}</div>}
       </div>
       {multiple && <>
         <button type="button" className="figure-prev" aria-label="Imagen anterior" onClick={event => { event.stopPropagation(); go(-1); }}><CaretLeft weight="bold" /></button>

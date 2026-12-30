@@ -2,6 +2,9 @@
 .figure-frame { position: relative; }
 .figure-track { overflow:hidden; }
 .figure-track > * { display:grid; place-items:center; width:100%; height:100%; border:0; background:none; padding:0; }
+.figure-track [data-swipe-track] { position:relative; }
+.figure-track img.figure-neighbor { position:absolute; top:0; height:100%; pointer-events:none; }
+.figure-viewer .figure-track:has(.figure-neighbor) { overflow:hidden; }
 .figure-track > button { cursor:zoom-in; }
 .figure-track img.rich-guide-image { display:block; margin:0 auto; width:auto; height:auto; max-height:65dvh; max-width:100%; object-fit:contain; }
 .guide-figure[data-multiple=true] .figure-track:not([data-zoomed=true]), .figure-node[data-group] .figure-drag { touch-action:pan-y pinch-zoom; }

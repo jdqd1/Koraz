@@ -119,20 +119,17 @@
   box-shadow: 0 16px 32px #275fc31a;
 }
 .card::after { background: #d2e2ff; transform: rotate(7deg); }
+.caption { flex: 1; min-width: 0; }
 .detail {
-  grid-area: 3 / 1;
   display: grid;
   place-items: center;
-  min-height: 3em;
-  margin-top: 10px;
-  padding-inline: 10px;
-  text-align: center;
+  min-height: 2.9em;
+  margin-top: 5px;
   text-wrap: balance;
-  font-size: .86rem;
-  line-height: 1.5;
+  font-size: .82rem;
+  line-height: 1.45;
   color: var(--muted);
 }
-.detail:hover { color: var(--blue); text-decoration: underline; text-underline-offset: 3px; }
 .tabs { justify-content: space-between; gap: 4px; text-align: center; color: var(--ink); }
 .tabs button {
   flex: none;
@@ -152,16 +149,19 @@
 .dots { margin-top: 7px; gap: 5px; }
 .dots span { width: 6px; height: 6px; background: #cad7ef; border-radius: 6px; }
 .dots [data-active=true] { width: 19px; background: var(--blue); }
+.viewport { overflow: clip; margin-top: 14px; }
+.slides { display: grid; grid-template-columns: minmax(0,1fr); }
 .study, .path, .guide, .quiz {
-  grid-area: 2 / 1;
+  grid-area: 1 / 1;
   min-width: 0;
   display: grid;
-  margin-top: 14px;
   min-height: 354px;
   outline-offset: 3px;
 }
 .study { perspective: 1200px; }
-.card > [inert] { opacity: 0; pointer-events: none; }
+.slides > [inert] { opacity: 0; pointer-events: none; }
+.slides > [data-peek] { opacity: 1; transform: translateX(100%); }
+.slides > [data-peek="-1"] { transform: translateX(-100%); }
 .guide, .quiz {
   align-content: center;
   gap: 10px;
@@ -173,6 +173,74 @@
   line-height: 1.5;
 }
 .guide :is(h2,h3), .quiz h2 { color: var(--ink); }
+.cite {
+  position: relative;
+  padding: 0 4px;
+  border-radius: 5px;
+  color: #1049c4;
+  background: #edf4ff;
+  font-size: .86em;
+  font-weight: 700;
+  vertical-align: .18em;
+  line-height: 1.4;
+}
+.cite::after { content: ""; position: absolute; inset: -6px -4px; }
+.cite:hover { background: #dceaff; }
+.citation {
+  width: min(24rem, calc(100vw - 32px));
+  max-width: none;
+  margin: auto;
+  padding: 26px clamp(21px, 6vw, 30px) 28px;
+  text-align: left;
+  color: var(--ink);
+  background: radial-gradient(ellipse at 12% 0%, #dceaff, transparent 60%), white;
+  border: 1px solid white;
+  border-radius: 24px;
+  box-shadow: 0 24px 72px #09235938, 0 4px 12px #09235912;
+}
+.citation::backdrop { background: #0b235449; backdrop-filter: blur(5px); }
+.citationMark {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  margin: 0 0 19px 3px;
+  border-radius: 14px;
+  color: white;
+  background: linear-gradient(145deg, #4285ff, var(--blue));
+  box-shadow: 0 6px 14px #1957df29, inset 0 1px 1px #ffffff66;
+}
+.citationMark::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  width: inherit;
+  height: inherit;
+  border-radius: inherit;
+  background: #a9c8ff;
+  transform: translate(-3px, -2px) rotate(-13deg);
+}
+.citation h2 { font-size: 1.24rem; font-weight: 750; letter-spacing: -.035em; line-height: 1.35; }
+.citation sup { color: var(--blue); font-size: .72rem; letter-spacing: 0; }
+.citation p { margin-top: 9px; color: #415575; font-size: .93rem; line-height: 1.65; text-wrap: pretty; }
+.citation button {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  color: var(--muted);
+  background: #ffffffd9;
+}
+.citation button:hover { background: #edf4ff; color: var(--blue); }
+@media (prefers-reduced-motion: no-preference) {
+  .citation[open] { animation: citation-in .22s ease-out; }
+}
+@keyframes citation-in { from { opacity: 0; transform: translateY(6px) scale(.98); } }
 .guide ul { list-style: disc; padding-left: 17px; margin-top: -6px; }
 .guide li::marker { color: var(--blue); }
 .plate { display: flex; align-items: center; justify-content: center; gap: 24px; padding: 5px; background: #f4f8ff; border-radius: 12px; }
@@ -313,6 +381,8 @@
 }
 .lesson button:hover { background: #1046bc; }
 @container (max-width: 402px) {
+  .detail { font-size: .76rem; }
+  .tabs { gap: 2px; }
   .tabs strong { font-size: .85rem; }
   .tabs strong svg { display: none; }
   .guide, .quiz { padding: 12px; font-size: .83rem; gap: 8px; }
@@ -332,9 +402,9 @@
   .card::after { animation: sway 6.2s ease-in-out infinite alternate-reverse; }
   .card { --slide: 16px; }
   .card[data-backward=true] { --slide: -16px; }
-  .tabs strong, .detail, .card > :is(.study,.path,.guide,.quiz):not([inert]) { animation: slide .34s ease-out; }
+  .tabs strong, .detail, .slides[data-dragged=false] > :not([inert]) { animation: slide .34s ease-out; }
   .dots span { transition: width .3s, background .3s; }
-  .card > [inert] { transition: opacity .16s; }
+  .slides[data-dragged=false] > [inert] { transition: opacity .16s; }
   .flip { transition: transform .5s cubic-bezier(.3,.75,.3,1); animation: deal .52s cubic-bezier(.2,.75,.3,1); }
   .path ol { scroll-behavior: smooth; }
   .pathTitle .figure span { transition: left .35s ease, top .35s ease; }

@@ -643,6 +643,11 @@ test("edita anotaciones y abre la figura citada dentro del carrusel", async ({ p
       await client.send("Input.dispatchTouchEvent", { type: i ? "touchMove" : "touchStart",
         touchPoints: [{ x: box.x + box.width * (.5 + (next ? 1 : -1) * (.24 - i * .08)), y: box.y + box.height * .5 }] });
     }
+    if (await target.locator("[data-swipe-track]").count()) {
+      await expect(target.locator(".figure-neighbor")).toHaveCount(1);
+      await expect.poll(() => target.locator("[data-swipe-track]").evaluate(el =>
+        Math.abs(parseFloat(getComputedStyle(el).translate)))).toBeGreaterThan(32);
+    }
     await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     await client.detach();
   };
@@ -871,7 +876,8 @@ test("edita anotaciones y abre la figura citada dentro del carrusel", async ({ p
   await expect(strip).toHaveCount(1);
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await navigate(strip, true);
-  await expect(strip.locator(".figure-track img")).toHaveCSS("animation-name", "figure-slide");
+  await expect(strip.locator("figcaption")).toContainText("Figura 2");
+  await expect(strip.locator(".figure-track img")).toHaveCSS("animation-name", isMobile ? "none" : "figure-slide");
   await expect(strip.locator(".figure-dots i").first()).toHaveCSS("transition-property", /width/);
   await expect(strip.locator("figcaption")).toContainText("Figura 2");
   await expect(page.locator(".figure-viewer")).toHaveCount(0);
@@ -889,7 +895,8 @@ test("edita anotaciones y abre la figura citada dentro del carrusel", async ({ p
   }
   await expect(viewer.locator(".figure-dots i")).toHaveCount(2);
   await navigate(viewer, !isMobile);
-  await expect(viewer.locator(".figure-track img")).toHaveCSS("animation-name", "figure-slide");
+  await expect(viewer.locator(".figure-neighbor")).toHaveCount(0);
+  await expect(viewer.locator(".figure-track img")).toHaveCSS("animation-name", isMobile ? "none" : "figure-slide");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect(viewer.locator(".figure-track img")).toHaveCSS("animation-name", "none");
   await expect(viewer.locator("figcaption")).toContainText(isMobile ? "Figura 1: Frontal" : "Figura 2: Frontal");

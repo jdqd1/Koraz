@@ -8,7 +8,8 @@ test("la portada permite repasar sin cuenta y mantiene el destino al registrarse
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Aprende medicina con claridad.");
   const demo = page.getByRole("region", { name: "Prueba Koraz" });
   await demo.getByLabel("Vista siguiente").focus();
-  await expect(demo.getByRole("link")).toHaveAttribute("href", "/acceder?next=/flashcards");
+  await expect(demo.getByRole("link")).toHaveCount(0);
+  await expect(demo).toContainText("repetición espaciada");
   await expect(page.getByRole("region", { name: "Recursos de estudio" })).toHaveCount(0);
   await demo.getByRole("button", { name: "Ver respuesta" }).click();
   await expect(demo.getByRole("heading", { name: "El hueso frontal" })).toBeFocused();
@@ -50,8 +51,16 @@ test("la portada permite repasar sin cuenta y mantiene el destino al registrarse
   await expect(topics).toHaveJSProperty("scrollTop", 0);
   await forward.click();
   await expect(title).toHaveText("Guías");
-  await expect(demo.getByRole("link")).toHaveAttribute("href", "/acceder?next=/guias");
+  await expect(demo).toContainText("ilustraciones y referencias");
   await expect(demo.getByRole("heading", { name: "Puntos clave" })).toBeVisible();
+  const citation = demo.getByRole("button", { name: "Ver cita 1" });
+  await citation.click();
+  const dialog = page.getByRole("dialog", { name: "Fuentes científicas [1]" });
+  await expect(dialog).toContainText("fuente científica que respalda el texto");
+  if (isMobile) await dialog.getByRole("button", { name: "Cerrar cita" }).tap();
+  else await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(citation).toBeFocused();
   await forward.click();
   await expect(title).toHaveText("Banco de preguntas");
   await demo.getByRole("button", { name: /Hueso frontal/ }).click();
@@ -140,8 +149,16 @@ test("deslizar en la demo cambia de vista y permite bajar por la página", async
         touchPoints: [{ x: box.x + box.width / 2 + dx * i / 6, y: box.y + box.height / 2 + dy * i / 6 }],
       });
     }
+    const track = demo.locator("[data-swipe-track]");
+    if (Math.abs(dx) > Math.abs(dy)) {
+      await expect.poll(() => track.evaluate(el => parseFloat(getComputedStyle(el).translate))).toBeCloseTo(dx, 0);
+      await expect(demo.locator("[data-peek]")).toHaveCount(1);
+    }
     await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   }
+  await swipe(-24, 0);
+  await expect(demo.locator("[data-peek]")).toHaveCount(0);
+  await expect(demo.locator("strong")).toHaveText("Flashcards");
   await swipe(-100, 5);
   await expect(demo.locator("strong")).toHaveText("Rutas de aprendizaje");
   await swipe(100, 0);
