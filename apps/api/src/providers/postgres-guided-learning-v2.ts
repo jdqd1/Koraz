@@ -311,6 +311,12 @@ async function validateImportCatalog(
     if (concept.resources.some(item => !resolved.has(referenceKey(item)))) blockers.push(
       importIssue("SOURCE_UNRESOLVED", "/concepts/" + index, "El recurso no está disponible.", "Vuelve a vincular el material publicado o su sección."));
   }
+  if (bindings.catalogSubjectId) {
+    const link = await transaction.selectFrom("content_subjects").select("subject_id")
+      .where("subject_id", "=", bindings.catalogSubjectId).where("content_item_id", "=", bindings.topicContentId).executeTakeFirst();
+    if (!link) blockers.push(importIssue("SOURCE_UNRESOLVED", "/bindings/topicContentId",
+      "El tema no pertenece a esta materia.", "Actualiza el catálogo y selecciona el tema."));
+  }
   await v2LockCatalog(transaction, "topic", bindings.topicContentId);
   const topic = await transaction.selectFrom("content_items").selectAll()
     .where("id", "=", bindings.topicContentId).executeTakeFirst();
@@ -516,11 +522,18 @@ async function publicationIssues(transaction: Tx, route: V2BoundRouteDefinition,
 }
 
 
+function catalogChoice(bindings: GuidedV2Bindings) {
+  return bindings.catalogSubjectId ? {
+    catalog_subject_id: bindings.catalogSubjectId, catalog_topic_id: bindings.topicContentId,
+  } : {};
+}
+
 async function insertEditorDraft(transaction: Tx, prepared: PreparedGuidedV2Draft, actorUserId: string): Promise<GuidedV2StorageResult<V2BoundRouteDefinition>> {
   const topic = await transaction.selectFrom("content_items").select("id").where("id", "=", prepared.bindings.topicContentId).where("kind", "=", "topic").executeTakeFirst();
   if (!topic) return { status: "not_found" };
   const route = prepared.definition.route;
   const path = await transaction.insertInto("learning_paths").values({
+    ...catalogChoice(prepared.bindings),
     topic_content_id: topic.id,
     slug: route.slug,
     title: route.title,
@@ -590,7 +603,7 @@ export function createPostgresGuidedLearningV2Provider(database: DatabaseClient,
     },
     async listEditorPaths(input: { actorUserId: string; canEditAll: boolean }) {
       const result = await sql<V2EditorPathSummary>`
-        select p.id as "pathId", v.definition_v2_json->'route'->>'title' as title, t.title as "topicTitle",
+        select p.id as "pathId", v.definition_v2_json->'route'->>'title' as title, concat_ws(' · ', t.location->>'subject', t.location->>'topic') as "topicTitle",
           v.id as "versionId", v.edit_version as "editVersion",
           jsonb_array_length(v.definition_v2_json->'objectives') as "objectiveCount",
           jsonb_array_length(v.definition_v2_json->'activities') as "activityCount",
@@ -605,7 +618,7 @@ export function createPostgresGuidedLearningV2Provider(database: DatabaseClient,
           from public.learning_path_versions where path_id = p.id
           order by version_number desc limit 1
         ) v on true
-        join public.content_items t on t.id = p.topic_content_id
+        join public.learning_catalog t on t.id = p.id
         where v.policy_version = 'guided-v2.0'
           and (${input.canEditAll} or p.created_by = ${input.actorUserId}::uuid)
         order by p.updated_at desc, p.id
@@ -808,7 +821,7 @@ export function createPostgresGuidedLearningV2Provider(database: DatabaseClient,
               version = updated;
               const route = prepared.value.definition.route;
               path = await transaction.updateTable("learning_paths").set({
-                topic_content_id: bindings.data.topicContentId, slug: route.slug, title: route.title,
+                ...catalogChoice(bindings.data), topic_content_id: bindings.data.topicContentId, slug: route.slug, title: route.title,
                 summary: route.summary, cover_asset_id: null, cover_key: route.coverKey,
               }).where("id", "=", target.id).returningAll().executeTakeFirstOrThrow();
               await transaction.deleteFrom("learning_v2_bindings").where("path_version_id", "=", version.id).execute();
@@ -827,7 +840,7 @@ export function createPostgresGuidedLearningV2Provider(database: DatabaseClient,
           } else {
             const route = prepared.value.definition.route;
             path = await transaction.insertInto("learning_paths").values({
-              topic_content_id: bindings.data.topicContentId, slug: route.slug, title: route.title,
+              ...catalogChoice(bindings.data), topic_content_id: bindings.data.topicContentId, slug: route.slug, title: route.title,
               summary: route.summary, cover_asset_id: null, cover_key: route.coverKey,
               created_by: input.actorUserId,
             }).returningAll().executeTakeFirstOrThrow();
@@ -951,6 +964,7 @@ export function createPostgresGuidedLearningV2Provider(database: DatabaseClient,
             if (!nextVersion) return { status: "version_conflict" as const };
             const route = prepared.value.definition.route;
             const nextPath = await transaction.updateTable("learning_paths").set({
+              ...catalogChoice(prepared.value.bindings),
               topic_content_id: topic.id,
               slug: route.slug,
               title: route.title,
@@ -1219,20 +1233,44 @@ export async function v2ContentAvailable(transaction: Tx, pathVersionId: string,
     if (!parsed.success) return false;
     definition = parsed.data;
   }
-  const bindings = await transaction.selectFrom("learning_v2_bindings").selectAll()
-    .where("path_version_id", "=", pathVersionId).orderBy("kind").orderBy("local_key").execute();
+  return (await availableVersions(transaction, new Map([[pathVersionId, definition]]))).has(pathVersionId);
+}
+
+function bindingChecks(definition: RoutePackage, bindings: Binding[]) {
   if (!bindings.some((binding) => binding.kind === "topic" && binding.local_key === "topic")
     || definition.sources.some((source) => source.kind === "guide"
       && !bindings.some((binding) => binding.kind === "source" && binding.local_key === source.key && binding.resource_revision_id))
     || definition.assets.some((asset) => !bindings.some((binding) =>
-      binding.kind === "asset" && binding.local_key === asset.key && binding.asset_id))) return false;
+      binding.kind === "asset" && binding.local_key === asset.key && binding.asset_id))) return null;
   const checks: { kind: "topic" | "source" | "asset"; id: string }[] = [];
   for (const binding of bindings) {
     const id = binding.kind === "topic" ? binding.topic_content_id
       : binding.kind === "asset" ? binding.asset_id : binding.resource_revision_id;
-    if (!id) { if (binding.kind !== "source") return false; continue; }
+    if (!id) { if (binding.kind !== "source") return null; continue; }
     checks.push({ kind: binding.kind, id });
   }
+  return checks;
+}
+
+export async function availableVersions(transaction: Tx, definitions: Map<string, RoutePackage>) {
+  const available = new Set<string>();
+  if (!definitions.size) return available;
+  const rows = await transaction.selectFrom("learning_v2_bindings").selectAll()
+    .where("path_version_id", "in", [...definitions.keys()]).orderBy("kind").orderBy("local_key").execute();
+  const groups = new Map<string, Binding[]>();
+  for (const row of rows) {
+    const group = groups.get(row.path_version_id) ?? [];
+    group.push(row);
+    groups.set(row.path_version_id, group);
+  }
+  const checks: { version: string; kind: string; id: string }[] = [];
+  for (const [id, definition] of definitions) {
+    const resources = bindingChecks(definition, groups.get(id) ?? []);
+    if (!resources) continue;
+    available.add(id);
+    for (const resource of resources) checks.push({ ...resource, version: id });
+  }
+  if (!checks.length) return available;
   const kinds = checks.map(check => check.kind), ids = checks.map(check => check.id);
   // Preserve binding order and every original SHARE lock. The status SELECT is
   // a separate statement AFTER locks finish, so a waited-on revocation is seen.
@@ -1253,8 +1291,9 @@ export async function v2ContentAvailable(transaction: Tx, pathVersionId: string,
         where asset.id=resource.id and asset.status='ready'
           and item.status='published' and item.catalog_visibility='catalog')
       else false end as available
-    from unnest(${kinds}::text[], ${ids}::uuid[]) as resource(kind,id)`.execute(transaction);
-  return result.rows.every(row => row.available);
+    from unnest(${kinds}::text[], ${ids}::uuid[]) with ordinality as resource(kind,id,ordinal) order by ordinal`.execute(transaction);
+  result.rows.forEach((row, index) => { if (!row.available) available.delete(checks[index]!.version); });
+  return available;
 }
 
 async function v2AttemptManifestFromRow(transaction: Tx, row: AttemptRow,

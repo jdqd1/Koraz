@@ -1,3 +1,4 @@
+import { LearningLocationSchema } from "./learning-catalog.js";
 import { z } from "zod";
 import { TimeZoneSchema } from "./time-zone.js";
 import {
@@ -110,6 +111,7 @@ const LearningPathMetadataShape = {
   summary: z.string().trim().min(1).max(2_000),
   title: z.string().trim().min(1).max(200),
   topicContentId: z.string().uuid(),
+  catalogSubjectId: z.string().uuid().optional(),
 };
 
 export const LearningPathCreateRequestSchema = z.strictObject({
@@ -238,6 +240,7 @@ export const LearningPathDetailSchema = z.strictObject({
 });
 
 export const LearningPathCardSchema = z.strictObject({
+  location: LearningLocationSchema.optional(),
   coverKey: LearningCoverKeySchema,
   enrollment: LearningEnrollmentSummarySchema.nullable(),
   estimatedMinutes: z.number().int().nonnegative(),

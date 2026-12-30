@@ -1145,7 +1145,7 @@ export function ContentStudio({ initialWorkspace, requestedId }: Props) {
         {capabilities.canEditAll && capabilities.canUpload && <GuideStorage />}
         {capabilities.canCreate && (
           <div className="studio-create-actions" aria-label="Crear contenido">
-            {kinds.map((option) => {
+            {kinds.filter(option => option.value !== "topic").map((option) => {
               const CreateIcon = kindIcons[option.value];
               return (
                 <button
@@ -1577,7 +1577,7 @@ export function ContentStudio({ initialWorkspace, requestedId }: Props) {
                     <TopicSelector
                       partialIndex={Boolean(initialWorkspace.index?.nextCursor) || (!initialWorkspace.index && initialWorkspace.items.length >= 200)}
                       taxonomy={initialWorkspace.topics}
-                      allowCreate={capabilities.canManageTaxonomy}
+                      allowManage={capabilities.canManageTaxonomy}
                       disabled={!editable || busy !== null}
                       items={items}
                       subjectIds={draft.subjectIds}

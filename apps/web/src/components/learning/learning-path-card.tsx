@@ -5,13 +5,13 @@ import { covers, isV2Card, routeHref, stateMatches, type RouteCard, type V2State
 import { V2PathStatus } from "./v2/path-card";
 import styles from "./catalog.module.css";
 
-export function LearningPathCard({ path, v2State = null }: { path: RouteCard; v2State?: V2State | null }) {
+export function LearningPathCard({ path, v2State = null, origin }: { origin?: string; path: RouteCard; v2State?: V2State | null }) {
   const modern = isV2Card(path);
   const state = modern && stateMatches(path, v2State) ? v2State : null;
   const resume = state?.nextAction.kind === "resume";
-  const topic = modern ? path.topicLabel : path.topic.title;
-  return <Link className={styles.row} aria-label={`Abrir ruta ${path.title}`}
-    href={routeHref(path.slug, resume ? state.nextActionContext?.unitKey ?? undefined : undefined)}
+  const topic = origin?.includes("?materia=") ? "" : path.location ? [path.location.subject, path.location.topic].join(" · ") : modern ? path.topicLabel : path.topic.title;
+  return <Link prefetch={false} className={styles.row} aria-label={`Abrir ruta ${path.title}`}
+    href={routeHref(path.slug, resume ? state.nextActionContext?.unitKey ?? undefined : undefined, origin)}
     data-engine-version={modern ? "guided-v2" : "guided-v1"}>
     <Image width={54} height={54} alt="" src={covers[path.coverKey]} />
     <div>
@@ -20,7 +20,7 @@ export function LearningPathCard({ path, v2State = null }: { path: RouteCard; v2
         {!modern && path.estimatedMinutes > 0 && ` · ${path.estimatedMinutes} min aprox.`}</span>
     </div>
     {modern ? <V2PathStatus path={path} state={state} /> :
-      <span>{!path.enrollment ? "Comenzar" : path.enrollment.status === "paused" ? "Pausada" : path.enrollment.status === "archived" ? "Archivada" : "Continuar"}</span>}
+      <span>{!path.enrollment ? "Comenzar" : path.enrollment.completedAt ? "Completada" : path.enrollment.status === "paused" ? "Pausada" : path.enrollment.status === "archived" ? "Archivada" : "Continuar"}</span>}
     <CaretRight aria-hidden size={18} />
   </Link>;
 }

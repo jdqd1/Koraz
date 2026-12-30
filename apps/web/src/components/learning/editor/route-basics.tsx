@@ -1,5 +1,6 @@
 "use client";
 
+import { Directory } from "./directory";
 import { useId } from "react";
 import Link from "next/link";
 import type { LearningCoverKey } from "@cediah/contracts";
@@ -22,12 +23,14 @@ const coverOptions: Array<{ label: string; value: LearningCoverKey }> = [
 export type RouteBasicsErrors = Partial<Record<"summary" | "title" | "topicContentId", string>>;
 
 export function RouteBasics({
+  pathId,
   disabled,
   draft,
   errors = {},
   onChange,
   topics,
 }: {
+  pathId?: string;
   disabled: boolean;
   draft: EditorDraft;
   errors?: RouteBasicsErrors;
@@ -65,22 +68,13 @@ export function RouteBasics({
             />
             {errors.title ? <small className={styles.fieldError} id={`${ids.title}-error`}>{errors.title}</small> : null}
           </label>
-          <label className={styles.field} htmlFor={ids.topic}>
-            <span>Tema</span>
-            <select
-              aria-describedby={errors.topicContentId ? `${ids.topic}-error` : undefined}
-              aria-invalid={Boolean(errors.topicContentId)}
-              id={ids.topic}
-              onChange={(event) => onChange({ ...draft, topicContentId: event.target.value })}
-              required
-              ref={(node) => focusRegistry.register(issueFocusKeys.topic, node)}
-              value={draft.topicContentId}
-            >
-              <option value="">Selecciona un tema</option>
-              {topics.map((topic) => <option key={topic.id} value={topic.id}>{topic.title}</option>)}
-            </select>
-            {errors.topicContentId ? <small className={styles.fieldError} id={`${ids.topic}-error`}>{errors.topicContentId}</small> : null}
-          </label>
+          <div className={styles.wideField}>
+            <Directory pathId={pathId} chosenSubject={draft.catalogSubjectId} value={draft.topicContentId} fallback={topics} selectId={ids.topic}
+              selectRef={node => focusRegistry.register(issueFocusKeys.topic, node)}
+              invalid={Boolean(errors.topicContentId)} description={errors.topicContentId ? ids.topic + "-error" : undefined}
+              onSelect={(topic, subject) => onChange({ ...draft, topicContentId: topic.id, catalogSubjectId: subject || undefined })} />
+            {errors.topicContentId && <small className={styles.fieldError} id={ids.topic + "-error"}>{errors.topicContentId}</small>}
+          </div>
           <label className={`${styles.field} ${styles.wideField}`} htmlFor={ids.summary}>
             <span>Descripción breve</span>
             <textarea

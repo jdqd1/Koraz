@@ -135,7 +135,7 @@ function Session({ onNext, initialAttempt, initialState, returnTo, preview = fal
   const currentKey = attempt.accessiblePractice?.sourceActivityKey ?? initialAttempt.activeActivity?.key;
   const current = progress?.find(item => item.key === currentKey);
   const following = current && progress?.find(item => !item.optional && item.status === "pending" && item.key !== current.key);
-  const nextLabel = following && progress ? `Siguiente · ${following.displayTitle ?? `Actividad ${progress.indexOf(following) + 1}`}` : undefined;
+  const nextLabel = feedback && following && progress ? `Siguiente · ${following.displayTitle ?? `Actividad ${progress.indexOf(following) + 1}`}` : undefined;
   // Only the authorized current narrative is present; later case stages never enter the DOM.
   const promptParts = visibleActivity?.representation === "case" && visibleActivity.kind !== "case" ? visibleActivity.prompt.split("\n\n") : [];
   const prompt = promptParts.length > 1 ? promptParts.at(-1)! : visibleActivity?.prompt;

@@ -17,9 +17,10 @@ export function isV2Card(card: RouteCard): card is V2Card { return "engineVersio
 /** An existing v1 enrollment stays on its adopted engine until explicit upgrade. */
 export function mergeCards(v1: LearningPathCard[], v2: V2Card[]): RouteCard[] {
   const cards: RouteCard[] = [...v1];
+  const indexes = new Map(cards.map((item, index) => [item.id, index]));
   for (const card of v2) {
-    const index = cards.findIndex(item => item.id === card.id);
-    if (index < 0) cards.push(card);
+    const index = indexes.get(card.id) ?? -1;
+    if (index < 0) { indexes.set(card.id, cards.length); cards.push(card); }
     else if (card.enrollmentId || isV2Card(cards[index]!) || !(cards[index] as LearningPathCard).enrollment) cards[index] = card;
   }
   return cards;

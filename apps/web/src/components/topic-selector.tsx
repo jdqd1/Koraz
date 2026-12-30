@@ -7,8 +7,6 @@ import {
   FloppyDisk,
   MagnifyingGlass,
   NotePencil,
-  Plus,
-  Tag,
   Trash,
   X,
 } from "@phosphor-icons/react";
@@ -100,7 +98,7 @@ function OrderingSaveButton({
 }
 
 export function TopicSelector({
-  allowCreate = false,
+  allowManage = false,
   disabled = false,
   items = [],
   onChange,
@@ -111,7 +109,7 @@ export function TopicSelector({
   partialIndex = false,
   values,
 }: {
-  allowCreate?: boolean;
+  allowManage?: boolean;
   disabled?: boolean;
   items?: readonly ContentItem[];
   onChange: (values: string[]) => void;
@@ -122,10 +120,7 @@ export function TopicSelector({
   partialIndex?: boolean;
   values: readonly string[];
 }) {
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [createdTopics, setCreatedTopics] = useState<ContentTopic[]>([]);
   const [deletedTopics, setDeletedTopics] = useState<string[]>([]);
   const [renamedTopics, setRenamedTopics] = useState<Record<string, string>>({});
@@ -278,14 +273,10 @@ export function TopicSelector({
         return left.localeCompare(right, "es");
       });
   }, [deferredTopicSearch, orderedOptions]);
-  const cleanInput = cleanRegion(input);
   const cleanRenameInput = cleanRegion(renameInput);
-  const existingTopic = options.find(
-    (topic) => normalizeRegion(topic) === normalizeRegion(cleanInput),
-  );
   const interactive = !disabled && !busy && subjectSelected;
   const canReorderTopics =
-    allowCreate && interactive && !topicOrderSaving && orderedOptions.length > 1 && !deferredTopicSearch.trim();
+    allowManage && interactive && !topicOrderSaving && orderedOptions.length > 1 && !deferredTopicSearch.trim();
 
   function stageTopicOrder(nextOrder: string[]) {
     const uniqueOrder = [...new Set(nextOrder.filter(Boolean))];
@@ -429,13 +420,6 @@ export function TopicSelector({
     stageTopicOrder(keys);
   }
 
-  function closeDialog() {
-    if (busy) return;
-    setDialogOpen(false);
-    setInput("");
-    setError(null);
-  }
-
   function closeRenameDialog() {
     if (busy) return;
     setRenameTarget(null);
@@ -443,71 +427,8 @@ export function TopicSelector({
     setRenameError(null);
   }
 
-  async function addTopic() {
-    if (!allowCreate || !interactive || !cleanInput) return;
-    if (existingTopic) {
-      onChange(uniqueRegions([...values, existingTopic]));
-      closeDialog();
-      return;
-    }
-
-    if (subjectIds.length === 0) {
-      const localTopic = { name: cleanInput, subjectIds: [] } satisfies ContentTopic;
-      setCreatedTopics((current) => [
-        ...current.filter(
-          (topic) => normalizeRegion(topic.name) !== normalizeRegion(localTopic.name),
-        ),
-        localTopic,
-      ]);
-      stageTopicOrder([...topicOrder, normalizeRegion(localTopic.name)]);
-      onChange(uniqueRegions([...values, localTopic.name]));
-      setDialogOpen(false);
-      setInput("");
-      return;
-    }
-
-    setBusy(true);
-    setError(null);
-    try {
-      const response = await fetch("/api/editor/topics", {
-        body: JSON.stringify({ name: cleanInput, subjectIds: [...subjectIds] }),
-        cache: "no-store",
-        headers: { "Content-Type": "application/json" },
-        method: "POST",
-      });
-      const body: unknown = await response
-        .json()
-        .catch(() => ({ error: "content_unavailable" }));
-      if (!response.ok) {
-        const code = body && typeof body === "object" && "error" in body && typeof body.error === "string"
-          ? body.error
-          : "content_unavailable";
-        throw new Error(topicErrors[code] ?? `No se pudo crear el tema (${response.status}).`);
-      }
-      const parsed = ContentTopicSchema.safeParse(
-        body && typeof body === "object" && "topic" in body ? body.topic : null,
-      );
-      if (!parsed.success) throw new Error(contentUnavailableMessage);
-
-      setCreatedTopics((current) => [
-        ...current.filter(
-          (topic) => normalizeRegion(topic.name) !== normalizeRegion(parsed.data.name),
-        ),
-        parsed.data,
-      ]);
-      stageTopicOrder([...topicOrder, normalizeRegion(parsed.data.name)]);
-      onChange(uniqueRegions([...values, parsed.data.name]));
-      setDialogOpen(false);
-      setInput("");
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : contentUnavailableMessage);
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function renameTopic() {
-    if (!allowCreate || !renameTarget || !cleanRenameInput || busy) return;
+    if (!allowManage || !renameTarget || !cleanRenameInput || busy) return;
     if (cleanRenameInput === renameTarget) {
       closeRenameDialog();
       return;
@@ -578,7 +499,7 @@ export function TopicSelector({
   }
 
   async function deleteTopic() {
-    if (!allowCreate || !deleteTarget || busy) return;
+    if (!allowManage || !deleteTarget || busy) return;
     setBusy(true);
     setDeleteError(null);
     try {
@@ -639,7 +560,7 @@ export function TopicSelector({
     <TopicItemManagementProvider
       key={topicOrderStorageKey}
       partialIndex={partialIndex}
-      enabled={allowCreate && subjectSelected}
+      enabled={allowManage && subjectSelected}
       items={items}
       subjectIds={subjectIds}
       topics={options}
@@ -715,16 +636,16 @@ export function TopicSelector({
                       onChange={() => toggleTopic(topic)}
                     />
                     <button
-                      aria-expanded={allowCreate ? expanded : undefined}
-                      aria-pressed={allowCreate ? undefined : selected}
+                      aria-expanded={allowManage ? expanded : undefined}
+                      aria-pressed={allowManage ? undefined : selected}
                       className={styles.topicToggle}
                       disabled={!interactive}
                       type="button"
-                      onClick={() => allowCreate ? setTopicExpanded(topic, !expanded) : toggleTopic(topic)}
+                      onClick={() => allowManage ? setTopicExpanded(topic, !expanded) : toggleTopic(topic)}
                     >
                       <span title={topic}>{topic}</span>
                     </button>
-                    {allowCreate && (
+                    {allowManage && (
                       <div className={styles.topicActions}>
                         <button
                           aria-label={`Mover tema ${topic}`}
@@ -803,7 +724,7 @@ export function TopicSelector({
                       </div>
                     )}
                   </div>
-                  {allowCreate && expanded && (
+                  {allowManage && expanded && (
                     <TopicItemManager disabled={!interactive} topic={topic} />
                   )}
                 </div>
@@ -813,7 +734,7 @@ export function TopicSelector({
                 {subjectSelected
                   ? options.length > 0 && deferredTopicSearch.trim()
                     ? "No hay temas que coincidan con la búsqueda."
-                    : allowCreate
+                    : allowManage
                       ? "Esta materia todavía no tiene temas."
                       : "Esta materia no tiene temas. El contenido puede publicarse directamente en ella."
                   : "Selecciona primero una materia."}
@@ -823,20 +744,8 @@ export function TopicSelector({
           {topicOrderError && (
             <p className={styles.topicOrderError} role="alert">{topicOrderError}</p>
           )}
-          {allowCreate && (
+          {allowManage && (
             <div className={styles.topicFooterActions}>
-              <button
-                className={`studio-entity-create-button studio-entity-create-button-primary ${styles.addTopicButton}`}
-                disabled={!interactive}
-                type="button"
-                onClick={() => {
-                  setError(null);
-                  setDialogOpen(true);
-                }}
-              >
-                <Plus aria-hidden="true" size={16} />
-                Añadir tema
-              </button>
               <OrderingSaveButton
                 disabled={!interactive}
                 topicOrderDirty={topicOrderDirty}
@@ -848,30 +757,7 @@ export function TopicSelector({
           )}
         </div>
 
-        {allowCreate && (
-          <StudioNameDialog
-            busy={busy}
-            description="El tema quedará disponible dentro de las materias seleccionadas y se sumará a tu selección actual."
-            icon={<Tag size={21} />}
-            inputLabel="Nombre del tema"
-            maxLength={120}
-            open={dialogOpen}
-            placeholder="Ej. Abdomen"
-            submitLabel={existingTopic ? "Seleccionar tema" : "Crear tema"}
-            title="Añadir tema"
-            value={input}
-            onChange={(value) => {
-              setInput(value);
-              setError(null);
-            }}
-            onClose={closeDialog}
-            onSubmit={addTopic}
-          >
-            {error && <p role="alert">{error}</p>}
-          </StudioNameDialog>
-        )}
-
-        {allowCreate && (
+        {allowManage && (
           <StudioNameDialog
             busy={busy}
             description={renameTarget

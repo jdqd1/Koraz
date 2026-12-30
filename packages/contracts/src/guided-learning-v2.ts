@@ -1,3 +1,4 @@
+import { LearningLocationSchema } from "./learning-catalog.js";
 import { z } from "zod";
 import { TimeZoneSchema } from "./time-zone.js";
 import { LearningPathStatusSchema, LearningRewardSchema } from "./guided-learning.js";
@@ -35,6 +36,7 @@ const Empty = z.strictObject({});
 
 export const V2BindingsSchema = z.strictObject({
   topicContentId: Id,
+  catalogSubjectId: Id.optional(),
   sources: z.array(z.strictObject({ key: RouteKeySchema, sourceContentId: Id.nullable(), resourceRevisionId: Id.nullable() })),
   assets: z.array(z.strictObject({ key: RouteKeySchema, assetId: Id })),
 });
@@ -223,6 +225,7 @@ export function toV2PublicUnits(definition: RoutePackage): z.infer<typeof V2Publ
   });
 }
 export const V2PublicPathSchema = z.strictObject({
+  location: LearningLocationSchema.optional(),
   engineVersion: V2EngineVersionSchema, policyVersion: V2PolicyVersionSchema,
   pathId: V2PathIdSchema, pathVersionId: V2PathVersionIdSchema,
   slug: z.string(), title: z.string(), summary: z.string(), coverKey: RoutePackageSchema.shape.route.shape.coverKey,
@@ -391,6 +394,7 @@ export const V2HeartbeatSchema = z.strictObject({ deviceKey: Id, tickKey: Id, vi
 
 // v2 catalog/home shapes are separate from strict v1 DTOs. Consumers dispatch on engineVersion.
 export const V2PathCardSchema = z.strictObject({
+  location: LearningLocationSchema.optional(),
   engineVersion: V2EngineVersionSchema, policyVersion: V2PolicyVersionSchema,
   id: V2PathIdSchema, pathVersionId: V2PathVersionIdSchema, enrollmentId: V2EnrollmentIdSchema.nullable(),
   slug: RoutePackageSchema.shape.route.shape.slug, title: z.string(), summary: z.string(),

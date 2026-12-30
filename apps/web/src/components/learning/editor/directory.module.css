@@ -1,0 +1,33 @@
+.directory { min-width:0; border:0; padding:0; margin:0; display:grid; gap:16px; color:#1a2a45; }
+.fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr)); gap:12px 24px; }
+.directory label { display:grid; gap:6px; font-size:.87rem; font-weight:600; min-width:0; }
+.directory select,.directory input { color:inherit; width:100%; min-width:0; max-width:100%; background:white; font:inherit; font-weight:400; padding:9px 12px; border:1px solid #cbd7ed; min-height:44px; border-radius:10px; }
+.directory button { display:inline-flex; align-items:center; justify-content:center; min-width:44px; min-height:44px; padding:4px 8px; color:#1259c3; background:transparent; font-size:.83rem; font-weight:600; cursor:pointer; }
+.directory button:disabled { opacity:.45; cursor:default; }
+.directory button:hover:enabled { text-decoration:underline; }
+.actions,.rows li { display:flex; align-items:center; flex-wrap:wrap; gap:4px; }
+.actions { align-items:end; }
+.actions label { flex:1 1 180px; }
+.rows { list-style:none; margin:0; padding:0; }
+.rows li { padding:12px 0; border-top:1px solid #dce3ef; overflow-wrap:anywhere; }
+.rows li > div:first-child { flex:1 1 230px; min-width:0; }
+.rows small { display:block; margin-top:4px; }
+.rows .actions { flex:1 1 100%; }
+@media(prefers-color-scheme:dark) {
+  .directory { background:#17243a; color:#eff5ff; padding:14px; border-radius:12px; }
+  .directory select,.directory input { background:#233956; }
+  .directory button { color:#94c2ff; }
+}
+.directory[data-manager=true] { padding:clamp(12px,2vw,24px); }
+
+.order { display:inline-flex; margin-left:auto; }
+.directory summary { cursor:pointer; padding:12px 6px; font-size:.83rem; font-weight:600; min-height:44px; }
+.actions details[open] { flex-basis:100%; }
+.actions details[open] summary { font-weight:700; }
+.directory .rows li > div:first-child { font-size:.95rem; }
+.directory .rows li:has(.order) { display:grid; grid-template-columns:minmax(0,1fr) auto auto; }
+@media(max-width:440px) {
+  .directory .rows li:has(.order) { grid-template-columns:1fr auto; }
+  .rows li:has(.order) > div:first-child { grid-column:1/-1; }
+  .order { margin-left:0; }
+}

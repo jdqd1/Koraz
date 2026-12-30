@@ -1,3 +1,4 @@
+import { changeDirectory, directoryChange, readDirectory } from "./learning-directory.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import {
@@ -191,6 +192,26 @@ export async function registerContentTopicEditorRoutes(
     identityProvider: IdentityProvider | undefined;
   },
 ) {
+  app.get("/v1/editor/learning-directory", async (request, reply) => {
+    reply.header("Cache-Control", "no-store");
+    const editor = await resolveContentEditor(request, dependencies.identityProvider, dependencies.contentProvider);
+    if (editor.kind === "error") return reply.status(editor.status).send({ error: editor.error });
+    if (!dependencies.database) return reply.status(503).send({ error: "content_unavailable" });
+    const query = z.strictObject({ pathId: z.union([z.uuid(), z.literal("new")]).optional() }).safeParse(request.query);
+    if (!query.success) return reply.status(400).send({ error: "invalid_path" });
+    return readDirectory(dependencies.database, editor.user.id, editor.capabilities.canManageTaxonomy, editor.capabilities.canEditAll, query.data.pathId);
+  });
+  app.post("/v1/editor/learning-directory", async (request, reply) => {
+    reply.header("Cache-Control", "no-store");
+    const editor = await resolveTaxonomyEditor(request, dependencies.identityProvider, dependencies.contentProvider);
+    if (editor.kind === "error") return reply.status(editor.status).send({ error: editor.error });
+    if (!dependencies.database) return reply.status(503).send({ error: "content_unavailable" });
+    const input = directoryChange.safeParse(request.body);
+    if (!input.success) return reply.status(400).send({ error: "invalid_directory" });
+    const result = await changeDirectory(dependencies.database, editor.user.id, input.data);
+    return result ?? reply.status(409).send({ error: "catalog_conflict" });
+  });
+
   app.get("/v1/editor/figure-sources", async (request, reply) => {
     const editor = await resolveContentEditor(
       request,

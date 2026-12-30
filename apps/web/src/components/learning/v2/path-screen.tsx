@@ -20,7 +20,7 @@ function RouteNextStep({ path, state, returnTo }: { path: V2Path; state: V2State
   const title = paused ? "Ruta en mantenimiento"
     : path.access === "revoked" ? "Acceso no disponible"
     : path.enrollmentId && !state ? "Estado por confirmar"
-    : path.access === "available" ? path.units[0]?.title ?? null
+    : path.access === "available" ? null
     : kind === "none" ? state?.completedAt ? "Actividades completadas" : "Elige una actividad"
     : recommendation?.title ?? "Continúa aprendiendo";
   return <section className={styles.nextStep} aria-label="Acción recomendada">
@@ -76,17 +76,18 @@ export function V2PathScreen({ path, state, focusUnit, returnTo, context, notice
       <div className={styles.overall}>
         <div className={styles.identity}>
           <Image className={styles.cover} alt="" width={56} height={56} src={covers[path.coverKey]} />
-          <span>{path.topicLabel !== path.title ? path.topicLabel
+          <span>{path.location ? [path.location.subject, path.location.topic].join(" · ") : path.topicLabel !== path.title ? path.topicLabel
             : path.units.length === 1 ? "1 unidad" : path.units.length + " unidades"}</span>
         </div>
-        {confirmed ? <Progress state={confirmed} /> : null}
+        {confirmed ? <Progress state={confirmed} /> : path.summary && path.summary !== path.title ?
+          <details className={styles.about}><summary>Acerca de esta ruta</summary><p>{path.summary}</p></details> : null}
       </div>
       <div className={styles.continue}>
         <RouteNextStep path={path} state={confirmed} returnTo={safe} />
+        <div className={styles.tools}>
         {!paused && path.access === "available" && path.hasDiagnostic &&
           <RouteAction path={path} state={null} diagnostic label="Hacer diagnóstico" appearance="secondary" returnTo={safe} />}
-        <div className={styles.tools}>
-        <ResourceLink slug={path.slug} returnTo={safe} />
+        <ResourceLink cards={path.units.some(unit => unit.flashcards?.length)} slug={path.slug} returnTo={safe} />
         {confirmed && !paused && path.access === "enrolled" ? <StudyTools path={path} state={confirmed} /> : null}
         </div>
       </div>

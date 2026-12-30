@@ -244,6 +244,7 @@ beforeAll(async () => {
   await applyMigration("0013_guided_learning_rewards.sql");
   await applyMigration("0014_guided_learning_observability.sql");
   await applyMigration("0015_guided_learning_foreign_key_indexes.sql");
+  await applyMigration("0050_learning_catalog.sql");
   const normalized = await pg.query<{ content: { quiz: { questions: Array<{ id: string }> } } }>(
     "select content from content_items where id = $1",
     [guideId],

@@ -1,6 +1,7 @@
 "use client";
 
-import { CaretLeft, CaretRight, Check } from "@phosphor-icons/react/dist/ssr";
+import { CaretDown, CaretLeft, CaretRight, Check } from "@phosphor-icons/react/dist/ssr";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 
 import { contextFromQuery, learningRouteHref, type LearningRouteContext } from "@/lib/learning-navigation";
@@ -46,7 +47,11 @@ export function RouteContent({ path, state: snapshot, focusUnit, returnTo, conte
   const heading = <div className={styles.activeUnit} data-unit-nav>
     {units.length > 1 ? <button type="button" onClick={() => choose(units[index - 1])} disabled={!index} aria-label="Unidad anterior"><CaretLeft size={19} aria-hidden /></button> : null}
     <div className={styles.selection}>
-      {units.length > 1 && <span className={styles.unitPosition}>Unidad {index + 1} de {units.length}</span>}
+      {units.length > 1 && <label className={styles.unitPosition}>Unidad {index + 1} de {units.length} <CaretDown size={14} aria-hidden />
+        <select aria-label="Ir a la unidad" value={selected.key} onChange={event => choose(units.find(unit => unit.key === event.target.value))}>
+          {units.map((unit, i) => <option key={unit.key} value={unit.key}>{i + 1}. {unit.title}</option>)}
+        </select>
+      </label>}
       <h2 aria-live="polite" id={`leccion-${selected.key}`} tabIndex={-1} data-unit-key={selected.key}>{selected.title}</h2>
       <UnitMeta unit={selected} state={state} />
     </div>
@@ -67,6 +72,11 @@ export function RouteContent({ path, state: snapshot, focusUnit, returnTo, conte
         </button>;
       })}
     </nav> : null}
-    <div>{heading}<UnitActivities key={selected.key} path={path} state={state} unit={selected} returnTo={returnTo} /></div>
+    <div>{heading}
+      {!!selected.flashcards?.length && <Link className={styles.cardsLink}
+        href={learningRouteHref(path.slug, { unit: selected.key, tab: "resources", origin: returnTo }).split("#")[0] + "#tarjetas-" + selected.key}>
+        Flashcards de la unidad · {selected.flashcards.length}
+      </Link>}
+      <UnitActivities key={selected.key} path={path} state={state} unit={selected} returnTo={returnTo} /></div>
   </div>;
 }

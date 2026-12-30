@@ -133,3 +133,17 @@
   :global(.app-shell):has(.immersive) :global(.app-body) > :global(.app-main) { padding: 0; background: #fff; min-height: 100svh; }
 }
 @media (prefers-reduced-motion: reduce) { .content { animation: none; } .session *, .progress progress::-webkit-progress-value { transition: none !important; } }
+
+.guided .headerTitle { display:grid; justify-items:center; }
+.guided .sessionLabel { background:transparent; padding:0; }
+@media(prefers-color-scheme:dark) {
+  .session.guided { --activity-ink:#eff5ff; --activity-muted:#bdcbe3; --activity-soft:#233956; --activity-line:#384965; background:#111b2c; color:var(--activity-ink); border-radius:14px; }
+  .guided .headerTitle h1,.guided .prompt,.guided .iconButton,
+  .session.guided :global(.learning-guide-activity) > article p { color:var(--activity-ink); }
+  .guided .inputField textarea,.guided .answerRecap,.guided .comparison article:last-child:not(:only-child),
+  .session.guided :global(.learning-question-card) fieldset > label { background:var(--activity-soft); }
+  .session.guided :global(.learning-question-card) fieldset > label:has(input:checked) { border-color:#94c2ff; background:#19447a; }
+  .guided .inputField textarea::placeholder,.guided .comparison .example { color:var(--activity-muted); }
+  .guided .tools button:not(:hover):not([aria-pressed=true]),.guided .completion > a:not(:global(.learning-primary-button)) { color:#94c2ff; }
+  .guided .progress progress::-webkit-progress-bar { background:var(--activity-line); }
+}

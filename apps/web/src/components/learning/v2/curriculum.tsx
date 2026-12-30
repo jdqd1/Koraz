@@ -18,7 +18,7 @@ export function UnitActivities({ path, unit, state, returnTo }: { path: V2Path; 
       const next = available && recommendedKey === activity.key && (resume || state.nextAction.kind === "activity" || state.nextAction.kind === "remediate");
       const consumed = progress.get(activity.key);
       const done = consumed === "completed" || consumed === "dispensed";
-      const label = next || consumed === "completed" ? "" : consumed === "dispensed" ? "Ya cubierta"
+      const label = next ? resume ? "En curso" : "Siguiente" : consumed === "completed" ? "" : consumed === "dispensed" ? "Ya cubierta"
         : paused ? "Pausada" : available ? ""
         : (!state && path.enrollmentId) || (state && !consumed) ? "Estado por cargar" : "";
       const Icon = activityIcons[activity.kind];

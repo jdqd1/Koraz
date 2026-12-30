@@ -4,6 +4,7 @@ import {
 } from "./index.js";
 
 export * from "./index.js";
+export * from "./learning-catalog.js";
 export * from "./study-catalog.js";
 export * from "./auth-policy.js";
 export * from "./flashcards.js";

@@ -515,11 +515,13 @@ async function replaceSubjectLinks(
 ) {
   const ids = [...new Set(subjectIds)];
   if (!(await subjectIdsExist(database, ids))) return false;
-  await database.deleteFrom("content_subjects").where("content_item_id", "=", contentId).execute();
+  await database.deleteFrom("content_subjects").where("content_item_id", "=", contentId)
+    .$if(ids.length > 0, query => query.where("subject_id", "not in", ids)).execute();
   if (ids.length > 0) {
     await database
       .insertInto("content_subjects")
       .values(ids.map((subjectId) => ({ content_item_id: contentId, subject_id: subjectId })))
+      .onConflict(conflict => conflict.doNothing())
       .execute();
   }
   return true;

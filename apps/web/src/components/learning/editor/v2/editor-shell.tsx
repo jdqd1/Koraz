@@ -212,7 +212,7 @@ export function EditorShellV2(props: {
     {preview && state.confirmed ? <div className={local.stepContent}><button className={styles.textButton} type="button" onClick={() => setPreview(false)}>Volver al editor</button><PreviewV2 state={state} /></div> :
       <div className={local.stepContent}>
       <Tabs.Content className={styles.panel} value="details">
-        <RouteBasicsV2 draft={state.draft} disabled={disabled} onChange={editDraft} issues={errors} />
+        <RouteBasicsV2 pathId={state.confirmed?.pathId} draft={state.draft} disabled={disabled} onChange={editDraft} issues={errors} />
       </Tabs.Content>
       <Tabs.Content className={styles.panel} value="sources">
         {showActivities

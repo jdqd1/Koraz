@@ -1,5 +1,6 @@
 "use client";
 
+import { Directory } from "../directory";
 import ui from "./studio.module.css";
 import { makeSlug } from "../editor-model";
 import { FieldV2, normalizeFieldPathV2, type FormPropsV2 } from "./sources-fields";
@@ -28,7 +29,7 @@ export function RouteTitleV2({ draft, disabled, onChange, issues, preserveSlug }
   </h1>;
 }
 
-export function RouteBasicsV2(props: FormPropsV2) {
+export function RouteBasicsV2(props: FormPropsV2 & { pathId?: string }) {
   const { draft, disabled, onChange, issues } = props;
   const catalog = useSourceCatalogV2();
   const route = draft.package.route;
@@ -40,7 +41,10 @@ export function RouteBasicsV2(props: FormPropsV2) {
     <section className={styles.card}>
       <h2>Detalles de la ruta</h2>
       <fieldset disabled={disabled} className={styles.fieldset}><div className={local.stack}>
-    <FieldV2 label="Tema del catálogo" path="bindings.topicContentId" issues={issues}>{(input) => <select {...input} value={draft.bindings.topicContentId} onChange={(event) => { const topic = catalog.catalog.topics.find((item) => item.id === event.target.value); if (topic) onChange({ ...draft, bindings: { ...draft.bindings, topicContentId: topic.id }, package: { ...draft.package, route: { ...route, topicLabel: topic.title } } }); }}>{!catalog.catalog.topics.some((topic) => topic.id === draft.bindings.topicContentId) ? <option value={draft.bindings.topicContentId}>{draft.bindings.topicContentId ? `Tema vinculado · ${route.topicLabel}` : "Selecciona un tema"}</option> : null}{catalog.catalog.topics.map((topic) => <option value={topic.id} key={topic.id}>{topic.title}</option>)}</select>}</FieldV2>
+    <Directory pathId={props.pathId} chosenSubject={draft.bindings.catalogSubjectId} value={draft.bindings.topicContentId} fallback={catalog.catalog.topics} title={route.topicLabel}
+      invalid={issues?.some(issue => normalizeFieldPathV2(issue.path) === "bindings.topicContentId")}
+      onSelect={(topic, subject) => onChange({ ...draft, bindings: { ...draft.bindings, topicContentId: topic.id, catalogSubjectId: subject || undefined },
+        package: { ...draft.package, route: { ...route, topicLabel: topic.title } } })} />
     <FieldV2 label="Disciplina" path="package.route.discipline" issues={issues}>{(input) => <select {...input} value={route.discipline} onChange={(event) => patch({ discipline: event.target.value as typeof route.discipline })}>{Object.entries(disciplines).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>}</FieldV2>
     <FieldV2 label="Descripción" path="package.route.summary" issues={issues}>{(input) => <textarea {...input} maxLength={2000} placeholder="¿Qué aprenderá el estudiante en esta ruta?" required rows={5} value={route.summary} onChange={(event) => patch({ summary: event.target.value })} />}</FieldV2>
       </div></fieldset>

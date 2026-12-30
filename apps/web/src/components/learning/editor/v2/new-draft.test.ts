@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { EditorV2DraftSchema } from "./editor-model";
+import { createEditorV2State, EditorV2DraftSchema } from "./editor-model";
 import { editorV2CatalogAvailable, newEditorV2Draft } from "./new-draft";
 describe("new v2 draft", () => {
   it("opens an incomplete blank draft without invented resources, activities or evidence", () => {
     const draft = newEditorV2Draft("first");
+    expect(createEditorV2State({ draft }).section).toBe("details");
     expect(EditorV2DraftSchema.safeParse(draft).success).toBe(true);
     expect(draft.bindings).toEqual({topicContentId:"",sources:[],assets:[]});
     expect(draft.package.objectives).toEqual([]); expect(draft.package.activities).toEqual([]);

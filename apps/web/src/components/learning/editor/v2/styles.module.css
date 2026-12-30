@@ -750,3 +750,20 @@
   .reviewTask h5 { font-size: 15px; }
   .reviewTasksHeading { align-items: baseline; }
 }
+
+@media (max-width:520px) {
+  .editor.editor { --toolbar-height:148px; }
+  .header { grid-template-columns:minmax(0,1fr); grid-template-rows:auto auto auto; }
+  .headerTitle,.headerTools { grid-column:1; min-height:48px; }
+  .headerTools { grid-row:2; }
+  .header [role="tablist"] { grid-row:3; }
+  .header .iconButton,.headerTools button:last-child { min-width:44px; min-height:44px; }
+  .saveStatus { margin-right:auto; max-width:none; }
+  .editor .header h1 input { font-size:16px; }
+}
+
+@media(prefers-color-scheme:dark) {
+  .editor[data-current-section="details"] .saveStatus strong,
+  .editor[data-current-section="details"] .header [role=tab] { color:var(--koraz-slate); }
+  .editor[data-current-section="details"] .header [role=tab][aria-selected=true] { color:#94c2ff; }
+}

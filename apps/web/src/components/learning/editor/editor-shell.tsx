@@ -277,6 +277,7 @@ export function EditorShell({
 
         <Tabs.Content className={styles.panel} value="basics">
           <RouteBasics
+            pathId={state.savedPath?.id}
             disabled={!editable || busy}
             draft={state.draft}
             errors={editor.basicsErrors}

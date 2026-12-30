@@ -20,8 +20,8 @@ describe("F07 authorized catalog reads", () => {
       .mockResolvedValueOnce({ status: 200, body: { items: [card], nextCursor: null } });
     expect(await getLearningV2Paths(card.id, true)).toEqual({ status: "ready", value: { items: [card], nextCursor: null } });
     expect(mocks.request.mock.calls.map(([input]) => [input.path, input.cookie])).toEqual([
-      [`/v2/guided-learning/paths?limit=20&cursor=${card.id}&includeState=true`, "synthetic=session"],
-      [`/v2/guided-learning/paths?limit=20&cursor=${card.id}`, "synthetic=session"],
+      [`/v2/guided-learning/paths?limit=50&cursor=${card.id}&includeState=true`, "synthetic=session"],
+      [`/v2/guided-learning/paths?limit=50&cursor=${card.id}`, "synthetic=session"],
     ]);
   });
   it.each([[401, "unauthorized"], [403, "forbidden"], [503, "unavailable"]] as const)("does not retry a catalog with HTTP %i", async (status, classification) => {

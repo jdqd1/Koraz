@@ -76,4 +76,48 @@ describe.skipIf(process.env.KORAZ_GUIDED_V2_TEST_SERVER !== "true")("I04 indepen
     expect(replies.map(r=>r.statusCode).sort()).toEqual([200,409]);
     expect((await h.db.pool.query("select count(*)::int n from learning_v2_responses where attempt_id=$1",[choice.attemptId])).rows).toEqual([{n:1}]);
   });
+  it("moves and sorts live routes without changing versions, attempts or progress", async () => {
+    const pathId = h.fixtures.small!.pathId;
+    const second = h.fixtures.large!.pathId;
+    const url = "/v1/editor/learning-directory";
+    const change = (payload: Record<string, unknown>, actor = "editor") =>
+      h.app.inject({ method: "POST", url, payload, headers: { cookie: "t035=" + actor } });
+    const snapshot = async () => (await h.db.pool.query(`
+      select v.id,v.definition_v2_json,v.policy_json,e.id as enrollment,e.row_version,e.completed_at,
+        (select count(*) from learning_v2_attempts a where a.enrollment_id=e.id) as attempts
+      from learning_path_versions v left join learning_enrollments e on e.path_version_id=v.id
+      where v.path_id=$1 order by v.id,e.id`, [pathId])).rows;
+    const before = await snapshot();
+    expect(before.some(row => row.enrollment)).toBe(true);
+    const directory = await h.app.inject({ url, headers: { cookie: "t035=editor" } });
+    const subjects = directory.json().subjects.map((s: {id:string}) => s.id);
+    const subjectId = subjects[0];
+    const create = { action: "create", subjectId, name: "Cabeza" };
+    expect((await change(create, "student-35")).statusCode).toBe(403);
+    const created = await change(create);
+    expect(created.statusCode, created.body).toBe(200);
+    const topicId = created.json().id;
+    expect((await change(create)).statusCode).toBe(409);
+    const other = (await change({ ...create, name: "Cuello" })).json().id;
+    for (const payload of [
+      { action: "rename", topicId, name: "Región de la cabeza" },
+      { action: "order", level: "subjects", ids: subjects.reverse() },
+      { action: "order", level: "topics", subjectId, ids: [other,topicId] },
+      { action: "move", pathId, subjectId, topicId },
+      { action: "move", pathId: second, subjectId, topicId },
+      { action: "order", level: "paths", subjectId, topicId, ids: [second,pathId] },
+      { action: "relocate", topicId, subjectId, destination: subjects[0] },
+      { action: "relocate", topicId, subjectId: subjects[0], destination: subjectId },
+      { action: "remove", topicId: other },
+    ]) {
+      const reply = await change(payload);
+      expect(reply.statusCode, JSON.stringify(payload) + reply.body).toBe(200);
+    }
+    expect((await change({ action:"remove",topicId })).statusCode).toBe(409);
+    expect((await change({ action:"order",level:"paths",subjectId,topicId,ids:[second,second] })).statusCode).toBe(409);
+    expect(await snapshot()).toEqual(before);
+    const catalog = await h.app.inject({ url:"/v2/guided-learning/paths",headers:{cookie:"t035=student-35"} });
+    expect(catalog.json().items).toContainEqual(expect.objectContaining({ id:pathId,
+      location:expect.objectContaining({ subjectId,topicId,position:2,topic:"Región de la cabeza" }) }));
+  }, 60000);
 });

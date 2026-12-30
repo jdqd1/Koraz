@@ -728,6 +728,9 @@ export function createPostgresGuidedLearningProvider(
         const ids = await database.transaction().execute(async (transaction) => {
           const topic = await transaction.selectFrom("content_items").select("id")
             .where("id", "=", input.draft.topicContentId).where("kind", "=", "topic")
+            .$if(Boolean(input.draft.catalogSubjectId), query => query.where("id", "in",
+              transaction.selectFrom("content_subjects").select("content_item_id")
+                .where("subject_id", "=", input.draft.catalogSubjectId!)))
             .executeTakeFirst();
           if (!topic) return null;
           const path = await transaction.insertInto("learning_paths").values({
@@ -738,6 +741,7 @@ export function createPostgresGuidedLearningProvider(
             slug: input.draft.slug,
             summary: input.draft.summary,
             title: input.draft.title,
+            ...(input.draft.catalogSubjectId ? { catalog_subject_id: input.draft.catalogSubjectId, catalog_topic_id: input.draft.topicContentId } : {}),
             topic_content_id: input.draft.topicContentId,
           }).returningAll().executeTakeFirstOrThrow();
           const version = await transaction.insertInto("learning_path_versions").values({
@@ -1079,6 +1083,8 @@ export function createPostgresGuidedLearningProvider(
       const rows = await database.selectFrom("learning_paths")
         .innerJoin("learning_path_versions", "learning_path_versions.id", "learning_paths.published_version_id")
         .innerJoin("content_items", "content_items.id", "learning_paths.topic_content_id")
+        .innerJoin("learning_catalog", "learning_catalog.id", "learning_paths.id")
+        .select("learning_catalog.location")
         .leftJoin("learning_enrollments", (join) => join
           .onRef("learning_enrollments.path_id", "=", "learning_paths.id")
           .on("learning_enrollments.user_id", "=", input.userId))
@@ -1132,6 +1138,7 @@ export function createPostgresGuidedLearningProvider(
               rowVersion: row.row_version!,
               status: row.enrollment_status!,
             } : null,
+            location: row.location,
             estimatedMinutes: counts?.minutes ?? 0,
             id: row.id,
             slug: row.slug,
@@ -1429,6 +1436,9 @@ export function createPostgresGuidedLearningProvider(
           if (version.edit_version !== input.update.expectedVersion) return { kind: "version_conflict" as const };
           const topic = await transaction.selectFrom("content_items").select("id")
             .where("id", "=", input.update.topicContentId).where("kind", "=", "topic")
+            .$if(Boolean(input.update.catalogSubjectId), query => query.where("id", "in",
+              transaction.selectFrom("content_subjects").select("content_item_id")
+                .where("subject_id", "=", input.update.catalogSubjectId!)))
             .executeTakeFirst();
           if (!topic) return { kind: "not_found" as const };
           const nextPath = await transaction.updateTable("learning_paths").set({
@@ -1437,6 +1447,8 @@ export function createPostgresGuidedLearningProvider(
             slug: input.update.slug,
             summary: input.update.summary,
             title: input.update.title,
+            ...(path.topic_content_id !== input.update.topicContentId ? { catalog_subject_id: null, catalog_topic_id: null } : {}),
+            ...(input.update.catalogSubjectId ? { catalog_subject_id: input.update.catalogSubjectId, catalog_topic_id: input.update.topicContentId } : {}),
             topic_content_id: input.update.topicContentId,
           }).where("id", "=", path.id).returningAll().executeTakeFirstOrThrow();
           await transaction.deleteFrom("learning_path_units").where("path_version_id", "=", version.id).execute();

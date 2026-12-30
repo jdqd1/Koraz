@@ -5,6 +5,7 @@ import { CaretDown, DotsThree, MagnifyingGlass, Path, Plus, SpinnerGap } from "@
 import Link, { useLinkStatus } from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
+import { Directory } from "./directory";
 import { editorApi } from "./editor-api";
 import { editorDraftFromDetail, makeSlug } from "./editor-model";
 import { EditorAlertDialog } from "./editor-dialog";
@@ -63,6 +64,7 @@ export function LearningPathsEditorIndex({ canArchive = false, paths, v2Paths = 
   canArchive?: boolean; paths: LearningPathDetail[]; v2Paths?: V2EditorPathSummary[]; v2Unavailable?: boolean; modern?: boolean; organizeRoute?: ReturnType<typeof createEditorV2Api>["organize"];
 }) {
   const router = useRouter();
+  const [organizing, setOrganizing] = useState(false);
   const [query, search] = useState(""), [status, filter] = useState("all"), [sort, order] = useState("updated");
   const [message, notify] = useState(""), [busy, lock] = useState(false);
   const [target, confirm] = useState<{ row: Row; action: Action } | null>(null);
@@ -129,6 +131,9 @@ export function LearningPathsEditorIndex({ canArchive = false, paths, v2Paths = 
     menu?.querySelector("summary")?.focus();
   }}>
     <header className={ui.top}><h1>Rutas de aprendizaje</h1>
+      <button type="button" className={styles.textButton} aria-pressed={organizing} onClick={() => { if (organizing) router.refresh(); setOrganizing(!organizing); }}>
+        {organizing ? "Volver a las rutas" : "Organizar catálogo"}
+      </button>
       <div className={ui.create}>
       <Link className={styles.primaryAction} href={modern ? "/panel/rutas/nueva?mode=v2" : "/panel/rutas/nueva"}><Plus size={18} /> Crear ruta</Link>
       <details className={ui.menu} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false; }}>
@@ -139,6 +144,7 @@ export function LearningPathsEditorIndex({ canArchive = false, paths, v2Paths = 
       </div>
     </header>
     <div className={ui.catalog}>
+    {organizing ? <Directory paths={rows.map(row => ({ id: row.pathId, title: row.title }))} /> : <>
     <div className={ui.filters}>
       <label className={ui.search}><MagnifyingGlass size={18} /><input type="search" aria-label="Buscar rutas" placeholder="Buscar por ruta o tema" value={query} onChange={event => search(event.target.value)} /></label>
       <select aria-label="Filtrar por estado" value={status} onChange={event => filter(event.target.value)}><option value="all">Estado</option>
@@ -177,7 +183,7 @@ export function LearningPathsEditorIndex({ canArchive = false, paths, v2Paths = 
           </div>
         </details>
       </li>;
-    })}</ul>}
+    })}</ul>}</>}
     </div>
     <EditorAlertDialog open={!!target} returnFocusRef={trigger} onOpenChange={open => { if (!open && !busy) confirm(null); }}
       title={target ? actions[target.action] + " «" + target.row.title + "»" : "Cambiar estado"}

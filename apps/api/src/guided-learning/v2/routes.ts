@@ -13,7 +13,7 @@ import {
 import type { DatabaseClient, CediahDatabase } from "../../db/database.js";
 import { resolveGuidedUser, sendGuidedUserError } from "../http.js";
 import { createPostgresGuidedV2AttemptService, createPostgresGuidedV2MetricsService,
-  v2ContentAvailable, v2Receipt, v2LockActor, createGuidedV2DefinitionReader, prepareCachedGuidedV2ActivitySnapshot,
+  availableVersions, v2ContentAvailable, v2Receipt, v2LockActor, createGuidedV2DefinitionReader, prepareCachedGuidedV2ActivitySnapshot,
   type GuidedV2DefinitionReader } from "../../providers/postgres-guided-learning-v2.js";
 import { parseGuidedV2AttemptSnapshot } from "./service.js";
 import { hashLearningSnapshot } from "../snapshot-hash.js";
@@ -265,6 +265,7 @@ export function createGuidedV2HttpProvider(database: DatabaseClient, options: { 
     const row = await transaction.selectFrom("learning_paths as path")
       .leftJoin("learning_enrollments as enrollment", join => join.onRef("enrollment.path_id", "=", "path.id").on("enrollment.user_id", "=", userId))
       .innerJoin("learning_path_versions as version", join => join.on("version.id", "=", sql<string>`coalesce(enrollment.path_version_id, path.published_version_id)`))
+      .innerJoin("learning_catalog", "learning_catalog.id", "path.id").select("learning_catalog.location")
       .select(["path.id", "path.slug", "path.archived_at", "path.published_version_id", "enrollment.id as enrollmentId", "enrollment.status as enrollmentStatus",
         "version.id as versionId", "version.policy_version", "version.status", "version.edit_version"])
       .select(sql<string>`version.updated_at::text`.as("updatedAt"))
@@ -274,7 +275,7 @@ export function createGuidedV2HttpProvider(database: DatabaseClient, options: { 
       policy_version: row.policy_version, status: row.status, edit_version: row.edit_version, updatedAt: row.updatedAt });
     if (!definition || !(await v2ContentAvailable(transaction, row.versionId, { pathVersionId: row.versionId, definition }))) return { status: "not_found" };
     return { status: "success", value: { path: V2PublicPathSchema.parse({ engineVersion: "guided-v2", policyVersion: "guided-v2.0",
-      pathId: row.id, pathVersionId: row.versionId, slug: row.slug, title: definition.route.title, summary: definition.route.summary,
+      location: row.location, pathId: row.id, pathVersionId: row.versionId, slug: row.slug, title: definition.route.title, summary: definition.route.summary,
       coverKey: definition.route.coverKey, topicLabel: definition.route.topicLabel, access: row.enrollmentId ? row.enrollmentStatus === "active" ? "enrolled" : "revoked" : "available",
       enrollmentId: row.enrollmentId,
       ...(!row.enrollmentId && definition.assessments.some(item => item.kind === "diagnostic") ? { hasDiagnostic: true } : {}),
@@ -332,10 +333,12 @@ export function createGuidedV2HttpProvider(database: DatabaseClient, options: { 
       }));
     }
     if (name === "catalog" || name === "home") {
-      const candidates = database.selectFrom("learning_paths as path")
+      const candidates = (tx: Tx) => tx.selectFrom("learning_paths as path")
         .leftJoin("learning_enrollments as enrollment", join => join.onRef("enrollment.path_id", "=", "path.id").on("enrollment.user_id", "=", userId))
         .innerJoin("learning_path_versions as version", join => join.on("version.id", "=", sql<string>`coalesce(enrollment.path_version_id, path.published_version_id)`))
-        .select(["path.id", "path.slug"]).where("path.archived_at", "is", null).where("version.policy_version", "=", "guided-v2.0")
+        .innerJoin("learning_catalog", "learning_catalog.id", "path.id")
+        .select(["path.id", "path.slug", "version.id as versionId", "version.definition_v2_json",
+          "enrollment.id as enrollmentId", "learning_catalog.location"]).where("path.archived_at", "is", null).where("version.policy_version", "=", "guided-v2.0")
         .orderBy("path.id");
       const cards = [];
       const states = new Map<string, z.infer<typeof V2RouteStateSchema>>();
@@ -344,21 +347,29 @@ export function createGuidedV2HttpProvider(database: DatabaseClient, options: { 
       let cursor = String(params.cursor ?? "00000000-0000-0000-0000-000000000000");
       // A revoked resource can hide a candidate. Continue until a visible lookahead or the end.
       while (true) {
-        const rows = await candidates.where("path.id", ">", cursor).limit(limit + 1).execute();
+        const { rows, definitions, available } = await locked(userId, async tx => {
+          const rows = await candidates(tx).where("path.id", ">", cursor).limit(limit + 1).execute();
+          const definitions = new Map<string, RoutePackage>();
+          for (const row of rows) {
+            if (maintenance && !row.enrollmentId) continue;
+            const parsed = RoutePackageSchema.safeParse(row.definition_v2_json);
+            if (parsed.success) definitions.set(row.versionId, parsed.data);
+          }
+          return { rows, definitions, available: await availableVersions(tx, definitions) };
+        });
         for (const row of rows) {
-          const result = await path(userId, row.slug, maintenance);
-          if (result.status !== "success" || !("value" in result) || !result.value) continue;
-          const publicPath = V2PublicPathSchema.parse(result.value.path);
+          const definition = definitions.get(row.versionId);
+          if (!definition || !available.has(row.versionId)) continue;
           // One lookahead card establishes the next page without calculating its state.
           if (name === "catalog" && cards.length === limit) return { status: "success", value: {
             items: cards, nextCursor: cards.at(-1)!.id, ...(params.includeState === "true" ? { states: [...states.values()] } : {}),
           } };
-          const enrolled = publicPath.enrollmentId ? await state(userId, publicPath.enrollmentId, maintenance) : null;
+          const enrolled = row.enrollmentId ? await state(userId, row.enrollmentId, maintenance) : null;
           const routeState = enrolled && "value" in enrolled && enrolled.value ? V2RouteStateSchema.parse(enrolled.value.state) : null;
-          if (routeState && publicPath.enrollmentId) { states.set(publicPath.enrollmentId, routeState); dueReviews += routeState.dueReviews; }
-          cards.push(V2PathCardSchema.parse({ engineVersion: "guided-v2", policyVersion: "guided-v2.0", id: row.id, pathVersionId: publicPath.pathVersionId,
-            enrollmentId: publicPath.enrollmentId, slug: publicPath.slug, title: publicPath.title, summary: publicPath.summary, coverKey: publicPath.coverKey,
-            topicLabel: publicPath.topicLabel, unitCount: publicPath.units.length, completed: routeState?.completedAt !== null && !!routeState,
+          if (routeState && row.enrollmentId) { states.set(row.enrollmentId, routeState); dueReviews += routeState.dueReviews; }
+          cards.push(V2PathCardSchema.parse({ engineVersion: "guided-v2", policyVersion: "guided-v2.0", id: row.id, pathVersionId: row.versionId,
+            enrollmentId: row.enrollmentId, slug: row.slug, title: definition.route.title, summary: definition.route.summary, coverKey: definition.route.coverKey,
+            location: row.location, topicLabel: definition.route.topicLabel, unitCount: definition.units.length, completed: routeState?.completedAt !== null && !!routeState,
             mastered: routeState?.masteredAt !== null && !!routeState, consolidated: routeState?.consolidatedAt !== null && !!routeState }));
         }
         if (rows.length <= limit) break;

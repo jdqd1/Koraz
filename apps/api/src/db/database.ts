@@ -281,6 +281,8 @@ export interface LearningResourceRevisionTable {
 }
 
 export interface LearningPathTable {
+  catalog_subject_id?: string | null;
+  catalog_topic_id?: string | null;
   trashed_at?: NullableTimestamp;
   archived_at: NullableTimestamp;
   cover_asset_id: string | null;
@@ -686,6 +688,7 @@ export interface CediahDatabase {
   learning_path_steps: LearningPathStepTable;
   learning_path_units: LearningPathUnitTable;
   learning_path_versions: LearningPathVersionTable;
+  learning_catalog: { id: string; location: import("@cediah/contracts").CatalogLocation };
   learning_paths: LearningPathTable;
   learning_preferences: LearningPreferenceTable;
   learning_rewards: LearningRewardTable;

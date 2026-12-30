@@ -24,9 +24,13 @@ En [Inicio](src/components/dashboard-screen.tsx), el estudiante puede retomar la
 
 ## Mis rutas
 
-La [lista](src/components/learning/learning-home-screen.tsx) ocupa el espacio de trabajo sin un marco exterior. Cada fila abre directamente una ruta publicada, aunque el estudiante aún no se haya inscrito. Se prioriza la sesión que puede retomar. Con más de cuatro rutas se puede buscar por título o tema. El título junto a la flecha indica la ubicación actual. El botón vuelve al origen autorizado.
+El [catálogo](src/components/learning/learning-home-screen.tsx) permite buscar en todas las rutas por materia, tema o título. «En curso», «Pendientes» y «Completadas» filtran las rutas sin exigir que el estudiante recuerde su ubicación. Una sesión abierta tiene prioridad en la portada. El nivel actual queda en la URL y los niveles anteriores permiten volver. Se aplican los apartados Overview de [Breadcrumb](https://carbondesignsystem.com/components/breadcrumb/usage/) (2698e69) y [Contained list](https://carbondesignsystem.com/components/contained-list/usage/) (bdbfb3a) de Carbon. Cada nivel muestra una sola lista para evitar árboles expandidos.
 
-La ruta presenta una [lista de actividades por unidad](https://carbondesignsystem.com/components/contained-list/usage/) con una sola acción principal para continuar. El diagnóstico recomienda por dónde empezar. Cada actividad se puede abrir directamente. Recursos conserva la cabecera y reúne las tarjetas por unidad y las guías relacionadas en una vista propia. En móvil, las flechas permiten recorrer las unidades.
+El [organizador](src/components/learning/editor/directory.tsx) comparte selectores con la creación de rutas e importación. Las altas se hacen en contexto y la administración requiere permisos de taxonomía. Se aplica [Forms, Respect the user](https://carbondesignsystem.com/patterns/forms-pattern/) (6edae6a). Los temas de ruta son contenidos académicos de tipo tema. Los términos editoriales de guías tienen otro ciclo de vida. Reubicar una ruta modifica su ubicación de catálogo y conserva la versión académica.
+
+En la [ruta](src/components/learning/v2/path-screen.tsx) se destaca comenzar o continuar. Diagnóstico y recursos se agrupan como acciones secundarias según [Button, When to use](https://carbondesignsystem.com/components/button/usage/) de Carbon. La lista lateral de unidades se sustituye en móvil por un selector con flechas. Las flashcards de la unidad enlazan directamente con su mazo.
+
+En la [prueba de catálogo](tests/e2e/guided-v2-directory.spec.ts) comprobar creación, cambio de ubicación, búsqueda, regreso desde los recursos, sesión y estado en curso. Probar el [reflujo de W3C, criterio 1.4.10](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html) desde 320 px hasta 1440 px. Revisar los dos esquemas de color y los nombres largos.
 
 ## Flashcards y cuestionarios
 

@@ -66,6 +66,7 @@ export const EditorRecoverySchema = z.strictObject({
     slug: z.string().max(200),
     summary: z.string().max(2_000),
     title: z.string().max(200),
+    catalogSubjectId: z.string().uuid().optional(),
     topicContentId: z.union([z.literal(""), z.string().uuid()]),
   }),
   localRevision: z.number().int().nonnegative(),

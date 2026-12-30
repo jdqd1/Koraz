@@ -162,6 +162,10 @@ export function createPostgresSubjectProvider(database: DatabaseClient): Postgre
 
     async deleteSubject(input) {
       return database.transaction().execute(async (transaction) => {
+        const used = await transaction.selectFrom("content_subjects")
+          .innerJoin("content_items", "content_items.id", "content_subjects.content_item_id").select("subject_id")
+          .where("subject_id", "=", input.subjectId).where("content_items.status", "!=", "archived").executeTakeFirst();
+        if (used) return { status: "conflict" };
         const deleted = await transaction
           .deleteFrom("subjects")
           .where("id", "=", input.subjectId)

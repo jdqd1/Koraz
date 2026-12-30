@@ -13,6 +13,7 @@ export function learningAnchor(context: LearningRouteContext) {
 }
 export function safeLearningOrigin(value: string | null | undefined): string | null {
   if (typeof value !== "string") return null;
+  if (/^\/aprendizaje\?(?:vista=(?:iniciadas|pendientes|completadas)|materia=(?:otras|[\da-f-]{36})&tema=[\da-f-]{36})$/.test(value)) return value;
   if (["/aprendizaje?tab=rutas", "/aprendizaje?tab=hoy", "/aprendizaje?tab=progreso"].includes(value)) return "/aprendizaje";
   return ["/aprendizaje", "/aprendizaje/repaso", "/dashboard"].includes(value) ? value : null;
 }

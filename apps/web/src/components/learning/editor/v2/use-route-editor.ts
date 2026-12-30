@@ -14,7 +14,7 @@ export function useRouteEditorV2(input: {
 }) {
   const router = useRouter();
   const [controller] = useState(() => createEditorV2Controller({
-    state: { ...createEditorV2State(input), section: input.view === "review" ? "review" : "sources" }, actorUserId: input.actorUserId, api: input.transport,
+    state: { ...createEditorV2State(input), ...(input.view === "review" ? { section: "review" as const } : {}) }, actorUserId: input.actorUserId, api: input.transport,
     storage: {
       setItem(key, value) { sessionStorage.setItem(key, value); },
       removeItem(key) { sessionStorage.removeItem(key); },

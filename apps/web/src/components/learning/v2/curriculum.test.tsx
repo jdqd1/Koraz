@@ -12,6 +12,22 @@ import { RouteReason } from "./route-reason";
 vi.mock("next/navigation", () => ({ usePathname: () => "/aprendizaje/rutas/prueba", useSearchParams: () => new URLSearchParams(), useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 
 describe("unit and objective curriculum", () => {
+  it("links directly to the selected unit deck and preserves the catalog origin", () => {
+    const { path, state } = studentFixture();
+    const origin = "/aprendizaje?materia=" + fixtureId(10) + "&tema=" + fixtureId(11);
+    path.units[1]!.flashcards = [{ id: fixtureId(20), front: "Pregunta de ejemplo", back: "Respuesta de ejemplo" }];
+    const html = renderToStaticMarkup(<V2PathScreen path={path} state={state} focusUnit="unit-b" returnTo={origin} />);
+    expect(html).toContain("Flashcards de la unidad");
+    expect(html).toContain("#tarjetas-unit-b");
+    expect(html).toContain("pestana=resources");
+    expect(html).toContain(encodeURIComponent(origin));
+    const resources = renderToStaticMarkup(<V2PathScreen path={path} state={state} returnTo={origin}
+      context={{ unit: "unit-b", tab: "resources", origin }} />);
+    expect(resources).toContain('id="tarjetas-unit-b"');
+    expect(resources).toContain("Pregunta de ejemplo");
+    expect(resources).toContain("leccion=unit-b");
+  });
+
   it("restores the confirmed activity when resuming, including an answer awaiting closure", () => {
     const fixture = studentFixture("resume");
     const activity = { key: "practice-b", objectiveKey: "objective-b", phase: "retrieve", representation: "text",

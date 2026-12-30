@@ -17,9 +17,9 @@ function useResourcesHref(slug: string, origin?: string | null) {
   return learningRouteHref(slug, { ...context, tab: "resources", origin });
 }
 
-export function ResourceLink({ slug, returnTo }: { slug: string; returnTo?: string | null }) {
+export function ResourceLink({ slug, returnTo, cards }: { cards?: boolean; slug: string; returnTo?: string | null }) {
   const href = useResourcesHref(slug, returnTo);
-  return <Link className="learning-secondary-button" href={href}><Books size={18} aria-hidden /> Recursos</Link>;
+  return <Link className="learning-secondary-button" href={href}><Books size={18} aria-hidden /> {cards ? "Flashcards y recursos" : "Recursos"}</Link>;
 }
 
 function AddCards({ enrollmentId, pathVersionId, unitKeys, refresh }: Pick<V2State, "enrollmentId" | "pathVersionId"> & {
@@ -90,7 +90,7 @@ export function RouteResources({ path, returnTo }: { path: V2Path; returnTo?: st
         const cards = unit.flashcards!;
         const pending = due.filter(card => card.unitKey === unit.key);
         const count = cards.filter(card => saved.has(card.id)).length;
-        return <div key={unit.key} className={styles.deck}>
+        return <div key={unit.key} className={styles.deck} id={"tarjetas-" + unit.key}>
           <div><h3>{unit.title}</h3><p>{collection ? `${count} de ${cards.length} añadidas` : `${cards.length} tarjetas`}</p></div>
           {enrollmentId && collection && count < cards.length && <AddCards enrollmentId={enrollmentId} pathVersionId={path.pathVersionId} unitKeys={[unit.key]} refresh={refresh} />}
           {pending.length > 0 ? <button className="learning-secondary-button" onClick={() => setQueue(pending)}>Repasar · {pending.length}</button> : count > 0 && <span>Al día</span>}

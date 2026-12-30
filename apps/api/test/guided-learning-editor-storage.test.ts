@@ -218,6 +218,7 @@ beforeAll(async () => {
   await applyMigration("0017_delete_guided_learning_paths.sql");
   await applyMigration("0043_learning_path_trash.sql");
   await applyMigration("0044_retire_route_layouts.sql");
+  await applyMigration("0050_learning_catalog.sql");
   const normalized = await pg.query<{ content: { quiz: { questions: Array<{ id: string }> } } }>(
     "select content from content_items where id = $1",
     [materialId],

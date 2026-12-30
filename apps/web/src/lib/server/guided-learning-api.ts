@@ -75,7 +75,7 @@ function parseGuidedV2<T>(response: { status: number; body: unknown }, schema: {
   return parsed.success ? { status: "ready" as const, value: parsed.data } : { status: "unavailable" as const };
 }
 export async function getLearningV2Paths(cursor?: string, includeState = false) {
-  const query = new URLSearchParams({ limit: "20" });
+  const query = new URLSearchParams({ limit: "50" });
   if (cursor) query.set("cursor", cursor);
   if (includeState) {
     query.set("includeState", "true");
@@ -127,7 +127,7 @@ export async function getLearningHomeByEngine(minutes?: 5 | 10 | 20) {
 }
 
 export async function getLearningPaths(cursor?: string): Promise<LearningCatalogResult> {
-  const query = new URLSearchParams({ limit: "20" });
+  const query = new URLSearchParams({ limit: "50" });
   if (cursor) query.set("cursor", cursor);
   const response = await sessionRequest(`/v1/guided-learning/paths?${query}`);
   if (response.status === 401) return { status: "unauthorized" };

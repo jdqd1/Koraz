@@ -43,7 +43,7 @@ export function createEditorV2State(input: { route?: V2BoundRouteDefinition; dra
   return {
     engineVersion: "guided-v2", draft: input.route ? draftFromRouteV2(input.route) : structuredClone(input.draft!),
     confirmed: input.route ? V2BoundRouteDefinitionSchema.parse(input.route) : null,
-    confirmedAt: null, dirty: !input.route, localRevision: 0, section: "sources", operation: "idle", conflict: false, notice: "",
+    confirmedAt: null, dirty: !input.route, localRevision: 0, section: input.route ? "sources" : "details", operation: "idle", conflict: false, notice: "",
   };
 }
 /** Keys are portable authoring identities, never catalogue UUIDs. */
