@@ -9,7 +9,7 @@ import { ResourceLink, RouteResources } from "./resources";
 import styles from "./path-screen.module.css";
 import { RouteContent } from "./route-content";
 import { RouteDialog } from "./route-dialog";
-import { activityTitle, recommendationTitle } from "./curriculum-model";
+import { recommendationTitle } from "./curriculum-model";
 import { DiagnosticPanel } from "./diagnostic";
 
 
@@ -22,9 +22,7 @@ function RouteNextStep({ path, state, returnTo }: { path: V2Path; state: V2State
     : path.enrollmentId && !state ? "Estado por confirmar"
     : path.access === "available" ? path.units[0]?.title ?? null
     : kind === "none" ? state?.completedAt ? "Actividades completadas" : "Elige una actividad"
-    : kind === "activity" && recommendation?.activity && recommendation.unit
-      ? activityTitle(recommendation.activity, recommendation.unit, false)
-      : recommendation?.title ?? "Continúa aprendiendo";
+    : recommendation?.title ?? "Continúa aprendiendo";
   return <section className={styles.nextStep} aria-label="Acción recomendada">
     {title ? <div className={styles.nextStepHeading}>
       <h2>{title}</h2>

@@ -106,7 +106,7 @@ export function EditorShellV2(props: {
     if (!key) return;
     if (unit) selectUnit(unit.key);
     setShowActivities(true);
-    requestAnimationFrame(() => surfaceRef.current?.querySelector<HTMLTextAreaElement>("[data-activity-form] textarea")?.focus());
+    requestAnimationFrame(() => surfaceRef.current?.querySelector<HTMLInputElement>("[data-activity-title]")?.focus());
   }
   const mobileStepLabels = ["Detalles", "Unidades", "Diagnóstico", "Publicar"];
   const saveNotice = ["", "Cambios sin guardar. La revisión anterior ya no acredita esta copia.", "Borrador confirmado por el servidor."].includes(state.notice) ? "" : state.notice;

@@ -53,7 +53,7 @@ export function ActivityEditorV2({ draft, disabled, onChange, issues = [], selec
     const owner = pkg.objectives.find(item => item.key === objectiveKey);
     if (owner) selectUnit?.(owner.unitKey);
     setLastPreset?.(preset); setMode("edit"); setSelectedKey(next.activities[pkg.activities.length]!.key);
-    pendingFocus.current = `package.activities.${pkg.activities.length}.prompt`;
+    pendingFocus.current = `package.activities.${pkg.activities.length}.displayTitle`;
     change(next); setPickerOpen(false);
   }
   const defaultObjective = activity?.objectiveKey ?? currentUnit?.objectiveKeys[0];

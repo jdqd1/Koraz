@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { RoutePackageSchema, toV2PublicActivity, validateRoutePackage, type RouteActivity } from "@cediah/contracts";
+import { RoutePackageSchema, toV2PublicUnits, toV2PublicActivity, validateRoutePackage, type RouteActivity } from "@cediah/contracts";
 import { activityDeletionBlockV2, activityLabelV2, activityTypesV2, activitySaveIssuesV2, activityValidationV2, addActivityV2, choiceCorrectV2, deleteActivityV2, objectiveVerificationOptionsV2, replaceActivityV2, type ActivityPresetV2 } from "./activity-model";
 import { ActivityEditorV2 } from "./activity-editor";
 import { createEditorV2State, draftFromRouteV2 } from "./editor-model";
@@ -25,7 +25,8 @@ describe("T025 activity creation and portable round-trip", () => {
     expect(created.prompt).toBe("");
     expect(pkg.units[0]!.activityKeys).toContain(created.key);
     expect(pkg.activities.slice(0, -1)).toEqual(before.definition.activities);
-    const completed = replaceActivityV2(pkg, completedActivityV2(created));
+    const displayTitle = "Trayecto de la vena cava inferior";
+    const completed = replaceActivityV2(pkg, { ...completedActivityV2(created), displayTitle });
     const state = createEditorV2State({ route: before }); state.draft.package = completed;
     const serialized = serializeEditorV2(state);
     expect(serialized.ok).toBe(true);
@@ -33,6 +34,7 @@ describe("T025 activity creation and portable round-trip", () => {
     const wire = JSON.parse(JSON.stringify(serialized.body));
     const restored = RoutePackageSchema.parse(wire.package);
     expect(restored).toEqual(completed);
+    expect(toV2PublicUnits(restored)[0]?.activities?.find(item => item.key === created.key)?.displayTitle).toBe(displayTitle);
     expect(wire.package.activities.at(-1).kind).toBe(preset === "card" ? "constructed_response" : preset);
     expect(activityLabelV2(restored.activities.at(-1)!)).toBe(activityTypesV2[preset]);
     expect(wire).not.toHaveProperty("approvedBy");
@@ -112,6 +114,9 @@ describe("T025 feedback, objective verification and private solutions", () => {
     expect(html.match(/data-lazy-activity="true"/g)).toHaveLength(7);
     expect(html.match(/data-activity-form=/g)).toHaveLength(1);
     expect(html).toContain('data-activity-form="study"');
+    expect(html).toContain("Título de la actividad");
+    expect(html).toContain("Consigna");
+    expect(html.indexOf("Título de la actividad")).toBeLessThan(html.indexOf("Consigna"));
     expect(html).not.toContain("Opción correcta");
     expect(html).not.toContain('placeholder="UUID');
     expect(html).not.toContain('value="guided-v2.0"');

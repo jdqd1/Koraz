@@ -5,7 +5,7 @@ import { Eye, PencilSimple } from "@phosphor-icons/react";
 import { activityLabelV2 } from "./activity-model";
 import { ActivityStudentPreviewV2 } from "./activity-student-preview";
 import styles from "../route-editor.module.css";
-import { ActivityPromptV2, ActivitySettingsV2, ActivityFeedbackV2, type ActivityFieldsPropsV2 } from "./activity-fields";
+import { ActivityTitleV2, ActivityPromptV2, ActivitySettingsV2, ActivityFeedbackV2, type ActivityFieldsPropsV2 } from "./activity-fields";
 import { ActivityStudyV2, ActivityChoiceOptionsV2, ActivityChoiceSolutionV2, ActivityShortSolutionV2, ActivityConstructedSolutionV2 } from "./activity-payloads";
 import { VisualActivityV2 } from "./visual-activity";
 import local from "./styles.module.css";
@@ -42,6 +42,7 @@ export function ActivityDetailV2({ fields, disabled, mode, setMode, back, childr
 function ActivityContentV2(props: ActivityFieldsPropsV2 & { question: boolean }) {
   const { activity } = props;
   return <><section className={local.configurationSection} aria-label="Contenido de la actividad"><div className={local.stack}>
+    {!props.question && <ActivityTitleV2 {...props} />}
     <ActivityPromptV2 {...props} />
     {activity.kind === "study" ? <ActivityStudyV2 {...props} activity={activity} /> : null}
     {activity.kind === "single_choice" ? <ActivityChoiceOptionsV2 {...props} activity={activity} /> : null}

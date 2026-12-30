@@ -20,16 +20,20 @@ export function ActivitySourcesV2({ pkg, value, path, label, onChange }: { pkg: 
   </fieldset>;
 }
 const representations: Record<RouteActivity["representation"], string> = { text: "Texto", image: "Imagen", table: "Tabla", diagram: "Diagrama", case: "Caso" };
-export function ActivityPromptV2({ activity, path, issues, onChange }: ActivityFieldsPropsV2) {
-  return <FieldV2 label={activity.kind === "constructed_response" ? "Pregunta o anverso" : "Título"} path={`${path}.prompt`} issues={issues} wide>{(input) => <textarea {...input} className={local.canvasPrompt} placeholder="Escribe lo que verá el estudiante…" required rows={2} maxLength={4000} value={activity.prompt} onChange={(event) => onChange({ ...activity, prompt: event.target.value })} />}</FieldV2>;
+export function ActivityTitleV2({ activity, path, issues, onChange }: ActivityFieldsPropsV2) {
+  return <FieldV2 label="Título de la actividad" path={`${path}.displayTitle`} issues={issues} wide
+    hint="Nombra lo que aprenderá el estudiante sin revelar la respuesta.">
+    {input => <input {...input} data-activity-title maxLength={240} placeholder="Ej. Trayecto de la vena cava inferior"
+      value={activity.displayTitle ?? ""} onChange={event => onChange({ ...activity, displayTitle: event.target.value || undefined })} />}
+  </FieldV2>;
 }
-export function ActivityCommonV2(props: ActivityFieldsPropsV2) {
-  return <div className={local.stack}><ActivityPromptV2 {...props} /><ActivitySettingsV2 {...props} /></div>;
+
+export function ActivityPromptV2({ activity, path, issues, onChange }: ActivityFieldsPropsV2) {
+  return <FieldV2 label={activity.kind === "constructed_response" ? "Pregunta o anverso" : "Consigna"} path={`${path}.prompt`} issues={issues} wide>{(input) => <textarea {...input} className={local.canvasPrompt} placeholder="Escribe lo que verá el estudiante…" required rows={2} maxLength={4000} value={activity.prompt} onChange={(event) => onChange({ ...activity, prompt: event.target.value })} />}</FieldV2>;
 }
 export function ActivitySettingsV2({ activity, pkg, path, issues, onChange }: ActivityFieldsPropsV2) {
   function patch(values: Partial<EditableActivityV2>) { onChange({ ...activity, ...values } as EditableActivityV2); }
   return <div className={local.activitySettings}><EditorDisclosureV2 title="Actividad" initiallyOpen={!activity.objectiveKey || !activity.sourceKeys.length}><div className={local.stack}>
-    <FieldV2 label="Título público de la actividad (opcional)" hint="Nombra el tema sin revelar la respuesta." path={`${path}.displayTitle`} issues={issues}>{input => <input {...input} maxLength={240} value={activity.displayTitle ?? ""} onChange={event => patch({ displayTitle: event.target.value || undefined })} />}</FieldV2>
     <FieldV2 label="Objetivo principal" path={`${path}.objectiveKey`} issues={issues}>{(input) => <select {...input} value={activity.objectiveKey} onChange={(event) => patch({ objectiveKey: event.target.value })}>{!pkg.objectives.some((item) => item.key === activity.objectiveKey) ? <option value={activity.objectiveKey}>Selecciona un objetivo existente</option> : null}{pkg.objectives.map((item) => <option key={item.key} value={item.key}>{item.title || "Objetivo sin título"}</option>)}</select>}</FieldV2>
   </div></EditorDisclosureV2>
     <EditorDisclosureV2 title="Opciones avanzadas"><div className={`${styles.fieldGrid} ${local.activityDetailGrid}`}>
