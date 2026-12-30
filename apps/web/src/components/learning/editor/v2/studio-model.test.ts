@@ -7,11 +7,11 @@ import { addActivityV2 } from "./activity-model";
 import { newEditorV2Draft } from "./new-draft";
 
 describe("objective authoring", () => {
-  it("creates a unit and review plan once and supports cross-objective moves", () => {
+  it("creates a unit without a review plan and supports cross-objective moves", () => {
     const pkg = addObjective(addObjective(newEditorV2Draft("test").package));
     expect(pkg.units).toHaveLength(1);
     const [one, two] = pkg.objectives.map(o => o.key);
-    expect(pkg.reviewPlan.objectiveKeys).toEqual([one, two]);
+    expect(pkg.reviewPlan.objectiveKeys).toEqual([]);
     const withQuestion = addActivityV2(pkg, "single_choice", one!);
     const moved = moveContent(withQuestion, withQuestion.activities[0]!.key, two!);
     expect(moved.activities[0]!.objectiveKey).toBe(two);
@@ -30,13 +30,13 @@ describe("objective authoring", () => {
     expect(clinical.payload.stages.map(stage => stage.childActivityKey)).toEqual([items[1]!.key, items[2]!.key]);
     expect(pkg.assessments).toEqual(original.assessments);
     expect(RoutePackageSchema.safeParse(pkg).success).toBe(true);
-    expect(planRemoval(pkg, {kind: "objetivo", key: "objective"})?.next).toBe(pkg);
+    expect(planRemoval(pkg, {kind: "objetivo", key: "objective"})?.next.objectives).toEqual([copy]);
     expect(planRemoval(pkg, {kind: "objetivo", key: copy.key})?.next.activities).toEqual(original.activities);
   });
   it("removes a complete unit atomically and preserves external dependencies", () => {
     const pkg = editorV2FixturePackage();
     const target = { kind: "unidad", key: "unit" } as const;
-    expect(planRemoval(pkg, target)?.next).toBe(pkg);
+    expect(planRemoval(pkg, target)?.next.units).toHaveLength(0);
     expect(planRemoval(pkg, { kind: "actividad", key: "choice" })?.next).toBe(pkg);
     pkg.assessments = [];
     pkg.units.push({ ...pkg.units[0]!, key: "other", objectiveKeys: [], activityKeys: [] });
@@ -48,7 +48,7 @@ describe("objective authoring", () => {
     expect(next).toEqual(before);
     expect(result.units.map(u => u.key)).toEqual(["other"]);
     expect(result.objectives).toEqual([{ ...other, prerequisiteKeys: [] }]);
-    expect(result.reviewPlan.objectiveKeys).toEqual([other.key]);
+    expect(result.reviewPlan.objectiveKeys).toEqual([]);
     expect(result.activities).toEqual([]);
     const linked = addActivityV2(next, "study", other.key);
     linked.activities.at(-1)!.alternativeActivityKey = "study";

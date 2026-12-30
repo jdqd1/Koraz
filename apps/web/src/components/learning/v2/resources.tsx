@@ -3,11 +3,24 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { V2HttpContracts, type FlashcardCollection, type StudyCard } from "@cediah/contracts";
-import { learningRouteHref } from "@/lib/learning-navigation";
+import { Books } from "@phosphor-icons/react";
+import { useSearchParams } from "next/navigation";
+import { contextFromQuery, learningRouteHref } from "@/lib/learning-navigation";
 import { readFlashcards } from "../../flashcards/client";
 import { ReviewSession } from "../../flashcards/study";
 import type { V2Path, V2State } from "./model";
 import styles from "./path-screen.module.css";
+
+function useResourcesHref(slug: string, origin?: string | null) {
+  const query = useSearchParams();
+  const context = contextFromQuery(Object.fromEntries(query));
+  return learningRouteHref(slug, { ...context, tab: "resources", origin });
+}
+
+export function ResourceLink({ slug, returnTo }: { slug: string; returnTo?: string | null }) {
+  const href = useResourcesHref(slug, returnTo);
+  return <Link className="learning-secondary-button" href={href}><Books size={18} aria-hidden /> Recursos</Link>;
+}
 
 function AddCards({ enrollmentId, pathVersionId, unitKeys, refresh }: Pick<V2State, "enrollmentId" | "pathVersionId"> & {
   unitKeys: string[]; refresh?: () => void;
@@ -60,15 +73,16 @@ export function RouteResources({ path, returnTo }: { path: V2Path; returnTo?: st
     window.addEventListener("focus", refresh);
     return () => { controller.abort(); clearTimeout(timer); window.removeEventListener("focus", refresh); };
   }, [enrollmentId, reload, queue]);
+  const back = useResourcesHref(path.slug, returnTo);
   if (queue) return <ReviewSession queue={queue} onExit={() => setQueue(undefined)} />;
   const units = path.units.filter(unit => unit.flashcards?.length);
   const saved = new Set(collection?.cards.map(item => item.routeCardId));
   const due = collection?.cards.filter(item => item.dueAt <= collection.now) ?? [];
-  const guides = path.units.flatMap(unit => unit.resources ?? []).filter(item => item.kind === "guide");
-  const back = learningRouteHref(path.slug, { tab: "resources", origin: returnTo });
+  const guides = [...new Map(path.units.flatMap(unit => unit.resources ?? [])
+    .filter(item => item.kind === "guide").map(item => [item.key, item])).values()];
   return <div className={styles.resourcesView}>
     <section><h2>Flashcards</h2>
-      {!units.length && <p>Esta ruta aún no tiene tarjetas.</p>}
+      {enrollmentId && !units.length && <p>Esta ruta aún no tiene tarjetas.</p>}
       {enrollmentId && !collection && !error && units.length > 0 && <p role="status">Consultando tus tarjetas…</p>}
       {error && <p role="alert">No pudimos actualizar tus tarjetas. <button onClick={refresh}>Reintentar</button></p>}
       {due.length > 0 && <button className="learning-primary-button" onClick={() => setQueue(due)}>Repasar toda la ruta · {due.length}</button>}
@@ -90,6 +104,6 @@ export function RouteResources({ path, returnTo }: { path: V2Path; returnTo?: st
       {!guides.length && <p>No hay guías relacionadas.</p>}
       {guides.map(item => enrollmentId ? <Link key={item.key} href={`/aprendizaje/rutas/${path.slug}/recursos/${item.key}?${new URLSearchParams({ returnTo: back })}`}>{item.title}</Link> : <p key={item.key}>{item.title}</p>)}
     </section>
-    {!enrollmentId && <Link href={learningRouteHref(path.slug, { origin: returnTo })}>Comienza la ruta para guardar tarjetas y leer las guías</Link>}
+    {!enrollmentId && <Link href={learningRouteHref(path.slug, { origin: returnTo })}>{path.access === "revoked" ? "Volver a la ruta" : "Comienza la ruta para guardar tarjetas y leer las guías"}</Link>}
   </div>;
 }

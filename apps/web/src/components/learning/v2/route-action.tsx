@@ -61,7 +61,7 @@ export function RouteAction({ path, state, returnTo, target: offeredTarget, diag
     finally { inFlight.current = false; setBusy(false); }
   }
   const canStart = !maintenance && !offeredTarget && path.access === "available" && !path.enrollmentId;
-  const canContinue = !maintenance && path.access === "enrolled" && confirmed && (offeredTarget ? authorizedMaintenanceTarget(confirmed, offeredTarget) : confirmed.nextAction.kind !== "none" && !!confirmed.nextAction.key);
+  const canContinue = !maintenance && path.access === "enrolled" && confirmed && (offeredTarget ? authorizedMaintenanceTarget(confirmed, offeredTarget) : ["activity", "resume"].includes(confirmed.nextAction.kind) && !!confirmed.nextAction.key);
   return <div className={styles.action}>
     {confirmed && showReason ? <p><RouteReason reason={confirmed.nextAction.reason} timeZone={confirmed.maintenance?.timeZone} /></p> : null}
     {path.access === "revoked" ? <p role="alert">El acceso a esta ruta no está disponible. Tu historial se conserva.</p> : canStart || canContinue ? <button type="button" disabled={busy} onClick={() => void open()} className={appearance === "secondary" ? "learning-secondary-button" : "learning-primary-button"}>{busy ? "Preparando…" : label ?? (canStart ? "Comenzar ruta" : actionLabel(confirmed?.nextAction ?? null))}</button> : path.enrollmentId && !confirmed ? <div role="alert"><p>No pudimos cargar el estado confirmado.</p><a className="learning-secondary-button" href="">Reintentar estado</a></div> : null}

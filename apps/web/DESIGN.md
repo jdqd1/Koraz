@@ -20,15 +20,17 @@ El 30 de diciembre de 2026 se agruparon título, descripción y vista en una sol
 
 En [Inicio](src/components/dashboard-screen.tsx), el estudiante puede retomar la última guía en un clic. Si no hay lectura, el mismo espacio permite explorar las guías. La materia se muestra junto a la acción y cada fila de la lista conserva título y materia.
 
-[Mis rutas](src/components/learning/learning-dashboard-routes.tsx) conserva los destinos, actividades y progreso del servidor. El acceso al repaso distingue una cuenta de cero de un dato no disponible. Las secciones de aprendizaje dependen de la función habilitada para la sesión.
+[Mis rutas](src/components/learning/learning-dashboard-routes.tsx) conserva los destinos, actividades y progreso del servidor. Las secciones de aprendizaje dependen de la función habilitada para la sesión.
 
 ## Mis rutas
 
 La [lista](src/components/learning/learning-home-screen.tsx) ocupa el espacio de trabajo sin un marco exterior. Cada fila abre directamente una ruta publicada, aunque el estudiante aún no se haya inscrito. Se prioriza la sesión que puede retomar. Con más de cuatro rutas se puede buscar por título o tema. El título junto a la flecha indica la ubicación actual. El botón vuelve al origen autorizado.
 
+La ruta presenta una [lista de actividades por unidad](https://carbondesignsystem.com/components/contained-list/usage/) con una sola acción principal para continuar. El diagnóstico recomienda por dónde empezar. Cada actividad se puede abrir directamente. Recursos conserva la cabecera y reúne las tarjetas por unidad y las guías relacionadas en una vista propia. En móvil, las flechas permiten recorrer las unidades.
+
 ## Flashcards y cuestionarios
 
-[Flashcards](src/components/flashcards/flashcards-screen.tsx) tiene acceso propio en la barra lateral. El estudiante puede crear tarjetas, estudiar las pendientes o abrir un mazo. La colección personal usa cinco cajas. La respuesta se revela antes de elegir cómo se recordó. Estudiar ahora reúne mazos y rutas. Cada respuesta se guarda en su calendario original y solo las tarjetas personales se editan.
+[Flashcards](src/components/flashcards/flashcards-screen.tsx) tiene acceso propio en la barra lateral. El estudiante puede crear tarjetas, estudiar las pendientes o abrir un mazo. La colección personal usa cinco cajas. La respuesta se revela antes de elegir cómo se recordó. Estudiar ahora reúne mazos y rutas. Las tarjetas que se añaden desde una ruta conservan su unidad de origen y comparten el mismo calendario en ambas vistas.
 
 En una guía, el [visor de tarjetas](src/components/flashcards/study.tsx) permite guardar una o todas. Cada recurso aparece solo si contiene material propio. El cuestionario presenta una pregunta con sus opciones alineadas, la explicación tras responder y una acción para avanzar.
 

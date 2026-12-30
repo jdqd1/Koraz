@@ -5,7 +5,7 @@ import { RoutePackageSchema, type RoutePackage, type IdentityProvider, type Cont
 import type { PGlite } from "@electric-sql/pglite";
 import type { CediahDatabase } from "../src/db/database.js";
 import { createPostgresGuidedV2AttemptService, createPostgresGuidedV2MetricsService } from "../src/providers/postgres-guided-learning-v2.js";
-import { awardObjectiveV2, readLearningRewardsV2, readLearningRewardSummary } from "../src/guided-learning/rewards.js";
+import { readLearningRewardSummary } from "../src/guided-learning/rewards.js";
 import { calculateMetricsV2, activeMillisecondsV2, heartbeatIntervalV2, registerGuidedV2MetricsRoutes, type MetricLearnerV2, type MetricAssessmentV2, type MetricAnswerV2 } from "../src/guided-learning/v2/metrics.js";
 import { createGuidedV2Database, seedGuidedV2Runtime, v2Id } from "./helpers/guided-v2-db.js";
 const start = Date.parse("2026-08-01T12:00:00Z");
@@ -225,19 +225,15 @@ describe("guided v2 metrics/rewards persisted in isolated PGlite", () => {
       .toMatchObject({ status: "success", value: { enrolled: 2 } });
     expect(await counts()).toEqual(before);
   });
-  it("opening/reading grants zero XP; correct recall grants +5 exactly once", async () => {
+  it("reading and correct recall grant no XP", async () => {
     const attemptId = await create("recall-a");
     expect((await readLearningRewardSummary(database, v2Id(1))).points).toBe(0);
     await attempts.read({ userId: v2Id(1), attemptId });
     expect((await readLearningRewardSummary(database, v2Id(1))).points).toBe(0);
-    const helped = await create("recall-c");
-    expect((await attempts.help({ userId: v2Id(1), attemptId: helped, activityKey: "recall-c",
-      idempotencyKey: v2Id(serial++), kind: "hint", expectedVersion: 1 })).status).toBe("success");
-    expect((await readLearningRewardSummary(database, v2Id(1))).points).toBe(0);
     const accepted = await respond(attemptId, "recall-a");
     expect(await attempts.respond(accepted.input)).toEqual(accepted.result);
-    await attempts.readEvidence({ userId: v2Id(1), enrollmentId: v2Id(8) });
-    expect((await readLearningRewardSummary(database, v2Id(1))).points).toBe(5);
+
+    expect((await readLearningRewardSummary(database, v2Id(1))).points).toBe(0);
     expect(await adapter.feedbackViewed({ userId: v2Id(2), attemptId, activityKey: "recall-a" })).toEqual({ status: "not_found" });
     expect(await adapter.feedbackViewed({ userId: v2Id(1), attemptId, activityKey: "recall-a" })).toEqual({ status: "success" });
   });
@@ -254,74 +250,16 @@ describe("guided v2 metrics/rewards persisted in isolated PGlite", () => {
     const aggregate = await adapter.metrics({ pathId: v2Id(4), pathVersionId: v2Id(6), cohortStart: at(), cohortEnd: at(1) });
     expect(aggregate).toMatchObject({ status: "success", value: { enrolled: 2, activeMinutes: .75 } });
     expect((await pg.query("select count(*)::int as n from learning_events where event_type='heartbeat'")).rows).toEqual([{ n: 5 }]);
-    expect((await readLearningRewardSummary(database, v2Id(1))).points).toBe(5);
-  });
-  it("automatic mastery grants +10 once; rebuilding grants zero and spaced practice grants +2 once", async () => {
-    clock = new Date(at(0, 1)); await respond(await create("recall-b"), "recall-b");
-    clock = new Date(at(0, 2)); await respond(await create("apply"), "apply");
-    expect((await readLearningRewardSummary(database, v2Id(1))).points).toBe(15);
-    await pg.query("update learning_v2_objective_state set evidence_json='{}',first_mastered_at=null where enrollment_id=$1", [v2Id(8)]);
-    await attempts.readEvidence({ userId: v2Id(1), enrollmentId: v2Id(8) });
-    expect((await readLearningRewardSummary(database, v2Id(1))).points).toBe(15);
-    const practice = await respond(await create("recall-a"), "recall-a");
-    expect((await readLearningRewardSummary(database, v2Id(1))).points).toBe(17);
-    expect(await attempts.respond(practice.input)).toEqual(practice.result);
-    await respond(await create("recall-a"), "recall-a");
-    expect((await readLearningRewardSummary(database, v2Id(1))).points).toBe(17);
-    expect((await readLearningRewardsV2(database, v2Id(1))).filter(item => item.kind === "review_applied"))
-      .toMatchObject([{ xp: 2 }]);
-  });
-  it("first consolidation grants +15 once and records actual retention aggregates", async () => {
-    const study = await create("explain");
-    await attempts.respond({ userId: v2Id(1), attemptId: study, activityKey: "explain", idempotencyKey: v2Id(serial++), expectedVersion: 1,
-      confidence: null, answer: { kind: "study", acknowledged: true } });
-    const submit = async (key: string, activityKey: string) => {
-      const attemptId = await create(key, "assessment"); await respond(attemptId, activityKey);
-      // Synthetic T021 presentation metadata: the family is new, but its modality was already presented without an answer.
-      if (key === "final-test") await pg.query("update learning_v2_responses set novel_at_presentation=true where attempt_id=$1", [attemptId]);
-      const input = { userId: v2Id(1), attemptId, idempotencyKey: v2Id(serial++), expectedVersion: 2 };
-      expect((await attempts.complete(input)).status).toBe("success"); expect((await attempts.complete(input)).status).toBe("success");
-    };
-    await submit("final-test", "final");
-    clock = new Date(at(7, 2)); await submit("seven-test", "retention-seven");
-    clock = new Date(at(30, 2)); await submit("thirty-test", "retention-thirty");
-    expect((await readLearningRewardSummary(database, v2Id(1))).points).toBe(32);
-    const aggregate = await adapter.metrics({ pathId: v2Id(4), pathVersionId: v2Id(6), cohortStart: at(), cohortEnd: at(1) });
-    expect(aggregate).toMatchObject({ status: "success", value: { enrolled: 2, evaluated: 1, immediate: 100,
-      retention7: { eligible: 1, responded: 1, mean: 100, daysElapsed: [7] },
-      retention30: { eligible: 1, responded: 1, mean: 100, daysElapsed: [30] }, consolidated: 1, transfer: { eligibleItems: 0 } } });
-    expect(JSON.stringify(aggregate)).not.toContain("Pregunta sintética");
-    expect((await pg.query("select event_type,count(*)::int as n from learning_events where event_type in ('final_submitted','retention_submitted','route_consolidated') group by event_type order by event_type")).rows)
-      .toEqual([{ event_type: "final_submitted", n: 1 }, { event_type: "retention_submitted", n: 2 }, { event_type: "route_consolidated", n: 1 }]);
+    expect((await readLearningRewardSummary(database, v2Id(1))).points).toBe(0);
   });
   it("mixed v1/v2 account keeps historical rows and reads strict v1 milestones safely", async () => {
     await pg.query("insert into learning_events(user_id,event_type,semantic_key,payload_json,policy_version,occurred_at,local_date,timezone) values($1,'legacy','legacy','{}','guided-v1',$2,'2026-08-01','UTC')", [v2Id(1), at()]);
     await pg.query("insert into learning_rewards(user_id,award_key,reward_kind,xp,event_id,local_date) select $1,'legacy','milestone_first_activity',3,id,'2026-08-01' from learning_events where semantic_key='legacy'", [v2Id(1)]);
     const before = (await pg.query("select * from learning_rewards where award_key='legacy'")).rows;
-    await database.transaction().execute((transaction) => awardObjectiveV2(transaction, { userId: v2Id(1), enrollmentId: v2Id(8), pathVersionId: v2Id(6),
-      objectiveKey: "core", kind: "v2_objective_mastered", acceptedAt: clock }));
-    expect((await readLearningRewardSummary(database, v2Id(1))).points).toBe(35);
+    expect((await readLearningRewardSummary(database, v2Id(1))).points).toBe(3);
     expect((await readLearningRewardSummary(database, v2Id(1))).milestones).toHaveLength(1);
-    expect(await readLearningRewardsV2(database, v2Id(1))).toHaveLength(5);
     expect((await pg.query("select * from learning_rewards where award_key='legacy'")).rows).toEqual(before);
     await expect(pg.query("insert into learning_rewards(user_id,award_key,reward_kind,xp,event_id,local_date) select $1,'invalid','unknown',5,id,'2026-08-01' from learning_events where semantic_key='legacy'", [v2Id(1)])).rejects.toThrow("learning_rewards_reward_kind_check");
-  });
-  it("ledger failure rolls back response, semantic event, receipt and cache", async () => {
-    const attemptId = await create("recall-c");
-    const before = (await pg.query("select evidence_json,first_mastered_at,row_version from learning_v2_objective_state where enrollment_id=$1", [v2Id(8)])).rows;
-    await pg.query("delete from learning_rewards where reward_kind='v2_objective_recalled'");
-    await pg.exec("create function t020_reject_reward() returns trigger language plpgsql as $$ begin raise exception 't020_atomicity_probe'; end $$; create trigger t020_reject_reward before insert on learning_rewards for each row execute function t020_reject_reward();");
-    const idempotencyKey = v2Id(serial++);
-    try {
-      await expect(attempts.respond({ userId: v2Id(1), attemptId, activityKey: "recall-c", idempotencyKey, expectedVersion: 1,
-        confidence: null, answer: { kind: "single_choice", optionKey: "yes" } })).rejects.toThrow("t020_atomicity_probe");
-    } finally { await pg.exec("drop trigger t020_reject_reward on learning_rewards; drop function t020_reject_reward();"); }
-    expect((await pg.query("select count(*)::int as n from learning_v2_responses where attempt_id=$1", [attemptId])).rows).toEqual([{ n: 0 }]);
-    expect((await pg.query("select count(*)::int as n from learning_mutation_receipts where idempotency_key=$1", [idempotencyKey])).rows).toEqual([{ n: 0 }]);
-    expect((await pg.query("select count(*)::int as n from learning_events where semantic_key=$1", [`v2-response:${attemptId}:recall-c`])).rows).toEqual([{ n: 0 }]);
-    expect((await pg.query("select evidence_json,first_mastered_at,row_version from learning_v2_objective_state where enrollment_id=$1", [v2Id(8)])).rows).toEqual(before);
-    await attempts.readEvidence({ userId: v2Id(1), enrollmentId: v2Id(8) });
-    expect((await readLearningRewardSummary(database, v2Id(1))).points).toBe(35);
   });
   it("version/path mismatch returns not_found without revealing cohort information", async () => {
     expect(await adapter.metrics({ pathId: v2Id(999), pathVersionId: v2Id(6), cohortStart: at(), cohortEnd: at(1) })).toEqual({ status: "not_found" });

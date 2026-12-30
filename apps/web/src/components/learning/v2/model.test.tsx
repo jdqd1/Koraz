@@ -14,24 +14,14 @@ vi.mock("next/navigation", () => ({
 }));
 
 describe("T028 shared learner state", () => {
-  it("keeps consumption, mastery, consolidation and due review independent in summaries, with a compact player", () => {
-    const f = studentFixture("completed");
-    const surfaces = [renderToString(<V2PathScreen path={f.path} state={f.state} />), renderToString(<LearningPathCard path={f.card} />)];
-    const player = renderToString(<V2SessionEntry attempt={f.attempt} state={f.state} />);
-    expect(player).toContain("Avance de la ruta");
-    expect(player).not.toContain("Balance del objetivo");
-    for (const html of surfaces) { expect(html).toContain("Actividades completadas"); expect(html).toContain("Aprendizaje por comprobar"); expect(html).toContain("Repaso a largo plazo pendiente"); expect(html).not.toContain("Aprendizaje comprobado"); }
-  });
-  it("retains previous achievement while displaying current critical reinforcement and blocker", () => {
-    const f = studentFixture("critical"), html = renderToString(<V2PathScreen path={f.path} state={f.state} />);
-    for (const text of ["Aprendizaje comprobado", "Por reforzar", "Conviene reforzar este concepto"]) expect(html).toContain(text);
-    expect(html).not.toContain("Balance del objetivo");
-  });
-  it("due reviews offer Repasar without inventing a due date or rewarding a view", () => {
-    const f = studentFixture("review"), html = renderToString(<V2PathScreen path={f.path} state={f.state} />);
-    expect(html).not.toContain(f.state.nextAction.reason);
-    expect(html).not.toContain("Puedes hacer hasta 10 repasos");
-    expect(html.replace(/<!--.*?-->/g, "")).toContain("2 repasos pendientes"); expect(html).toContain("Repasar"); expect(html).not.toContain("autocalific");
+  it("renders progress and resources without historic gates, XP or due reviews", () => {
+    for (const mode of ["completed", "critical", "review"]) {
+      const f = studentFixture(mode);
+      const html = renderToString(<V2PathScreen path={f.path} state={f.state} />);
+      expect(html).toContain("Recursos");
+      expect(html).not.toMatch(/Repasar|XP|Aprendizaje comprobado|repasos pendientes/);
+      expect(renderToString(<LearningPathCard path={f.card} />)).not.toContain("Repaso a largo plazo");
+    }
   });
   it("rejects state belonging to a different enrollment or adopted version", () => {
     const f = studentFixture();
@@ -58,9 +48,9 @@ describe("T028 shared learner state", () => {
   });
   it("maps server-selected action kinds and encodes only safe catalog return URLs", () => {
     const f = studentFixture(); expect(actionTarget(f.state.nextAction)).toEqual({ kind: "activity", key: "practice-a" });
-    expect(actionTarget({ kind: "retention", key: "retention7", reason: "Due" })).toEqual({ kind: "assessment", key: "retention7" });
+    expect(actionTarget({ kind: "retention", key: "retention7", reason: "Due" })).toBeNull();
     expect(actionTarget(studentFixture("resume").state.nextAction)).toBeNull();
-    expect(actionLabel(studentFixture("review").state.nextAction)).toBe("Repasar");
+    expect(actionLabel(studentFixture("review").state.nextAction)).toBe("Ver ruta");
     expect(routeHref("a/b", "unit", "https://evil.test")).toBe("/aprendizaje/rutas/a%2Fb?leccion=unit#leccion-unit");
     expect(routeHref("route", undefined, "/aprendizaje")).toContain("returnTo=%2Faprendizaje");
   });

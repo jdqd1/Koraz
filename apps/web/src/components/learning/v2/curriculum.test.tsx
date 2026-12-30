@@ -5,7 +5,7 @@ import { studentFixture, fixtureId } from "./fixtures";
 import { maintenanceFixture } from "./maintenance-fixtures";
 import { RouteContent } from "./route-content";
 import { UnitActivities } from "./curriculum";
-import { actionLocation, resumedActivityLocation, recommendationTitle, unitActivityProgress, unitRecommendation } from "./curriculum-model";
+import { actionLocation, resumedActivityLocation, recommendationTitle, unitActivityProgress } from "./curriculum-model";
 import { RouteReason } from "./route-reason";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/aprendizaje/rutas/prueba", useSearchParams: () => new URLSearchParams(), useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
@@ -35,7 +35,7 @@ describe("unit and objective curriculum", () => {
     const fixture = studentFixture();
     const html = renderToStaticMarkup(<UnitActivities path={fixture.path} state={fixture.state} unit={fixture.path.units[0]!} />);
     expect(html).not.toContain("<details");
-    expect(html).toContain("Objetivo:");
+    expect(html).not.toContain("Objetivo:");
     expect(html.indexOf("Leer y comprender")).toBeLessThan(html.indexOf("Relacionar conceptos"));
     expect(html.indexOf("Relacionar conceptos")).toBeLessThan(html.indexOf("Elegir la respuesta correcta"));
     expect((html.match(/data-done="true"/g) ?? []).length).toBe(2);
@@ -59,7 +59,7 @@ describe("unit and objective curriculum", () => {
     const fixture = studentFixture();
     const before = JSON.stringify(fixture.state);
     const html = renderToStaticMarkup(<UnitActivities path={fixture.path} state={fixture.state} unit={fixture.path.units[0]!} />);
-    expect(html).toContain('aria-label="Actividades de Explicar la relación entre los conceptos A y B"');
+    expect(html).toContain(fixture.path.units[0]!.title);
     expect(html).toContain("Leer y comprender");
     expect(html).toContain("Relacionar conceptos");
     expect(html).toContain("Elegir la respuesta correcta");
@@ -68,14 +68,14 @@ describe("unit and objective curriculum", () => {
     expect(html).toContain('aria-current="step"');
     expect(JSON.stringify(fixture.state)).toBe(before);
   });
-  it("keeps per-unit consumption separate from whole-route mastery and displays missing data honestly", () => {
+  it("shows only the activity count when unit progress is unknown", () => {
     const fixture = studentFixture();
     expect(unitActivityProgress(fixture.path.units[0]!, fixture.state)).toEqual({ total: 3, completed: 2, covered: 0 });
     expect(unitActivityProgress(fixture.path.units[1]!, fixture.state)).toEqual({ total: 3, completed: 0, covered: 0 });
     expect(unitActivityProgress(fixture.path.units[0]!, { ...fixture.state, activityProgress: undefined })).toBeNull();
     expect(unitActivityProgress(fixture.path.units[0]!, null)).toBeNull();
     const html = renderToStaticMarkup(<RouteContent path={fixture.path} state={{ ...fixture.state, activityProgress: undefined }} />);
-    expect(html).toContain("Estado por cargar");
+    expect(html).toContain("3 actividades");
     expect(html).not.toContain("Completada</span>");
   });
   it("keeps activities separated when a unit has more than one objective", () => {
@@ -83,12 +83,9 @@ describe("unit and objective curriculum", () => {
     const first = fixture.path.units[0]!, second = fixture.path.units[1]!;
     const path = { ...fixture.path, units: [{ ...first, objectives: [...first.objectives, ...second.objectives], activities: [...first.activities!, ...second.activities!] }] };
     const html = renderToStaticMarkup(<RouteContent path={path} state={fixture.state} />);
-    const groups = html.match(/<section[^>]*aria-label="Objetivo:[\s\S]*?<\/section>/g)!;
-    expect(groups).toHaveLength(2);
-    expect(groups[0]).toContain("Relacionar conceptos");
-    expect(groups[0]).not.toContain("Resolver un caso");
-    expect(groups[1]).toContain("Resolver un caso");
-    expect(groups[1]).not.toContain("Relacionar conceptos");
+    expect(html).toContain("Resolver un caso");
+    expect(html.indexOf("Relacionar conceptos")).toBeLessThan(html.indexOf("Resolver un caso"));
+    expect(html.match(/<ol/g)).toHaveLength(1);
   });
   it("joins recommendations to their unit and opens the recommended unit initially", () => {
     const fixture = studentFixture();
@@ -97,38 +94,6 @@ describe("unit and objective curriculum", () => {
     const html = renderToStaticMarkup(<RouteContent path={fixture.path} state={state} />);
     expect(html).toContain('id="leccion-unit-b"');
     expect(html).not.toContain('id="leccion-unit-a"');
-  });
-  it("offers an authorized activity of the selected unit and never bypasses an open session", () => {
-    const fixture = maintenanceFixture();
-    const unit = fixture.path.units[1]!;
-    expect(unitRecommendation(fixture.path, fixture.state, unit)?.target).toEqual({ kind: "activity", key: "practice-b" });
-    const resume = { ...fixture.state, nextAction: { kind: "resume" as const, key: fixtureId(4), reason: "Sesión pendiente" } };
-    expect(unitRecommendation(fixture.path, resume, unit)).toMatchObject({ kind: "resume", target: undefined, unit: { key: "unit-a" } });
-    expect(unitRecommendation(fixture.path, { ...fixture.state, maintenance: undefined }, unit)).toBeNull();
-  });
-  it("offers pending work in the selected unit before routine reviews, while retaining remediation", () => {
-    const fixture = maintenanceFixture(), unit = fixture.path.units[1]!;
-    const state = { ...fixture.state, nextActionContext: { unitKey: unit.key, objectiveKey: "objective-b" },
-      nextAction: { kind: "review" as const, key: "review-b", reason: "Repaso pendiente" },
-      maintenance: { ...fixture.state.maintenance, reviewBatch: [{ key: "review-b", objectiveKey: "objective-b", dueAt: "2026-10-03T02:30:00.000Z" }] } };
-    expect(unitRecommendation(fixture.path, state, unit)).toMatchObject({ kind: "activity", target: { kind: "activity", key: "practice-b" } });
-    expect(unitRecommendation(fixture.path, { ...state, nextAction: { ...state.nextAction, kind: "remediate" } }, unit)).toMatchObject({ kind: "remediate", target: undefined });
-    expect(unitRecommendation(fixture.path, { ...state, maintenance: undefined }, unit)).toMatchObject({ kind: "review", target: undefined });
-  });
-  it("makes an available admission the selected unit's main action and preserves its goal", () => {
-    const fixture = maintenanceFixture("review"), unit = fixture.path.units[1]!;
-    const state = { ...fixture.state, maintenance: { ...fixture.state.maintenance, activities: [],
-      placements: [{ objectiveKey: "objective-b", assessmentKey: "diagnosis", status: "available" as const,
-        prerequisiteKeys: ["objective-a"], missingObjectiveKeys: [], availableAfter: null, requiredXp: 20, remainingXp: 0 }] } };
-    expect(actionLocation(fixture.path, state, "diagnosis", "objective-b")).toMatchObject({
-      unit: { key: unit.key }, objective: { key: "objective-b" }, activity: undefined,
-    });
-    expect(recommendationTitle(fixture.path, state, unit)).toMatchObject({ kind: "gate", diagnostic: true, title: "Diagnóstico para avanzar",
-      target: { kind: "assessment", key: "diagnosis", objectiveKey: "objective-b" }, unit: { key: unit.key } });
-    for (const status of ["xp_required", "unavailable"] as const) {
-      const blocked = { ...state, maintenance: { ...state.maintenance, placements: state.maintenance.placements.map(item => ({ ...item, status })) } };
-      expect(unitRecommendation(fixture.path, blocked, unit)).toBeNull();
-    }
   });
   it("keeps revoked, maintenance, missing and mismatched state unlaunchable", () => {
     const fixture = maintenanceFixture();

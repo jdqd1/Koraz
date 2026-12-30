@@ -515,7 +515,7 @@ describe("T022 endpoint authorization and privacy", () => {
       expect(value.draft.pathId).toBe(oldPath); expect(value.draft.status).toBe("draft");
       expect(value.draft.pathVersionId).not.toBe(oldVersion);
       expect(value.issues.filter(issue => issue.severity === "error").map(issue => issue.code)).toEqual(expect.arrayContaining([
-        "CONVERSION_REVIEW", "CONVERSION_DEPENDENCIES", "CONVERSION_PEDAGOGY", "CONVERSION_RESERVES", "CONVERSION_SOURCES",
+        "CONVERSION_REVIEW", "CONVERSION_SOURCES",
       ]));
       expect((await app.inject(request)).json()).toEqual(converted.json());
       expect((await pg.query("select * from learning_path_versions where id=$1", [oldVersion])).rows).toEqual(before);

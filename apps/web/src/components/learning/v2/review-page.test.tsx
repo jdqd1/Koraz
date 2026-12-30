@@ -6,7 +6,7 @@ const api = vi.hoisted(() => ({ getLearningV2Home: vi.fn(), getLearningV2Path: v
 const center = vi.hoisted(() => ({ getLearningReviewCenter: vi.fn() }));
 vi.mock("@/lib/server/learning-review-center", () => center);
 vi.mock("@/lib/server/guided-learning-api", () => api);
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ redirect: (path: string) => { throw new Error(path); }, useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 vi.mock("../review-launcher", () => ({ ReviewLauncher: ({ minutes }: { minutes: number }) => <main data-engine="guided-v1">Repaso v1: {minutes}</main> }));
 import LearningReviewPage from "@/app/aprendizaje/repaso/page";
 
@@ -18,33 +18,7 @@ describe("T032 review page dispatch", () => {
     expect(center.getLearningReviewCenter).toHaveBeenCalledWith(5);
     expect(api.getLearningV2Path).not.toHaveBeenCalled();
   });
-  it("links the active v2 route explicitly without replacing v1", async () => {
-    const fixture = studentFixture("review");
-    center.getLearningReviewCenter.mockResolvedValue({ home: null, routes: [fixture], unavailable: false });
-    const html = renderToString(await LearningReviewPage({ searchParams: Promise.resolve({}) }));
-    expect(html).toContain("motor=guided-v2&amp;ruta=practica-por-objetivos");
-    expect(html).toContain("Preguntas y tarjetas");
-  });
-  it("loads the pinned v2 state and mounts maintenance", async () => {
-    const fixture = studentFixture("review");
-    api.getLearningV2Path.mockResolvedValue({ status: "ready", value: { path: fixture.path } });
-    api.getLearningV2State.mockResolvedValue({ status: "ready", value: { state: fixture.state } });
-    const html = renderToString(await LearningReviewPage({ searchParams: Promise.resolve({ motor: "guided-v2", ruta: fixture.path.slug }) }));
-    expect(api.getLearningV2State).toHaveBeenCalledWith(fixture.path.enrollmentId);
-    expect(html).toContain("Repaso y práctica"); expect(html).not.toContain("guided-v1");
-    expect(api.getLearningV2Home).not.toHaveBeenCalled();
-  });
-  it.each(["unauthorized", "forbidden", "not_found", "unavailable"])("keeps %s v2 lookup from silently launching v1", async status => {
-    api.getLearningV2Path.mockResolvedValue({ status });
-    const html = renderToString(await LearningReviewPage({ searchParams: Promise.resolve({ motor: "guided-v2", ruta: "route" }) }));
-    expect(html).toContain("Tu historial se conserva");
-    expect(html).not.toContain("guided-v1"); expect(api.getLearningV2State).not.toHaveBeenCalled();
-  });
-  it("preserves unavailable state rather than rendering zero due reviews", async () => {
-    const fixture = studentFixture("review");
-    api.getLearningV2Path.mockResolvedValue({ status: "ready", value: { path: fixture.path } });
-    api.getLearningV2State.mockResolvedValue({ status: "unavailable" });
-    const html = renderToString(await LearningReviewPage({ searchParams: Promise.resolve({ motor: "guided-v2", ruta: "route" }) }));
-    expect(html).toContain("Estado por confirmar"); expect(html).not.toContain("0 repasos");
+  it("redirects legacy V2 reviews to the shared collection", async () => {
+    await expect(LearningReviewPage({ searchParams: Promise.resolve({ motor: "guided-v2" }) })).rejects.toThrow("/flashcards");
   });
 });

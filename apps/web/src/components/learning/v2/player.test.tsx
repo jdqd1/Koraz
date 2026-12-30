@@ -130,7 +130,7 @@ describe("T029 transport and confirmed player rendering", () => {
   it("resumes completed history with confirmed feedback without awarding mastery", () => {
     const attempt = { ...responseReceipt().attempt, status: "completed" as const };
     const html = renderToString(<V2Player initialAttempt={attempt} initialState={f.state} />);
-    expect(html).toContain("Sesión completada"); expect(html).toContain("Explicación autorizada"); expect(html).not.toContain("Aprendizaje comprobado");
+    expect(html).toMatch(/(Actividad|Ruta) completada/); expect(html).toContain("Explicación autorizada"); expect(html).not.toContain("Aprendizaje comprobado");
   });
   it("shows server partial feedback in resumed history while mastery remains pending", () => {
     const receipt=responseReceipt(),response=receipt.attempt.acceptedResponses[0]!;

@@ -4,7 +4,7 @@ import { RoutePackageSchema, V2HttpContracts } from "@cediah/contracts";
 import { createEditorV2Api } from "./editor-api";
 import { createEditorV2State, draftFromRouteV2 } from "./editor-model";
 import { createEditorV2Controller } from "./editor-controller";
-import { editorV2FixtureRoute, fixtureV2Id } from "./editor-fixtures";
+import { editorV2FixturePackage, editorV2FixtureRoute, fixtureV2Id } from "./editor-fixtures";
 import { addDiagnosticQuestion } from "./assessment-editor";
 import { parseImportFileV2, importLimitV2, importIssueFieldV2 } from "./import-wizard";
 import { ReviewAssetsV2 } from "./review-assets";

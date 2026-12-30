@@ -5,7 +5,7 @@ import { learningVisualHome } from "./learning-visual-fixtures";
 import { studentFixture, fixtureId } from "./v2/fixtures";
 import type { LearningOverview } from "@/lib/server/learning-overview";
 import { LearningDashboardRoutes } from "./learning-dashboard-routes";
-import { LearningPoints } from "./v2/motivation";
+
 import { maintenanceFixture } from "./v2/maintenance-fixtures";
 import { requiredActivityLabel, v1RouteSummary, v2RouteSummary } from "./route-summary";
 
@@ -56,13 +56,10 @@ describe("F05 confirmed route summaries", () => {
     const html = renderToStaticMarkup(<LearningDashboardRoutes home={homeWithoutRoutes} overview={overview([route])} />);
     expect(html).toContain(">Mis rutas</h2>");
     expect(html).toContain("3 de 6 actividades obligatorias completadas");
-    expect(html).toContain("1 repaso pendiente");
+    expect(html).not.toContain("1 repaso pendiente");
     expect(html).not.toContain(state.nextAction.reason);
     expect(html).toContain(`/aprendizaje/rutas/${card.slug}?leccion=unit-a#leccion-unit-a`);
-    const details = html.slice(html.indexOf("<details"), html.indexOf("</details>"));
-    expect(details).toContain("Aprendizaje comprobado");
-    expect(details).toContain("Repaso a largo plazo pendiente");
-    expect(details).toContain("2 actividades cubiertas por aprendizaje previo");
+    expect(html).not.toContain("Repaso a largo plazo pendiente");
   });
   it("keeps the route available without inventing progress if the summary cannot load", () => {
     const { card } = studentFixture();
@@ -97,16 +94,5 @@ describe("F05 confirmed route summaries", () => {
     expect(html).toContain(card.title);
     expect(html.match(/Reintentar/g)).toHaveLength(1);
     expect(html).not.toContain("Explorar rutas");
-  });
-  it("does not announce an unrelated unit's diagnostic XP goal", () => {
-    const { path, state } = studentFixture();
-    state.maintenance = maintenanceFixture().state.maintenance;
-    state.motivation = { totalXp: 0, routeXp: 0, extraToday: 0, practiceOffers: [],
-      rules: { firstRecall: 5, mastery: 10, consolidation: 15, practice: 2, recovery: 5, dailyLimit: 20 } };
-    state.maintenance.placements = [{ objectiveKey: path.units[1]!.objectives[0]!.key,
-      status: "xp_required", requiredXp: 20, remainingXp: 20, assessmentKey: null,
-      prerequisiteKeys: [], missingObjectiveKeys: [], availableAfter: null }];
-    const html = renderToStaticMarkup(<LearningPoints path={path} state={state} unitKey={path.units[0]!.key} />);
-    expect(html).not.toContain("XP para habilitar el diagnóstico");
   });
 });

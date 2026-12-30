@@ -71,10 +71,10 @@ const context = (): BoundValidationContext => ({
 });
 
 describe("guided v2 publication validation", () => {
-  it("accepts a complete portable fixture with a nonblocking diagnostic warning", () => {
+  it("accepts a complete portable fixture without mandatory diagnostic coverage", () => {
     const result = validateRoutePackage(fixture());
     expect(result).toMatchObject({ scope: "portable", valid: true, publishable: true });
-    expect(result.issues).toContainEqual(expect.objectContaining({ code: "OBJECTIVE_COVERAGE", severity: "warning" }));
+    expect(result.issues).not.toContainEqual(expect.objectContaining({ code: "OBJECTIVE_COVERAGE" }));
     expect(result.issues.some((issue) => issue.severity === "error")).toBe(false);
   });
 
@@ -89,39 +89,21 @@ describe("guided v2 publication validation", () => {
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 
-  it("P04 keeps an incomplete draft valid but blocks missing application, source and reserve", () => {
-    const noApplication = fixture();
-    for (const activity of noApplication.activities) if (activity.phase === "apply") activity.phase = "retrieve";
-    expect(validateRoutePackage(noApplication)).toMatchObject({ valid: true, publishable: false });
-    expect(validateRoutePackage(noApplication).issues.some((issue) => issue.code === "OBJECTIVE_COVERAGE")).toBe(true);
-
+  it("allows a single activity without assessments but still rejects broken references", () => {
+    const route = fixture();
+    route.assessments = [];
+    route.reviewPlan.objectiveKeys = [];
+    route.activities = [route.activities[0]!];
+    route.units[0]!.activityKeys = [route.activities[0]!.key];
+    expect(validateRoutePackage(route).publishable).toBe(true);
     const noSource = fixture();
     noSource.sources = [];
     expect(validateRoutePackage(noSource).issues.some((issue) => issue.code === "REFERENCE_MISSING")).toBe(true);
     expect(validateRoutePackage(noSource).publishable).toBe(false);
 
-    const noReserve = fixture();
-    noReserve.activities.find((activity) => activity.key === "final-one")!.use = "learning";
-    expect(validateRoutePackage(noReserve).issues.some((issue) => issue.code === "RESERVE_LEAK")).toBe(true);
-    expect(validateRoutePackage(noReserve).publishable).toBe(false);
   });
 
-  it("counts equivalence families once and protects reserved pools", () => {
-    const pkg = fixture();
-    pkg.activities.find((activity) => activity.key === "recall-three")!.equivalenceKey = "recall-one";
-    expect(validateRoutePackage(pkg).issues.some((issue) => issue.code === "BANK_TOO_SMALL")).toBe(true);
-    const leak = fixture();
-    leak.activities.find((activity) => activity.key === "final-one")!.equivalenceKey = "recall-one";
-    expect(validateRoutePackage(leak).issues.some((issue) => issue.code === "RESERVE_LEAK")).toBe(true);
-  });
-
-  it("C02 rejects broken citation markers and unverified source or image rights", () => {
-    const broken = fixture();
-    broken.sources[0]!.citation = "turn1search0";
-    expect(validateRoutePackage(broken).issues).toContainEqual(expect.objectContaining({ code: "SOURCE_UNRESOLVED", path: "/sources/0/citation" }));
-    const unverified = fixture();
-    unverified.sources[0]!.verification = "unverified";
-    expect(validateRoutePackage(unverified).publishable).toBe(false);
+  it("keeps image rights and content validation independent from optional guides", () => {
     const image = fixture();
     image.assets.push({ key: "image", mediaType: "image", originalFileName: "synthetic.png", sha256: hash, alt: "", caption: "", sourceKeys: ["guide"], rightsStatus: "unverified", credit: "", width: null, height: null });
     const codes = validateRoutePackage(image).issues.map((issue) => issue.code);
@@ -132,48 +114,14 @@ describe("guided v2 publication validation", () => {
     expect(validateRoutePackage(unfinished).issues).toContainEqual(expect.objectContaining({ code: "OBJECTIVE_COVERAGE", suggestedFix: expect.any(String) }));
   });
 
-  it("requires gates, checkpoint cadence, critical remediation and spatial assets", () => {
-    const noGate = fixture();
-    noGate.assessments = noGate.assessments.filter((assessment) => assessment.kind !== "unit_gate");
-    expect(validateRoutePackage(noGate).issues.some((issue) => issue.code === "CRITICAL_GATE_MISSING")).toBe(true);
-    const critical = fixture();
-    critical.objectives[0]!.misconceptions = [{ key: "error", description: "Error crítico", critical: true, remediationActivityKey: "recall-one", verificationActivityKeys: ["recall-two"] }];
-    expect(validateRoutePackage(critical).issues.some((issue) => issue.code === "CRITICAL_GATE_MISSING")).toBe(true);
-    const noVerification = fixture();
-    const elaboration = noVerification.activities.find((activity) => activity.key === "elaborate")!;
-    if (elaboration.kind !== "constructed_response") throw new Error("Fixture inválida");
-    elaboration.payload.verificationActivityKey = null;
-    expect(validateRoutePackage(noVerification).issues).toContainEqual(expect.objectContaining({ code: "OBJECTIVE_COVERAGE", path: "/activities/1/payload/verificationActivityKey" }));
-    const spatial = fixture();
-    spatial.route.discipline = "anatomy";
-    spatial.objectives[0]!.verb = "identify";
-    expect(validateRoutePackage(spatial).issues.some((issue) => issue.code === "ASSET_REQUIRED")).toBe(true);
-    const checkpoint = fixture();
-    checkpoint.assessments.push({ key: "extra-checkpoint", kind: "checkpoint", afterUnitKey: "unit", objectiveKeys: ["objective"], candidateActivityKeys: ["recall-one"], thresholdPercent: 80, thresholdRationale: rationale });
-    expect(validateRoutePackage(checkpoint).issues.some((issue) => issue.code === "OBJECTIVE_COVERAGE")).toBe(true);
-    const threeUnits = fixture();
-    threeUnits.units.push(
-      { key: "unit-two", title: "Unidad dos", objectiveKeys: [], activityKeys: [], support: "standard", estimatedMinutes: null },
-      { key: "unit-three", title: "Unidad tres", objectiveKeys: [], activityKeys: [], support: "standard", estimatedMinutes: null },
-    );
-    expect(validateRoutePackage(threeUnits).issues).toContainEqual(expect.objectContaining({ code: "OBJECTIVE_COVERAGE", message: expect.stringContaining("Falta checkpoint después de unit-three") }));
-  });
-
-  it("requires retrieval and application for an optional objective", () => {
+  it("rejects duplicate card ids and invalid diagnostic question types", () => {
     const pkg = fixture();
-    pkg.objectives.push({ key: "optional", title: "Objetivo opcional", unitKey: "unit", verb: "apply", criticality: "detail", required: false, prerequisiteKeys: [], sourceKeys: ["guide"], comparisonGroup: null, misconceptions: [] });
-    pkg.units[0]!.objectiveKeys.push("optional");
-    expect(validateRoutePackage(pkg).issues).toContainEqual(expect.objectContaining({ code: "OBJECTIVE_COVERAGE", message: expect.stringContaining("objetivo opcional") }));
-  });
-
-  it("covers every required objective in its gate and every eligible CORE root in a short diagnostic", () => {
-    const pkg = fixture();
-    pkg.objectives.push({ key: "second", title: "Segundo CORE", unitKey: "unit", verb: "apply", criticality: "core", required: true, prerequisiteKeys: [], sourceKeys: ["guide"], comparisonGroup: null, misconceptions: [] });
-    pkg.units[0]!.objectiveKeys.push("second");
-    const issues = validateRoutePackage(pkg).issues;
-    expect(issues).toContainEqual(expect.objectContaining({ code: "CRITICAL_GATE_MISSING", message: expect.stringContaining("no comprueba second") }));
-    expect(issues).toContainEqual(expect.objectContaining({ code: "OBJECTIVE_COVERAGE", message: expect.stringContaining("no cubre todos los CORE raíz") }));
-    expect(issues.filter((issue) => issue.severity === "error").every((issue) => issue.path.startsWith("/") && issue.suggestedFix.length > 10)).toBe(true);
+    const card = { id: "71000000-0000-4000-8000-000000000008", front: "Pregunta", back: "Respuesta" };
+    pkg.units[0]!.flashcards = [card, card];
+    expect(validateRoutePackage(pkg).issues).toContainEqual(expect.objectContaining({ code: "DUPLICATE_KEY" }));
+    pkg.units[0]!.flashcards = [card];
+    pkg.assessments.find(item => item.kind === "diagnostic")!.candidateActivityKeys = [pkg.activities[0]!.key];
+    expect(validateRoutePackage(pkg).publishable).toBe(false);
   });
 
   it("rejects case children launched outside the wrapper", () => {

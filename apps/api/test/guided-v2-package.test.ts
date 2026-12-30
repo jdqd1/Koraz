@@ -113,7 +113,7 @@ describe("portable guided v2 package", () => {
           const file = join(dir, `${name}.koraz-route.json`);
           writeFileSync(file, JSON.stringify(pkg));
           const expected = validateRoutePackage(pkg);
-          expect(expected.publishable, name).toBe(name === "pilot");
+          expect(expected.publishable, name).toBe(["pilot", "coverage", "reserve"].includes(name));
           for (const cli of [resolve(contracts, "bin/validate-learning-route.mjs"), bundle]) {
             const actual = spawnSync(process.execPath, [cli, "--publish", file], {
               cwd: dir, encoding: "utf8", env: { PATH: process.env.PATH ?? "", NODE_PATH: "", HTTP_PROXY: "", HTTPS_PROXY: "" },

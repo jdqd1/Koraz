@@ -1,12 +1,17 @@
+import { readFile } from "node:fs/promises";
+import { createGuidedV2HttpProvider } from "../src/guided-learning/v2/routes.js";
+import Fastify from "fastify";
+import { changeFlashcard, registerFlashcards } from "../src/flashcards.js";
+import type { Pool } from "pg";
 import { sql, Kysely, PostgresAdapter, PostgresIntrospector, PostgresQueryCompiler,
   type CompiledQuery, type DatabaseConnection, type QueryResult } from "kysely";
 import { beforeAll, afterAll, describe, expect, it } from "vitest";
-import { RoutePackageSchema, type RoutePackage } from "@cediah/contracts";
+import { V2AttemptManifestSchema, RoutePackageSchema, type RoutePackage } from "@cediah/contracts";
 import type { PGlite } from "@electric-sql/pglite";
 import type { CediahDatabase } from "../src/db/database.js";
 import { rebuildGuidedV2Evidence, type GuidedV2EvidenceEvent, type GuidedV2EvidenceResponse } from "../src/guided-learning/v2/evidence.js";
 import { evaluateGuidedV2Gate } from "../src/guided-learning/v2/policy.js";
-import { createPostgresGuidedV2AttemptService, readGuidedV2SourceFacts, createGuidedV2SnapshotReader, v2RebuildEvidence } from "../src/providers/postgres-guided-learning-v2.js";
+import { createPostgresGuidedV2AttemptService, readGuidedV2SourceFacts, createGuidedV2SnapshotReader } from "../src/providers/postgres-guided-learning-v2.js";
 import { readUpgradeEvidence } from "../src/guided-learning/v2/upgrade.js";
 import { parseGuidedV2AttemptSnapshot } from "../src/guided-learning/v2/service.js";
 import { createGuidedV2Database, seedGuidedV2Runtime, v2Id } from "./helpers/guided-v2-db.js";
@@ -281,8 +286,20 @@ describe("guided v2 evidence persisted/rebuilt from source facts", () => {
   beforeAll(async () => {
     pg = await createGuidedV2Database();
     await seedGuidedV2Runtime(pg);
+    for (const name of ["0042_vexpay", "0045_flashcards", "0049_route_flashcards"]) {
+      await pg.exec(await readFile(new URL(`../../../database/migrations/${name}.sql`, import.meta.url), "utf8"));
+    }
+    const route = definition();
+    route.units[0]!.flashcards = [{ id: v2Id(123), front: "Pregunta", back: "Respuesta" }];
+    route.units[0]!.activityKeys = ["recall-b"];
+    route.units.push({ ...route.units[0]!, key: "second", title: "Otra unidad", objectiveKeys: ["other"],
+      activityKeys: ["recall-a"], flashcards: [{ id: v2Id(124), front: "Otra pregunta", back: "Respuesta" }] });
+    route.objectives.push({ ...route.objectives[0]!, key: "other", unitKey: "second" });
+    route.activities.find(item => item.key === "recall-a")!.objectiveKey = "other";
+    route.activities.push(RoutePackageSchema.shape.activities.element.parse({ ...choice("test"), use: "diagnostic" }));
+    route.assessments.push({ ...route.assessments[0]!, key: "initial", kind: "diagnostic", candidateActivityKeys: ["test"] });
     await pg.query("update public.content_items set status='published',catalog_visibility='catalog',published_at=now(),published_by=$2 where id=$1", [v2Id(3), v2Id(1)]);
-    await pg.query("update public.learning_path_versions set definition_v2_json=$1::jsonb where id=$2", [JSON.stringify(definition()), v2Id(6)]);
+    await pg.query("update public.learning_path_versions set definition_v2_json=$1::jsonb where id=$2", [JSON.stringify(route), v2Id(6)]);
     await pg.query("insert into public.learning_v2_bindings (path_version_id,local_key,kind,topic_content_id) values ($1,'topic','topic',$2)", [v2Id(6), v2Id(3)]);
     await pg.query("update public.learning_path_versions set status='published',published_at=now(),published_by=$2 where id=$1", [v2Id(6), v2Id(1)]);
     await pg.query("update public.learning_paths set published_version_id=$1 where id=$2", [v2Id(6), v2Id(4)]);
@@ -290,18 +307,6 @@ describe("guided v2 evidence persisted/rebuilt from source facts", () => {
     service = createPostgresGuidedV2AttemptService(database, { now: () => clock });
   }, 120000);
   afterAll(async () => { await database?.destroy(); await pg?.close(); });
-  async function answer(activityKey: string) {
-    const created = await service.create({ userId: v2Id(1), enrollmentId: v2Id(8), clientAttemptId: v2Id(serial++),
-      idempotencyKey: v2Id(serial++), expectedEnrollmentVersion: 1, target: { kind: "activity", key: activityKey } });
-    if (created.status !== "success") throw new Error("create failed");
-    const input = { userId: v2Id(1), attemptId: created.value.attemptId, activityKey,
-      idempotencyKey: v2Id(serial++), expectedVersion: 1, confidence: "sure" as const,
-      answer: { kind: "single_choice", optionKey: "yes" } };
-    const accepted = await service.respond(input);
-    expect(accepted.status).toBe("success");
-    return { input, accepted };
-  }
-
   it("T038 rechecks revocation when reusing a definition from an earlier transaction", async () => {
     const created = await service.create({ userId: v2Id(1), enrollmentId: v2Id(8), clientAttemptId: v2Id(serial++),
       idempotencyKey: v2Id(serial++), expectedEnrollmentVersion: 1, target: { kind: "activity", key: "recall-e" } });
@@ -321,128 +326,56 @@ describe("guided v2 evidence persisted/rebuilt from source facts", () => {
     } finally { await pg.query("update content_items set status='published' where id=$1", [v2Id(3)]); }
   });
 
-  it("persists mastery atomically, reconstructs corrupted cache and keeps replay versions stable", async () => {
-    await answer("recall-a");
-    clock = new Date(at(0, 1));
-    await answer("recall-b");
-    clock = new Date(at(0, 2));
-    const third = await answer("apply");
-    const state = await service.readEvidence({ userId: v2Id(1), enrollmentId: v2Id(8) });
-    expect(state).toMatchObject({ status: "success", value: { objectives: [{ mastered: true, firstMasteredAt: at(0, 2) }] } });
-    const cached = await pg.query<{ row_version: number; evidence_json: unknown }>("select row_version,evidence_json from public.learning_v2_objective_state where enrollment_id=$1", [v2Id(8)]);
-    expect(await service.respond(third.input)).toEqual(third.accepted);
-    expect(await service.readEvidence({ userId: v2Id(1), enrollmentId: v2Id(8) })).toEqual(state);
-    expect((await pg.query("select row_version from public.learning_v2_objective_state where enrollment_id=$1", [v2Id(8)])).rows).toEqual([{ row_version: cached.rows[0]!.row_version }]);
-    await pg.query("update public.learning_v2_objective_state set first_mastered_at=first_mastered_at+interval '0.000123 seconds' where enrollment_id=$1", [v2Id(8)]);
-    expect(await service.readEvidence({ userId: v2Id(1), enrollmentId: v2Id(8) })).toEqual(state);
-    expect((await pg.query("select row_version from public.learning_v2_objective_state where enrollment_id=$1", [v2Id(8)])).rows).toEqual([{ row_version: cached.rows[0]!.row_version }]);
-    const rewards = await pg.query("select award_key,reward_kind,xp,event_id,local_date,created_at from learning_rewards where user_id=$1 order by award_key", [v2Id(1)]);
-    expect(rewards.rows).toHaveLength(2);
-    const recalledKey = `v2:${v2Id(6)}:core:v2_objective_recalled`;
-    await pg.query("delete from learning_rewards where user_id=$1 and award_key=$2", [v2Id(1), recalledKey]);
-    expect(await service.readEvidence({ userId: v2Id(1), enrollmentId: v2Id(8) })).toEqual(state);
-    expect((await pg.query("select award_key,reward_kind,xp,event_id,local_date,created_at from learning_rewards where user_id=$1 order by award_key", [v2Id(1)])).rows).toEqual(rewards.rows);
-    expect((await pg.query("select count(*)::int as total from learning_events where user_id=$1 and semantic_key=$2", [v2Id(1), recalledKey])).rows).toEqual([{ total: 1 }]);
-    await database.transaction().execute(async transaction => {
-      const { events, ...batched } = await readGuidedV2SourceFacts(transaction, v2Id(1), v2Id(8), v2Id(6));
-      expect(batched).toEqual(await readUpgradeEvidence(transaction, v2Id(1), v2Id(8), v2Id(6)));
-      expect(events).toEqual(await transaction.selectFrom("learning_events")
-        .select(["id", "user_id", "enrollment_id", "event_type", "semantic_key", "occurred_at", "policy_version", "payload_json"])
-        .where("user_id", "=", v2Id(1)).where("enrollment_id", "=", v2Id(8))
-        .where("policy_version", "=", "guided-v2.0").orderBy("occurred_at").orderBy("id").execute());
-      const foreign = await readGuidedV2SourceFacts(transaction, v2Id(2), v2Id(8), v2Id(6));
-      expect([foreign.attempts, foreign.responses, foreign.events]).toEqual([[],[],[]]);
-      const readSnapshot = createGuidedV2SnapshotReader();
-      const raw = batched.attempts[0]!.snapshot_json;
-      const firstSnapshot = readSnapshot(batched.attempts[0]!.id, raw);
-      expect(firstSnapshot).toEqual(parseGuidedV2AttemptSnapshot(raw));
-      expect(readSnapshot(batched.attempts[0]!.id, structuredClone(raw))).toBe(firstSnapshot);
-      expect(Object.isFrozen(firstSnapshot?.activities[0])).toBe(true);
-      const changed = { ...structuredClone(firstSnapshot!), pathVersionId: v2Id(77) };
-      expect(readSnapshot(batched.attempts[0]!.id, changed)).toEqual(parseGuidedV2AttemptSnapshot(changed));
-      expect(readSnapshot(batched.attempts[0]!.id, { ...changed, orderedKeys: ["missing"] })).toBeNull();
-      expect(createGuidedV2SnapshotReader()(batched.attempts[0]!.id, raw)).not.toBe(firstSnapshot);
-      const review = await sql<{ dueAt: string }>`select due_at::text as "dueAt" from learning_v2_review_state
-        where enrollment_id=${v2Id(8)}::uuid and objective_key='core'`.execute(transaction);
-      try {
-        await sql`update learning_v2_review_state set due_at=${clock}::timestamptz + interval '0.000123 seconds'
-          where enrollment_id=${v2Id(8)}::uuid and objective_key='core'`.execute(transaction);
-        expect((await v2RebuildEvidence(transaction, v2Id(1), v2Id(8), v2Id(6), clock, { persist: false }))
-          .objectives[0]!.reviewDue).toBe(false);
-        await sql`update learning_v2_review_state set due_at=${clock}::timestamptz - interval '0.000123 seconds'
-          where enrollment_id=${v2Id(8)}::uuid and objective_key='core'`.execute(transaction);
-        expect((await v2RebuildEvidence(transaction, v2Id(1), v2Id(8), v2Id(6), clock, { persist: false }))
-          .objectives[0]!.reviewDue).toBe(true);
-      } finally {
-        await sql`update learning_v2_review_state set due_at=${review.rows[0]!.dueAt}::timestamptz
-          where enrollment_id=${v2Id(8)}::uuid and objective_key='core'`.execute(transaction);
-      }
-    });
-    await pg.query("update public.learning_v2_objective_state set evidence_json='{}',error_json='{}',first_mastered_at=null where enrollment_id=$1", [v2Id(8)]);
-    expect(await service.readEvidence({ userId: v2Id(1), enrollmentId: v2Id(8) })).toEqual(state);
-    expect(await service.readEvidence({ userId: v2Id(2), enrollmentId: v2Id(8) })).toEqual({ status: "not_found" });
-  });
 
-  it("failure rolls back response, progress, event, receipt and evidence together", async () => {
-    const created = await service.create({ userId: v2Id(1), enrollmentId: v2Id(8), clientAttemptId: v2Id(serial++),
-      idempotencyKey: v2Id(serial++), expectedEnrollmentVersion: 1, target: { kind: "activity", key: "recall-c" } });
-    if (created.status !== "success") throw new Error("create failed");
-    const before = await service.readEvidence({ userId: v2Id(1), enrollmentId: v2Id(8) });
-    await pg.exec("create function t016_reject_evidence() returns trigger language plpgsql as $$ begin raise exception 't016_atomicity_probe'; end $$; create trigger t016_reject_evidence before update on public.learning_v2_objective_state for each row execute function t016_reject_evidence();");
-    const key = v2Id(serial++);
+  it("follows unit order even after errors and never schedules route reviews", async () => {
+    const api = createGuidedV2HttpProvider(database);
+    const id = v2Id(8);
+    async function call(name: string, body = {}, target = id) {
+      const result = await api.invoke(name, v2Id(1), { id: target }, body, v2Id(serial++));
+      if (!("value" in result)) throw new Error(name + " " + result.status);
+      return result.value;
+    }
+    async function finish(key: string, activityKey = key, optionKey = "no") {
+      const created = await call("attemptCreate", { enrollmentId: id, expectedEnrollmentVersion: 1, clientAttemptId: v2Id(serial++),
+        target: { kind: key === "initial" ? "assessment" : "activity", key } });
+      const attempt = V2AttemptManifestSchema.parse((created as { attempt: unknown }).attempt);
+      const answer = await call("attemptResponse", { activityKey, answer: { kind: "single_choice", optionKey },
+        expectedVersion: attempt.rowVersion, confidence: null }, attempt.attemptId);
+      const saved = V2AttemptManifestSchema.parse((answer as { attempt: unknown }).attempt);
+      return call("attemptComplete", { expectedVersion: saved.rowVersion }, attempt.attemptId);
+    }
+    expect(await call("enrollmentState")).toMatchObject({ state: { nextAction: { key: "recall-b" } } });
+    expect(await finish("initial", "test", "yes")).toMatchObject({ state: { completedActivities: 0,
+      maintenance: { diagnostic: { suggestions: [{ known: true }] } }, nextAction: { key: "recall-b" } } });
+    expect(await finish("recall-b")).toMatchObject({ state: { completedActivities: 1, cardOffer: { unitKeys: ["unit"] }, nextAction: { key: "recall-a" } } });
+    expect(await finish("recall-a")).toMatchObject({ state: { completedActivities: 2, completedAt: expect.any(String),
+      nextAction: { kind: "none" }, cardOffer: { unitKeys: ["unit", "second"] } } });
+    expect((await pg.query("select * from learning_v2_review_state")).rows).toEqual([]);
+    expect((await pg.query("select * from learning_rewards")).rows).toEqual([]);
+  }, 30000);
+
+  it("shares one personal schedule, verifies ownership and ignores duplicate imports", async () => {
+    const api = createGuidedV2HttpProvider(database);
+    const add = (owner = 1) => api.invoke("saveCards", v2Id(owner), { id: v2Id(8) },
+      { pathVersionId: v2Id(6), unitKeys: ["unit"] }, v2Id(serial++));
+    expect(await add(2)).not.toMatchObject({ status: "success" });
+    expect(await add()).toMatchObject({ value: { affected: 1 } });
+    const card = (await pg.query<{ id: string }>("select id from study_flashcards")).rows[0]!;
+    const pool = { query: (query: string, values: unknown[]) => pg.query(query, values) } as unknown as Pool;
+    expect(await changeFlashcard(pool, v2Id(1), false, { action: "review", id: card.id, version: 1, revision: 1, recall: "remembered" }))
+      .toMatchObject({ review: { box: 1, version: 2 } });
+    expect(await add()).toMatchObject({ value: { affected: 0 } });
+    const app = Fastify();
+    registerFlashcards(app, pool, async () => v2Id(1), async () => false);
     try {
-      await expect(service.respond({ userId: v2Id(1), attemptId: created.value.attemptId, activityKey: "recall-c",
-        idempotencyKey: key, expectedVersion: 1, confidence: null, answer: { kind: "single_choice", optionKey: "yes" } })).rejects.toThrow("t016_atomicity_probe");
-    } finally { await pg.exec("drop trigger t016_reject_evidence on public.learning_v2_objective_state; drop function t016_reject_evidence();"); }
-    const counts = await pg.query(`select (select count(*)::int from public.learning_v2_responses where attempt_id=$1) as responses,
-      (select count(*)::int from public.learning_mutation_receipts where idempotency_key=$2) as receipts,
-      (select count(*)::int from public.learning_events where semantic_key=$3) as events`, [created.value.attemptId, key, `v2-response:${created.value.attemptId}:recall-c`]);
-    expect(counts.rows).toEqual([{ responses: 0, receipts: 0, events: 0 }]);
-    expect(await service.readEvidence({ userId: v2Id(1), enrollmentId: v2Id(8) })).toEqual(before);
-    expect(await service.read({ userId: v2Id(1), attemptId: created.value.attemptId })).toMatchObject({ status: "success", value: { rowVersion: 1 } });
-  });
-
-  it("persists final and deferred evidence, then reconstructs historical consolidation after a later failure", async () => {
-    clock = new Date(at(0, 3));
-    const study = await service.create({ userId: v2Id(1), enrollmentId: v2Id(8), clientAttemptId: v2Id(serial++), idempotencyKey: v2Id(serial++),
-      expectedEnrollmentVersion: 1, target: { kind: "activity", key: "explain" } });
-    if (study.status !== "success") throw new Error("create failed");
-    await service.respond({ userId: v2Id(1), attemptId: study.value.attemptId, activityKey: "explain", idempotencyKey: v2Id(serial++),
-      expectedVersion: 1, confidence: null, answer: { kind: "study", acknowledged: true } });
-    const assess = async (key: string, activityKey: string) => {
-      const created = await service.create({ userId: v2Id(1), enrollmentId: v2Id(8), clientAttemptId: v2Id(serial++), idempotencyKey: v2Id(serial++),
-        expectedEnrollmentVersion: 1, target: { kind: "assessment", key } });
-      if (created.status !== "success") throw new Error("create assessment failed");
-      const result = await service.respond({ userId: v2Id(1), attemptId: created.value.attemptId, activityKey,
-        idempotencyKey: v2Id(serial++), expectedVersion: 1, confidence: null, answer: { kind: "single_choice", optionKey: "yes" } });
-      expect(result.status).toBe("success");
-      expect((await service.complete({ userId: v2Id(1), attemptId: created.value.attemptId, idempotencyKey: v2Id(serial++), expectedVersion: 2 })).status).toBe("success");
-    };
-    await assess("final-test", "final");
-    clock = new Date(at(7, 2));
-    const seven = await service.create({ userId: v2Id(1), enrollmentId: v2Id(8), clientAttemptId: v2Id(serial++), idempotencyKey: v2Id(serial++),
-      expectedEnrollmentVersion: 1, target: { kind: "activity", key: "retention-seven" } });
-    if (seven.status !== "success") throw new Error("create reserve failed");
-    // Directly launching a reserved item is not authorized evidence.
-    await service.respond({ userId: v2Id(1), attemptId: seven.value.attemptId, activityKey: "retention-seven", idempotencyKey: v2Id(serial++),
-      expectedVersion: 1, confidence: null, answer: { kind: "single_choice", optionKey: "yes" } });
-    expect(await service.readEvidence({ userId: v2Id(1), enrollmentId: v2Id(8) })).toMatchObject({ status: "success", value: {
-      route: { completed: true, mastered: true, consolidated: false }, objectives: [{ firstConsolidatedAt: null }] } });
-    await assess("seven-test", "retention-seven");
-    clock = new Date(at(30, 2));
-    await assess("thirty-test", "retention-thirty");
-    expect(await service.readEvidence({ userId: v2Id(1), enrollmentId: v2Id(8) })).toMatchObject({ status: "success", value: {
-      route: { completed: true, mastered: true, consolidated: true }, objectives: [{ firstConsolidatedAt: at(30, 2) }] } });
-    clock = new Date(at(31));
-    const failed = await service.create({ userId: v2Id(1), enrollmentId: v2Id(8), clientAttemptId: v2Id(serial++), idempotencyKey: v2Id(serial++),
-      expectedEnrollmentVersion: 1, target: { kind: "activity", key: "recall-c" } });
-    if (failed.status !== "success") throw new Error("create failed");
-    await service.respond({ userId: v2Id(1), attemptId: failed.value.attemptId, activityKey: "recall-c", idempotencyKey: v2Id(serial++),
-      expectedVersion: 1, confidence: null, answer: { kind: "single_choice", optionKey: "no" } });
-    const before = await service.readEvidence({ userId: v2Id(1), enrollmentId: v2Id(8) });
-    expect(before).toMatchObject({ status: "success", value: { route: { completed: true, mastered: false, consolidated: false, consolidatedAt: at(30, 2) },
-      objectives: [{ label: "reinforce", firstMasteredAt: at(0, 2), firstConsolidatedAt: at(30, 2) }] } });
-    await pg.query("delete from public.learning_v2_objective_state where enrollment_id=$1", [v2Id(8)]);
-    expect(await service.readEvidence({ userId: v2Id(1), enrollmentId: v2Id(8) })).toEqual(before);
+      const url = "/v1/me/flashcards";
+      const general = await app.inject({ url });
+      const scoped = await app.inject({ url: url + "?enrollmentId=" + v2Id(8) });
+      expect(general.json().cards).toMatchObject([{ id: card.id, unitKey: "unit", routeCardId: v2Id(123), box: 1, version: 2 }]);
+      expect(scoped.json().cards).toEqual(general.json().cards);
+      expect((await app.inject({ url: url + "?enrollmentId=" + v2Id(9) })).json().cards).toEqual([]);
+    } finally { await app.close(); }
+    expect((await pg.query("select enrollment_id, unit_key, box, version from study_flashcards")).rows)
+      .toEqual([{ enrollment_id: v2Id(8), unit_key: "unit", box: 1, version: 2 }]);
   });
 });

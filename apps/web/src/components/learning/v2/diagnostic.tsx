@@ -8,7 +8,7 @@ import { CheckCircle, Exam } from "@phosphor-icons/react/dist/ssr";
 export function DiagnosticPanel({ path, state, inline }: { path: V2Path; state: V2State; inline?: boolean }) {
   const diagnostic = state.maintenance?.diagnostic;
   if (diagnostic?.status === "unavailable") return null;
-  const activity = state.maintenance?.activities[0];
+  const activity = state.maintenance?.activities.find(item => item.key === state.nextAction.key);
   const completed = diagnostic?.status === "completed";
   return <MaintenanceSection inline={inline} label="Prueba de conocimientos" heading={inline ? null : <>
     <Exam size={20} aria-hidden /><h2>Prueba de conocimientos</h2>
@@ -33,7 +33,12 @@ export function DiagnosticPanel({ path, state, inline }: { path: V2Path; state: 
 
 export function Suggestions({ state }: { state: V2State }) {
   const results = state.maintenance?.diagnostic.suggestions ?? [];
-  return <div>{[false, true].map(known => {
+  const priority = results.find(item => !item.known);
+  const allKnown = results.length > 0 && !priority && state.maintenance?.activities.every(activity =>
+    results.some(result => result.objectiveKey === activity.objectiveKey));
+  return <div>
+    {allKnown && <p>Ya conoces los temas evaluados. Puedes omitir la ruta o practicar lo que quieras.</p>}
+    {[false, true].map(known => {
     const topics = results.filter(item => item.known === known);
     return topics.length ? <section key={String(known)}>
       <h3>{known ? "Puedes omitir" : "Te conviene priorizar"}</h3>

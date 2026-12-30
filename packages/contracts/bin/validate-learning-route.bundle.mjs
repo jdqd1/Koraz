@@ -5,10 +5,10 @@ var __export = (target, all) => {
     __defProp(target, name, { get: all[name], enumerable: true });
 };
 
-// bin/validate-learning-route.mjs
+// packages/contracts/bin/validate-learning-route.mjs
 import { readFile, stat } from "node:fs/promises";
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/external.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/external.js
 var external_exports = {};
 __export(external_exports, {
   $brand: () => $brand,
@@ -271,7 +271,7 @@ __export(external_exports, {
   xor: () => xor
 });
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/index.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/index.js
 var core_exports2 = {};
 __export(core_exports2, {
   $ZodAny: () => $ZodAny,
@@ -588,7 +588,7 @@ __export(core_exports2, {
   withParser: () => withParser
 });
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/util.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/util.js
 var util_exports = {};
 __export(util_exports, {
   BIGINT_FORMAT_RANGES: () => BIGINT_FORMAT_RANGES,
@@ -1444,7 +1444,7 @@ function constantCatch(value) {
   return fn;
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/core.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/core.js
 var _a;
 var NEVER = /* @__PURE__ */ Object.freeze({
   status: "aborted"
@@ -1566,7 +1566,7 @@ function config(newConfig) {
   return globalConfig;
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/errors.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/errors.js
 function _getMessage() {
   const internals = this._zod;
   internals.message ?? (internals.message = JSON.stringify(internals.def, jsonStringifyReplacer, 2));
@@ -1758,7 +1758,7 @@ function prettifyError(error62) {
   return lines.join("\n");
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/parse.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/parse.js
 function finalizeParams(callee, params) {
   return { callee: params?.callee ?? callee, Err: params?.Err };
 }
@@ -1918,7 +1918,7 @@ var _safeDecodeAsync = (_Err) => async (schema, value, _ctx) => {
 };
 var safeDecodeAsync = /* @__PURE__ */ _safeDecodeAsync($ZodRealError);
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/regexes.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/regexes.js
 var regexes_exports = {};
 __export(regexes_exports, {
   anyString: () => anyString,
@@ -2090,7 +2090,7 @@ var sha512_hex = /^[0-9a-fA-F]{128}$/;
 var sha512_base64 = /* @__PURE__ */ fixedBase64(86, "==");
 var sha512_base64url = /* @__PURE__ */ fixedBase64url(86);
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/checks.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/checks.js
 var $ZodCheck = /* @__PURE__ */ $constructor("$ZodCheck", (inst, def) => {
   var _a3;
   inst._zod ?? (inst._zod = {});
@@ -2566,7 +2566,7 @@ var $ZodCheckOverwrite = /* @__PURE__ */ $constructor("$ZodCheckOverwrite", (ins
   };
 });
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/doc.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/doc.js
 var Doc = class {
   constructor(args2 = [], closed = {}) {
     this.content = [];
@@ -2607,14 +2607,14 @@ ${content.join("\n")}
   }
 };
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/versions.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/versions.js
 var version = {
   major: 4,
   minor: 6,
   patch: 6
 };
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/schemas.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/schemas.js
 var $ZodType = /* @__PURE__ */ $constructor("$ZodType", (inst, def) => {
   var _a3;
   inst ?? (inst = {});
@@ -5056,7 +5056,7 @@ function handleRefineResult(result, payload, input2, inst) {
   }
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/memoizer.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/memoizer.js
 var $ZodCyclicError = class extends Error {
   constructor() {
     super(`Cannot parse a reference cycle that closes through a transform`);
@@ -5333,7 +5333,7 @@ function isBackEdge(ctx, value) {
   return backEdges !== void 0 && isRef(value) && backEdges.has(value);
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/index.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/index.js
 var locales_exports = {};
 __export(locales_exports, {
   ar: () => ar_default,
@@ -5401,7 +5401,7 @@ __export(locales_exports, {
   zhTW: () => zh_TW_default
 });
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ar.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ar.js
 var error = () => {
   const Sizable = {
     string: { unit: "\u062D\u0631\u0641", verb: "\u0623\u0646 \u064A\u062D\u0648\u064A" },
@@ -5513,7 +5513,7 @@ function ar_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/az.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/az.js
 var error2 = () => {
   const Sizable = {
     string: { unit: "simvol", verb: "olmal\u0131d\u0131r" },
@@ -5624,7 +5624,7 @@ function az_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/be.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/be.js
 function getBelarusianPlural(count, one, few, many) {
   const absCount = Math.abs(count);
   const lastDigit = absCount % 10;
@@ -5793,7 +5793,7 @@ function be_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/bg.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/bg.js
 var error4 = () => {
   const Sizable = {
     string: { unit: "\u0441\u0438\u043C\u0432\u043E\u043B\u0430", verb: "\u0434\u0430 \u0441\u044A\u0434\u044A\u0440\u0436\u0430" },
@@ -5919,7 +5919,7 @@ function bg_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/bn.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/bn.js
 var error5 = () => {
   const Sizable = {
     string: { unit: "\u0985\u0995\u09CD\u09B7\u09B0", verb: "\u09A5\u09BE\u0995\u09A4\u09C7 \u09B9\u09AC\u09C7" },
@@ -6033,7 +6033,7 @@ function bn_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ca.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ca.js
 var error6 = () => {
   const Sizable = {
     string: { unit: "car\xE0cters", verb: "contenir" },
@@ -6147,7 +6147,7 @@ function ca_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ckb.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ckb.js
 var error7 = () => {
   const Sizable = {
     string: { unit: "\u067E\u06CC\u062A", verb: "\u0628\u06CE\u062A" },
@@ -6280,7 +6280,7 @@ function ckb_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/cs.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/cs.js
 var error8 = () => {
   const Sizable = {
     string: { unit: "znak\u016F", verb: "m\xEDt" },
@@ -6397,7 +6397,7 @@ function cs_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/da.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/da.js
 var error9 = () => {
   const Sizable = {
     string: { unit: "tegn", verb: "havde" },
@@ -6518,7 +6518,7 @@ function da_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/de.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/de.js
 var error10 = () => {
   const Sizable = {
     string: { unit: "Zeichen", verb: "zu haben" },
@@ -6632,7 +6632,7 @@ function de_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/el.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/el.js
 var error11 = () => {
   const Sizable = {
     string: { unit: "\u03C7\u03B1\u03C1\u03B1\u03BA\u03C4\u03AE\u03C1\u03B5\u03C2", verb: "\u03BD\u03B1 \u03AD\u03C7\u03B5\u03B9" },
@@ -6745,7 +6745,7 @@ function el_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/en.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/en.js
 var error12 = () => {
   const Sizable = {
     string: { unit: "characters", verb: "to have" },
@@ -6870,7 +6870,7 @@ function en_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/eo.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/eo.js
 var error13 = () => {
   const Sizable = {
     string: { unit: "karaktrojn", verb: "havi" },
@@ -6985,7 +6985,7 @@ function eo_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/es.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/es.js
 var error14 = () => {
   const Sizable = {
     string: { unit: "caracteres", verb: "tener" },
@@ -7122,7 +7122,7 @@ function es_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/fa.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/fa.js
 var error15 = () => {
   const Sizable = {
     string: { unit: "\u06A9\u0627\u0631\u0627\u06A9\u062A\u0631", verb: "\u062F\u0627\u0634\u062A\u0647 \u0628\u0627\u0634\u062F" },
@@ -7242,7 +7242,7 @@ function fa_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/fi.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/fi.js
 var error16 = () => {
   const Sizable = {
     string: { unit: "merkki\xE4", subject: "merkkijonon" },
@@ -7360,7 +7360,7 @@ function fi_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/fr.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/fr.js
 var error17 = () => {
   const Sizable = {
     string: { unit: "caract\xE8res", verb: "avoir" },
@@ -7490,7 +7490,7 @@ function fr_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/fr-CA.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/fr-CA.js
 var error18 = () => {
   const Sizable = {
     string: { unit: "caract\xE8res", verb: "avoir" },
@@ -7603,7 +7603,7 @@ function fr_CA_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/gu.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/gu.js
 var error19 = () => {
   const Sizable = {
     string: { unit: "\u0A85\u0A95\u0ACD\u0AB7\u0AB0", verb: "\u0AB9\u0ACB\u0AB5\u0ABE \u0A9C\u0ACB\u0A88\u0A8F" },
@@ -7717,7 +7717,7 @@ function gu_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/he.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/he.js
 var error20 = () => {
   const TypeNames = {
     string: { label: "\u05DE\u05D7\u05E8\u05D5\u05D6\u05EA", gender: "f" },
@@ -7919,7 +7919,7 @@ function he_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/hi.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/hi.js
 var error21 = () => {
   const Sizable = {
     string: { unit: "\u0905\u0915\u094D\u0937\u0930", verb: "\u0930\u0916\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F" },
@@ -8031,7 +8031,7 @@ function hi_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/hr.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/hr.js
 var error22 = () => {
   const Sizable = {
     string: { unit: "znakova", verb: "imati" },
@@ -8158,7 +8158,7 @@ function hr_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/hu.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/hu.js
 var error23 = () => {
   const Sizable = {
     string: { unit: "karakter", verb: "legyen" },
@@ -8272,7 +8272,7 @@ function hu_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/hy.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/hy.js
 function getArmenianPlural(count, one, many) {
   return Math.abs(count) === 1 ? one : many;
 }
@@ -8431,7 +8431,7 @@ function hy_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/id.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/id.js
 var error25 = () => {
   const Sizable = {
     string: { unit: "karakter", verb: "memiliki" },
@@ -8543,7 +8543,7 @@ function id_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/is.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/is.js
 var error26 = () => {
   const Sizable = {
     string: { unit: "stafi", verb: "a\xF0 hafa" },
@@ -8658,7 +8658,7 @@ function is_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/it.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/it.js
 var error27 = () => {
   const Sizable = {
     string: { unit: "caratteri", verb: "avere" },
@@ -8772,7 +8772,7 @@ function it_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ja.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ja.js
 var error28 = () => {
   const Sizable = {
     string: { unit: "\u6587\u5B57", verb: "\u3067\u3042\u308B" },
@@ -8885,7 +8885,7 @@ function ja_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ka.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ka.js
 var error29 = () => {
   const Sizable = {
     string: { unit: "\u10E1\u10D8\u10DB\u10D1\u10DD\u10DA\u10DD", verb: "\u10E3\u10DC\u10D3\u10D0 \u10E8\u10D4\u10D8\u10EA\u10D0\u10D5\u10D3\u10D4\u10E1" },
@@ -9003,7 +9003,7 @@ function ka_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/km.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/km.js
 var error30 = () => {
   const Sizable = {
     string: { unit: "\u178F\u17BD\u17A2\u1780\u17D2\u179F\u179A", verb: "\u1782\u17BD\u179A\u1798\u17B6\u1793" },
@@ -9119,12 +9119,12 @@ function km_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/kh.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/kh.js
 function kh_default() {
   return km_default();
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/kn.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/kn.js
 var error31 = () => {
   const Sizable = {
     string: { unit: "\u0C85\u0C95\u0CCD\u0CB7\u0CB0\u0C97\u0CB3\u0CC1", verb: "\u0CB9\u0CCA\u0C82\u0CA6\u0CB2\u0CC1" },
@@ -9240,7 +9240,7 @@ function kn_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ko.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ko.js
 var error32 = () => {
   const Sizable = {
     string: { unit: "\uBB38\uC790", verb: "to have" },
@@ -9357,7 +9357,7 @@ function ko_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/lt.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/lt.js
 var capitalizeFirstCharacter = (text) => {
   return text.charAt(0).toUpperCase() + text.slice(1);
 };
@@ -9565,7 +9565,7 @@ function lt_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/mk.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/mk.js
 var error34 = () => {
   const Sizable = {
     string: { unit: "\u0437\u043D\u0430\u0446\u0438", verb: "\u0434\u0430 \u0438\u043C\u0430\u0430\u0442" },
@@ -9680,7 +9680,7 @@ function mk_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ms.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ms.js
 var error35 = () => {
   const Sizable = {
     string: { unit: "aksara", verb: "mempunyai" },
@@ -9793,7 +9793,7 @@ function ms_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ne.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ne.js
 var error36 = () => {
   const Sizable = {
     string: { unit: "\u0905\u0915\u094D\u0937\u0930", verb: "\u0939\u0941\u0928\u0941\u092A\u0930\u094D\u091B" },
@@ -9905,7 +9905,7 @@ function ne_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/nl.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/nl.js
 var error37 = () => {
   const Sizable = {
     string: { unit: "tekens", verb: "heeft" },
@@ -10021,7 +10021,7 @@ function nl_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/nn.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/nn.js
 var error38 = () => {
   const Sizable = {
     string: { unit: "teikn", verb: "\xE5 ha" },
@@ -10135,7 +10135,7 @@ function nn_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/no.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/no.js
 var error39 = () => {
   const Sizable = {
     string: { unit: "tegn", verb: "\xE5 ha" },
@@ -10249,7 +10249,7 @@ function no_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ota.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ota.js
 var error40 = () => {
   const Sizable = {
     string: { unit: "harf", verb: "olmal\u0131d\u0131r" },
@@ -10364,7 +10364,7 @@ function ota_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ps.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ps.js
 var error41 = () => {
   const Sizable = {
     string: { unit: "\u062A\u0648\u06A9\u064A", verb: "\u0648\u0644\u0631\u064A" },
@@ -10484,7 +10484,7 @@ function ps_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/pl.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/pl.js
 var error42 = () => {
   const Sizable = {
     string: { unit: "znak\xF3w", verb: "mie\u0107" },
@@ -10599,7 +10599,7 @@ function pl_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/pt.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/pt.js
 var error43 = () => {
   const Sizable = {
     string: { unit: "caracteres" },
@@ -10743,7 +10743,7 @@ function pt_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/pt-BR.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/pt-BR.js
 var error44 = () => {
   const Sizable = {
     string: { unit: "caracteres" },
@@ -10888,7 +10888,7 @@ function pt_BR_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ro.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ro.js
 var error45 = () => {
   const Sizable = {
     string: { unit: "caractere", verb: "s\u0103 aib\u0103" },
@@ -11011,7 +11011,7 @@ function ro_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ru.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ru.js
 function getRussianPlural(count, one, few, many) {
   const absCount = Math.abs(count);
   const lastDigit = absCount % 10;
@@ -11180,7 +11180,7 @@ function ru_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/sk.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/sk.js
 var error47 = () => {
   const Sizable = {
     string: { unit: "znakov", verb: "ma\u0165" },
@@ -11297,7 +11297,7 @@ function sk_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/sl.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/sl.js
 var error48 = () => {
   const Sizable = {
     string: { unit: "znakov", verb: "imeti" },
@@ -11412,7 +11412,7 @@ function sl_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/sv.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/sv.js
 var error49 = () => {
   const Sizable = {
     string: { unit: "tecken", verb: "att ha" },
@@ -11528,7 +11528,7 @@ function sv_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ta.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ta.js
 var error50 = () => {
   const Sizable = {
     string: { unit: "\u0B8E\u0BB4\u0BC1\u0BA4\u0BCD\u0BA4\u0BC1\u0B95\u0BCD\u0B95\u0BB3\u0BCD", verb: "\u0B95\u0BCA\u0BA3\u0BCD\u0B9F\u0BBF\u0BB0\u0BC1\u0B95\u0BCD\u0B95 \u0BB5\u0BC7\u0BA3\u0BCD\u0B9F\u0BC1\u0BAE\u0BCD" },
@@ -11644,7 +11644,7 @@ function ta_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/tg.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/tg.js
 var error51 = () => {
   const Sizable = {
     string: { unit: "\u0430\u043B\u043E\u043C\u0430\u0442", verb: "\u0434\u043E\u0448\u0442\u0430 \u0431\u043E\u0448\u0430\u0434" },
@@ -11761,7 +11761,7 @@ function tg_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/th.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/th.js
 var error52 = () => {
   const Sizable = {
     string: { unit: "\u0E15\u0E31\u0E27\u0E2D\u0E31\u0E01\u0E29\u0E23", verb: "\u0E04\u0E27\u0E23\u0E21\u0E35" },
@@ -11877,7 +11877,7 @@ function th_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/tk.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/tk.js
 var error53 = () => {
   const Sizable = {
     string: { unit: "simwol", verb: "bolmaly" },
@@ -11985,7 +11985,7 @@ function tk_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/tr.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/tr.js
 var error54 = () => {
   const Sizable = {
     string: { unit: "karakter", verb: "olmal\u0131" },
@@ -12096,7 +12096,7 @@ function tr_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/uk.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/uk.js
 var error55 = () => {
   const Sizable = {
     string: { unit: "\u0441\u0438\u043C\u0432\u043E\u043B\u0456\u0432", verb: "\u043C\u0430\u0442\u0438\u043C\u0435" },
@@ -12210,12 +12210,12 @@ function uk_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ua.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ua.js
 function ua_default() {
   return uk_default();
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ur.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/ur.js
 var error56 = () => {
   const Sizable = {
     string: { unit: "\u062D\u0631\u0648\u0641", verb: "\u06C1\u0648\u0646\u0627" },
@@ -12331,7 +12331,7 @@ function ur_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/uz.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/uz.js
 var error57 = () => {
   const Sizable = {
     string: { unit: "belgi", verb: "bo\u2018lishi kerak" },
@@ -12445,7 +12445,7 @@ function uz_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/vi.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/vi.js
 var error58 = () => {
   const Sizable = {
     string: { unit: "k\xFD t\u1EF1", verb: "c\xF3" },
@@ -12559,7 +12559,7 @@ function vi_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/zh-CN.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/zh-CN.js
 var error59 = () => {
   const Sizable = {
     string: { unit: "\u5B57\u7B26", verb: "\u5305\u542B" },
@@ -12674,7 +12674,7 @@ function zh_CN_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/zh-TW.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/zh-TW.js
 var error60 = () => {
   const Sizable = {
     string: { unit: "\u5B57\u5143", verb: "\u64C1\u6709" },
@@ -12787,7 +12787,7 @@ function zh_TW_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/yo.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/locales/yo.js
 var error61 = () => {
   const Sizable = {
     string: { unit: "\xE0mi", verb: "n\xED" },
@@ -12900,7 +12900,7 @@ function yo_default() {
   };
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/registries.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/registries.js
 var _a2;
 var $output = /* @__PURE__ */ Symbol("ZodOutput");
 var $input = /* @__PURE__ */ Symbol("ZodInput");
@@ -12950,7 +12950,7 @@ function registry() {
 (_a2 = globalThis).__zod_globalRegistry ?? (_a2.__zod_globalRegistry = registry());
 var globalRegistry = globalThis.__zod_globalRegistry;
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/compile.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/compile.js
 var INVALID = /* @__PURE__ */ Symbol.for("zod.compile.invalid");
 var FALLBACK_FLAG = /* @__PURE__ */ Symbol.for("zod.compile.fallback");
 var ZodCompileAsyncError = class extends Error {
@@ -14560,7 +14560,7 @@ function generateTransformCheck(doc, ctx, schema, accessor) {
   return accessor;
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/api.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/api.js
 function snapshotChecks(def) {
   if (def.checks)
     def.checks = [...def.checks];
@@ -15619,7 +15619,7 @@ function _stringFormat(Class2, format, fnOrRegex, _params = {}) {
   return inst;
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/to-json-schema.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/to-json-schema.js
 function assignProps(target, ...sources) {
   for (const source of sources) {
     for (const key of Reflect.ownKeys(source)) {
@@ -16149,7 +16149,7 @@ var createStandardJSONSchemaMethod = (schema, io, processors = {}) => (params) =
   return finalize(ctx, schema);
 };
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/json-schema-processors.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/json-schema-processors.js
 var narrowMin = (agg, key, value) => {
   if (agg[key] === void 0 || value > agg[key])
     agg[key] = value;
@@ -16897,7 +16897,7 @@ function toJSONSchema(input2, params) {
   return finalize(ctx, input2);
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/json-schema-generator.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/json-schema-generator.js
 var JSONSchemaGenerator = class {
   /** @deprecated Access via ctx instead */
   get metadataRegistry() {
@@ -16975,10 +16975,10 @@ var JSONSchemaGenerator = class {
   }
 };
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/json-schema.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/json-schema.js
 var json_schema_exports = {};
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/schemas.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/schemas.js
 var schemas_exports2 = {};
 __export(schemas_exports2, {
   ZodAny: () => ZodAny,
@@ -17159,7 +17159,7 @@ __export(schemas_exports2, {
   xor: () => xor
 });
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/checks.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/checks.js
 var checks_exports2 = {};
 __export(checks_exports2, {
   endsWith: () => _endsWith,
@@ -17194,7 +17194,7 @@ __export(checks_exports2, {
   uppercase: () => _uppercase
 });
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/errors.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/errors.js
 var _installedErrorProtos = /* @__PURE__ */ new WeakSet([Object.prototype, Error.prototype]);
 function _lazyMethod(proto, key, make) {
   Object.defineProperty(proto, key, {
@@ -17240,7 +17240,7 @@ var ZodRealError = /* @__PURE__ */ $constructor("ZodError", initializer2, void 0
   Parent: Error
 });
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/parse.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/parse.js
 var parse2 = /* @__PURE__ */ _parse(ZodRealError);
 var parseAsync2 = /* @__PURE__ */ _parseAsync(ZodRealError);
 var safeParse2 = /* @__PURE__ */ _safeParse(ZodRealError);
@@ -17254,7 +17254,7 @@ var safeDecode2 = /* @__PURE__ */ _safeDecode(ZodRealError);
 var safeEncodeAsync2 = /* @__PURE__ */ _safeEncodeAsync(ZodRealError);
 var safeDecodeAsync2 = /* @__PURE__ */ _safeDecodeAsync(ZodRealError);
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/schemas.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/schemas.js
 function _ensureDefaultLocale() {
   if (!globalConfig.localeError)
     config(en_default());
@@ -18719,7 +18719,7 @@ function preprocess(fn, schema) {
   });
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/compat.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/compat.js
 var ZodIssueCode = {
   invalid_type: "invalid_type",
   too_big: "too_big",
@@ -18745,7 +18745,7 @@ var ZodFirstPartyTypeKind;
 /* @__PURE__ */ (function(ZodFirstPartyTypeKind2) {
 })(ZodFirstPartyTypeKind || (ZodFirstPartyTypeKind = {}));
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/iso.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/iso.js
 var iso_exports = {};
 __export(iso_exports, {
   ZodISODate: () => ZodISODate,
@@ -18770,7 +18770,7 @@ function duration2(params) {
   return _isoDuration(ZodISODuration, params);
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/from-json-schema.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/from-json-schema.js
 var z = {
   ...schemas_exports2,
   ...checks_exports2,
@@ -19503,7 +19503,7 @@ function fromJSONSchema(schema, params) {
   return convertSchema(normalized, ctx);
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/visit.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/visit.js
 var RESOLVING = /* @__PURE__ */ Symbol("z.visit/resolving");
 function visit(schema, fnOrHandlers) {
   const fn = typeof fnOrHandlers === "function" ? fnOrHandlers : (node2, rewritten) => {
@@ -19658,7 +19658,7 @@ function visit(schema, fnOrHandlers) {
   return run(schema);
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/deep-partial.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/deep-partial.js
 function deepPartial(schema) {
   return visit(schema, {
     object: (s) => s.partial(),
@@ -19670,7 +19670,7 @@ function deepPartial(schema) {
   });
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/in-out.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/in-out.js
 function withChecks(side, checks) {
   if (!checks?.length)
     return side;
@@ -19700,7 +19700,7 @@ function output(schema) {
   });
 }
 
-// ../../node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/coerce.js
+// node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/coerce.js
 var coerce_exports = {};
 __export(coerce_exports, {
   bigint: () => bigint3,
@@ -19725,7 +19725,7 @@ function date4(params) {
   return _coercedDate(ZodDate, params);
 }
 
-// dist/question-options.js
+// packages/contracts/dist/question-options.js
 function firstDuplicateOptionIndex(options) {
   const seen = /* @__PURE__ */ new Set();
   return options.findIndex((text) => {
@@ -19743,7 +19743,7 @@ function isEditorialPlaceholder(text) {
   return /^(?:dasdasd|(?:texto|pregunta|enunciado|explicación|respuesta) de prueba)[.!]?$/iu.test(text.normalize("NFC").trim().replace(/\s+/gu, " "));
 }
 
-// dist/time-zone.js
+// packages/contracts/dist/time-zone.js
 var TimeZoneSchema = external_exports.string().trim().min(1).max(80).refine((value) => {
   try {
     new Intl.DateTimeFormat("es", { timeZone: value });
@@ -19753,7 +19753,7 @@ var TimeZoneSchema = external_exports.string().trim().min(1).max(80).refine((val
   }
 }, "Zona horaria inv\xE1lida");
 
-// dist/learning-content.js
+// packages/contracts/dist/learning-content.js
 var CatalogVisibilitySchema = external_exports.enum(["catalog", "guided_only"]);
 var LearningProjectionSchema = external_exports.enum(["guide", "quiz", "flashcards"]);
 var LearningResourceRefSchema = external_exports.object({
@@ -19824,7 +19824,7 @@ var DraftFlashcardSchema = external_exports.object({
   front: external_exports.string().trim().max(2e3)
 });
 
-// dist/guided-learning.js
+// packages/contracts/dist/guided-learning.js
 var SlugSchema = external_exports.string().trim().min(1).max(200).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
 var StableKeySchema = external_exports.string().trim().min(1).max(120).regex(/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/);
 var InternalHrefSchema = external_exports.string().regex(/^\/(?!\/)[^\s]*$/);
@@ -20009,6 +20009,8 @@ var LearningEnrollmentSummarySchema = external_exports.strictObject({
   status: LearningEnrollmentStatusSchema
 });
 var LearningPathDetailSchema = external_exports.strictObject({
+  trashedAt: external_exports.iso.datetime().nullable().optional(),
+  updatedAt: external_exports.iso.datetime().optional(),
   archivedAt: external_exports.string().datetime({ offset: true }).nullable(),
   coverKey: LearningCoverKeySchema,
   createdBy: external_exports.string().uuid(),
@@ -20466,6 +20468,7 @@ var LearningPreferencesUpdateRequestSchema = external_exports.strictObject({
   message: "At least one preference is required"
 });
 var LearningReviewSessionCreateRequestSchema = external_exports.strictObject({
+  cardsOnly: external_exports.literal(true).optional(),
   clientAttemptId: external_exports.string().uuid(),
   enrollmentId: external_exports.string().uuid().optional(),
   sessionMinutes: LearningSessionMinutesSchema.optional()
@@ -20537,7 +20540,7 @@ var LearningHomeSchema = external_exports.strictObject({
   tasks: external_exports.array(LearningHomeTaskSchema).max(20)
 });
 
-// dist/learning-route-package.js
+// packages/contracts/dist/learning-route-package.js
 var RouteKeySchema = external_exports.string().min(1).max(120).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
 var Text = (max) => external_exports.string().min(1).max(max);
 var Sha256 = external_exports.string().regex(/^[a-fA-F0-9]{64}$/);
@@ -20570,7 +20573,17 @@ var RouteAssetSchema = external_exports.strictObject({
   width: external_exports.number().int().positive().nullable(),
   height: external_exports.number().int().positive().nullable()
 });
+var conceptIds = external_exports.array(external_exports.uuid()).max(12).refine((ids) => new Set(ids).size === ids.length).optional();
+var AcademicConceptSchema = external_exports.strictObject({
+  id: external_exports.uuid(),
+  title: external_exports.string().trim().min(1).max(120),
+  resources: external_exports.array(external_exports.strictObject({ contentId: external_exports.uuid(), sectionId: external_exports.uuid().nullable() })).max(8)
+});
+function conceptName(value) {
+  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().replace(/\s+/g, " ").toLowerCase();
+}
 var RouteObjectiveSchema = external_exports.strictObject({
+  conceptIds,
   key: RouteKeySchema,
   title: Text(240),
   unitKey: RouteKeySchema,
@@ -20589,6 +20602,11 @@ var RouteObjectiveSchema = external_exports.strictObject({
   }))
 }).refine((value) => value.criticality !== "core" || value.required, { path: ["required"], message: "Un objetivo core debe ser requerido" });
 var RouteUnitSchema = external_exports.strictObject({
+  flashcards: external_exports.array(external_exports.strictObject({
+    id: external_exports.uuid(),
+    front: external_exports.string().trim().min(1).max(2e3),
+    back: external_exports.string().trim().min(1).max(4e3)
+  })).max(200).optional(),
   key: RouteKeySchema,
   title: Text(240),
   objectiveKeys: Keys,
@@ -20597,6 +20615,7 @@ var RouteUnitSchema = external_exports.strictObject({
   estimatedMinutes: external_exports.number().int().min(1).max(600).nullable()
 });
 var BaseActivity = external_exports.strictObject({
+  conceptIds,
   displayTitle: external_exports.string().trim().min(1).max(240).optional(),
   key: RouteKeySchema,
   objectiveKey: RouteKeySchema,
@@ -20680,6 +20699,7 @@ var RouteEditorialIssueSchema = external_exports.strictObject({
   suggestedFix: Text(2e3)
 });
 var RoutePackageSchema = external_exports.strictObject({
+  concepts: external_exports.array(AcademicConceptSchema).max(500).optional(),
   schemaVersion: external_exports.literal("2.0"),
   packageKey: RouteKeySchema,
   revision: external_exports.number().int().min(1),
@@ -20702,9 +20722,23 @@ var RoutePackageSchema = external_exports.strictObject({
   assessments: external_exports.array(RouteAssessmentSchema).max(200),
   reviewPlan: external_exports.strictObject({ objectiveKeys: Keys }),
   editorial: external_exports.strictObject({ notes: external_exports.string().max(1e4), unresolvedIssues: external_exports.array(RouteEditorialIssueSchema) })
+}).superRefine((pkg, ctx) => {
+  const ids = /* @__PURE__ */ new Set(), names = /* @__PURE__ */ new Set();
+  for (const [index, item] of (pkg.concepts ?? []).entries()) {
+    const name = conceptName(item.title);
+    if (!name || ids.has(item.id) || names.has(name) || new Set(item.resources.map((r) => r.contentId + r.sectionId)).size !== item.resources.length)
+      ctx.addIssue({ code: "custom", path: ["concepts", index], message: "Revisa el concepto o los recursos duplicados." });
+    ids.add(item.id);
+    names.add(name);
+  }
+  for (const kind of ["activities", "objectives"])
+    pkg[kind].forEach((item, index) => {
+      if (item.conceptIds?.some((id) => !ids.has(id)))
+        ctx.addIssue({ code: "custom", path: [kind, index, "conceptIds"], message: "Concepto inexistente." });
+    });
 });
 
-// dist/learning-route-validation.js
+// packages/contracts/dist/learning-route-validation.js
 var pointer = (parts) => parts.length ? `/${parts.map((part) => String(part).replaceAll("~", "~0").replaceAll("/", "~1")).join("/")}` : "";
 function validateRoutePackage(input2) {
   const parsed = RoutePackageSchema.safeParse(input2);
@@ -20834,22 +20868,32 @@ function validateRoutePackage(input2) {
   const valid = !issues.some((issue2) => ["SCHEMA_INVALID", "DUPLICATE_KEY"].includes(issue2.code));
   return { scope: "portable", valid, publishable: valid && !issues.some((issue2) => issue2.severity === "error"), issues };
 }
-var isObjectiveItem = (activity) => activity.kind === "single_choice" || activity.kind === "short_answer" || activity.kind === "match" || activity.kind === "sequence" || activity.kind === "image_target" && activity.payload.masking === "no_labels";
 var isInitialPool = (activity) => activity.use === "learning" || activity.use === "gate";
-var reserveUses = ["final", "retention7", "retention30"];
 function validatePortablePublication(pkg) {
   const issues = [];
   const add = (code, path, message, suggestedFix, severity = "error") => issues.push({ code, severity, path, message, suggestedFix });
   const activityByKey = new Map(pkg.activities.map((item) => [item.key, item]));
-  const sourceByKey = new Map(pkg.sources.map((item) => [item.key, item]));
-  const assessmentsByKind = /* @__PURE__ */ new Map();
-  for (const assessment of pkg.assessments)
-    assessmentsByKind.set(assessment.kind, [...assessmentsByKind.get(assessment.kind) ?? [], assessment]);
-  if (!pkg.units.length || !pkg.objectives.some((objective) => objective.criticality === "core" && objective.required))
-    add("OBJECTIVE_COVERAGE", "/objectives", "La ruta necesita una unidad y un objetivo CORE requerido.", "A\xF1ade una unidad y un objetivo CORE requerido.");
+  if (!pkg.units.length)
+    add("OBJECTIVE_COVERAGE", "/units", "Faltan unidades.", "A\xF1ade una unidad.");
+  const ids = /* @__PURE__ */ new Set();
+  const children = new Set(pkg.activities.flatMap((a) => a.kind === "case" ? a.payload.stages.map((stage) => stage.childActivityKey) : []));
+  for (const [i, unit] of pkg.units.entries()) {
+    if (!unit.activityKeys.some((key) => {
+      const item = activityByKey.get(key);
+      return item && isInitialPool(item) && !children.has(key) && unit.objectiveKeys.includes(item.objectiveKey);
+    }))
+      add("OBJECTIVE_COVERAGE", `/units/${i}`, "La unidad no tiene actividades.", "A\xF1ade una actividad.");
+    for (const card of unit.flashcards ?? []) {
+      if (ids.has(card.id))
+        add("DUPLICATE_KEY", `/units/${i}/flashcards`, "Tarjeta duplicada.", "Usa un identificador \xFAnico.");
+      ids.add(card.id);
+    }
+  }
   if (pkg.editorial.unresolvedIssues.some((issue2) => issue2.severity === "error"))
     add("OBJECTIVE_COVERAGE", "/editorial/unresolvedIssues", "Hay incidencias editoriales abiertas.", "Resuelve cada incidencia antes de publicar.");
   for (const [i, source] of pkg.sources.entries()) {
+    if (source.kind === "guide")
+      continue;
     if (!source.excerpt.trim() || !(source.locator.heading.trim() || source.locator.sectionPath.length || source.locator.page))
       add("SOURCE_UNRESOLVED", `/sources/${i}`, "La fuente no tiene fragmento localizable.", "A\xF1ade texto de fragmento y secci\xF3n o p\xE1gina verificable.");
     if (source.verification === "unverified")
@@ -20865,164 +20909,22 @@ function validatePortablePublication(pkg) {
     if (asset.rightsStatus === "licensed" && !asset.credit.trim())
       add("ASSET_RIGHTS", `/assets/${i}/credit`, "Falta el cr\xE9dito exigido para la imagen licenciada.", "A\xF1ade el cr\xE9dito y verifica sus t\xE9rminos.");
   }
-  const familyUse = /* @__PURE__ */ new Map();
   for (const [i, activity] of pkg.activities.entries()) {
-    const family = familyUse.get(activity.equivalenceKey) ?? [];
-    family.push({ activityKey: activity.key, objectiveKey: activity.objectiveKey, use: activity.use });
-    familyUse.set(activity.equivalenceKey, family);
-    if (!activity.sourceKeys.some((key) => sourceByKey.get(key)?.excerpt.trim()))
-      add("REFERENCE_MISSING", `/activities/${i}/sourceKeys`, "La actividad no remite a un fragmento fuente.", "Vincula al menos una fuente con fragmento verificable.");
-    if (!activity.feedback.sourceKeys.some((key) => sourceByKey.get(key)?.excerpt.trim()))
-      add("REFERENCE_MISSING", `/activities/${i}/feedback/sourceKeys`, "El feedback carece de fuente.", "Vincula el feedback con el fragmento que fundamenta la correcci\xF3n.");
     if (/\b(?:TODO|TBD|por completar)\b/i.test(`${activity.prompt} ${activity.feedback.explanation}`))
       add("OBJECTIVE_COVERAGE", `/activities/${i}`, "La actividad contiene texto pendiente.", "Sustituye el marcador por contenido revisado.");
   }
-  for (const [family, uses] of familyUse) {
-    if (uses.some((item) => reserveUses.includes(item.use)) && uses.length > 1) {
-      const first = uses.find((item) => reserveUses.includes(item.use));
-      const i = pkg.activities.findIndex((activity) => activity.key === first.activityKey);
-      add("RESERVE_LEAK", `/activities/${i}/equivalenceKey`, `La familia reservada ${family} aparece en otro pool u objetivo.`, "Usa una familia exclusiva para cada reserva final o diferida.");
-    }
+  const tests = pkg.assessments.filter((item) => item.kind === "diagnostic");
+  if (tests.length > 1)
+    add("OBJECTIVE_COVERAGE", "/assessments", "Hay varios diagn\xF3sticos.", "Conserva uno.");
+  for (const test of tests) {
+    if (!test.candidateActivityKeys.length || new Set(test.candidateActivityKeys).size !== test.candidateActivityKeys.length || test.candidateActivityKeys.some((key) => {
+      const item = activityByKey.get(key);
+      return !item || item.use !== "diagnostic" || !["single_choice", "short_answer", "match", "sequence", "image_target"].includes(item.kind);
+    }))
+      add("OBJECTIVE_COVERAGE", "/assessments", "Diagn\xF3stico incompleto.", "Selecciona preguntas de diagn\xF3stico con correcci\xF3n autom\xE1tica.");
   }
-  for (const [i, objective] of pkg.objectives.entries()) {
-    const own2 = pkg.activities.filter((activity) => activity.objectiveKey === objective.key);
-    const explanation = own2.filter((activity) => activity.kind === "study" && activity.phase === "learn" && isInitialPool(activity));
-    const retrieval = own2.filter((activity) => activity.phase === "retrieve" && isObjectiveItem(activity) && isInitialPool(activity));
-    const elaboration = own2.filter((activity) => activity.phase === "elaborate" && activity.kind !== "study" && activity.kind !== "case" && isInitialPool(activity));
-    const application = own2.filter((activity) => activity.phase === "apply" && isObjectiveItem(activity) && isInitialPool(activity));
-    if (!objective.sourceKeys.some((key) => sourceByKey.get(key)?.excerpt.trim()))
-      add("REFERENCE_MISSING", `/objectives/${i}/sourceKeys`, "El objetivo no tiene fragmento fuente.", "Vincula una fuente localizable con texto y hash.");
-    if (!explanation.length || !retrieval.length || !elaboration.length || !application.length)
-      add("OBJECTIVE_COVERAGE", `/objectives/${i}`, `Ciclo incompleto para ${objective.key}: explicaci\xF3n, recuperaci\xF3n, elaboraci\xF3n y aplicaci\xF3n son obligatorias.`, "A\xF1ade las fases que faltan con respuesta expl\xEDcita donde corresponde.");
-    const initial = own2.filter((activity) => isInitialPool(activity) && isObjectiveItem(activity));
-    const initialFamilies = new Set(initial.map((activity) => activity.equivalenceKey));
-    const retrievalFamilies = new Set(retrieval.map((activity) => activity.equivalenceKey));
-    const applicationFamilies = new Set(application.map((activity) => activity.equivalenceKey));
-    if (objective.required) {
-      if (initialFamilies.size < 5 || retrievalFamilies.size < 2 || !application.some((activity) => explanation.every((study) => study.representation !== activity.representation)))
-        add("BANK_TOO_SMALL", `/objectives/${i}`, `Banco insuficiente para ${objective.key}: requiere cinco familias objetivas, dos de recuperaci\xF3n y aplicaci\xF3n en otra representaci\xF3n.`, "A\xF1ade variantes con equivalenceKey distintos y una aplicaci\xF3n de modalidad diferente.");
-      const reserves = reserveUses.map((use) => new Set(own2.filter((activity) => activity.use === use && isObjectiveItem(activity)).map((activity) => activity.equivalenceKey)));
-      if (reserves.some((set2) => set2.size < 1) || (/* @__PURE__ */ new Set([...initialFamilies, ...reserves.flatMap((set2) => [...set2])])).size < initialFamilies.size + reserves.reduce((sum, set2) => sum + set2.size, 0))
-        add("RESERVE_LEAK", `/objectives/${i}`, `Faltan reservas disjuntas final, retenci\xF3n7 o retenci\xF3n30 para ${objective.key}.`, "A\xF1ade una familia exclusiva para cada evaluaci\xF3n reservada.");
-    } else if (!retrievalFamilies.size || !applicationFamilies.size)
-      add("OBJECTIVE_COVERAGE", `/objectives/${i}`, `El objetivo opcional ${objective.key} necesita recuperaci\xF3n y aplicaci\xF3n.`, "A\xF1ade una actividad objetiva de cada fase.");
-    if (objective.criticality === "core") {
-      const gate = (assessmentsByKind.get("unit_gate") ?? []).find((assessment) => assessment.afterUnitKey === objective.unitKey && assessment.objectiveKeys.includes(objective.key));
-      if (!gate || !gate.candidateActivityKeys.some((key) => {
-        const candidate = activityByKey.get(key);
-        return candidate?.objectiveKey === objective.key && isObjectiveItem(candidate);
-      }))
-        add("CRITICAL_GATE_MISSING", `/objectives/${i}`, `CORE ${objective.key} no tiene comprobaci\xF3n objetiva en su gate.`, "Incluye el objetivo y un \xEDtem objetivo en la evaluaci\xF3n unit_gate de su unidad.");
-      for (const [j, misconception] of objective.misconceptions.entries()) {
-        if (!misconception.critical)
-          continue;
-        const remediation = activityByKey.get(misconception.remediationActivityKey);
-        const verification = misconception.verificationActivityKeys.map((key) => activityByKey.get(key)).filter((activity) => Boolean(activity));
-        const identifiable = own2.some((activity) => isObjectiveItem(activity) && activity.misconceptionMappings.some((mapping) => mapping.misconceptionKey === misconception.key));
-        if (!identifiable || !remediation || remediation.objectiveKey !== objective.key || remediation.phase !== "remediate" || !verification.some((activity) => activity.objectiveKey === objective.key && isObjectiveItem(activity) && !reserveUses.includes(activity.use)))
-          add("CRITICAL_GATE_MISSING", `/objectives/${i}/misconceptions/${j}`, "Error cr\xEDtico sin respuesta identificable, remediaci\xF3n o verificaci\xF3n objetiva resoluble.", "Mapea una respuesta al error y vincula una actividad remediate y una verificaci\xF3n objetiva del mismo objetivo.");
-      }
-    }
-    if (objective.required) {
-      for (const activity of own2)
-        if (activity.kind === "constructed_response") {
-          const verification = activity.payload.verificationActivityKey ? activityByKey.get(activity.payload.verificationActivityKey) : null;
-          if (!verification || verification.objectiveKey !== objective.key || !isObjectiveItem(verification) || !isInitialPool(verification))
-            add("OBJECTIVE_COVERAGE", `/activities/${pkg.activities.indexOf(activity)}/payload/verificationActivityKey`, "Una respuesta autorreportada del objetivo requerido carece de verificaci\xF3n objetiva utilizable.", "Vincula una actividad objetiva de aprendizaje o gate del mismo objetivo.");
-        }
-    }
-    if ((pkg.route.discipline === "anatomy" || pkg.route.discipline === "histology") && objective.verb === "identify" && !own2.some((activity) => activity.kind === "image_target"))
-      add("ASSET_REQUIRED", `/objectives/${i}`, "La identificaci\xF3n espacial requiere una imagen revisada.", "A\xF1ade image_target con asset y alternativa accesible.");
-  }
-  validateAssessmentCoverage(pkg, assessmentsByKind, activityByKey, add);
   validateCases(pkg, activityByKey, add);
   return issues;
-}
-function validateAssessmentCoverage(pkg, byKind, activityByKey, add) {
-  const required2 = new Set(pkg.objectives.filter((objective) => objective.required).map((objective) => objective.key));
-  const candidateOwner = /* @__PURE__ */ new Map();
-  for (const [i, assessment] of pkg.assessments.entries()) {
-    if (assessment.kind === "diagnostic" && assessment.thresholdPercent !== 80)
-      add("OBJECTIVE_COVERAGE", `/assessments/${i}/thresholdPercent`, "El diagn\xF3stico usa 80 solo como campo no operativo.", "Fija thresholdPercent=80 sin usarlo como gate.");
-    for (const [j, key] of assessment.candidateActivityKeys.entries()) {
-      const previous = candidateOwner.get(key);
-      if (previous && (previous.key === assessment.key || ["diagnostic", ...reserveUses].includes(previous.kind) || ["diagnostic", ...reserveUses].includes(assessment.kind)))
-        add("RESERVE_LEAK", `/assessments/${i}/candidateActivityKeys/${j}`, `El \xEDtem ${key} ya est\xE1 en ${previous.key}.`, "Usa un \xEDtem exclusivo para diagn\xF3stico o reserva.");
-      else if (!previous)
-        candidateOwner.set(key, { key: assessment.key, kind: assessment.kind });
-      const activity = activityByKey.get(key);
-      if (!activity)
-        continue;
-      const expectedUse = assessment.kind;
-      if (expectedUse === "diagnostic" || expectedUse === "final" || expectedUse === "retention7" || expectedUse === "retention30") {
-        if (activity.use !== expectedUse)
-          add("RESERVE_LEAK", `/assessments/${i}/candidateActivityKeys/${j}`, `El \xEDtem ${key} pertenece a ${activity.use}, no a ${expectedUse}.`, "Usa un \xEDtem reservado exclusivamente para esta evaluaci\xF3n.");
-      } else if (!isInitialPool(activity))
-        add("RESERVE_LEAK", `/assessments/${i}/candidateActivityKeys/${j}`, `La evaluaci\xF3n reutiliza una reserva ${key}.`, "Selecciona una actividad learning o gate.");
-      if (!assessment.objectiveKeys.includes(activity.objectiveKey))
-        add("OBJECTIVE_COVERAGE", `/assessments/${i}/candidateActivityKeys/${j}`, `El objetivo de ${key} no est\xE1 en la evaluaci\xF3n.`, "Incluye su objetivo o retira el \xEDtem.");
-    }
-  }
-  for (const [i, unit] of pkg.units.entries()) {
-    const gates = (byKind.get("unit_gate") ?? []).filter((assessment) => assessment.afterUnitKey === unit.key);
-    if (!gates.length)
-      add("CRITICAL_GATE_MISSING", `/units/${i}`, `La unidad ${unit.key} no tiene gate.`, "A\xF1ade un assessment unit_gate despu\xE9s de esta unidad.");
-    for (const key of unit.objectiveKeys.filter((objectiveKey) => required2.has(objectiveKey)))
-      if (!gates.some((assessment) => assessment.objectiveKeys.includes(key) && assessment.candidateActivityKeys.some((activityKey) => {
-        const activity = activityByKey.get(activityKey);
-        return activity?.objectiveKey === key && isObjectiveItem(activity);
-      })))
-        add("CRITICAL_GATE_MISSING", `/units/${i}`, `El gate de ${unit.key} no comprueba ${key}.`, "Incluye un \xEDtem objetivo de cada objetivo requerido de la unidad.");
-  }
-  const expectedCheckpointPositions = [];
-  for (let i = 2; i < pkg.units.length; i += 3)
-    expectedCheckpointPositions.push(i);
-  if (pkg.units.length > 1 && pkg.units.length % 3 >= 2)
-    expectedCheckpointPositions.push(pkg.units.length - 1);
-  const expectedCheckpoints = new Set(expectedCheckpointPositions.map((i) => pkg.units[i].key));
-  for (const [segmentIndex, position] of expectedCheckpointPositions.entries()) {
-    const key = pkg.units[position].key;
-    const checkpoint = (byKind.get("checkpoint") ?? []).filter((assessment) => assessment.afterUnitKey === key);
-    if (!checkpoint.length)
-      add("OBJECTIVE_COVERAGE", "/assessments", `Falta checkpoint despu\xE9s de ${key}.`, "A\xF1ade un checkpoint para el segmento completado.");
-    const from = segmentIndex * 3;
-    const segmentObjectives = pkg.units.slice(from, position + 1).flatMap((unit) => unit.objectiveKeys).filter((objectiveKey) => required2.has(objectiveKey));
-    for (const objectiveKey of segmentObjectives)
-      if (!checkpoint.some((assessment) => assessment.objectiveKeys.includes(objectiveKey) && assessment.candidateActivityKeys.some((activityKey) => activityByKey.get(activityKey)?.objectiveKey === objectiveKey)))
-        add("OBJECTIVE_COVERAGE", "/assessments", `Checkpoint ${key} omite ${objectiveKey}.`, "Incluye un \xEDtem objetivo de cada objetivo requerido del segmento.");
-  }
-  for (const [i, assessment] of pkg.assessments.entries())
-    if (assessment.kind === "checkpoint" && (!assessment.afterUnitKey || !expectedCheckpoints.has(assessment.afterUnitKey)))
-      add("OBJECTIVE_COVERAGE", `/assessments/${i}/afterUnitKey`, "Checkpoint fuera de la cadencia de tres unidades.", "Ub\xEDcalo tras la tercera unidad o un remanente de dos.");
-  for (const kind of reserveUses) {
-    const assessments = byKind.get(kind) ?? [];
-    if (!assessments.length)
-      add("RESERVE_LEAK", "/assessments", `Falta evaluaci\xF3n ${kind}.`, "Crea la evaluaci\xF3n con \xEDtems reservados exclusivos.");
-    for (const key of required2)
-      if (!assessments.some((assessment) => assessment.objectiveKeys.includes(key) && assessment.candidateActivityKeys.some((activityKey) => activityByKey.get(activityKey)?.objectiveKey === key)))
-        add("RESERVE_LEAK", "/assessments", `La evaluaci\xF3n ${kind} no cubre ${key}.`, "A\xF1ade una reserva objetiva de ese objetivo.");
-  }
-  for (const key of required2)
-    if (!pkg.reviewPlan.objectiveKeys.includes(key))
-      add("OBJECTIVE_COVERAGE", "/reviewPlan/objectiveKeys", `El plan de repaso omite ${key}.`, "Incluye cada objetivo requerido.");
-  const diagnostic = byKind.get("diagnostic") ?? [];
-  if (!diagnostic.length)
-    add("OBJECTIVE_COVERAGE", "/assessments", "Falta diagn\xF3stico de orientaci\xF3n.", "A\xF1ade un assessment diagnostic de bajo riesgo.");
-  const diagnosticItems = diagnostic.flatMap((assessment) => assessment.candidateActivityKeys.map((key) => activityByKey.get(key)).filter((item) => Boolean(item)));
-  const diagnosticEligible = pkg.objectives.filter((objective) => objective.criticality === "core" && objective.prerequisiteKeys.length === 0);
-  if (diagnostic.length) {
-    if (diagnosticItems.length > 8 || pkg.objectives.length >= 4 && diagnosticItems.length < 4 || pkg.objectives.length < 4 && diagnosticItems.length < diagnosticEligible.length)
-      add("OBJECTIVE_COVERAGE", "/assessments", "Diagn\xF3stico fuera de cobertura: requiere 4\u20138 \xEDtems, o todos los CORE ra\xEDz disponibles si hay menos de cuatro objetivos.", "Ajusta el banco diagn\xF3stico de ra\xEDces CORE.");
-    else if (diagnosticItems.length < 4)
-      add("OBJECTIVE_COVERAGE", "/assessments", "Diagn\xF3stico limitado por una ruta con menos de cuatro objetivos.", "Registra esta limitaci\xF3n editorial.", "warning");
-    if (pkg.objectives.length < 4 && diagnosticEligible.some((objective) => !diagnosticItems.some((activity) => activity.objectiveKey === objective.key)))
-      add("OBJECTIVE_COVERAGE", "/assessments", "El diagn\xF3stico no cubre todos los CORE ra\xEDz de esta ruta corta.", "A\xF1ade un \xEDtem diagn\xF3stico por cada CORE ra\xEDz disponible.");
-    for (const activity of diagnosticItems) {
-      const objective = pkg.objectives.find((item) => item.key === activity.objectiveKey);
-      if (!objective || objective.criticality !== "core" || objective.prerequisiteKeys.length)
-        add("OBJECTIVE_COVERAGE", `/activities/${pkg.activities.indexOf(activity)}`, "El diagn\xF3stico debe usar objetivos CORE ra\xEDz.", "Sustituye por un \xEDtem de objetivo CORE sin prerrequisitos.");
-    }
-  }
 }
 function validateCases(pkg, activityByKey, add) {
   const childOwner = /* @__PURE__ */ new Map();
@@ -21227,7 +21129,7 @@ function validPolygon(points) {
   return true;
 }
 
-// bin/validate-learning-route.mjs
+// packages/contracts/bin/validate-learning-route.mjs
 var args = process.argv.slice(2);
 var publish = args.includes("--publish");
 var files = args.filter((arg) => arg !== "--publish");

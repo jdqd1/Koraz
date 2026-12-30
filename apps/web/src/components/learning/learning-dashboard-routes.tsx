@@ -4,38 +4,17 @@ import type { LearningHome } from "@cediah/contracts";
 import type { LearningOverview } from "@/lib/server/learning-overview";
 import { LearningDashboardSummary } from "./learning-dashboard-summary";
 import { v1RouteSummary, v2RouteSummary } from "./route-summary";
-import { isV2Card, routeHref, routeSignals } from "./v2/model";
+import { isV2Card, routeHref } from "./v2/model";
 import styles from "./learning-dashboard-routes.module.css";
 
 function GuidedRoute({ card, state }: LearningOverview["v2Routes"][number]) {
   const progress = state && v2RouteSummary(state);
-  const signals = state && routeSignals(state);
   return <LearningDashboardSummary
     title={card.title}
     cover={card.coverKey}
     href={routeHref(card.slug, state?.nextActionContext?.unitKey ?? undefined)}
     progress={progress}
-    signals={signals && (signals.review > 0 || signals.reinforcement > 0) ? <span className={styles.signals}>
-      {signals.review > 0 ? <span><ArrowsClockwise size={16} aria-hidden />
-        {signals.review} {signals.review === 1 ? "repaso pendiente" : "repasos pendientes"}</span> : null}
-      {signals.reinforcement > 0 ? <span className={styles.reinforce}><Target size={16} aria-hidden />
-        {signals.reinforcement} {signals.reinforcement === 1 ? "objetivo" : "objetivos"} por reforzar</span> : null}
-    </span> : null}
-  >
-    {state && progress && signals ? <>
-      <ul>
-        {[
-          { label: signals.completion, reached: state.completedAt },
-          { label: signals.mastery, reached: state.masteredAt },
-          { label: signals.consolidation, reached: state.consolidatedAt },
-        ].map(({ label, reached }) => <li key={label}>
-          {reached ? <CheckCircle className={styles.reached} size={18} weight="fill" aria-hidden /> : <Circle size={18} aria-hidden />}
-          {label}
-        </li>)}
-      </ul>
-      {progress.covered ? <p>{progress.covered} {progress.covered === 1 ? "actividad cubierta" : "actividades cubiertas"} por aprendizaje previo.</p> : null}
-    </> : null}
-  </LearningDashboardSummary>;
+  />;
 }
 
 export function LearningDashboardRoutes({ home, overview }: {

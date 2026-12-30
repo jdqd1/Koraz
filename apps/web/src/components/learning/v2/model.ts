@@ -30,25 +30,9 @@ export function routeHref(slug: string, unit?: string, returnTo?: string | null)
 export function stateMatches(path: Pick<V2Path, "enrollmentId" | "pathVersionId">, state: V2State | null): state is V2State {
   return !!state && state.enrollmentId === path.enrollmentId && state.pathVersionId === path.pathVersionId;
 }
-export function routeSignals(state: V2State) {
-  return {
-    completion: state.completedAt ? "Actividades completadas" : "Actividades en curso",
-    mastery: state.masteredAt ? "Aprendizaje comprobado" : "Aprendizaje por comprobar",
-    consolidation: state.consolidatedAt ? "Recordado en los repasos" : "Repaso a largo plazo pendiente",
-    reinforcement: state.objectives.filter(objective => objective.label === "reinforce" || objective.criticalErrorOpen).length,
-    review: state.dueReviews,
-  };
-}
 export function actionLabel(action: V2State["nextAction"] | null) {
-  if (!action || action.kind === "none") return "Ver ruta";
-  if (action.kind === "review" || action.kind === "retention") return "Repasar";
-  if (action.kind === "remediate") return "Reforzar";
-  if (action.objectiveKey) return "Hacer diagnóstico para avanzar";
-  return "Continuar";
+  return action?.kind === "resume" || action?.kind === "activity" ? "Continuar" : "Ver ruta";
 }
 export function actionTarget(action: V2State["nextAction"]) {
-  if (!action.key || action.kind === "none" || action.kind === "resume") return null;
-  if (action.kind === "gate" || action.kind === "retention") return { kind: "assessment" as const, key: action.key,
-    ...(action.objectiveKey ? { objectiveKey: action.objectiveKey } : {}) };
-  return { kind: action.kind === "review" ? "review" as const : "activity" as const, key: action.key };
+  return action.kind === "activity" && action.key ? { kind: "activity" as const, key: action.key } : null;
 }

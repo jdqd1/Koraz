@@ -76,6 +76,13 @@ export function routeDesignFixture(mode = "abdomen") {
     state.dueReviews = 0;
     state.maintenance!.reviewBatch = [];
   }
+  if (mode === "abdomen" || mode === "abdomen-resources") {
+    path.units[0]!.resources![0]!.kind = "guide";
+    path.units[0]!.flashcards = [{ id: "e8f29bcb-007d-49c7-80dc-2f1928098423", front: "Pregunta de ejemplo", back: "Respuesta de ejemplo" }];
+    state.nextAction = { kind: "activity", key: state.activityProgress!.find(item => item.status === "pending")!.key, reason: "Siguiente actividad" };
+    state.maintenance!.activities = path.units.flatMap(unit => (unit.activities ?? []).map(({key, objectiveKey}) => ({ key, objectiveKey, reason: "Abrir actividad" })));
+    state.maintenance!.diagnostic = { status: "pending", assessmentKey: "diagnosis" };
+  }
   const card = V2PathCardSchema.parse({ ...fixture.card, title: path.title, slug: path.slug, coverKey: path.coverKey, topicLabel: path.topicLabel, unitCount: path.units.length });
   return { ...fixture, path, state, card, home: { ...fixture.home, activePath: card } };
 }

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { awardAppliedReview, awardObjectiveV2, awardPracticeV2, lockLearningRewards } from "../src/guided-learning/rewards.js";
+import { awardAppliedReview, lockLearningRewards } from "../src/guided-learning/rewards.js";
 import { createGuidedV2Postgres } from "./helpers/guided-v2-postgres.js";
 
 describe.skipIf(process.env.KORAZ_TEST_DATABASE !== "true")("shared V1/V2 review rewards in isolated PostgreSQL (H06)", () => {
@@ -35,19 +35,16 @@ describe.skipIf(process.env.KORAZ_TEST_DATABASE !== "true")("shared V1/V2 review
     return { userId: userId!, pathVersionId: pathVersionId!, enrollmentId: enrollmentId!, itemId: itemId! };
   }
 
-  async function award(actor: Awaited<ReturnType<typeof fixture>>, engine: "v1" | "v2", hold = false) {
+  async function award(actor: Awaited<ReturnType<typeof fixture>>, hold = false) {
     return db.database.transaction().execute(async transaction => {
       await lockLearningRewards(transaction, actor.userId);
-      if (engine === "v2") await sql`select private.lock_guided_v2_actor(${actor.userId}::uuid)`.execute(transaction);
       const pid = (await sql<{ pid: number }>`select pg_backend_pid() as pid`.execute(transaction)).rows[0]!.pid;
       if (hold) await sql`select pg_sleep(0.05)`.execute(transaction);
       const event = await transaction.insertInto("learning_events").values({
         user_id: actor.userId, event_type: "review_applied", semantic_key: randomUUID(), payload_json: {},
         local_date: "2026-11-04", timezone: "America/Caracas", occurred_at: acceptedAt,
       }).returning("id").executeTakeFirstOrThrow();
-      const rewards = engine === "v1"
-        ? await awardAppliedReview(transaction, { userId: actor.userId, itemId: actor.itemId, memoryVersion: 1, previousStateVersion: 1, eventId: event.id, acceptedAt })
-        : [await awardPracticeV2(transaction, { userId: actor.userId, pathVersionId: actor.pathVersionId, objectiveKey: "objective", equivalenceKey: "family", responseId: randomUUID(), eventId: event.id, acceptedAt })];
+      const rewards = await awardAppliedReview(transaction, { userId: actor.userId, itemId: actor.itemId, memoryVersion: 1, previousStateVersion: 1, eventId: event.id, acceptedAt });
       return { pid, xp: rewards.reduce((sum, reward) => sum + (reward?.xp ?? 0), 0) };
     });
   }
@@ -58,29 +55,16 @@ describe.skipIf(process.env.KORAZ_TEST_DATABASE !== "true")("shared V1/V2 review
 
   it.each([0, 18, 19, 20])("V1 uses only the residual daily budget from %i XP", async total => {
     const actor = await fixture(total);
-    expect((await award(actor, "v1")).xp).toBe(Math.min(2, 20 - total));
-    expect((await award(actor, "v1")).xp).toBe(0);
+    expect((await award(actor)).xp).toBe(Math.min(2, 20 - total));
+    expect((await award(actor)).xp).toBe(0);
     expect(await balance(actor.userId)).toBe(Math.min(20, total + 2));
   });
 
-  it.each(["v1", "v2"] as const)("serializes simultaneous engines with %s starting first", async first => {
+  it("serializes simultaneous reviews", async () => {
     const actor = await fixture(19);
-    const results = await Promise.all([award(actor, first, true), award(actor, first === "v1" ? "v2" : "v1", true)]);
+    const results = await Promise.all([award(actor, true), award(actor, true)]);
     expect(new Set(results.map(result => result.pid)).size).toBe(2);
     expect(results.reduce((sum, result) => sum + result.xp, 0)).toBe(1);
     expect(await balance(actor.userId)).toBe(20);
   }, 20_000);
-
-  it("deduplicates concurrent objective milestones without consuming the review budget", async () => {
-    const actor = await fixture(19);
-    for (const [kind, xp] of [["v2_objective_recalled", 5], ["v2_objective_mastered", 10], ["v2_objective_consolidated", 15]] as const) {
-      const give = () => db.database.transaction().execute(tx => awardObjectiveV2(tx, { ...actor, objectiveKey: "objective", kind, acceptedAt }));
-      const results = await Promise.all([give(), give()]);
-      expect(results.filter(Boolean)).toHaveLength(1);
-      expect(results.reduce((sum, reward) => sum + (reward?.xp ?? 0), 0)).toBe(xp);
-      expect(await give()).toBeNull();
-    }
-    expect(await balance(actor.userId)).toBe(19);
-    expect((await db.pool.query("select sum(xp)::int xp from learning_rewards where user_id=$1", [actor.userId])).rows).toEqual([{ xp: 49 }]);
-  });
 });

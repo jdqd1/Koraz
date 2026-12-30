@@ -32,11 +32,11 @@ function runner(profile: "beginner" | "diagnostic_correct" | "core_error" = "beg
 describe("T033 isolated editorial simulator", () => {
   it("uses real diagnostic/CORE policies and separates sessions", () => {
     const beginner = runner(), diagnosed = runner("diagnostic_correct"), critical = runner("core_error");
-    expect(beginner.sim.read().state.objectives[0]?.label).toBe("new");
-    expect(diagnosed.sim.read().state.objectives[0]?.firstMasteredAt).toBeNull();
+    expect(beginner.sim.read().state.completedActivities).toBe(0);
+    expect(diagnosed.sim.read().state.completedActivities).toBe(0);
     expect(diagnosed.sim.read().state.maintenance?.diagnostic.status).toBe("completed");
-    expect(critical.sim.read().state.objectives[0]?.criticalErrorOpen).toBe(true);
-    critical.start("short"); critical.answer({ kind: "short_answer", text: "respuesta" });
+    expect(critical.sim.read().state.maintenance?.blockers).toEqual([]);
+    critical.start("study"); critical.answer({ kind: "study", acknowledged: true });
     expect(beginner.sim.read().state.completedActivities).toBe(0);
   });
   it("shares correction, help and constructed submission/reveal/self rating", () => {
@@ -49,7 +49,7 @@ describe("T033 isolated editorial simulator", () => {
     expect(r.sim.read().attempt?.constructedResponse?.stage).toBe("revealed");
     const response = r.answer({ kind: "constructed_response", text: "Mi razonamiento", selfRating: "good" });
     expect(response.accepted).toBe(true);
-    expect(r.sim.read().state.objectives[0]?.firstMasteredAt).toBeNull();
+    expect(r.sim.read().state.masteredAt).toBeNull();
     V2HttpContracts.attemptResponse.response.parse(response);
   });
   it("projects one case stage without future solutions, then advances child by child", () => {
@@ -79,8 +79,8 @@ describe("T033 isolated editorial simulator", () => {
     ] as const) { r.start(key); const value = V2HttpContracts.attemptResponse.response.parse(r.answer(answer)); expect(value.feedback.score01).toBe(1); r.run("complete"); }
   });
   it("reuses receipts and rejects CAS, malformed answers, backwards clocks and open-session switches", () => {
-    const r = runner(); r.start("short");
-    const key = randomUUID(), action = { operation: "response", body: { expectedVersion: r.sim.read().state.rowVersion, activityKey: "short", answer: { kind: "short_answer", text: "respuesta" }, confidence: null } };
+    const r = runner(); r.start("study");
+    const key = randomUUID(), action = { operation: "response", body: { expectedVersion: r.sim.read().state.rowVersion, activityKey: "study", answer: { kind: "study", acknowledged: true }, confidence: null } };
     const first = r.sim.execute(action, key);
     expect(r.sim.execute(action, key)).toEqual(first);
     expect(() => r.sim.execute(action, randomUUID())).toThrow("version_conflict");
@@ -91,17 +91,12 @@ describe("T033 isolated editorial simulator", () => {
     expect(() => r.run("clock", { now: "2026-10-03T12:00:00Z" })).toThrow("invalid_clock");
   });
   it("simulates review dates without treating absence as a failed response", () => {
-    const r = runner(); r.start("short"); r.answer({ kind: "short_answer", text: "respuesta" }); r.run("complete");
+    const r = runner(); r.start("study"); r.answer({ kind: "study", acknowledged: true }); r.run("complete");
     const before = r.sim.read().state;
     r.run("clock", { now: "2026-10-10T12:00:00.000Z" });
-    expect(r.sim.read().state.dueReviews).toBe(1);
-    expect(r.sim.read().state.maintenance?.agenda).toEqual(before.maintenance?.agenda);
-    expect(r.sim.read().state.objectives[0]?.objectiveScore).toBe(before.objectives[0]?.objectiveScore);
-    r.start("objective", "review");
-    expect(r.sim.read().attempt?.purpose).toBe("review");
-    expect(r.sim.read().attempt?.activeActivity?.key).toBe("match");
-    r.answer({ kind: "match", pairs: { p: "c" } }); r.run("complete");
     expect(r.sim.read().state.dueReviews).toBe(0);
+    expect(r.sim.read().state.completedActivities).toBe(before.completedActivities);
+    expect(() => r.start("objective", "review")).toThrow();
   });
   it("allows omission without conferring mastery and reports empty routes explicitly", () => {
     const r = runner(); r.run("omit_diagnostic");
@@ -109,7 +104,7 @@ describe("T033 isolated editorial simulator", () => {
     expect(r.sim.read().state.masteredAt).toBeNull();
     const pkg = fixture(); pkg.activities = []; pkg.objectives = []; pkg.units = []; pkg.assessments = []; pkg.reviewPlan.objectiveKeys = [];
     const empty = createEditorPreviewSimulator(pkg, "core_error", now).read();
-    expect(empty.targets).toEqual([]); expect(empty.profileWarning).toBeTruthy();
+    expect(empty.targets).toEqual([]); expect(empty.profileWarning).toBeNull();
   });
   it("keeps reserved feedback private until assessment completion and grades labels", () => {
     const pkg = fixture();
@@ -118,12 +113,7 @@ describe("T033 isolated editorial simulator", () => {
     pkg.activities.push(reserve); pkg.units[0]!.activityKeys.push(reserve.key);
     pkg.assessments.push({ key: "final", kind: "final", afterUnitKey: null, objectiveKeys: ["objective"], candidateActivityKeys: [reserve.key], thresholdPercent: 80, thresholdRationale: "Umbral del fixture que comprueba reserva y corrección diferida." });
     const sim = createEditorPreviewSimulator(pkg, "beginner", now);
-    sim.execute({ operation: "start", body: { expectedVersion: 1, target: { kind: "assessment", key: "final" } } }, randomUUID());
-    const submitted = sim.execute({ operation: "response", body: { expectedVersion: 2, activityKey: "reserved", confidence: null, answer: { kind: "short_answer", text: "respuesta" } } }, randomUUID());
-    expect(JSON.stringify(submitted)).not.toContain("PRIVATE_FINAL_FEEDBACK");
-    const closed = sim.execute({ operation: "complete", body: { expectedVersion: 3 } }, randomUUID());
-    expect(JSON.stringify(closed)).toContain("PRIVATE_FINAL_FEEDBACK");
-    V2HttpContracts.attemptComplete.response.parse(closed);
+    expect(() => sim.execute({ operation: "start", body: { expectedVersion: 1, target: { kind: "assessment", key: "final" } } }, randomUUID())).toThrow();
     const image = pkg.activities.find(item => item.kind === "image_target")!;
     if (image.kind !== "image_target") throw new Error("fixture");
     image.payload.mode = "labeling"; image.payload.labels = [{ key: "a", text: "A" }, { key: "b", text: "B" }]; image.payload.correctLabelByTarget = { target: "a" };

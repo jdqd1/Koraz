@@ -26,7 +26,7 @@ function AnswerRecap({ attempt, activityKey, activity }: { attempt: V2AttemptMan
     : answer.kind === "single_choice" && activity?.kind === "single_choice" ? activity.payload.options.find(item => item.key === answer.optionKey)?.text : null;
   return text ? <p className={ui.answerRecap}>{text}</p> : <SequenceRecap response={response} activity={activity} />;
 }
-type PlayerProps = { onReviewed?: (state: V2RouteState) => void; initialAttempt: V2AttemptManifest; initialState: V2RouteState | null; returnTo?: string | null } & (
+type PlayerProps = { initialAttempt: V2AttemptManifest; initialState: V2RouteState | null; returnTo?: string | null } & (
   { preview?: false; transport?: ReturnType<typeof createV2PlayerClient>; readImage?: typeof readV2AttemptImage; onExit?: () => void }
   | { preview: true; transport: ReturnType<typeof createV2PlayerClient>; readImage: typeof readV2AttemptImage; onExit: () => void });
 export function V2Player(props: PlayerProps) {
@@ -36,7 +36,7 @@ export function V2Player(props: PlayerProps) {
     onNext={(initialAttempt, initialState, returnTo) => setNextSession({ initialAttempt, initialState, returnTo })} />;
 }
 
-function Session({ onNext, onReviewed, initialAttempt, initialState, returnTo, preview = false, transport, readImage, onExit }: PlayerProps & { onNext: (attempt: V2AttemptManifest, state: V2RouteState, returnTo: string) => void }) {
+function Session({ onNext, initialAttempt, initialState, returnTo, preview = false, transport, readImage, onExit }: PlayerProps & { onNext: (attempt: V2AttemptManifest, state: V2RouteState, returnTo: string) => void }) {
   const [attempt, setAttempt] = useState(initialAttempt);
   const [state, setState] = useState(initialState?.enrollmentId === initialAttempt.enrollmentId && initialState.pathVersionId === initialAttempt.pathVersionId ? initialState : null);
   const [client] = useState(() => { if (preview && !transport) throw new Error("La vista previa requiere un simulador aislado."); return transport ?? createV2PlayerClient(initialAttempt.attemptId); });
@@ -85,7 +85,7 @@ function Session({ onNext, onReviewed, initialAttempt, initialState, returnTo, p
         } else if ("selfRating" in result.body.answer && result.body.answer.selfRating === null) {
           setMessage("Compara tu respuesta y valórala.");
         } else throw new Error("La respuesta sigue sin confirmarse.");
-      } else { setFeedback(null); setHelp(null); setMessage("Progreso guardado."); onReviewed?.(result.value.state); }
+      } else { setFeedback(null); setHelp(null); setMessage("Progreso guardado."); }
     }
   }
   async function run(action?: PlayerAction) {
@@ -125,12 +125,17 @@ function Session({ onNext, onReviewed, initialAttempt, initialState, returnTo, p
     setFeedback(null); setHelp(null);
   }
   // Opening completed history must never start another attempt.
-  const advance = !preview && !onReviewed && !state?.cardOffer && attempt.purpose === "activity" && state?.nextAction.kind !== "review" && state?.nextAction.kind !== "retention" && !attempt.placement && initialAttempt.status === "open"
+  const advance = !preview && !state?.cardOffer && attempt.purpose === "activity" && state?.nextAction.kind !== "review" && state?.nextAction.kind !== "retention" && !attempt.placement && initialAttempt.status === "open"
     && attempt.status === "completed" && hasNextActivity(state);
   const Surface = preview ? "div" : "main";
   const returnHref = safeLearningReturnHref(returnTo) ?? "/aprendizaje";
   const hasError = !busy && (pending || /No pudimos|Recarga|no están disponibles/.test(message));
   const visibleActivity = feedback ? submittedActivity : activity;
+  const progress = attempt.purpose === "activity" && attempt.status === "open" ? state?.activityProgress : undefined;
+  const currentKey = attempt.accessiblePractice?.sourceActivityKey ?? initialAttempt.activeActivity?.key;
+  const current = progress?.find(item => item.key === currentKey);
+  const following = current && progress?.find(item => !item.optional && item.status === "pending" && item.key !== current.key);
+  const nextLabel = following && progress ? `Siguiente · ${following.displayTitle ?? `Actividad ${progress.indexOf(following) + 1}`}` : undefined;
   // Only the authorized current narrative is present; later case stages never enter the DOM.
   const promptParts = visibleActivity?.representation === "case" && visibleActivity.kind !== "case" ? visibleActivity.prompt.split("\n\n") : [];
   const prompt = promptParts.length > 1 ? promptParts.at(-1)! : visibleActivity?.prompt;
@@ -145,7 +150,7 @@ function Session({ onNext, onReviewed, initialAttempt, initialState, returnTo, p
     </aside> : null}
   </div> : null;
   return <Surface className={preview ? ui.session : `${ui.session} ${ui.immersive} ${ui.guided}`}><section aria-label="Sesión de aprendizaje" data-engine-version="guided-v2">
-    <ActivityHeader title={attempt.placement ? "Prueba de conocimientos" : attempt.purpose === "review" ? "Repaso" : attempt.purpose === "assessment" ? "Diagnóstico" : (visibleActivity ?? submittedActivity)?.kind === "study" ? "Lectura" : "Práctica"} sessionLabel={preview ? "Vista previa · sin guardar progreso" : undefined} returnHref={returnHref} returnLabel={preview ? "Cerrar vista previa" : onReviewed ? "Salir del repaso" : learningReturnLabel(returnHref)} onExit={onExit} completed={state ? state.completedActivities + state.dispensedActivities : undefined} total={attempt.purpose === "review" ? undefined : state?.plannedRequiredActivities} />
+    <ActivityHeader title={current?.displayTitle ?? (attempt.placement ? "Prueba de conocimientos" : attempt.purpose === "review" ? "Repaso" : attempt.purpose === "assessment" ? "Diagnóstico" : (visibleActivity ?? submittedActivity)?.kind === "study" ? "Lectura" : "Práctica")} sessionLabel={preview ? "Vista previa · sin guardar progreso" : nextLabel} returnHref={returnHref} returnLabel={preview ? "Cerrar vista previa" : learningReturnLabel(returnHref)} onExit={onExit} completed={state ? state.completedActivities + state.dispensedActivities : undefined} total={attempt.purpose === "review" ? undefined : state?.plannedRequiredActivities} />
     <p className="sr-only" role="status" aria-live="polite">{message}</p>
     {hasError ? <div className={ui.notice} role="alert"><p>{pending && (message.startsWith("Vuelve a iniciar") || message.startsWith("Espera un momento")) ? message : pending ? "No pudimos confirmar el envío. Vuelve a intentarlo para continuar." : message}</p>
       {pending && message.startsWith("Vuelve a iniciar") ? <Link className="learning-secondary-button"
@@ -169,7 +174,9 @@ function Session({ onNext, onReviewed, initialAttempt, initialState, returnTo, p
       <h2 ref={heading} tabIndex={-1}>{attempt.purpose === "assessment" ? "Resultado del diagnóstico" : state?.cardOffer?.title ?? (state?.completedAt ? "Ruta completada" : "Actividad completada")}</h2>
       {state && attempt.purpose === "assessment" && <Suggestions state={state} />}
       {!preview && state?.cardOffer && <CardOffer state={state} />}
-      {preview ? <button type="button" className="learning-primary-button" onClick={onExit}>Cerrar vista previa</button> : <ContinueSession reviewOnly={attempt.purpose === "review"} onNext={onNext} state={state} returnTo={returnTo} preferredObjectiveKey={attempt.placement?.status === "passed" ? attempt.placement.objectiveKey : attempt.placement?.failedObjectiveKeys[0]} />}
+      {preview ? <button type="button" className="learning-primary-button" onClick={onExit}>Cerrar vista previa</button> :
+        <ContinueSession onNext={onNext} state={state} returnTo={returnTo}
+          preferredObjectiveKey={attempt.purpose === "assessment" ? state?.maintenance?.diagnostic.suggestions?.find(item => !item.known)?.objectiveKey : undefined} />}
       <div className={ui.results}>
         {attempt.acceptedResponses.map((response, index) => <article key={response.activityKey}><h3>{attempt.placement ? `Pregunta ${index + 1} · ${response.score01 === null ? "Guardada" : response.score01 === 1 ? "Correcta" : "Por reforzar"}` : response.answer.kind === "study" ? "Lectura registrada" : "Respuesta guardada"}</h3>{attempt.placement && response.answer.kind === "short_answer" ? <p>Tu respuesta: {response.answer.text}</p> : null}<p>{response.feedback.explanation}</p><p>{response.feedback.commonError}</p><PartialFeedback value={response.feedback.partialScore01} /></article>)}
       </div>

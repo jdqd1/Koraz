@@ -1,3 +1,4 @@
+import { routeSequence } from "./selection.js";
 import { loadReviewCandidates, filterReviewCandidateOverrides } from "../review-candidates.js";
 import type { FastifyInstance } from "fastify";
 import type { S3ObjectStorage } from "../../providers/s3-object-storage.js";
@@ -12,12 +13,12 @@ import {
 import type { DatabaseClient, CediahDatabase } from "../../db/database.js";
 import { resolveGuidedUser, sendGuidedUserError } from "../http.js";
 import { createPostgresGuidedV2AttemptService, createPostgresGuidedV2MetricsService,
-  v2ContentAvailable, v2Receipt, v2LockActor, createGuidedV2DefinitionReader, prepareCachedGuidedV2ActivitySnapshot, createGuidedV2SnapshotReader,
-  type GuidedV2DefinitionReader, type GuidedV2SnapshotReader } from "../../providers/postgres-guided-learning-v2.js";
+  v2ContentAvailable, v2Receipt, v2LockActor, createGuidedV2DefinitionReader, prepareCachedGuidedV2ActivitySnapshot,
+  type GuidedV2DefinitionReader } from "../../providers/postgres-guided-learning-v2.js";
 import { parseGuidedV2AttemptSnapshot } from "./service.js";
 import { hashLearningSnapshot } from "../snapshot-hash.js";
 import { guidedV2FeedbackSources } from "./manifests.js";
-import { planGuidedV2Upgrade, adoptGuidedV2Upgrade, acceptsUpgradeFact, upgradeEvidenceVersions } from "./upgrade.js";
+import { planGuidedV2Upgrade, adoptGuidedV2Upgrade, acceptsUpgradeFact, upgradeEvidenceVersions, readGuidedV2VersionHistory } from "./upgrade.js";
 
 type Tx = Transaction<CediahDatabase>;
 type Failure = { status: string };
@@ -88,8 +89,8 @@ export async function registerGuidedV2Routes(app: FastifyInstance, dependencies:
 }
 
 /** Construct policy input from the enrolled version and server receipts, never browser counters. */
-async function loadContext(transaction: Tx, userId: string, enrollmentId: string, at: Date, readOnly = false, award = true,
-  loaded?: { pathVersionId: string; definition: RoutePackage }, readDefinition?: GuidedV2DefinitionReader, readSnapshot?: GuidedV2SnapshotReader) {
+async function loadContext(transaction: Tx, userId: string, enrollmentId: string, at: Date, readOnly = false,
+  loaded?: { pathVersionId: string; definition: RoutePackage }, readDefinition?: GuidedV2DefinitionReader) {
   const joined = await transaction.selectFrom("learning_enrollments as enrollment")
     .innerJoin("learning_path_versions as version", "version.id", "enrollment.path_version_id")
     .selectAll("enrollment").select(["version.id as versionId", "version.policy_version as versionPolicy",
@@ -121,7 +122,7 @@ async function loadContext(transaction: Tx, userId: string, enrollmentId: string
     order by path_version_id, purpose, snapshot_json #>> '{target,key}', status, submitted_at, started_at desc
   `.execute(transaction);
   const units = toV2PublicUnits(definition);
-  const activities = units.flatMap(unit => (unit.activities ?? []).map(item => ({ ...item, unitKey: unit.key })));
+  const { activities, plan } = routeSequence(units);
   const byKey = new Map(activities.map(item => [item.key, item]));
   const done = new Map<string, Date>();
   for (const row of rows) {
@@ -139,8 +140,7 @@ async function loadContext(transaction: Tx, userId: string, enrollmentId: string
     const answers = results.filter(item => item.objective_key === key);
     return answers.length ? [{ objectiveKey: key, title, known: answers.every(item => item.score01 === 1 && !item.assisted) }] : [];
   });
-  const required = activities.filter(item => item.required && item.phase !== "remediate");
-  const plan = required.length ? required : activities;
+  const plannedKeys = new Set(plan.map(item => item.key));
   const pending = plan.filter(item => !done.has(item.key));
   const open = rows.find(row => !row.completed && row.purpose === "activity" && byKey.has(row.key));
   const next = open ? byKey.get(open.key) : pending[0];
@@ -148,7 +148,12 @@ async function loadContext(transaction: Tx, userId: string, enrollmentId: string
   const state = V2RouteStateSchema.parse({
     engineVersion: "guided-v2", enrollmentId, pathVersionId: version.id, rowVersion: enrollment.row_version,
     completedActivities: plan.length - pending.length, plannedRequiredActivities: plan.length, completedAt,
-    activityProgress: activities.map(item => ({ key: item.key, status: done.has(item.key) ? "completed" : "pending" })),
+    versionHistory: await readGuidedV2VersionHistory(transaction, enrollmentId),
+    activityProgress: activities.map(item => ({
+      key: item.key, status: done.has(item.key) ? "completed" : "pending",
+      ...(item.displayTitle && { displayTitle: item.displayTitle }),
+      ...(!plannedKeys.has(item.key) && { optional: true }),
+    })),
     availability: readOnly ? "maintenance" : "active",
     nextAction: readOnly || !next ? { kind: "none", key: null, reason: readOnly ? "Ruta en mantenimiento" : "Ruta completada" }
       : open ? { kind: "resume", key: open.id, reason: "Continuar actividad" }
@@ -167,8 +172,8 @@ async function loadContext(transaction: Tx, userId: string, enrollmentId: string
 export function createGuidedV2HttpProvider(database: DatabaseClient, options: { now?: () => Date; assetStorage?: Pick<S3ObjectStorage, "bucket" | "createDownloadUrl"> } = {}): GuidedV2HttpProvider {
   const now = () => options.now?.() ?? new Date();
   const readDefinition = createGuidedV2DefinitionReader(database);
-  const context = (transaction: Tx, userId: string, enrollmentId: string, at: Date, readOnly = false, award = true,
-    loaded?: { pathVersionId: string; definition: RoutePackage }, readSnapshot?: GuidedV2SnapshotReader) => loadContext(transaction, userId, enrollmentId, at, readOnly, award, loaded, readDefinition, readSnapshot);
+  const context = (transaction: Tx, userId: string, enrollmentId: string, at: Date, readOnly = false,
+    loaded?: { pathVersionId: string; definition: RoutePackage }) => loadContext(transaction, userId, enrollmentId, at, readOnly, loaded, readDefinition);
   const locked = <T>(userId: string, read: (transaction: Tx) => Promise<T>) => database.transaction().execute(async (transaction) => {
     if (!(await v2LockActor(transaction, userId))) throw new Error("Guided v2 actor not found");
     return read(transaction);
@@ -195,7 +200,7 @@ export function createGuidedV2HttpProvider(database: DatabaseClient, options: { 
     return true;
   });
   const attempts = createPostgresGuidedV2AttemptService(database, { now, assetStorage: options.assetStorage, prepareSnapshot: async (transaction, input) => {
-    const current = await context(transaction, input.userId, input.enrollmentId, input.at, false, true,
+    const current = await context(transaction, input.userId, input.enrollmentId, input.at, false,
       { pathVersionId: input.pathVersionId, definition: input.definition });
     if (!current || input.target.kind === "review") return null;
     if (input.target.kind === "assessment") {
@@ -233,8 +238,8 @@ export function createGuidedV2HttpProvider(database: DatabaseClient, options: { 
         : { explanation: "", commonError: "", sources: [] } };
     }) });
   };
-  const state = (userId: string, id: string, maintenance = false, loaded?: { pathVersionId: string; definition: RoutePackage }, readSnapshot?: GuidedV2SnapshotReader) => locked(userId, async (transaction) => {
-    const current = await context(transaction, userId, id, now(), maintenance, true, loaded, readSnapshot);
+  const state = (userId: string, id: string, maintenance = false, loaded?: { pathVersionId: string; definition: RoutePackage }) => locked(userId, async (transaction) => {
+    const current = await context(transaction, userId, id, now(), maintenance, loaded);
     return current ? { status: "success", value: { state: current.state } } : { status: "not_found" };
   });
   const path = (userId: string, slug: string, maintenance = false) => locked(userId, async (transaction) => {
@@ -256,7 +261,9 @@ export function createGuidedV2HttpProvider(database: DatabaseClient, options: { 
       ...(!row.enrollmentId && definition.assessments.some(item => item.kind === "diagnostic") ? { hasDiagnostic: true } : {}),
       ...(row.enrollmentId && !row.archived_at && row.published_version_id && row.published_version_id !== row.versionId
         ? { updateVersionId: row.published_version_id } : {}),
-      availability: maintenance ? "maintenance" : "active", units: toV2PublicUnits(definition) }) } };
+      availability: maintenance ? "maintenance" : "active",
+      units: toV2PublicUnits(definition).map(unit => row.enrollmentStatus === "active" ? unit : { ...unit, flashcards: [] }),
+    }) } };
   });
   return { async invoke(name, userId, params, body, key) {
     const maintenance = params.maintenance === true;
@@ -368,7 +375,7 @@ export function createGuidedV2HttpProvider(database: DatabaseClient, options: { 
           if (plan.preview.openAttempt) return { status: "active_attempt" };
           if (!(await v2ContentAvailable(transaction, plan.target.id))) return { status: "access_revoked" };
           await adoptGuidedV2Upgrade(transaction, plan, now());
-          const current = await context(transaction, userId, id, now(), false, false);
+          const current = await context(transaction, userId, id, now(), false);
           if (!current) throw new Error("Adopted state unavailable");
           return { status: "success", value: { state: current.state } };
         }, async () => {
@@ -408,13 +415,12 @@ export function createGuidedV2HttpProvider(database: DatabaseClient, options: { 
     }
     if (name === "attemptResponse" || name === "attemptComplete") {
       if (name === "attemptResponse" && !(await reserveResponse(userId, attemptId, body, key))) return { status: "rate_limited" };
-      const readSnapshot = createGuidedV2SnapshotReader();
       // The actor lock covers the fresh evidence and its projection. Replays and
       // partial answers still reload current progress, never a receipt's old state.
       let projected: z.infer<typeof V2RouteStateSchema> | undefined;
       const rebuildWithState = async (transaction: Tx, enrollmentId: string,
         definition: { pathVersionId: string; definition: RoutePackage }, at: Date) => {
-        const current = await context(transaction, userId, enrollmentId, at, false, true, definition, readSnapshot);
+        const current = await context(transaction, userId, enrollmentId, at, false, definition);
         if (!current || current.version.id !== definition.pathVersionId) throw new Error("Enrollment changed during mutation");
         projected = current.state;
         if (name === "attemptComplete" && owned.value.purpose === "activity") {
@@ -422,18 +428,22 @@ export function createGuidedV2HttpProvider(database: DatabaseClient, options: { 
             .where("id", "=", attemptId).executeTakeFirstOrThrow();
           const unit = current.units.find(item => item.activities?.some(activity => activity.key === key.target));
           const eligible = projected.completedAt ? current.units : unit && current.plan.filter(a => a.unitKey === unit.key).every(a => current.done.has(a.key)) ? [unit] : [];
-          const unitKeys = eligible.filter(item => item.flashcards?.length).map(item => item.key);
+          if (!eligible.some(item => item.flashcards?.length)) return;
+          const saved = await sql<{ id: string }>`select route_card_id as id from study_flashcards
+            where user_id=${userId} and enrollment_id=${enrollmentId}`.execute(transaction);
+          const ids = new Set(saved.rows.map(item => item.id));
+          const unitKeys = eligible.filter(item => item.flashcards?.some(card => !ids.has(card.id))).map(item => item.key);
           if (unitKeys.length) projected.cardOffer = { unitKeys, title: projected.completedAt ? "Ruta completada" : "Unidad completada" };
         }
       };
-      const mutation = { userId, attemptId, idempotencyKey: key, definition: loadedDefinition, readSnapshot, rebuildWithState };
+      const mutation = { userId, attemptId, idempotencyKey: key, definition: loadedDefinition, rebuildWithState };
       const result = name === "attemptResponse"
         ? await attempts.respond({ ...V2HttpContracts.attemptResponse.body.parse(body), ...mutation })
         : await attempts.complete({ ...V2HttpContracts.attemptComplete.body.parse(body), ...mutation });
       if (result.status !== "success") return result;
       const manifest = await projectAttempt("attempt" in result.value ? result.value.attempt : result.value, userId);
       const current = projected ? { value: { state: projected } }
-        : await state(userId, manifest.enrollmentId, false, loadedDefinition, readSnapshot);
+        : await state(userId, manifest.enrollmentId, false, loadedDefinition);
       if (!("value" in current)) return current;
       const feedback = "feedback" in result.value ? result.value.feedback : null;
       return { status: "success", value: name === "attemptComplete" ? { attempt: manifest, ...current.value }

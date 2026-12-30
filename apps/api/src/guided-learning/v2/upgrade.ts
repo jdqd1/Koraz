@@ -172,10 +172,7 @@ export async function convertGuidedV1(transaction: Tx, path: Selectable<Learning
   const options = await transaction.selectFrom("learning_step_options").selectAll().where("path_version_id", "=", version.id).orderBy("position").execute();
   const key = (prefix: string, id: string) => `${prefix}-${id}`;
   const mapping: { kind: string; fromId: string; toKey: string }[] = [];
-  const issues = [issue("CONVERSION_REVIEW", "/objectives", "Verbo y criticidad son propuestas: revisar importance 3→core, 2→high_yield, 1→supporting."),
-    issue("CONVERSION_DEPENDENCIES", "/objectives", "Seleccionar prerrequisitos explícitos; recommendedAfter no crea dependencias."),
-    issue("CONVERSION_PEDAGOGY", "/activities", "Completar fases de recuperación, elaboración, aplicación y ayuda."),
-    issue("CONVERSION_RESERVES", "/assessments", "Crear gates y reservas de evaluación final y retención.")];
+  const issues = [issue("CONVERSION_REVIEW", "/units", "Revisar el contenido y el orden de las actividades convertidas.")];
   const objectives: RoutePackage["objectives"] = [];
   const convertedUnits: RoutePackage["units"] = [];
   const sources: RoutePackage["sources"] = [];
@@ -226,7 +223,7 @@ export async function convertGuidedV1(transaction: Tx, path: Selectable<Learning
     convertedUnits.push({ key: unitKey, title: unit.title, objectiveKeys: unitObjectives.map(item => key("objective", item.id)), activityKeys: unitActivities, support: "full", estimatedMinutes: null });
   }
   for (const objective of objectives) objective.sourceKeys = [...new Set(objective.sourceKeys)];
-  issues.push(issue("CONVERSION_SOURCES", "/sources", "Completar y verificar citas y fragmentos de las fuentes copiadas."));
+  issues.push(issue("CONVERSION_SOURCES", "/sources", "Verificar las guías relacionadas."));
   const definition = RoutePackageSchema.parse({ schemaVersion: "2.0", packageKey: key("converted", path.id), revision: 1, locale: "es", policyVersion: "guided-v2.0",
     route: { slug: path.slug, title: path.title, summary: path.summary || path.title, topicLabel: path.title, audience: "Alumno", discipline: "general", coverKey: path.cover_key ?? "heart" },
     sources, assets: [], objectives, units: convertedUnits, activities, assessments: [], reviewPlan: { objectiveKeys: [] },

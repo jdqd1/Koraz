@@ -27,9 +27,11 @@ export function ActivityEditorV2({ draft, disabled, onChange, issues = [], selec
   });
   const validation = activityValidationV2(pkg);
   const formIssues = [...issues, ...validation.issues];
-  const activityIndices = new Map(pkg.activities.map((activity, index) => [activity.key, index]));
+  const activityIndices = new Map(pkg.activities.flatMap((activity, index) =>
+    ["learning", "gate"].includes(activity.use) ? [[activity.key, index] as const] : []));
+  const visible = (key: string) => activityIndices.has(key);
   const currentUnit = unit ?? pkg.units[0];
-  const selectedIndex = activityIndices.get(selectedKey ?? "") ?? activityIndices.get(currentUnit?.activityKeys[0] ?? "");
+  const selectedIndex = activityIndices.get(selectedKey ?? "") ?? activityIndices.get(currentUnit?.activityKeys.find(visible) ?? "");
   const activity = selectedIndex === undefined ? undefined : pkg.activities[selectedIndex];
   useLayoutEffect(() => {
     const row = surfaceRef.current?.querySelector<HTMLElement>('[data-selected="true"]');
@@ -58,15 +60,15 @@ export function ActivityEditorV2({ draft, disabled, onChange, issues = [], selec
   return <div ref={surfaceRef} className={local.bank}>
     <ActivityPickerV2 key={defaultObjective} defaultObjective={defaultObjective} pkg={pkg} disabled={disabled} open={pickerOpen} onOpenChange={setPickerOpen} onCreate={create} />
     <div className={local.activityWorkspace}>
-      <UnitNavigator title="Actividades" onSwitch={onSwitch} count={pkg.activities.length}
+      <UnitNavigator title="Actividades" onSwitch={onSwitch} count={activityIndices.size}
         action={<button aria-label="Añadir actividad" title="Añadir actividad" data-field-path="activity.new" className={styles.textButton} type="button" disabled={disabled || !defaultObjective || pkg.activities.length >= 2000} onClick={() => setPickerOpen(true)}><Plus size={16} aria-hidden /> Añadir actividad</button>}>
-        {pkg.units.map(unit => <UnitGroup key={unit.key} unit={unit} onRemove={onRemove} count={unit.activityKeys.length}
+        {pkg.units.map(unit => <UnitGroup key={unit.key} unit={unit} onRemove={onRemove} count={unit.activityKeys.filter(visible).length}
           current={unit === currentUnit} expanded={(expandedUnits?.[unit.key] ?? unit === currentUnit)}
           onToggle={open => {
             selectUnit?.(unit.key, open);
-            if (open && unit !== currentUnit) select(unit.activityKeys[0] ?? "");
+            if (open && unit !== currentUnit) select(unit.activityKeys.find(visible) ?? "");
           }}>
-          {unit.activityKeys.map(key => {
+          {unit.activityKeys.filter(visible).map(key => {
             const index = activityIndices.get(key); const item = index === undefined ? undefined : pkg.activities[index];
             if (!item || index === undefined) return <p key={key} role="alert">Hay una actividad ausente en la unidad.</p>;
             const active = activity?.key === key && mode === "edit"; const Icon = activityIconsV2[item.kind];

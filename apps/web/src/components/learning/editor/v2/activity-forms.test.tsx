@@ -76,7 +76,7 @@ describe("T025 feedback, objective verification and private solutions", () => {
     expect(invalid.objectives[0]!.issues).toContainEqual(expect.objectContaining({ path: "/activities/1/payload/distractorFeedback" }));
     expect(activitySaveIssuesV2(pkg)).toContainEqual(expect.objectContaining({ path: "/activities/1/payload/distractorFeedback" }));
     choice.payload.distractorFeedback = { b: "El error se explica" }; choice.feedback.sourceKeys = [];
-    expect(activityValidationV2(pkg).objectives[0]!.issues).toContainEqual(expect.objectContaining({ path: "/activities/1/feedback/sourceKeys" }));
+    expect(activityValidationV2(pkg).objectives[0]!.issues).not.toContainEqual(expect.objectContaining({ path: "/activities/1/feedback/sourceKeys" }));
     expect(activitySaveIssuesV2(pkg)).toEqual([]); // A publication-only source gap can remain in a saved draft.
   });
   it("offers only objective checks in learning or gate, on the same objective, excluding reserves and self-report", () => {
@@ -91,7 +91,7 @@ describe("T025 feedback, objective verification and private solutions", () => {
     image.payload.masking = "no_labels";
     expect(objectiveVerificationOptionsV2(pkg, constructed).map((item) => item.key)).toContain(image.key);
     constructed.payload.verificationActivityKey = null;
-    expect(activityValidationV2(pkg).issues).toContainEqual(expect.objectContaining({ path: "/activities/3/payload/verificationActivityKey" }));
+    expect(activityValidationV2(pkg).issues).not.toContainEqual(expect.objectContaining({ path: "/activities/3/payload/verificationActivityKey" }));
   });
   it("does not put correct answers, aliases, model or rubric into public activity DTOs", () => {
     const pkg = editorV2FixturePackage();

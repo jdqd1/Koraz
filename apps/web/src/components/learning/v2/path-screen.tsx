@@ -1,12 +1,11 @@
 import { AutoUpgrade } from "./upgrade";
 import Image from "next/image";
-import { CheckCircle, Exam, Books } from "@phosphor-icons/react/dist/ssr";
+import { CheckCircle, Exam } from "@phosphor-icons/react/dist/ssr";
 import { covers, stateMatches, type V2Path, type V2State } from "./model";
 import { learningRouteHref, safeLearningOrigin, type LearningRouteContext } from "@/lib/learning-navigation";
 import { LearningLocation, RouteBack } from "../route-detail-layout";
 import { RouteAction } from "./route-action";
-import Link from "next/link";
-import { RouteResources } from "./resources";
+import { ResourceLink, RouteResources } from "./resources";
 import styles from "./path-screen.module.css";
 import { RouteContent } from "./route-content";
 import { RouteDialog } from "./route-dialog";
@@ -89,7 +88,7 @@ export function V2PathScreen({ path, state, focusUnit, returnTo, context, notice
         {!paused && path.access === "available" && path.hasDiagnostic &&
           <RouteAction path={path} state={null} diagnostic label="Hacer diagnóstico" appearance="secondary" returnTo={safe} />}
         <div className={styles.tools}>
-        <Link className="learning-secondary-button" href={learningRouteHref(path.slug, { ...context, origin: safe, tab: "resources" })}><Books size={18} aria-hidden /> Recursos</Link>
+        <ResourceLink slug={path.slug} returnTo={safe} />
         {confirmed && !paused && path.access === "enrolled" ? <StudyTools path={path} state={confirmed} /> : null}
         </div>
       </div>

@@ -115,7 +115,7 @@ export function Studio({ draft, onChange, disabled, issues = [], unit, selectUni
         onToggle={open => { if (open && item !== unit) chooseUnit(item.key); else selectUnit(item.key, open); }}>
         {item.objectiveKeys.map(key => <div key={key} className={local.navRow}>
           <div className={local.activityListItem} data-selected={item === unit && activities.get(active)?.objectiveKey === key}>
-            <button type="button" onClick={() => locateObjective(key)}>
+            <button type="button" onClick={() => onLocate(`package.objectives.${pkg.objectives.findIndex(o => o.key === key)}.title`)}>
               <Target size={16} aria-hidden /><strong>{objectives.get(key)?.title || "Objetivo sin título"}</strong>
             </button>
           </div>

@@ -1,3 +1,4 @@
+import { routeSequence } from "./selection.js";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { V2HttpContracts, V2EditorWorkspaceResponseSchema, V2EditorSourceSectionsSchema, type ContentProvider, type IdentityProvider } from "@cediah/contracts";
@@ -8,9 +9,7 @@ import { MAX_ROUTE_IMPORT_BYTES, parseRouteImport } from "./import.js";
 import { randomUUID } from "node:crypto";
 import { PLATFORM_TIME_ZONE, RoutePackageSchema, V2RouteStateSchema, V2EditorPreviewProfileSchema as EditorPreviewProfileSchema, V2EditorPreviewActionSchema as EditorPreviewActionSchema, V2EditorPreviewHttpContracts, type RoutePackage } from "@cediah/contracts";
 import { gradeBasicActivity } from "./grading.js";
-import { rebuildGuidedV2Evidence, type GuidedV2EvidenceEvent } from "./evidence.js";
-import { selectGuidedV2NextAction, selectGuidedV2Diagnostic, createReviewSelector } from "./selection.js";
-import { scheduleReviewV2, reviewDueV2, type ReviewResponseV2, type ReviewStateV2 } from "./scheduler.js";
+import { toV2PublicUnits } from "@cediah/contracts";
 import { guidedV2AttemptManifest, guidedV2FeedbackSources, type GuidedV2ManifestResponse } from "./manifests.js";
 import { accessibleVariant, activeGuidedV2ActivityKey, initialGuidedV2AttemptResume, prepareGuidedV2AttemptSnapshot, type GuidedV2AttemptSnapshot } from "./service.js";
 
@@ -20,47 +19,33 @@ export function createEditorPreviewSimulator(packageInput: unknown, profile: z.i
   const definition = RoutePackageSchema.parse(structuredClone(packageInput));
   let now = z.iso.datetime().parse(nowUtc), version = 1;
   const enrollmentId = randomUUID(), pathVersionId = randomUUID();
-  const events: GuidedV2EvidenceEvent[] = [];
-  const completed: string[] = [], completedAssessments: string[] = [], attempts: string[] = [];
-  const reviews = new Map<string, ReviewStateV2>();
-  const reviewHistory = new Map<string, ReviewResponseV2[]>();
-  let diagnosticStatus: "pending" | "completed" | "omitted" = "pending";
+  const completed = new Set<string>();
+  const units = toV2PublicUnits(definition);
+  const { activities, plan } = routeSequence(units);
+  const test = definition.assessments.find(item => item.kind === "diagnostic" && item.candidateActivityKeys.length);
+  let diagnosticStatus: "pending" | "completed" | "omitted" = profile === "diagnostic_correct" ? "completed" : "pending";
   let current: { id: string; snapshot: GuidedV2AttemptSnapshot; resume: ReturnType<typeof initialGuidedV2AttemptResume>; responses: GuidedV2ManifestResponse[]; status: "in_progress" | "completed" } | null = null;
   const receipts = new Map<string, { fingerprint: string; value: unknown }>();
-  function responseEvent(activity: RoutePackage["activities"][number], score01: number | null, gradingSource: "server" | "self" | "none", responseKey: string | null, assisted: boolean, purpose: "learning" | "diagnostic" | "gate" | "final" | "retention7" | "retention30" | "review") {
-    const id = randomUUID();
-    const event: GuidedV2EvidenceEvent = { id, semanticKey: id, at: now, kind: "response", attemptId: current?.id ?? enrollmentId, activityKey: activity.key, objectiveKey: activity.objectiveKey, equivalenceKey: activity.equivalenceKey, phase: activity.phase, modality: activity.representation, purpose, gradingSource, score01, responseKey, assisted, valid: true };
-    events.push(event); return event;
-  }
-  if (profile === "diagnostic_correct") {
-    diagnosticStatus = "completed";
-    const diagnosticKeys = new Set(selectGuidedV2Diagnostic(definition).activityKeys);
-    for (const activity of definition.activities.filter(item => diagnosticKeys.has(item.key))) responseEvent(activity, 1, "server", null, false, "diagnostic");
-  } else if (profile === "core_error") {
-    const activity = definition.activities.find(item => definition.objectives.some(objective => objective.key === item.objectiveKey && objective.criticality === "core") && ["learning", "gate"].includes(item.use) && item.misconceptionMappings.some(mapping => definition.objectives.find(objective => objective.key === item.objectiveKey)?.misconceptions.some(misconception => misconception.key === mapping.misconceptionKey && misconception.critical)));
-    if (activity) responseEvent(activity, 0, "server", activity.misconceptionMappings.find(mapping => definition.objectives.find(objective => objective.key === activity.objectiveKey)?.misconceptions.some(misconception => misconception.key === mapping.misconceptionKey && misconception.critical))!.responseKey, false, "learning");
-  }
   function state() {
-    const due = [...reviews].flatMap(([objectiveKey, review]) => { const item = reviewDueV2(review, new Date(now)); return item.kind ? [{ key: objectiveKey, objectiveKey, dueAt: item.dueAt!, kind: item.kind }] : []; });
-    const evidence = rebuildGuidedV2Evidence(definition, events, { dueObjectiveKeys: due.map(item => item.objectiveKey) });
-    const retentionDue = definition.assessments.flatMap(item => {
-      if (item.kind !== "retention7" && item.kind !== "retention30") return [];
-      const dates = item.objectiveKeys.map(key => reviews.get(key)?.[item.kind === "retention7" ? "retention7DueAt" : "retention30DueAt"]);
-      return dates.length && dates.every(Boolean) ? [{ key: item.key, dueAt: new Date(Math.max(...dates.map(value => Date.parse(value!)))).toISOString() }] : [];
+    const pending = plan.filter(item => !completed.has(item.key));
+    const next = pending[0];
+    return V2RouteStateSchema.parse({
+      engineVersion: "guided-v2", enrollmentId, pathVersionId, rowVersion: version,
+      completedActivities: plan.length - pending.length, plannedRequiredActivities: plan.length,
+      completedAt: plan.length && !pending.length ? now : null,
+      activityProgress: activities.map(item => ({ key: item.key, status: completed.has(item.key) ? "completed" : "pending" })),
+      nextAction: next ? { kind: "activity", key: next.key, reason: "Siguiente actividad" } : { kind: "none", key: null, reason: "Fin del recorrido" },
+      dispensedActivities: 0, masteredAt: null, consolidatedAt: null, objectives: [], dueReviews: 0,
+      maintenance: { generatedAt: now, timeZone: PLATFORM_TIME_ZONE,
+        diagnostic: { status: test ? diagnosticStatus : "unavailable", assessmentKey: test?.key ?? null },
+        activities: activities.map(({ key, objectiveKey }) => ({ key, objectiveKey, reason: "Abrir actividad" })),
+        reviewBatch: [], agenda: [], gates: [], blockers: [], remediation: [], exhaustedBanks: [] },
     });
-    const selectReview = createReviewSelector(definition, events, now);
-    const reviewDue = due.filter(item => item.kind === "review").flatMap(item => {
-      const activity = selectReview(item.objectiveKey);
-      return activity ? [{ key: activity.key, objectiveKey: item.objectiveKey, dueAt: item.dueAt }] : [];
-    });
-    const selection = selectGuidedV2NextAction({ definition, evidence, events, sessionAttemptIds: attempts, diagnosticStatus, completedActivityKeys: completed, dispensedActivityKeys: [], completedAssessmentKeys: completedAssessments, openAttempts: [], retentionDue, reviewDue }, now);
-    const value = V2RouteStateSchema.parse({ engineVersion: "guided-v2", enrollmentId, pathVersionId, rowVersion: version, ...Object.fromEntries(["completedActivities", "dispensedActivities", "plannedRequiredActivities", "completedAt", "masteredAt", "consolidatedAt"].map(key => [key, evidence.route[key as keyof typeof evidence.route]])), objectives: evidence.objectives.map(({ objectiveKey, label, objectiveScore, criticalErrorOpen, assisted, applicationDemonstrated, reviewDue, firstMasteredAt, firstConsolidatedAt }) => ({ objectiveKey, label, objectiveScore, criticalErrorOpen, assisted, applicationDemonstrated, reviewDue, firstMasteredAt, firstConsolidatedAt })), dueReviews: due.length, nextAction: selection.nextAction,
-      maintenance: { generatedAt: now, timeZone: PLATFORM_TIME_ZONE, diagnostic: { status: selection.diagnostic.activityKeys.length ? diagnosticStatus : "unavailable", assessmentKey: selection.diagnostic.assessmentKey }, activities: selection.availableActivities.map(({ key, objectiveKey, reason }) => ({ key, objectiveKey, reason })), reviewBatch: selection.reviewBatch, agenda: [...reviews].map(([objectiveKey, review]) => { const masteredAt = evidence.objectives.find(item => item.objectiveKey === objectiveKey)?.firstMasteredAt; const measurement = (dueAt: string | null, acceptedAt: string | null) => ({ dueAt, acceptedAt, elapsedDays: acceptedAt && masteredAt ? Math.max(0, (Date.parse(acceptedAt) - Date.parse(masteredAt)) / 86400000) : null }); return { objectiveKey, dueAt: review.dueAt, retention7: measurement(review.retention7DueAt, review.retention7AcceptedAt), retention30: measurement(review.retention30DueAt, review.retention30AcceptedAt) }; }), gates: evidence.gates, blockers: evidence.availability.filter(item => !item.available).map(({ objectiveKey, blockedBy }) => ({ objectiveKey, blockedBy })), remediation: selection.remediationOffers.map(item => ({ objectiveKey: item.objectiveKey, confusion: definition.objectives.find(objective => objective.key === item.objectiveKey)?.misconceptions.find(misconception => misconception.key === item.misconceptionKey)?.description ?? "Revisar este concepto", message: item.message, activityKey: item.activityKey, bankExhausted: item.bankExhausted, availableAfter: item.availableAfter, pauseOffered: item.pauseOffered })), exhaustedBanks: selection.exhaustedBanks }
-    });
-    return value;
   }
   function manifest() { return current ? guidedV2AttemptManifest({ attemptId: current.id, enrollmentId, pathVersionId, purpose: current.snapshot.target.kind, rowVersion: version, status: current.status, snapshot: current.snapshot, resume: current.resume, responses: current.responses, sources: definition.sources }) : null; }
-  function read() { return { state: state(), attempt: manifest(), now, profile, targets: [...definition.units.flatMap(unit => unit.activityKeys).filter(key => definition.activities.some(item => item.key === key && ["learning", "gate"].includes(item.use)) && !definition.activities.some(item => item.kind === "case" && item.payload.stages.some(stage => stage.childActivityKey === key))).map(key => ({ kind: "activity" as const, key, title: definition.activities.find(item => item.key === key)?.prompt ?? key })), ...definition.assessments.map(item => ({ kind: "assessment" as const, key: item.key, title: `${item.kind}: ${item.key}` }))], profileWarning: profile === "core_error" && !events.some(item => item.kind === "response") ? "Falta una confusión CORE crítica en este borrador." : null }; }
+  const targets = activities.map(item => ({ kind: "activity" as const, key: item.key,
+    title: item.displayTitle ?? definition.activities.find(activity => activity.key === item.key)!.prompt }));
+  function read() { return { state: state(), attempt: manifest(), now, profile, targets, profileWarning: null }; }
   function execute(input: unknown, key: string) {
     const action = EditorPreviewActionSchema.parse(input), fingerprint = JSON.stringify(action);
     const prior = receipts.get(key);
@@ -77,27 +62,19 @@ export function createEditorPreviewSimulator(packageInput: unknown, profile: z.i
     } else if (action.operation === "start") {
       if (current?.status === "in_progress") throw new Error("conflict");
       const target = action.body.target;
-      if (target.kind === "review") {
-        const offer = state().maintenance?.reviewBatch.find(item => item.key === target.key || item.objectiveKey === target.key);
-        if (!offer) throw new Error("bank_exhausted");
-        target.key = offer.key;
-      }
+      if (target.kind === "review" || (target.kind === "assessment" ? target.key !== test?.key :
+        !activities.some(item => item.key === target.key))) throw new Error("conflict");
       const snapshot = prepareGuidedV2AttemptSnapshot(definition, pathVersionId, target);
       if (!snapshot) throw new Error("bank_exhausted");
-      current = { id: randomUUID(), snapshot, resume: initialGuidedV2AttemptResume(), responses: [], status: "in_progress" }; attempts.push(current.id); version++; result = read();
+      current = { id: randomUUID(), snapshot, resume: initialGuidedV2AttemptResume(), responses: [], status: "in_progress" }; version++; result = read();
     } else {
       if (!current || current.status !== "in_progress") throw new Error("conflict");
       const activity = current.snapshot.activities.find(item => item.key === activeGuidedV2ActivityKey(current!.snapshot, current!.resume));
       if (action.operation === "complete") {
         if (activity) throw new Error("conflict");
         current.status = "completed";
-        for (const wrapper of current.snapshot.activities.filter(item => item.kind === "case")) completed.push(wrapper.key);
-        const assessment = definition.assessments.find(item => current!.snapshot.target.kind === "assessment" && item.key === current!.snapshot.target.key);
-        if (assessment) {
-          completedAssessments.push(assessment.key);
-          if (assessment.kind === "diagnostic") diagnosticStatus = "completed";
-          if (assessment.kind === "final") { const id = randomUUID(); events.push({ id, semanticKey: id, at: now, kind: "final", assessmentKey: assessment.key, attemptId: current.id, valid: true, answers: current.responses.map(item => ({ objectiveKey: definition.activities.find(activity => activity.key === item.activityKey)!.objectiveKey, score01: item.score01, gradingSource: "server", assisted: current!.resume.assistedKeys.includes(item.activityKey) })) }); }
-        }
+        if (current.snapshot.target.kind === "assessment") diagnosticStatus = "completed";
+        else completed.add(current.snapshot.target.key);
         version++; result = { attempt: manifest(), state: state() };
       } else {
         if (!activity || activity.key !== action.body.activityKey) throw new Error("conflict");
@@ -111,7 +88,6 @@ export function createEditorPreviewSimulator(packageInput: unknown, profile: z.i
           if (action.body.kind === "hint" && !activity.hints.some((hint) => hint.trim())) throw new Error("invalid_answer");
           if (!current.resume.assistedKeys.includes(activity.key)) current.resume.assistedKeys.push(activity.key);
           if (action.body.kind === "reveal" && !current.resume.revealedKeys.includes(activity.key)) current.resume.revealedKeys.push(activity.key);
-          const id = randomUUID(); events.push(action.body.kind === "reveal" ? { id, semanticKey: id, at: now, kind: "reveal", activityKey: activity.key } : { id, semanticKey: id, at: now, kind: "interaction", activityKey: activity.key, assisted: true });
           const text = action.body.kind === "hint" ? activity.hints.find((hint) => hint.trim())! : action.body.kind === "source" ? definition.sources.find(item => activity.sourceKeys.includes(item.key))?.excerpt ?? "La fuente vinculada no tiene un fragmento disponible." : activity.kind === "constructed_response" || activity.kind === "short_answer" ? activity.payload.modelAnswer : activity.feedback.explanation;
           version++; result = { attempt: manifest(), help: { kind: action.body.kind, text } };
         } else {
@@ -122,18 +98,9 @@ export function createEditorPreviewSimulator(packageInput: unknown, profile: z.i
           const feedback = { explanation: grade.feedback?.explanation ?? "", commonError: grade.feedback?.commonError ?? "", score01: grade.score01, ...(grade.feedback?.partialScore01 !== undefined ? { partialScore01: grade.feedback.partialScore01 } : {}), sources: accepted ? guidedV2FeedbackSources(current.snapshot.activities, definition.sources, activity.key) : [] };
           if (accepted) {
             const detour = Boolean(current.resume.accessiblePractice);
-            const assisted = detour || current.resume.assistedKeys.includes(activity.key);
-            const assessment = definition.assessments.find(item => current!.snapshot.target.kind === "assessment" && item.key === current!.snapshot.target.key);
-            const purpose = assessment?.kind === "checkpoint" ? "gate" : assessment?.kind === "unit_gate" ? "gate" : assessment?.kind ?? (current.snapshot.target.kind === "review" ? "review" : "learning");
-            const event = responseEvent(activity, grade.score01, grade.gradingSource, "responseKey" in grade ? grade.responseKey : null, assisted, purpose);
             current.responses.push({ activityKey: activity.key, answer: action.body.answer, acceptedAt: new Date(now), score01: grade.score01, explanation: feedback.explanation, commonError: feedback.commonError, ...(feedback.partialScore01 !== undefined ? { partialScore01: feedback.partialScore01 } : {}) });
             if (detour) current.resume.accessiblePractice = null;
-            else { current.resume.activeIndex++; completed.push(activity.key); }
-            const history = reviewHistory.get(activity.objectiveKey) ?? [];
-            const reviewResponse: ReviewResponseV2 = { responseId: event.id, sessionId: current.id, acceptedAt: now, gradingSource: grade.gradingSource, score01: grade.score01, assisted, selfRating: "selfRating" in action.body.answer ? action.body.answer.selfRating ?? null : null, purpose, phase: activity.phase, valid: true };
-            const nextReview = scheduleReviewV2(reviews.get(activity.objectiveKey) ?? null, reviewResponse, history, rebuildGuidedV2Evidence(definition, events).objectives.find(item => item.objectiveKey === activity.objectiveKey)?.firstMasteredAt ?? null);
-            if (nextReview) reviews.set(activity.objectiveKey, nextReview);
-            history.push(reviewResponse); reviewHistory.set(activity.objectiveKey, history);
+            else current.resume.activeIndex++;
           }
           version++;
           const attempt = manifest()!;

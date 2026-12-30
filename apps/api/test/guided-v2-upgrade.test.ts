@@ -193,7 +193,7 @@ describe("T034 real HTTP adoption and history", () => {
       expect((await service.complete({ userId: v2Id(1), attemptId: created.value.attemptId, expectedVersion: 2, idempotencyKey: v2Id(serial++) })).status).toBe("success");
     }
     const mastered = await app.inject({ url: `/v2/guided-learning/enrollments/${v2Id(8)}/state`, headers: { authorization: "Bearer owner" } });
-    expect(mastered.json().state.objectives[0].firstMasteredAt).toBe(now.toISOString());
+    expect(mastered.json().state.completedActivities).toBe(3);
     const rows = (await pg.query("select id,path_version_id,answer_json from learning_v2_responses order by id")).rows;
     const rewards = (await pg.query("select count(*)::int as n from learning_rewards")).rows;
     async function publish(number: number, changed: boolean) {
@@ -207,14 +207,14 @@ describe("T034 real HTTP adoption and history", () => {
     }
     const next = await publish(4, false), preview = await get(); expect(preview.json().objectiveImpact[0].willResetEvidence).toBe(false);
     const adopted = await post({ targetVersionId: next, expectedVersion: 2, acknowledgedReset: true }); expect(adopted.statusCode).toBe(200);
-    expect(adopted.json().state.objectives[0].firstMasteredAt).toBe(now.toISOString());
+    expect(adopted.json().state.completedActivities).toBe(3);
     const reread = await app.inject({ url: `/v2/guided-learning/enrollments/${v2Id(8)}/state`, headers: { authorization: "Bearer owner" } });
-    expect(reread.json().state.objectives[0].firstMasteredAt).toBe(now.toISOString());
+    expect(reread.json().state.completedActivities).toBe(3);
     expect((await pg.query("select count(*)::int as n from learning_rewards")).rows).toEqual(rewards);
     const changed = await publish(5, true); expect((await get()).json().objectiveImpact[0].willResetEvidence).toBe(true);
-    const reset = await post({ targetVersionId: changed, expectedVersion: 3, acknowledgedReset: true }); expect(reset.statusCode).toBe(200); expect(reset.json().state.objectives[0].firstMasteredAt).toBeNull();
+    const reset = await post({ targetVersionId: changed, expectedVersion: 3, acknowledgedReset: true }); expect(reset.statusCode).toBe(200); expect(reset.json().state.completedActivities).toBe(0);
     const restored = await publish(6, false), final = await post({ targetVersionId: restored, expectedVersion: 4, acknowledgedReset: true });
-    expect(final.statusCode).toBe(200); expect(final.json().state.objectives[0].firstMasteredAt).toBeNull();
+    expect(final.statusCode).toBe(200); expect(final.json().state.completedActivities).toBe(0);
     expect((await pg.query("select id,path_version_id,answer_json from learning_v2_responses order by id")).rows).toEqual(rows);
   }, 30000);
   it("flags off permit private history reads with zero writes and deny mutations; admission flag blocks only new enrollments", async () => {

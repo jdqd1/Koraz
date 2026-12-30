@@ -13,7 +13,7 @@ describe("T033 shared preview UI and closed editorial transport", () => {
     const route = editorV2FixtureRoute(), state = createEditorV2State({ route });
     const html = renderToStaticMarkup(<PreviewV2 state={state} />);
     expect(html).toContain("Vista previa · no guarda progreso");
-    for (const label of ["Principiante", "Diagnóstico correcto", "Error CORE"]) expect(html).toContain(label);
+    expect(html).not.toContain("Error CORE");
     const newRoute = renderToStaticMarkup(<PreviewV2 state={createEditorV2State({ draft: draftFromRouteV2(route) })} />);
     expect(newRoute).toMatch(/disabled=""[^>]*>Abrir vista previa/);
   });
