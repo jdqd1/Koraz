@@ -5,7 +5,7 @@ import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { plans } from "@cediah/contracts";
 import {
-  ArrowClockwise, BookOpen, CaretLeft, CaretRight, CardsThree, Check, Exam, List, Path, Quotes, X,
+  ArrowClockwise, BookOpen, CaretLeft, CaretRight, CardsThree, Check, Exam, Path, Quotes, X,
 } from "@phosphor-icons/react";
 import { CediahLogo } from "./cediah-logo";
 import { useFigureSwipe } from "./guide-figures";
@@ -44,7 +44,6 @@ function StudyPreview() {
   const [view, setView] = useState(0);
   const [direction, setDirection] = useState(1);
   const [choice, setChoice] = useState<string>();
-  const { title, icon: Icon, detail } = previews[view]!;
   const [interacted, setInteracted] = useState(false);
   const [index, setIndex] = useState(0);
   const [revealed, setRevealed] = useState(false);
@@ -106,105 +105,111 @@ function StudyPreview() {
         onPointerEnter={stopSwitching} onPointerDown={stopSwitching} onFocus={stopSwitching} onClick={stopSwitching}>
         <div className={styles.tabs}>
           <button aria-label="Vista anterior" onClick={() => navigate(-1)}><CaretLeft size={20} weight="bold" /></button>
-          <div className={styles.caption} aria-live={interacted ? "polite" : "off"} aria-atomic="true">
-            <strong key={title}><Icon size={21} weight="duotone" aria-hidden />{title}</strong>
-            <p className={styles.detail} key={detail}>{detail}</p>
-            <div className={styles.dots} aria-hidden>
-              {previews.map((item, i) => <span key={item.title} data-active={i === view} />)}
-            </div>
-          </div>
           <button aria-label="Vista siguiente" onClick={() => navigate(1)}><CaretRight size={20} weight="bold" /></button>
         </div>
         <div className={styles.viewport}>
-          <div className={styles.slides} data-swipe-track data-dragged={direction === 0}>
-            <div inert={view !== 0} data-peek={neighbor === 0 ? peek : undefined} className={styles.study}>
-              <div className={styles.flip} data-revealed={revealed} key={index}>
-                <div className={styles.face} inert={revealed}>
-                  <Image src={skull} alt="Cráneo en vista anterior" width={130} height={157} loading="eager" />
-                  <h2 aria-live={interacted ? "polite" : "off"}>{card.question}</h2>
-                  <button ref={revealButton} onClick={() => {
-                    setRevealed(true);
-                    requestAnimationFrame(() => answer.current?.focus({ preventScroll: true }));
-                  }}>Ver respuesta</button>
-                </div>
-                <div className={styles.back} inert={!revealed}>
-                  <div className={styles.figure}>
-                    <Image src={skull} alt="" width={112} height={135} />
-                    <span style={{ left: card.x, top: card.y }} />
-                  </div>
-                  <h2 tabIndex={-1} ref={answer}>{card.answer}</h2>
-                  <button className={styles.review} onClick={() => {
-                    setRevealed(false);
-                    requestAnimationFrame(() => revealButton.current?.focus({ preventScroll: true }));
-                  }}>
-                    <ArrowClockwise size={18} weight="bold" aria-hidden /> Ver pregunta
-                  </button>
-                  <div className={styles.ratings} role="group" aria-label="¿Cómo te fue?">
-                    {ratings.map(grade => <button key={grade} onClick={nextCard}>{grade}</button>)}
+          <div data-swipe-track data-dragged={direction === 0}>
+            <div className={styles.slides} aria-live={interacted ? "polite" : "off"} aria-atomic="true">
+              {previews.map(({ title, icon: Icon, detail }, i) => (
+                <div key={title} className={styles.caption} inert={view !== i} data-peek={neighbor === i ? peek : undefined}>
+                  <strong><Icon size={21} weight="duotone" aria-hidden />{title}</strong>
+                  <p className={styles.detail}>{detail}</p>
+                  <div className={styles.dots} aria-hidden>
+                    {previews.map((item, j) => <span key={item.title} data-active={j === i} />)}
                   </div>
                 </div>
-              </div>
-            </div>
-            <div inert={view !== 1} data-peek={neighbor === 1 ? peek : undefined} className={styles.path}>
-              <div className={styles.pathTitle}>
-                <div className={styles.figure}>
-                  <Image src={skull} alt="" width={56} height={68} />
-                  <span style={{ left: topic.x, top: topic.y }} />
-                </div>
-                <div className={styles.summary}>
-                  <h2>Huesos de la órbita</h2>
-                  <progress value={step + 1} max={cards.length} aria-label="Posición en la ruta" />
-                </div>
-              </div>
-              <ol ref={route} aria-label="Temas del cráneo">
-                {cards.map(({ topic, lesson }, position) => {
-                  const active = step === position;
-                  return (
-                    <li key={topic}>
-                      <h3 className={styles.point} aria-current={active ? "step" : undefined} tabIndex={active ? -1 : undefined}>
-                        <span>{position + 1}</span>
-                        {topic}
-                      </h3>
-                      {active && (
-                        <div className={styles.lesson}>
-                          <p>{lesson}</p>
-                          <button onClick={() => openStep((step + 1) % cards.length)}>
-                            {step === cards.length - 1 ? "Volver al inicio" : "Siguiente paso"}
-                          </button>
-                        </div>
-                      )}
-                    </li>
-                  );
-                })}
-              </ol>
-            </div>
-            <article inert={view !== 2} data-peek={neighbor === 2 ? peek : undefined} className={styles.guide}>
-              <h2>La órbita ósea</h2>
-              <p>Siete huesos forman esta cavidad que protege el ojo. Sigue su contorno de arriba abajo.{"\u00a0"}
-                <button className={styles.cite} aria-label="Ver cita 1" aria-haspopup="dialog"
-                  onClick={() => citation.current?.showModal()}>[1]</button>
-              </p>
-              <div className={styles.plate}>
-                <Image src={skull} alt="Cráneo en vista anterior" width={86} height={104} />
-                <div><Image src={skull} alt="Detalle de la órbita izquierda" width={250} height={302} /></div>
-              </div>
-              <h3>Puntos clave</h3>
-              <ul>
-                <li>El frontal forma el techo.</li>
-                <li>El cigomático refuerza la pared lateral.</li>
-                <li>El maxilar forma gran parte del piso.</li>
-              </ul>
-            </article>
-            <div inert={view !== 3} data-peek={neighbor === 3 ? peek : undefined} className={styles.quiz}>
-              <h2>¿Qué hueso separa la órbita del seno maxilar?</h2>
-              {cards.map(({ topic }, i) => (
-                <button key={topic} aria-pressed={choice === topic} onClick={() => setChoice(topic)}>
-                  <span>{String.fromCharCode(65 + i)}</span>{topic}
-                </button>
               ))}
-              <p role="status">{choice && (choice === "Maxilar"
-                ? "¡Correcto! El piso de la órbita es también el techo del seno maxilar."
-                : "Inténtalo de nuevo. Busca el hueso que forma la mayor parte del piso orbitario.")}</p>
+            </div>
+            <div className={styles.slides}>
+              <div inert={view !== 0} data-peek={neighbor === 0 ? peek : undefined} className={styles.study}>
+                <div className={styles.flip} data-revealed={revealed} key={index}>
+                  <div className={styles.face} inert={revealed}>
+                    <Image src={skull} alt="Cráneo en vista anterior" width={130} height={157} loading="eager" />
+                    <h2 aria-live={interacted ? "polite" : "off"}>{card.question}</h2>
+                    <button ref={revealButton} onClick={() => {
+                      setRevealed(true);
+                      requestAnimationFrame(() => answer.current?.focus({ preventScroll: true }));
+                    }}>Ver respuesta</button>
+                  </div>
+                  <div className={styles.back} inert={!revealed}>
+                    <div className={styles.figure}>
+                      <Image src={skull} alt="" width={112} height={135} />
+                      <span style={{ left: card.x, top: card.y }} />
+                    </div>
+                    <h2 tabIndex={-1} ref={answer}>{card.answer}</h2>
+                    <button className={styles.review} onClick={() => {
+                      setRevealed(false);
+                      requestAnimationFrame(() => revealButton.current?.focus({ preventScroll: true }));
+                    }}>
+                      <ArrowClockwise size={18} weight="bold" aria-hidden /> Ver pregunta
+                    </button>
+                    <div className={styles.ratings} role="group" aria-label="¿Cómo te fue?">
+                      {ratings.map(grade => <button key={grade} onClick={nextCard}>{grade}</button>)}
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div inert={view !== 1} data-peek={neighbor === 1 ? peek : undefined} className={styles.path}>
+                <div className={styles.pathTitle}>
+                  <div className={styles.figure}>
+                    <Image src={skull} alt="" width={56} height={68} />
+                    <span style={{ left: topic.x, top: topic.y }} />
+                  </div>
+                  <div className={styles.summary}>
+                    <h2>Huesos de la órbita</h2>
+                    <progress value={step + 1} max={cards.length} aria-label="Posición en la ruta" />
+                  </div>
+                </div>
+                <ol ref={route} aria-label="Temas del cráneo">
+                  {cards.map(({ topic, lesson }, position) => {
+                    const active = step === position;
+                    return (
+                      <li key={topic}>
+                        <h3 className={styles.point} aria-current={active ? "step" : undefined} tabIndex={active ? -1 : undefined}>
+                          <span>{position + 1}</span>
+                          {topic}
+                        </h3>
+                        {active && (
+                          <div className={styles.lesson}>
+                            <p>{lesson}</p>
+                            <button onClick={() => openStep((step + 1) % cards.length)}>
+                              {step === cards.length - 1 ? "Volver al inicio" : "Siguiente paso"}
+                            </button>
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ol>
+              </div>
+              <article inert={view !== 2} data-peek={neighbor === 2 ? peek : undefined} className={styles.guide}>
+                <h2>La órbita ósea</h2>
+                <p>Siete huesos forman esta cavidad que protege el ojo. Sigue su contorno de arriba abajo.{"\u00a0"}
+                  <button className={styles.cite} aria-label="Ver cita 1" aria-haspopup="dialog"
+                    onClick={() => citation.current?.showModal()}>[1]</button>
+                </p>
+                <div className={styles.plate}>
+                  <Image src={skull} alt="Cráneo en vista anterior" width={86} height={104} />
+                  <div><Image src={skull} alt="Detalle de la órbita izquierda" width={250} height={302} /></div>
+                </div>
+                <h3>Puntos clave</h3>
+                <ul>
+                  <li>El frontal forma el techo.</li>
+                  <li>El cigomático refuerza la pared lateral.</li>
+                  <li>El maxilar forma gran parte del piso.</li>
+                </ul>
+              </article>
+              <div inert={view !== 3} data-peek={neighbor === 3 ? peek : undefined} className={styles.quiz}>
+                <h2>¿Qué hueso separa la órbita del seno maxilar?</h2>
+                {cards.map(({ topic }, i) => (
+                  <button key={topic} aria-pressed={choice === topic} onClick={() => setChoice(topic)}>
+                    <span>{String.fromCharCode(65 + i)}</span>{topic}
+                  </button>
+                ))}
+                <p role="status">{choice && (choice === "Maxilar"
+                  ? "¡Correcto! El piso de la órbita es también el techo del seno maxilar."
+                  : "Inténtalo de nuevo. Busca el hueso que forma la mayor parte del piso orbitario.")}</p>
+              </div>
             </div>
           </div>
         </div>
@@ -240,13 +245,16 @@ function Pricing() {
           const perMonth = annualPrice / 12;
           const next = `/dashboard/suscripcion?plan=${slug}&cycle=${cycle}`;
           return (
-            <article key={slug} className={slug === "pro" ? styles.featured : undefined}>
-              <h3>{name}</h3>
+            <article key={slug} className={slug === "basico" ? styles.featured : undefined}>
+              <div className={styles.planHeading}>
+                <h3>{name}</h3>
+                {slug === "basico" && <span>Más vendido</span>}
+              </div>
               <p><strong>${(annual ? perMonth : monthlyPrice).toFixed(2)}</strong> USD / mes</p>
               {annual ? (
                 <p>Pago anual de ${annualPrice.toFixed(2)}<br />Ahorras ${(monthlyPrice * 12 - annualPrice).toFixed(2)} al año</p>
               ) : (
-                <p>Pago mensual<br />Con el plan anual, ${perMonth.toFixed(2)} al mes</p>
+                <p>Pago mensual<br />${perMonth.toFixed(2)}/mes con pago anual</p>
               )}
               <Link href={`${registerHref}&next=${encodeURIComponent(next)}`}>Elegir {name}</Link>
             </article>
@@ -264,25 +272,12 @@ function Pricing() {
 }
 
 export function LandingScreen() {
-  const [menuOpen, setMenuOpen] = useState(false);
   return (
     <main className={styles.page} id="inicio">
       <div className={styles.cover}>
-        <header className={styles.header} onKeyDown={event => {
-          if (event.key === "Escape" && menuOpen) {
-            setMenuOpen(false);
-            event.currentTarget.querySelector("button")?.focus();
-          }
-        }} onBlur={event => {
-          if (!event.currentTarget.contains(event.relatedTarget)) setMenuOpen(false);
-        }}>
+        <header className={styles.header}>
           <Link href="/" aria-label="Koraz, inicio"><CediahLogo priority sizes="40px" /></Link>
-          <button aria-label={menuOpen ? "Cerrar navegación" : "Abrir navegación"} aria-expanded={menuOpen}
-            aria-controls="marketing-navigation" onClick={() => setMenuOpen(!menuOpen)}>
-            {menuOpen ? <X size={24} /> : <List size={24} />}
-          </button>
-          <nav id="marketing-navigation" aria-label="Navegación principal" data-open={menuOpen}
-            onClick={() => setMenuOpen(false)}>
+          <nav aria-label="Navegación principal">
             <a href="#inicio" aria-current="page">Inicio</a>
             <Link href="/acceder?next=/aprendizaje">Rutas</Link>
             <Link href="/acceder?next=/asignaturas">Materias</Link>

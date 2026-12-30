@@ -12,7 +12,9 @@ La [lámina anterior del cráneo](public/anatomy/craneo-anterior.jpeg) es una co
 
 En [registro y acceso](src/app/acceder/page.tsx) se mantienen juntos los campos con sus etiquetas, la recuperación de contraseña y el cambio de modo. Se adaptó [Carbon, Login, Anatomy](https://carbondesignsystem.com/patterns/login-pattern/) (98ae4e9) al formulario único de Koraz. El destino elegido se conserva al cambiar de modo.
 
-En la [prueba de la portada](tests/e2e/landing.spec.ts) comprobar el carrusel, la guía y las respuestas del banco, el movimiento continuo del fondo, el foco y desplazamiento de la ruta, el menú móvil, el registro gratuito y las cuatro combinaciones de suscripción. Revisar el [reflujo](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html) a partir de 320 px y el cambio a dos columnas en 801 px.
+En la [prueba de la portada](tests/e2e/landing.spec.ts) comprobar el carrusel, la guía y las respuestas del banco, el movimiento continuo del fondo, el foco y desplazamiento de la ruta, el acceso móvil sin menú, el registro gratuito y las cuatro combinaciones de suscripción. Revisar el [reflujo](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html) a partir de 320 px y el cambio a dos columnas en 801 px.
+
+El 30 de diciembre de 2026 se agruparon título, descripción y vista en una sola pista del carrusel. Las flechas quedan fijas. La comparación de planes aplica la jerarquía de Carbon indicada arriba. Básico lleva «Más vendido» y la acción principal. Comprobar el arrastre parcial, el regreso y la alineación de precios y acciones en ambas frecuencias.
 
 ## Estudio
 

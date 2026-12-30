@@ -21,7 +21,7 @@ test("la portada permite repasar sin cuenta y mantiene el destino al registrarse
   await demo.getByRole("button", { name: "Lo recordé parcialmente" }).click();
   await expect(demo).toContainText("¿Qué hueso une el borde lateral de la órbita con el arco cigomático?");
   await expect(demo.getByRole("button", { name: "Ver respuesta" })).toBeFocused();
-  const title = demo.locator("strong");
+  const title = demo.locator("[aria-live] > :not([inert]) > strong");
   const forward = demo.getByLabel("Vista siguiente");
   const previous = demo.getByLabel("Vista anterior");
   await forward.click();
@@ -76,15 +76,11 @@ test("la portada permite repasar sin cuenta y mantiene el destino al registrarse
   await expect(page.getByRole("link", { name: "Crear cuenta gratis" })).toHaveAttribute("href", "/acceder?modo=registro");
   await expect(page.locator("#planes article h3")).toHaveText(["Gratis", "Básico", "Pro"]);
   await expect(page.locator("#planes article strong")).toHaveText(["$0", "$7.99", "$9.99"]);
-  if (isMobile) {
-    const toggle = header.getByRole("button");
-    await toggle.click();
-    await page.keyboard.press("Escape");
-    await expect(toggle).toBeFocused();
-    await expect(toggle).toHaveAttribute("aria-expanded", "false");
-    await toggle.click();
-  }
-  await header.getByRole("link", { name: "Planes" }).click();
+  await expect(page.locator("#planes article").filter({ hasText: "Más vendido" }).locator("h3")).toHaveText("Básico");
+  await expect(header.getByRole("button")).toHaveCount(0);
+  await expect(header.getByRole("link", { name: "Iniciar sesión" })).toBeVisible();
+  if (isMobile) await page.getByRole("link", { name: "Ver planes" }).click();
+  else await header.getByRole("link", { name: "Planes" }).click();
   await expect(page.locator("#planes")).toBeInViewport();
   if (isMobile) await expect(header.getByRole("navigation")).toBeHidden();
 
@@ -115,7 +111,7 @@ test("la portada permite repasar sin cuenta y mantiene el destino al registrarse
 test("la demo se alterna hasta que recibe el foco y respeta el movimiento reducido", async ({ page }) => {
   await page.clock.install();
   await page.goto("/");
-  const cards = page.getByRole("region", { name: "Prueba Koraz" }).locator("strong");
+  const cards = page.getByRole("region", { name: "Prueba Koraz" }).locator("[aria-live] > :not([inert]) > strong");
   const demo = page.getByRole("region", { name: "Prueba Koraz" });
   await expect(demo.getByRole("button", { name: /animación/ })).toHaveCount(0);
   await expect(cards).toHaveText("Flashcards");
@@ -152,20 +148,21 @@ test("deslizar en la demo cambia de vista y permite bajar por la página", async
     const track = demo.locator("[data-swipe-track]");
     if (Math.abs(dx) > Math.abs(dy)) {
       await expect.poll(() => track.evaluate(el => parseFloat(getComputedStyle(el).translate))).toBeCloseTo(dx, 0);
-      await expect(demo.locator("[data-peek]")).toHaveCount(1);
+      await expect(track.locator("[data-peek]")).toHaveCount(2);
+      await expect(track.locator("[data-peek] > strong + p")).toHaveCount(1);
     }
     await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   }
   await swipe(-24, 0);
   await expect(demo.locator("[data-peek]")).toHaveCount(0);
-  await expect(demo.locator("strong")).toHaveText("Flashcards");
+  await expect(demo.locator("[aria-live] > :not([inert]) > strong")).toHaveText("Flashcards");
   await swipe(-100, 5);
-  await expect(demo.locator("strong")).toHaveText("Rutas de aprendizaje");
+  await expect(demo.locator("[aria-live] > :not([inert]) > strong")).toHaveText("Rutas de aprendizaje");
   await swipe(100, 0);
-  await expect(demo.locator("strong")).toHaveText("Flashcards");
+  await expect(demo.locator("[aria-live] > :not([inert]) > strong")).toHaveText("Flashcards");
   const y = await page.evaluate(() => scrollY);
   await swipe(5, -105);
   await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(y);
-  await expect(demo.locator("strong")).toHaveText("Flashcards");
+  await expect(demo.locator("[aria-live] > :not([inert]) > strong")).toHaveText("Flashcards");
   await client.detach();
 });
