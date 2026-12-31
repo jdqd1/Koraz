@@ -4,10 +4,22 @@ import { useSearchParams } from "next/navigation";
 import { BankCatalog, BankUpload } from "./question-bank-catalog";
 import Image from "next/image";
 import { useEffect, useState } from "react";
-import { Archive, ArrowCounterClockwise, MagnifyingGlass, PencilSimple, Plus, Trash, X } from "@phosphor-icons/react";
+import {
+  ArrowLeft,
+  Eye,
+  ImageSquare,
+  Archive,
+  ArrowCounterClockwise,
+  MagnifyingGlass,
+  PencilSimple,
+  Plus,
+  Trash,
+  X,
+} from "@phosphor-icons/react";
 import { BankAdminSchema, BankSavedSchema, BankEditSchema, type BankAdmin, type BankEdit } from "@cediah/contracts";
 
 import { BankDialog, QuestionView } from "./question-bank-report";
+import studio from "./learning/editor/v2/styles.module.css";
 import s from "./question-bank.module.css";
 
 const api = "/api/admin/question-bank";
@@ -152,6 +164,20 @@ function Topic({ subject, unit, topic, back }: { unit: string | null; subject: s
       archived: r.archived,
     });
   };
+  if (edit && bank)
+    return (
+      <Editor
+        initial={edit}
+        subjects={bank.subjects}
+        topics={bank.topics}
+        close={() => setEdit(undefined)}
+        saved={() => {
+          if (edit.id) refresh();
+          else update({ q: "", status: "all", sort: "recent" });
+          setEdit(undefined);
+        }}
+      />
+    );
   const pages = Math.max(1, Math.ceil((bank?.total ?? 0) / 25));
   return (
     <div className={s.bank + " " + s.manager}>
@@ -344,19 +370,6 @@ function Topic({ subject, unit, topic, back }: { unit: string | null; subject: s
           </button>
         </BankDialog>
       )}
-      {edit && bank && (
-        <Editor
-          initial={edit}
-          subjects={bank.subjects}
-          topics={bank.topics}
-          close={() => setEdit(undefined)}
-          saved={() => {
-            if (edit.id) refresh();
-            else update({ q: "", status: "all", sort: "recent" });
-            setEdit(undefined);
-          }}
-        />
-      )}
     </div>
   );
 }
@@ -375,6 +388,7 @@ function Editor({
   saved: () => void;
 }) {
   const [preview, setPreview] = useState(false);
+  const [choice, setChoice] = useState<number | null>(null);
   const [draft, set] = useState(initial);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -460,35 +474,14 @@ function Editor({
       setBusy(false);
     }
   }
+  const title = initial.id ? "Editar pregunta" : "Nueva pregunta";
   return (
-    <BankDialog wide title={initial.id ? "Editar pregunta" : "Nueva pregunta"} close={cancel}>
-      <div className={s.segment}>
-        <button aria-pressed={!preview} onClick={() => setPreview(false)}>
-          Editar
-        </button>
-        <button
-          aria-pressed={preview}
-          disabled={!BankEditSchema.safeParse({ ...draft, topic: "Vista previa" }).success}
-          onClick={() => setPreview(true)}
-        >
-          Vista previa
-        </button>
-      </div>
-      {preview && (
-        <QuestionView
-          item={{
-            ...q,
-            image: draft.image,
-            topics: [draft.topic],
-            subjects: draft.subject ? [draft.subject] : [],
-            choice: null,
-            peers: null,
-          }}
-        />
-      )}
+    <section className={s.bank + " " + s.workspace} aria-label={title}>
       <form
         className={s.form + " " + s.editor}
+        noValidate
         onKeyDown={(e) => {
+          if (e.key === "Escape") cancel();
           if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
             e.preventDefault();
             e.currentTarget.requestSubmit();
@@ -499,250 +492,308 @@ function Editor({
           void save();
         }}
       >
-        <fieldset hidden={preview} disabled={busy} className={s.fields}>
-          <div className={s.writing}>
-            <label>
-              Enunciado
-              <textarea
-                required
-                rows={3}
-                maxLength={2000}
-                value={q.prompt}
-                onChange={(e) => change({ prompt: e.target.value })}
-              />
-            </label>
-            {pictures.map((src, i) => (
-              <div key={i}>
-                <Image
-                  unoptimized
-                  src={src}
-                  alt="Vista previa"
-                  width={240}
-                  height={150}
-                  style={{ objectFit: "contain" }}
-                />
-                <button disabled={busy} type="button" onClick={() => setPictures(pictures.filter((_, j) => i !== j))}>
-                  Quitar imagen
-                </button>
-              </div>
-            ))}
-            {pictures.length < 8 && (
-              <label>
-                {pictures.length ? "Añadir otra imagen" : "Imagen opcional"}
-                <input
-                  type="file"
-                  disabled={busy}
-                  accept="image/jpeg,image/png,image/webp"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (file) void upload(file);
-                    e.target.value = "";
-                  }}
-                />
-              </label>
-            )}
-            <strong>Opciones · marca la correcta</strong>
-            {q.options.map((text, i) => (
-              <div key={i} className={s.alternative}>
-                <div className={s.option}>
-                  <input
-                    type="radio"
-                    aria-label={"Correcta " + (i + 1)}
-                    name="correct"
-                    checked={q.correctOptionIndex === i}
-                    onChange={() => change({ correctOptionIndex: i })}
-                  />
-                  <input
-                    required
-                    aria-label={"Opción " + (i + 1)}
-                    maxLength={500}
-                    value={text}
-                    onChange={(e) => change({ options: q.options.map((x, j) => (i === j ? e.target.value : x)) })}
-                  />
-                  {q.options.length > 2 && (
-                    <button
-                      type="button"
-                      aria-label={"Quitar opción " + (i + 1)}
-                      onClick={() =>
-                        change({
-                          rationales: reasons.filter((_, j) => j !== i),
-                          options: q.options.filter((_, j) => j !== i),
-                          correctOptionIndex:
-                            i === q.correctOptionIndex ? -1 : q.correctOptionIndex - Number(i < q.correctOptionIndex),
-                        })
-                      }
-                    >
-                      <X />
-                    </button>
-                  )}
-                </div>
-                <textarea
-                  rows={2}
-                  aria-label={"Justificación " + (i + 1)}
-                  placeholder="Justifica esta respuesta"
-                  maxLength={4000}
-                  value={reasons[i] ?? ""}
-                  onChange={(e) => change({ rationales: reasons.map((x, j) => (i === j ? e.target.value : x)) })}
-                />
-              </div>
-            ))}
-            {q.options.length < 8 && (
-              <button
-                type="button"
-                onClick={() => change({ options: [...q.options, ""], rationales: [...reasons, ""] })}
-              >
-                Añadir opción
-              </button>
-            )}
-            <label>
-              Explicación general
-              <textarea
-                maxLength={4000}
-                value={q.explanation}
-                onChange={(e) => change({ explanation: e.target.value })}
-              />
-            </label>
-            <details open={!!initial.question.card}>
-              <summary>Flashcard</summary>
-              {q.card ? (
-                <div className={s.writing}>
-                  <label>
-                    Anverso
-                    <textarea
-                      required
-                      maxLength={2000}
-                      value={q.card.front}
-                      onChange={(e) => change({ card: { ...q.card!, front: e.target.value } })}
-                    />
-                  </label>
-                  <label>
-                    Reverso
-                    <textarea
-                      required
-                      maxLength={4000}
-                      value={q.card.back}
-                      onChange={(e) => change({ card: { ...q.card!, back: e.target.value } })}
-                    />
-                  </label>
-                  <button type="button" onClick={() => change({ card: undefined })}>
-                    Quitar flashcard
-                  </button>
-                </div>
-              ) : (
-                <button type="button" onClick={() => change({ card: { front: "", back: "" } })}>
-                  Crear flashcard
-                </button>
-              )}
-            </details>
-            <details open={!!initial.question.links?.length}>
-              <summary>Adicionales · guías y rutas</summary>
-              {links.map((link, i) => (
-                <div className={s.writing} key={i}>
-                  <label>
-                    Título del material
-                    <input
-                      required
-                      maxLength={160}
-                      value={link.title}
-                      onChange={(e) =>
-                        change({ links: links.map((l, j) => (j === i ? { ...l, title: e.target.value } : l)) })
-                      }
-                    />
-                  </label>
-                  <label>
-                    Enlace de Koraz
-                    <input
-                      required
-                      placeholder="/guias/… o /aprendizaje/rutas/…"
-                      maxLength={400}
-                      value={link.href}
-                      onChange={(e) => {
-                        let href = e.target.value;
-                        try {
-                          const u = new URL(href);
-                          if (u.origin === location.origin) href = u.pathname;
-                        } catch {}
-                        change({ links: links.map((l, j) => (j === i ? { ...l, href } : l)) });
-                      }}
-                    />
-                  </label>
-                  <button type="button" onClick={() => change({ links: links.filter((_, j) => j !== i) })}>
-                    Quitar enlace
-                  </button>
-                </div>
-              ))}
-              {links.length < 20 && (
-                <button type="button" onClick={() => change({ links: [...links, { title: "", href: "" }] })}>
-                  Añadir material
-                </button>
-              )}
-            </details>
-          </div>
-          <div className={s.classify}>
-            <label>
-              Dificultad
-              <select
-                value={q.difficulty ?? ""}
-                onChange={(e) => change({ difficulty: Number(e.target.value) || undefined })}
-              >
-                <option value="">Sin asignar</option>
-                {["Muy fácil", "Fácil", "Media", "Difícil", "Muy difícil"].map((label, i) => (
-                  <option key={label} value={i + 1}>
-                    {i + 1} · {label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Materia
-              <select value={draft.subject ?? ""} onChange={(e) => set({ ...draft, subject: e.target.value || null })}>
-                <option value="">Sin materia</option>
-                {subjects.map((x) => (
-                  <option key={x}>{x}</option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Tema
-              <input
-                list="bank-topics"
-                maxLength={120}
-                placeholder="Selecciona o escribe un tema"
-                value={draft.topic}
-                onChange={(e) => set({ ...draft, topic: e.target.value })}
-              />
-            </label>
-            <datalist id="bank-topics">
-              {topics.map((x) => (
-                <option key={x}>{x}</option>
-              ))}
-            </datalist>
-
-            <label>
-              <input
-                type="checkbox"
-                checked={draft.archived}
-                onChange={(e) => set({ ...draft, archived: e.target.checked })}
-              />
-              Archivar y ocultar del banco
-            </label>
-          </div>
-        </fieldset>
-        {error && <p role="alert">{error}</p>}
-        {initial.id && (
-          <button type="button" className={s.danger} disabled={busy} onClick={remove}>
-            Eliminar pregunta
+        <div className={studio.activityToolbar}>
+          <button type="button" aria-label="Volver al tema" disabled={busy} onClick={cancel}>
+            <ArrowLeft size={20} />
           </button>
-        )}
-        <div className={s.save}>
-          <button type="button" disabled={busy} onClick={cancel}>
-            Cancelar
-          </button>
+          <h1>{title}</h1>
+          <div className={studio.modeSwitch} role="group" aria-label="Modo de pregunta">
+            <button type="button" aria-pressed={!preview} onClick={() => setPreview(false)}>
+              <PencilSimple size={16} /> Editar
+            </button>
+            <button
+              type="button"
+              aria-pressed={preview}
+              onClick={() => {
+                setChoice(null);
+                setPreview(true);
+              }}
+            >
+              <Eye size={17} /> Vista previa
+            </button>
+          </div>
           <button title="Ctrl + Enter" disabled={busy} className={s.primary}>
             {busy ? "Guardando…" : "Guardar pregunta"}
           </button>
         </div>
+        {error && <p role="alert">{error}</p>}
+        <div className={studio.activityColumns} data-preview={preview}>
+          <div className={studio.activityCanvas}>
+            <div className={studio.studentPreview}>
+              <div className={studio.studentCard}>
+                <QuestionView
+                  onChoose={preview && choice === null ? setChoice : undefined}
+                  item={{
+                    ...q,
+                    prompt: q.prompt.trim() || "Enunciado de la pregunta",
+                    options: q.options.map((text, i) => text.trim() || "Opción " + (i + 1)),
+                    links: links.filter(
+                      (link) => /^\/(guias|aprendizaje\/rutas)\/[\w-]+$/.test(link.href) && link.title.trim(),
+                    ),
+                    image: draft.image,
+                    topics: [draft.topic],
+                    subjects: draft.subject ? [draft.subject] : [],
+                    choice: preview ? choice : null,
+                    peers: null,
+                  }}
+                />
+                {preview && choice !== null && (
+                  <button type="button" onClick={() => setChoice(null)}>
+                    Reintentar
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+          <aside hidden={preview} className={studio.activityInspector} aria-label="Configuración de la pregunta">
+            <fieldset disabled={busy} className={s.fields}>
+              <div className={s.writing}>
+                <label>
+                  Enunciado
+                  <textarea
+                    required
+                    placeholder="Escribe el enunciado"
+                    rows={3}
+                    maxLength={2000}
+                    value={q.prompt}
+                    onChange={(e) => change({ prompt: e.target.value })}
+                  />
+                </label>
+                {pictures.map((src, i) => (
+                  <div key={i}>
+                    <Image
+                      unoptimized
+                      src={src}
+                      alt="Vista previa"
+                      width={240}
+                      height={150}
+                      style={{ objectFit: "contain" }}
+                    />
+                    <button
+                      disabled={busy}
+                      type="button"
+                      onClick={() => setPictures(pictures.filter((_, j) => i !== j))}
+                    >
+                      Quitar imagen
+                    </button>
+                  </div>
+                ))}
+                {pictures.length < 8 && (
+                  <label className={s.attach}>
+                    <ImageSquare size={18} /> {pictures.length ? "Añadir otra imagen" : "Añadir imagen"}
+                    <input
+                      type="file"
+                      disabled={busy}
+                      accept="image/jpeg,image/png,image/webp"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) void upload(file);
+                        e.target.value = "";
+                      }}
+                    />
+                  </label>
+                )}
+                <strong>Opciones · marca la correcta</strong>
+                {q.options.map((text, i) => (
+                  <div key={i} className={s.alternative}>
+                    <div className={s.option}>
+                      <input
+                        type="radio"
+                        aria-label={"Correcta " + (i + 1)}
+                        name="correct"
+                        checked={q.correctOptionIndex === i}
+                        onChange={() => change({ correctOptionIndex: i })}
+                      />
+                      <input
+                        required
+                        aria-label={"Opción " + (i + 1)}
+                        placeholder={"Opción " + (i + 1)}
+                        maxLength={500}
+                        value={text}
+                        onChange={(e) => change({ options: q.options.map((x, j) => (i === j ? e.target.value : x)) })}
+                      />
+                      {q.options.length > 2 && (
+                        <button
+                          type="button"
+                          aria-label={"Quitar opción " + (i + 1)}
+                          onClick={() =>
+                            change({
+                              rationales: reasons.filter((_, j) => j !== i),
+                              options: q.options.filter((_, j) => j !== i),
+                              correctOptionIndex:
+                                i === q.correctOptionIndex
+                                  ? -1
+                                  : q.correctOptionIndex - Number(i < q.correctOptionIndex),
+                            })
+                          }
+                        >
+                          <X />
+                        </button>
+                      )}
+                    </div>
+                    <textarea
+                      rows={2}
+                      aria-label={"Justificación " + (i + 1)}
+                      placeholder="Justifica esta respuesta"
+                      maxLength={4000}
+                      value={reasons[i] ?? ""}
+                      onChange={(e) => change({ rationales: reasons.map((x, j) => (i === j ? e.target.value : x)) })}
+                    />
+                  </div>
+                ))}
+                {q.options.length < 8 && (
+                  <button
+                    type="button"
+                    onClick={() => change({ options: [...q.options, ""], rationales: [...reasons, ""] })}
+                  >
+                    Añadir opción
+                  </button>
+                )}
+                <label>
+                  Explicación general
+                  <textarea
+                    maxLength={4000}
+                    value={q.explanation}
+                    onChange={(e) => change({ explanation: e.target.value })}
+                  />
+                </label>
+                <details open={!!initial.question.card}>
+                  <summary>Flashcard</summary>
+                  {q.card ? (
+                    <div className={s.writing}>
+                      <label>
+                        Anverso
+                        <textarea
+                          required
+                          maxLength={2000}
+                          value={q.card.front}
+                          onChange={(e) => change({ card: { ...q.card!, front: e.target.value } })}
+                        />
+                      </label>
+                      <label>
+                        Reverso
+                        <textarea
+                          required
+                          maxLength={4000}
+                          value={q.card.back}
+                          onChange={(e) => change({ card: { ...q.card!, back: e.target.value } })}
+                        />
+                      </label>
+                      <button type="button" onClick={() => change({ card: undefined })}>
+                        Quitar flashcard
+                      </button>
+                    </div>
+                  ) : (
+                    <button type="button" onClick={() => change({ card: { front: "", back: "" } })}>
+                      Crear flashcard
+                    </button>
+                  )}
+                </details>
+                <details open={!!initial.question.links?.length}>
+                  <summary>Adicionales · guías y rutas</summary>
+                  {links.map((link, i) => (
+                    <div className={s.writing} key={i}>
+                      <label>
+                        Título del material
+                        <input
+                          required
+                          maxLength={160}
+                          value={link.title}
+                          onChange={(e) =>
+                            change({ links: links.map((l, j) => (j === i ? { ...l, title: e.target.value } : l)) })
+                          }
+                        />
+                      </label>
+                      <label>
+                        Enlace de Koraz
+                        <input
+                          required
+                          placeholder="/guias/… o /aprendizaje/rutas/…"
+                          maxLength={400}
+                          value={link.href}
+                          onChange={(e) => {
+                            let href = e.target.value;
+                            try {
+                              const u = new URL(href);
+                              if (u.origin === location.origin) href = u.pathname;
+                            } catch {}
+                            change({ links: links.map((l, j) => (j === i ? { ...l, href } : l)) });
+                          }}
+                        />
+                      </label>
+                      <button type="button" onClick={() => change({ links: links.filter((_, j) => j !== i) })}>
+                        Quitar enlace
+                      </button>
+                    </div>
+                  ))}
+                  {links.length < 20 && (
+                    <button type="button" onClick={() => change({ links: [...links, { title: "", href: "" }] })}>
+                      Añadir material
+                    </button>
+                  )}
+                </details>
+              </div>
+              <div className={s.classify}>
+                <label>
+                  Dificultad
+                  <select
+                    value={q.difficulty ?? ""}
+                    onChange={(e) => change({ difficulty: Number(e.target.value) || undefined })}
+                  >
+                    <option value="">Sin asignar</option>
+                    {["Muy fácil", "Fácil", "Media", "Difícil", "Muy difícil"].map((label, i) => (
+                      <option key={label} value={i + 1}>
+                        {i + 1} · {label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Materia
+                  <select
+                    value={draft.subject ?? ""}
+                    onChange={(e) => set({ ...draft, subject: e.target.value || null })}
+                  >
+                    <option value="">Sin materia</option>
+                    {subjects.map((x) => (
+                      <option key={x}>{x}</option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Tema
+                  <input
+                    list="bank-topics"
+                    maxLength={120}
+                    placeholder="Selecciona o escribe un tema"
+                    value={draft.topic}
+                    onChange={(e) => set({ ...draft, topic: e.target.value })}
+                  />
+                </label>
+                <datalist id="bank-topics">
+                  {topics.map((x) => (
+                    <option key={x}>{x}</option>
+                  ))}
+                </datalist>
+
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={draft.archived}
+                    onChange={(e) => set({ ...draft, archived: e.target.checked })}
+                  />
+                  Archivar y ocultar del banco
+                </label>
+              </div>
+            </fieldset>
+            {initial.id && (
+              <button type="button" className={s.danger} disabled={busy} onClick={remove}>
+                Eliminar pregunta
+              </button>
+            )}
+          </aside>
+        </div>
       </form>
-    </BankDialog>
+    </section>
   );
 }

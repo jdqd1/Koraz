@@ -110,7 +110,7 @@ export function Score({ correct, answered, omitted }: Pick<BankResult, "correct"
 type Item = BankReview["items"][number];
 const hit = (q: Item) => q.choice === q.correctOptionIndex;
 
-export function QuestionView({ item }: { item: Item }) {
+export function QuestionView({ item, onChoose }: { item: Item; onChoose?: (index: number) => void }) {
   return (
     <div className={s.review}>
       <small>{[...item.subjects, ...item.topics].filter(Boolean).join(" · ")}</small>
@@ -121,31 +121,39 @@ export function QuestionView({ item }: { item: Item }) {
             <Image key={i} unoptimized width={640} height={400} src={src} alt={"Imagen de la pregunta " + (i + 1)} />
           ),
       )}
-      {item.options.map((option, i) => (
-        <div
-          key={i}
-          className={s.answer}
-          data-tone={i === item.correctOptionIndex ? "good" : i === item.choice ? "bad" : ""}
-        >
-          <b>{String.fromCharCode(65 + i)}</b>
-          <span>
-            {option}
+      {onChoose
+        ? item.options.map((option, i) => (
+            <button type="button" className={s.answer} key={i} onClick={() => onChoose(i)}>
+              <b>{String.fromCharCode(65 + i)}</b>
+              <span>{option}</span>
+            </button>
+          ))
+        : item.options.map((option, i) => (
+            <div
+              key={i}
+              className={s.answer}
+              data-tone={i === item.correctOptionIndex ? "good" : i === item.choice ? "bad" : ""}
+            >
+              <b>{String.fromCharCode(65 + i)}</b>
+              <span>
+                {option}
 
-            {i === item.choice && <strong>Tu respuesta</strong>}
-            {i === item.correctOptionIndex && <strong>Respuesta correcta</strong>}
-            {item.rationales?.[i] && <span className={s.reason}>{item.rationales[i]}</span>}
-          </span>
-        </div>
-      ))}
+                {i === item.choice && <strong>Tu respuesta</strong>}
+                {i === item.correctOptionIndex && <strong>Respuesta correcta</strong>}
+                {item.rationales?.[i] && <span className={s.reason}>{item.rationales[i]}</span>}
+              </span>
+            </div>
+          ))}
       {item.difficulty && <small>Dificultad {item.difficulty}/5</small>}
-      {item.links?.map(({ href, title }, i) => (
-        <p key={i}>
-          <a href={href} target="_blank" rel="noopener noreferrer">
-            {title} ↗
-          </a>
-        </p>
-      ))}
-      {item.explanation && (
+      {!onChoose &&
+        item.links?.map(({ href, title }, i) => (
+          <p key={i}>
+            <a href={href} target="_blank" rel="noopener noreferrer">
+              {title} ↗
+            </a>
+          </p>
+        ))}
+      {!onChoose && item.explanation && (
         <div className={s.explain}>
           <strong>Explicación</strong>
           <p>{item.explanation}</p>

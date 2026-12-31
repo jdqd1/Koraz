@@ -909,13 +909,6 @@
 .pages select {
   width: auto;
 }
-.editor .fields[hidden] {
-  display: none;
-}
-.editor .fields {
-  margin-top: 14px;
-  gap: 22px;
-}
 .writing,
 .classify {
   display: grid;
@@ -988,14 +981,6 @@
   .rowActions {
     grid-column: 4;
     grid-row: 1;
-  }
-  .editor .fields {
-    grid-template-columns: minmax(0, 1fr) 240px;
-    align-items: start;
-  }
-  .classify {
-    position: sticky;
-    top: 70px;
   }
 }
 @media (max-width: 420px) {
@@ -1240,3 +1225,120 @@
 }
 .unit strong { min-width: 0; overflow-wrap: anywhere; }
 .folder .unit .children { padding-left: clamp(4px, 2vw, 24px); }
+
+:global(.app-shell .app-body) > :global(.study-main):has(.workspace) {
+  padding: 0;
+}
+.bank.workspace {
+  --koraz-line: var(--line);
+  --koraz-slate: var(--muted);
+  --koraz-ink: var(--ink);
+  max-width: none;
+}
+.workspace .editor {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  height: calc(100dvh - var(--topbar-height));
+  min-height: 360px;
+  gap: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+}
+.editor h1 {
+  flex: 1;
+  font-size: 1.1rem;
+}
+.editor [role="alert"] {
+  margin: 0;
+  padding: 10px 18px;
+  background: #fff2f3;
+}
+.editor [data-preview] {
+  flex: 1;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr);
+}
+.editor [data-preview] > * {
+  overflow: auto;
+  max-height: none;
+}
+.editor .fields {
+  gap: 22px;
+}
+.editor summary {
+  cursor: pointer;
+  padding-block: 10px;
+  border-top: 1px solid var(--line);
+}
+.editor button.answer {
+  width: 100%;
+  text-align: left;
+  color: var(--ink);
+  font-weight: 500;
+}
+.editor button.answer:hover {
+  border-color: var(--accent);
+  background: #f6f9ff;
+}
+.editor .answer span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1000px) {
+  .editor [data-preview="false"] {
+    grid-template-areas: "configuration";
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .editor [data-preview="false"] > div {
+    display: none;
+  }
+}
+@media (max-width: 680px) {
+  .editor > div:first-child {
+    gap: 6px;
+    padding: 8px 12px;
+  }
+  .editor h1 {
+    font-size: 0.98rem;
+  }
+  .editor [role="group"] {
+    order: 1;
+    width: 100%;
+  }
+  .editor [role="group"] button {
+    justify-content: center;
+    flex: 1;
+    min-height: 36px;
+  }
+  .editor .primary {
+    font-size: 0.8rem;
+    padding-inline: 10px;
+  }
+}
+
+.editor label.attach:not(:has([type="checkbox"])) {
+  position: relative;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent);
+  border: 1px dashed #cad6e8;
+  border-radius: 10px;
+  min-height: 42px;
+}
+.attach input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.attach:focus-within {
+  outline: 2px solid var(--accent);
+}
+@media (max-width: 960px) {
+  .workspace .editor {
+    height: calc(100dvh - var(--topbar-height) - 84px - env(safe-area-inset-bottom));
+  }
+}
