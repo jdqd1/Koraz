@@ -4,8 +4,8 @@ import { retainImages, deleteRemovedImages } from "./guide-image-cleanup.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Pool } from "pg";
 import { BankActionSchema, BankBulkSchema, BankEditSchema, QuizQuestionSchema } from "@cediah/contracts";
-import { BankDeleteSchema } from "@cediah/contracts";
-import { manageBank } from "./bank-folders.js";
+import { BankDeleteSchema, BankRemoveBranchSchema } from "@cediah/contracts";
+import { manageBank, removeBranch } from "./bank-folders.js";
 import { bankPage } from "./bank-page.js";
 import { addCards, summary, finish, review } from "./bank-results.js";
 
@@ -17,12 +17,12 @@ function images(src?: string | null, more: string[] = []) {
 const metadata = `select b.revision,coalesce(source_title,'') as title,
  case when s.id is not null then array[s.name] when cardinality(source_subjects)>0 then source_subjects else array['Sin materia'] end as subjects,
  case when cardinality(source_topics)>0 then source_topics else array[coalesce(nullif(topic,''),'Sin tema')] end as topics,
- image is not null as "hasImage",m.key is not null as marked,p.last,coalesce(p.correct,false) as correct,coalesce(p.incorrect,false) as incorrect
+ (b.question->>'difficulty')::int as difficulty, image is not null as "hasImage",m.key is not null as marked,p.last,coalesce(p.correct,false) as correct,coalesce(p.incorrect,false) as incorrect
  from bank_items b left join subjects s on s.id=b.subject_id
  left join bank_marks m on m.user_id=$1 and m.key=b.revision
  left join bank_progress p on p.user_id=$1 and p.key=b.revision
  where not archived and not source_hidden and (not source_paid or $2)`;
-const grouping = 'title,subjects,topics,"hasImage",marked,last,correct,incorrect';
+const grouping = 'title,subjects,topics,difficulty,"hasImage",marked,last,correct,incorrect';
 
 export function registerQuestionBank(
   app: FastifyInstance,
@@ -47,23 +47,30 @@ export function registerQuestionBank(
       const managed = await manageBank(database, request.body);
       if (managed !== null) return managed ? { saved: true } : reply.code(409).send({ error: "bank_conflict" });
       const deletion = BankDeleteSchema.safeParse(request.body);
-      if (deletion.success) {
-        const items = "items" in deletion.data ? deletion.data.items : [deletion.data];
-        const removed = await pool.query<{ image: string | null; question: { moreImages?: string[] } }>(
-          `with old as (
-            select b.id,b.image,b.question from bank_items b
-            join jsonb_to_recordset($1::jsonb) as picked(id uuid,version int) using(id,version)
-            where not b.removed order by b.id for update of b
-          )
-          update bank_items b set removed=true,archived=true,image=null,question=b.question-'moreImages',version=version+1
-          from old where old.id=b.id and (select count(distinct id) from old)=$2
-          returning old.image,old.question`,
-          [JSON.stringify(items), items.length],
-        );
-        if (!removed.rowCount) return reply.code(409).send({ error: "question_changed" });
+      const branch = BankRemoveBranchSchema.safeParse(request.body);
+      if (branch.success || deletion.success) {
+        let rows;
+        if (deletion.success) {
+          const items = "items" in deletion.data ? deletion.data.items : [deletion.data];
+          const removed = await pool.query<{ image: string | null; question: { moreImages?: string[] } }>(
+            `with old as (
+              select b.id,b.image,b.question from bank_items b
+              join jsonb_to_recordset($1::jsonb) as picked(id uuid,version int) using(id,version)
+              where not b.removed order by b.id for update of b
+            )
+            update bank_items b set removed=true,archived=true,image=null,question=b.question-'moreImages',version=version+1
+            from old where old.id=b.id and (select count(distinct id) from old)=$2
+            returning old.image,old.question`,
+            [JSON.stringify(items), items.length],
+          );
+          rows = removed.rowCount ? removed.rows : null;
+        } else {
+          rows = await removeBranch(database, branch.data!);
+        }
+        if (!rows) return reply.code(409).send({ error: "question_changed" });
         const root = process.env.GUIDE_IMAGE_DIR;
         if (root) {
-          const previous = removed.rows.flatMap((row) => images(row.image, row.question.moreImages));
+          const previous = rows.flatMap((row) => images(row.image, row.question.moreImages));
           await deleteRemovedImages(database, root, previous, null).catch(
             (error) => request.log.warn({ error }, "Bank image cleanup failed"),
           );
@@ -156,15 +163,21 @@ export function registerQuestionBank(
           )
         ).rows;
         const groups = await pool.query(
-          `select ${grouping},min(revision) as key,count(*)::int as count from (${metadata}) m group by ${grouping}`,
+          `select g.*, coalesce((
+             select json_agg(json_build_object('subject', f.subject, 'topic', f.topic, 'unit', f.unit))
+             from bank_folders f where f.unit is not null
+               and f.subject = any(g.subjects) and f.topic = any(g.topics)
+           ), '[]'::json) as units
+           from (select ${grouping},min(revision) as key,count(*)::int as count from (${metadata}) m group by ${grouping}) g`,
           [owner, await canReadPaid(request)],
         );
         return {
           history,
-          guides: groups.rows.map(({ title, subjects, topics, ...group }) => ({
+          guides: groups.rows.map(({ title, subjects, topics, units, ...group }) => ({
             title,
             subjects,
             topics,
+            units,
             questions: [group],
           })),
         };
@@ -175,7 +188,7 @@ export function registerQuestionBank(
       const conflict = () => reply.code(409).send({ error: "question_changed" });
       if (data.action === "cards")
         return (
-          (await addCards(pool, owner, data.id, data.deck, await canReadPaid(request))) ??
+          (await addCards(pool, owner, data.id, data.deck, await canReadPaid(request), data.indices)) ??
           reply.code(404).send({ error: "not_found" })
         );
       if (data.action === "review") {
@@ -219,7 +232,8 @@ export function registerQuestionBank(
         return q
           ? {
               correctOptionIndex: q.correctOptionIndex,
-              explanation: [data.answer === null ? undefined : q.rationales?.[data.answer], q.explanation].filter(Boolean).join("\n\n"),
+              explanation: q.explanation,
+              rationales: q.rationales,
             }
           : conflict();
       }

@@ -7,6 +7,7 @@ import s from "./question-bank.module.css";
 export function BankDashboard({ history, create }: { history: BankResult[]; create: () => void }) {
   const [detail, setDetail] = useState<BankResult>();
   const [count, setCount] = useState(10);
+  if (detail) return <ExamReport result={detail} close={() => setDetail(undefined)} />;
   const recent = history
     .filter((r) => r.date)
     .slice(0, 7)
@@ -86,7 +87,6 @@ export function BankDashboard({ history, create }: { history: BankResult[]; crea
           <p>Aquí verás tu progreso y tus resultados.</p>
         </div>
       )}
-      {detail && <ExamReport result={detail} close={() => setDetail(undefined)} />}
     </>
   );
 }

@@ -1,8 +1,61 @@
 import { sql } from "kysely";
 import type { DatabaseClient } from "./db/database.js";
-import { BankReviewImportSchema, BankUnitSchema, BankFolderSchema, BankImportSchema } from "@cediah/contracts";
+import { BankReviewImportSchema, BankUnitSchema, BankFolderSchema, BankImportSchema, type BankRemoveBranchSchema } from "@cediah/contracts";
 
 import { retainImages } from "./guide-image-cleanup.js";
+
+export async function removeBranch(db: DatabaseClient, input: typeof BankRemoveBranchSchema._output) {
+  const { subject, unit, topic, confirmed } = input;
+  return db.transaction().execute(async (tx) => {
+    await sql`select pg_advisory_xact_lock(510051)`.execute(tx);
+    // Keep manual question edits out of the interval between checking and removing placements.
+    await sql`lock table bank_items in share row exclusive mode`.execute(tx);
+    if (!topic && !(await sql`select from bank_units where subject=${subject} and name=${unit}`.execute(tx)).rows.length)
+      return null;
+    const current = await sql<{ topic: string; count: number }>`
+      with labels as (
+        select topic from bank_folders where subject=${subject}
+        union select topic from bank_locations where subject=${subject}
+      )
+      select t.topic,count(l.id)::int as count from labels t
+      left join bank_folders f on f.subject=${subject} and f.topic=t.topic
+      left join bank_locations l on l.subject=${subject} and l.topic=t.topic
+      where f.unit is not distinct from ${unit} and (${topic}::text is null or t.topic=${topic})
+      group by t.topic`.execute(tx);
+    const expected = new Map(confirmed.map(t => [t.topic, t.count]));
+    if ((topic && !current.rows.length) || current.rows.length !== confirmed.length ||
+        current.rows.some(t => expected.get(t.topic) !== t.count)) return null;
+    const topics = current.rows.map(t => t.topic);
+    // A legacy question covers every combination of its subjects and topics.
+    // Only a partial cut across both axes needs a separate copy for this subject.
+    const removed = await sql<{ image: string | null; question: { moreImages?: string[] } }>`
+      with affected as (
+        select b.*, cardinality(source_subjects)>1 as shared,
+          array(select t from unnest(source_topics) t where t<>all(${topics}::text[])) as remaining
+        from bank_items b where id in (
+          select id from bank_locations where subject=${subject} and topic=any(${topics}::text[])
+        )
+      ), split as (
+        insert into bank_items(source_guide,source_question,source_title,source_paid,source_pending,source_hidden,
+          source_subjects,source_topics,topic,question,image,archived,reported)
+        select source_guide,gen_random_uuid()::text,source_title,source_paid,source_pending,source_hidden,
+          array[${subject}]::text[],remaining,remaining[1],question,image,archived,reported
+        from affected where shared and cardinality(remaining)>0
+      ), kept as (
+        update bank_items b set version=b.version+1,
+          source_subjects=case when a.shared then array_remove(a.source_subjects,${subject}) else a.source_subjects end,
+          source_topics=case when a.shared then a.source_topics else a.remaining end,
+          topic=case when a.shared then a.topic else a.remaining[1] end
+        from affected a where b.id=a.id and (a.shared or cardinality(a.remaining)>0)
+      )
+      update bank_items b set removed=true,archived=true,image=null,question=b.question-'moreImages',version=b.version+1
+      from affected a where b.id=a.id and not a.shared and cardinality(a.remaining)=0
+      returning a.image,a.question`.execute(tx);
+    await sql`delete from bank_folders where subject=${subject} and topic=any(${topics}::text[])`.execute(tx);
+    if (!topic) await sql`delete from bank_units where subject=${subject} and name=${unit}`.execute(tx);
+    return removed.rows;
+  });
+}
 
 export async function manageBank(db: DatabaseClient, body: unknown) {
   const reviewed = BankReviewImportSchema.safeParse(body);

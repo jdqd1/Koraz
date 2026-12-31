@@ -14,6 +14,7 @@ import {
 } from "@cediah/contracts";
 import { countEntries, groupBank, type Entry } from "@/lib/question-bank";
 import { useBodyScrollLock } from "@/lib/use-body-scroll-lock";
+import { Difficulty, difficultyLabels } from "./question-bank-difficulty";
 import { BankPlayer } from "./question-bank-player";
 import { BankDashboard } from "./question-bank-dashboard";
 import { ExamReport } from "./question-bank-report";
@@ -147,6 +148,7 @@ function Creator({ bank, leave, refresh }: { bank: QuestionBank; leave: () => vo
   const [title, setTitle] = useState("");
   const [mode, setMode] = useState<"study" | "exam">("exam");
   const [adaptive, setAdaptive] = useState(false);
+  const [levels, setLevels] = useState<number[]>([]);
   const [states, setStates] = useState<string[]>([]);
   const [all, setAll] = useState(false);
   const [marked, setMarked] = useState(false);
@@ -165,6 +167,7 @@ function Creator({ bank, leave, refresh }: { bank: QuestionBank; leave: () => vo
         ...g,
         questions: g.questions.filter(
           (q) =>
+            (!levels.length || levels.includes(q.difficulty ?? 0)) &&
             (!marked || q.marked) &&
             (!images || q.hasImage) &&
             (!states.length ||
@@ -173,7 +176,7 @@ function Creator({ bank, leave, refresh }: { bank: QuestionBank; leave: () => vo
               (states.includes("Correctas") && (all ? q.correct : q.last === true))),
         ),
       })),
-    [bank, marked, images, states, all],
+    [bank, marked, images, states, all, levels],
   );
   const { matches, subjects } = useMemo(() => groupBank(guides, query), [guides, query]);
   const eligible = useMemo(() => groupBank(guides, "").matches, [guides]);
@@ -235,10 +238,6 @@ function Creator({ bank, leave, refresh }: { bank: QuestionBank; leave: () => vo
         finish={async (answers) =>
           setSaved(BankResultSchema.parse(await send({ action: "finish", id: exam.id, answers })))
         }
-        exit={() => {
-          if (exam.questions.some((q) => q.marked !== marks.has(q.key))) refresh();
-          else setExam(undefined);
-        }}
       />,
       document.body,
     );
@@ -258,6 +257,7 @@ function Creator({ bank, leave, refresh }: { bank: QuestionBank; leave: () => vo
             setTitle("");
             setMode("exam");
             setStates([]);
+            setLevels([]);
             setAll(false);
             setAdaptive(false);
             setImages(false);
@@ -276,7 +276,7 @@ function Creator({ bank, leave, refresh }: { bank: QuestionBank; leave: () => vo
               <input
                 type="search"
                 aria-label="Buscar en el banco"
-                placeholder="Buscar materia, tema o guía"
+                placeholder="Buscar materia, unidad, tema o guía"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
               />
@@ -294,9 +294,18 @@ function Creator({ bank, leave, refresh }: { bank: QuestionBank; leave: () => vo
                 {subjects.map((subject) => (
                   <GroupRow key={subject.name} {...subject} expanded={searching} selected={selected} toggle={toggle}>
                     {() =>
-                      subject.topics.map((topic) => (
-                        <GroupRow key={topic.name} {...topic} selected={selected} toggle={toggle} />
-                      ))
+                      subject.units.map((unit) => {
+                        const topics = () => unit.topics.map((topic) => (
+                          <GroupRow key={topic.name} {...topic} selected={selected} toggle={toggle} />
+                        ));
+                        if (!unit.name && subject.units.length === 1) return topics();
+                        return (
+                          <GroupRow key={unit.name} name={unit.name || "Sin unidad"} entries={unit.entries}
+                            expanded={searching} selected={selected} toggle={toggle}>
+                            {topics}
+                          </GroupRow>
+                        );
+                      })
                     }
                   </GroupRow>
                 ))}
@@ -320,6 +329,17 @@ function Creator({ bank, leave, refresh }: { bank: QuestionBank; leave: () => vo
           <small>
             {mode === "exam" ? "Con cronómetro total y sin volver atrás." : "Corrección después de cada respuesta."}
           </small>
+          <details>
+            <summary>Dificultad · {levels.length ? levels.map(n => difficultyLabels[n]).join(", ") : "Todas"}</summary>
+            {[1, 2, 3, 4, 5, 0].map(n => (
+              <label key={n}>
+                <input type="checkbox" aria-label={difficultyLabels[n]} checked={levels.includes(n)}
+                  onChange={e => setLevels(e.target.checked ? [...levels, n] : levels.filter(x => x !== n))} />
+                <Difficulty value={n} />
+                {difficultyLabels[n]}
+              </label>
+            ))}
+          </details>
           <strong>Estado de las preguntas</strong>
           {["Sin responder", "Incorrectas", "Correctas"].map((state) => (
             <label key={state}>

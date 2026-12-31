@@ -21,7 +21,7 @@ export async function review(pool: Pool, owner: string, id: string) {
   );
   if (!rows.length) return null;
   const average = rows.pop()!.peers;
-  const cards = rows.filter((r) => r.question.card).length;
+  const cards = rows.filter((r) => r.choice !== null && r.question.bankItemId && r.question.card).length;
   const decks = cards
     ? (
         await pool.query<{ deck: string }>(
@@ -35,15 +35,18 @@ export async function review(pool: Pool, owner: string, id: string) {
     cards,
     decks,
     items: rows.map((r) => ({
-      moreImages: r.question.moreImages,
-      difficulty: r.question.difficulty,
-      rationales: r.question.rationales,
-      links: r.question.links,
       prompt: r.question.prompt,
-      options: r.question.options,
-      correctOptionIndex: r.question.correctOptionIndex,
-      explanation: r.question.explanation ?? "",
-      image: r.image ?? undefined,
+      ...(r.choice === null ? { options: [], explanation: "" } : {
+        card: r.question.bankItemId ? r.question.card : undefined,
+        moreImages: r.question.moreImages,
+        difficulty: r.question.difficulty,
+        rationales: r.question.rationales,
+        links: r.question.links,
+        options: r.question.options,
+        correctOptionIndex: r.question.correctOptionIndex,
+        explanation: r.question.explanation ?? "",
+        image: r.image ?? undefined,
+      }),
       subjects: r.subjects,
       topics: r.topics,
       choice: r.choice,
@@ -147,15 +150,17 @@ export async function finish(pool: Pool, owner: string, id: string, answers: (nu
 }
 
 // Stable personal card identity across exams, question edits and concurrent retries.
-export async function addCards(pool: Pool, owner: string, id: string, deck: string, paid: boolean) {
+export async function addCards(pool: Pool, owner: string, id: string, deck: string, paid: boolean, indices?: number[]) {
   const result = await pool.query(
     `with exam as (
- select question_keys from question_bank_exams where user_id=$1 and id=$4 and question_keys is not null
+ select question_keys, choices from question_bank_exams where user_id=$1 and id=$4 and question_keys is not null
  ), candidates as (
  select distinct on (lower(question#>>'{card,front}'),lower(question#>>'{card,back}'))
    (question->>'bankItemId')::uuid as id,
    question#>>'{card,front}' as front,question#>>'{card,back}' as back
- from exam join bank_revisions on key=any(question_keys) where question ? 'card' and question ? 'bankItemId'
+ from exam cross join lateral unnest(question_keys) with ordinality k(item_key,ord)
+ join bank_revisions on key=k.item_key
+ where choices[k.ord] is not null and ($5::int[] is null or k.ord - 1 = any($5)) and question ? 'card' and question ? 'bankItemId'
  order by lower(question#>>'{card,front}'),lower(question#>>'{card,back}'),key
  ), inserted as (
  insert into study_flashcards(user_id,bank_item_id,deck,front,back)
@@ -163,7 +168,7 @@ export async function addCards(pool: Pool, owner: string, id: string, deck: stri
    select from (${flashcardCollectionSql}) f where lower(trim(f.front))=lower(trim(c.front)) and lower(trim(f.back))=lower(trim(c.back))
  ) order by c.id on conflict do nothing returning id
  ) select count(*)::int as added from inserted having exists(select from exam)`,
-    [owner, paid, deck, id],
+    [owner, paid, deck, id, indices ?? null],
   );
   return result.rows[0];
 }

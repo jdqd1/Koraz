@@ -5,8 +5,10 @@ test("combina materias y temas, conserva la selección y reintenta el resultado"
     title: "Guía de " + name,
     subjects: i === 1 ? [name, "Anatomía"] : [name],
     topics: [["Abdomen"], ["Tórax"], ["Tejido epitelial"], ["Antibióticos"]][i],
+    units: i === 0 ? [{ subject: name, topic: "Abdomen", unit: "Tronco" }] : [],
     questions: [1, 2].map((n) => ({
       key: (i * 2 + n).toString().padStart(64, "0"),
+      difficulty: n === 1 ? 2 : null,
       marked: false,
       last: null,
       hasImage: false,
@@ -47,7 +49,7 @@ test("combina materias y temas, conserva la selección y reintenta el resultado"
     if (body.action === "review")
       return route.fulfill({
         json: {
-          cards: 2,
+          cards: 1,
           decks: ["Anatomía", "Banco de preguntas"],
           average: 72,
           items: [0, 1].map((i) => ({
@@ -56,6 +58,7 @@ test("combina materias y temas, conserva la selección y reintenta el resultado"
             topics: ["Tórax"],
             options: ["Primera", "Segunda"],
             choice: i === 1 ? null : 0,
+            card: { front: "Frente " + i, back: "Reverso " + i },
             correctOptionIndex: 0,
             explanation: "Explicación de la pregunta " + (i + 1),
             peers: i === 0 ? 63 : null,
@@ -64,7 +67,8 @@ test("combina materias y temas, conserva la selección y reintenta el resultado"
       });
     if (body.action === "mark") return route.fulfill({ json: { marked: true } });
     if (body.action === "cards") {
-      expect(body.deck).toBe("Banco de preguntas");
+      expect(body.deck).toBe("Anatomía");
+      expect(body.indices).toEqual([0]);
       return route.fulfill({ json: { added: 1 } });
     }
     expect(body.answers).toEqual([0, null]);
@@ -100,7 +104,7 @@ test("combina materias y temas, conserva la selección y reintenta el resultado"
   await page.getByText("Repaso 0", { exact: true }).click();
   await expect(page.getByText("2 min 8 s")).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("detail.png"), scale: "css" });
-  await page.keyboard.press("Escape");
+  await page.getByText("Volver al banco").click();
   await page.getByRole("button", { name: "Crear examen" }).click();
   await page.getByLabel("Nombre", { exact: true }).fill("Simulacro");
   await check("Incorrectas").check();
@@ -111,6 +115,19 @@ test("combina materias y temas, conserva la selección y reintenta el resultado"
   await check("Anatomía").check();
   await expect(page.getByText("4 seleccionadas")).toBeVisible();
   await page.getByRole("button", { name: "Anatomía" }).click();
+  await page.getByText("Dificultad · Todas").click();
+  const easy = page.getByRole("img", { name: "Dificultad 2 de 5" });
+  await expect(easy.locator('svg[fill="currentColor"]')).toHaveCount(2);
+  await expect(easy.locator('svg[fill="#bec9d9"]')).toHaveCount(3);
+  await check("Fácil").check();
+  await expect(page.getByText("2 seleccionadas")).toBeVisible();
+  await check("Sin asignar").check();
+  await expect(page.getByText("4 seleccionadas")).toBeVisible();
+  await check("Fácil").uncheck();
+  await check("Sin asignar").uncheck();
+  await page.getByText("Dificultad · Todas").click();
+  await expect(check("Tronco")).toBeChecked();
+  await page.getByRole("button", { name: "Tronco" }).click();
   await check("Abdomen").uncheck();
   await expect(page.getByText("Pregunta del examen")).toHaveCount(0);
   const search = page.getByRole("searchbox", { name: "Buscar en el banco" });
@@ -125,7 +142,7 @@ test("combina materias y temas, conserva la selección y reintenta el resultado"
   await page.getByRole("button", { name: "Iniciar examen" }).click();
   const player = page.getByRole("main", { name: "Simulacro" });
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(player.getByLabel("Dificultad 5 de 5").locator("svg")).toHaveCount(5);
+  await expect(player.locator("article").getByLabel("Dificultad 5 de 5").locator("svg")).toHaveCount(5);
   await expect(player.getByText("Total")).toBeVisible();
   await expect(player.getByText("Volver")).toHaveCount(0);
   for (const width of isMobile ? [360, 390] : [768, 1024, 1440]) {
@@ -133,34 +150,103 @@ test("combina materias y temas, conserva la selección y reintenta el resultado"
     await page.screenshot({ scale: "css", path: test.info().outputPath("player-" + width + ".png") });
   }
   const cross = player.getByLabel("Tachar respuesta B");
+  if (!isMobile) {
+    await cross.hover();
+    await expect(player.getByRole("tooltip")).toContainText("sin responder");
+  }
   await cross.click();
   await expect(player.getByRole("button", { name: /Segunda/ })).toBeDisabled();
   await cross.click();
   page.on("dialog", (dialog) => dialog.accept());
   await player.getByText("Reportar error").click();
   await expect(player.getByText("Error reportado")).toBeVisible();
+  await player.getByText("Saltar pregunta").click();
+  await player.getByText("Volver").click();
+  await player.getByText("Saltar pregunta").click();
+  await player.getByText("Mostrar respuesta").click();
+  await player.getByText("Ir a pendiente").click();
+  await expect(player.getByText("Pregunta 1 de 2")).toBeVisible();
   await player.getByRole("button", { name: /Primera/ }).click();
   await expect(player.getByText("Respuesta correcta")).toBeVisible();
-  await player.getByRole("button", { name: "Siguiente" }).click();
-  await player.getByText("Saltar y terminar").click();
+  await player.getByRole("button", { name: /Segunda/ }).click();
+  await expect(player.getByText("Respuesta incorrecta")).toBeVisible();
+  await player.getByText("Ver resultado").click();
   await player.getByText("Reintentar", { exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Simulacro" });
-  await expect(dialog.getByText("63%")).toBeVisible();
-  await page.screenshot({ path: test.info().outputPath("report.png"), scale: "css" });
-  await dialog.getByText("Guardar flashcards (2)").click();
-  await dialog.getByText("Añadir al mazo").click();
-  await expect(dialog.getByText("Flashcards añadidas a «Banco de preguntas»: 1")).toBeVisible();
-  await dialog.getByText("2. Pregunta del examen 2").click();
-  await expect(dialog.getByText("Explicación de la pregunta 2")).toBeVisible();
-  await page.screenshot({ path: test.info().outputPath("review.png"), scale: "css" });
-  await dialog.getByText("Anterior").click();
-  await expect(dialog.getByText("Tu respuesta", { exact: true }).last()).toBeVisible();
-  await dialog.getByText("Volver a la lista").click();
-  await expect(dialog.getByText("Explicación de la pregunta 1")).toHaveCount(0);
-  await dialog.getByRole("button", { name: "Volver al banco" }).click();
+  const report = page.getByRole("region", { name: "Simulacro" });
+  await expect(report.getByText("63%")).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  for (const width of isMobile ? [360, 390] : [768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({ path: test.info().outputPath("report-" + width + ".png"), fullPage: true, scale: "css" });
+  }
+  await report.getByText("Revisar flashcards").click();
+  const dialog = page.getByRole("dialog", { name: "Guardar flashcards" });
+  await expect(dialog.getByText("Reverso 0")).toBeVisible();
+  await expect(dialog.getByText("Reverso 1")).toHaveCount(0);
+  await dialog.getByRole("checkbox").uncheck();
+  await expect(dialog.getByText(/Añadir al mazo/)).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await report.getByText("Revisar flashcards").click();
+  await dialog.getByRole("checkbox").check();
+  await dialog.getByLabel("Mazo").selectOption("Anatomía");
+  await page.screenshot({ path: test.info().outputPath("cards.png"), scale: "css" });
+  await dialog.getByText(/Añadir al mazo/).click();
+  await expect(report.getByText("Flashcards añadidas a «Anatomía»: 1")).toBeVisible();
+  await report.getByText(/Omisiones/).click();
+  await expect(report.getByText(/Aciertos de otros|Datos insuficientes|Cómo se calcula/)).toHaveCount(0);
+  await report.getByText("2. Pregunta del examen 2").click();
+  await expect(report.getByText("Explicación de la pregunta 2")).toHaveCount(0);
+  await report.getByRole("button", { name: /Todas/ }).click();
+  await report.getByText("1. Pregunta del examen 1").click();
+  await expect(report.getByText("Siguiente")).toBeDisabled();
+  await expect(report.getByText("Explicación de la pregunta 1")).toBeVisible();
+  await report.getByText("Volver a la lista").click();
+  await report.getByRole("button", { name: "Volver al banco" }).click();
   await expect(page.getByText("Simulacro")).toBeVisible();
   await expect(page.getByText("74%")).toBeVisible();
   await expect(page.getByText(/NaN/)).toHaveCount(0);
+});
+
+test("filtra el historial y salta las omisiones al navegar y guardar", async ({ page }) => {
+  const id = crypto.randomUUID();
+  const history = [{ id, title: "Mi repaso", reviewable: true, omitted: 1, mode: "exam",
+    answered: 3, correct: 1, date: new Date().toISOString(), seconds: 90 }];
+  const items = [1, null, 0].map((choice, i) => ({
+    choice, prompt: "Enunciado " + i, subjects: [], topics: [], peers: null,
+    ...(choice === null ? { options: [], explanation: "" } : {
+      options: ["A", "B"], correctOptionIndex: 0, explanation: "Solución " + i,
+      card: {front: "Tarjeta " + i, back: "Respuesta " + i},
+    }),
+  }));
+  await page.route("**/api/question-bank", (route) => {
+    if (route.request().method() === "GET") return route.fulfill({json: {history, guides: []}});
+    const body = route.request().postDataJSON();
+    if (body.action === "review") return route.fulfill({json: {items, average: null, decks: ["Otro"]}});
+    expect(body).toEqual({action: "cards", id, deck: "Repaso", indices: [2]});
+    return route.fulfill({json: {added: 1}});
+  });
+  await page.goto("/visual-fixtures/aprendizaje?estado=question-bank");
+  await page.getByText("Mi repaso", {exact: true}).click();
+  const report = page.getByRole("region", {name: "Mi repaso"});
+  const filter = (name: string) => report.getByRole("button", {name, exact: true}).click();
+  await filter("Incorrectas 1");
+  await expect(report.getByText(/Enunciado/)).toHaveCount(1);
+  await expect(report.getByText("1. Enunciado 0")).toBeVisible();
+  await filter("Correctas 1");
+  await expect(report.getByText("3. Enunciado 2")).toBeVisible();
+  await expect(report.getByText("Aciertos de otros")).toHaveCount(0);
+  await filter("Todas 3");
+  await report.getByText("1. Enunciado 0").click();
+  await report.getByText("Siguiente").click();
+  await expect(report.getByText("Solución 2")).toBeVisible();
+  await report.getByText("Revisar flashcards").click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel(/Tarjeta 0/).uncheck();
+  await dialog.getByRole("combobox").selectOption("");
+  await dialog.getByLabel("Nombre del mazo").fill("Repaso");
+  await dialog.getByText(/Añadir al mazo/).click();
+  await expect(report.getByText("Flashcards añadidas a «Repaso»: 1")).toBeVisible();
 });
 
 test("administra y previsualiza copias y preguntas independientes", async ({ page, isMobile }) => {
@@ -184,7 +270,12 @@ test("administra y previsualiza copias y preguntas independientes", async ({ pag
         items.length = 0;
         return route.fulfill({ json: { saved: true } });
       }
-      if (body.items) {
+      if (body.action === "removeBranch") {
+        expect(body).toEqual({ action: "removeBranch", subject: "Anatomía", unit: "Tronco", topic: null,
+          confirmed: [{ topic: "Tórax", count: 1 }] });
+        return route.fulfill({ status: 409, json: { error: "bank_conflict" } });
+      }
+      if (body.items && body.action !== "importReviewed") {
         expect(body.items).toEqual([{ id: item.id, version: 1 }]);
         item.archived = body.archived;
         return route.fulfill({ json: { saved: true } });
@@ -194,6 +285,7 @@ test("administra y previsualiza copias y preguntas independientes", async ({ pag
         expect(body.items[0].question.card.back).toBe("B editada");
         return route.fulfill({ json: { saved: true } });
       }
+      expect(body).toMatchObject({ subject: "Anatomía", topic: "Tórax", question: { difficulty: 3 } });
       items[1] = { ...body, hidden: false, id: crypto.randomUUID(), version: 1, subjects: [], guide: null };
       if (body.archived) {
         for (let i = 3; i <= 28; i++)
@@ -225,19 +317,33 @@ test("administra y previsualiza copias y preguntas independientes", async ({ pag
   await page.goto("/visual-fixtures/aprendizaje?estado=bank-admin");
   await expect(page.getByText("Ejemplo", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: /^Anatomía/ }).click();
+  const catalogDialog = page.getByRole("dialog");
+  await page.getByRole("button", { name: "Nueva unidad en Anatomía" }).click();
+  await expect(catalogDialog.getByText("Nueva unidad")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: /Nuevo tema en Tronco/ }).click();
+  await expect(catalogDialog.getByLabel("Unidad")).toHaveValue("Tronco");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Eliminar tema Tórax" }).click();
+  await expect(catalogDialog.getByText(/copias compartidas/)).toBeVisible();
+  await catalogDialog.getByText("Cancelar").click();
+  await page.getByRole("button", { name: "Eliminar unidad Tronco" }).click();
+  await catalogDialog.getByRole("button", { name: "Eliminar", exact: true }).click();
+  await expect(catalogDialog.getByRole("alert")).toContainText("contenido cambió");
+  await page.keyboard.press("Escape");
   await page.getByRole("button", {name: "Editar tema Tórax"}).click();
   await expect(page.getByRole("dialog").getByLabel("Unidad")).toHaveValue("Tronco");
   await page.getByRole("button", {name:"Cancelar", exact:true}).click();
   await page.screenshot({ path: test.info().outputPath("catalog.png"), scale: "css" });
   const viewport = page.viewportSize()!;
-  await page.getByLabel("Buscar materia o tema").fill("regulacion");
+  await page.getByLabel("Buscar materia, unidad o tema").fill("regulacion");
   await expect(page.getByText(/Regulación de la presión/)).toBeVisible();
   for (const width of [360, 390, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: viewport.height });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   }
   await page.setViewportSize(viewport);
-  await page.getByLabel("Buscar materia o tema").clear();
+  await page.getByLabel("Buscar materia, unidad o tema").clear();
   await page.getByRole("button", { name: /^Tórax/ }).click();
   const drop = page.locator('input[accept=".json,application/json"]');
   const file = (name: string, data: object) => ({
@@ -299,7 +405,7 @@ test("administra y previsualiza copias y preguntas independientes", async ({ pag
   const dialog = page.getByRole("dialog");
   const editor = page.getByRole("region", { name: /Nueva pregunta|Editar pregunta/ });
   await expect(dialog).toHaveCount(0);
-  await expect(editor.getByLabel("Tema", { exact: true })).toHaveValue("Tórax");
+  await expect(editor.getByLabel(/^(Materia|Tema)$/)).toHaveCount(0);
   await editor.getByLabel("Enunciado").fill("¿Cuál es la opción correcta?");
   await editor.getByLabel("Opción 1").fill("Uno");
   await editor.getByLabel("Opción 2").fill("Dos");
@@ -307,7 +413,15 @@ test("administra y previsualiza copias y preguntas independientes", async ({ pag
   await editor.getByLabel("Justificación 2").fill("Esta es la segunda alternativa.");
   await editor.getByLabel("Anverso").fill("Primera cifra positiva");
   await editor.getByLabel("Reverso").fill("Uno");
-  await editor.getByLabel("Dificultad").selectOption("3");
+  const levels = editor.getByRole("group", { name: "Dificultad" });
+  await expect(levels.locator('svg[fill="#bec9d9"]')).toHaveCount(5);
+  const easyButton = levels.getByRole("button", { name: "Fácil", exact: true });
+  await easyButton.click();
+  await expect(levels.locator('svg[fill="currentColor"]')).toHaveCount(2);
+  await easyButton.click();
+  await expect(levels.locator('svg[fill="#bec9d9"]')).toHaveCount(5);
+  await levels.getByRole("button", { name: "Media" }).click();
+  await expect(levels.locator('svg[fill="currentColor"]')).toHaveCount(3);
   await editor.getByText("Adicionales · guías y rutas").click();
   await editor.getByText("Añadir material").click();
   await editor.getByLabel("Título del material").fill("Lectura");
@@ -406,7 +520,7 @@ test("estudio muestra la corrección al responder y permite marcar", async ({ pa
         return route.fulfill({ json: { correctOptionIndex: 1, explanation: "Solución consultada" } });
       expect(data.answer).toBe(1);
       if (!checks++) return route.fulfill({ status: 503 });
-      return route.fulfill({ json: { correctOptionIndex: 0, explanation: "Explicación de prueba" } });
+      return route.fulfill({ json: { correctOptionIndex: 0, explanation: "Explicación de prueba", rationales: ["Razón A", "Razón B"] } });
     }
     expect(data.mode).toBe("study");
     return route.fulfill({
@@ -426,9 +540,20 @@ test("estudio muestra la corrección al responder y permite marcar", async ({ pa
   await page.getByRole("button", { name: "Estudio", exact: true }).click();
   await page.getByRole("button", { name: "Iniciar examen" }).click();
   const dialog = page.getByRole("main");
-  await expect(dialog.getByLabel("Dificultad 1 de 5").locator("svg")).toHaveCount(1);
+  await expect(dialog.locator("article").getByLabel("Dificultad 1 de 5").locator("svg")).toHaveCount(5);
+  await expect(dialog.locator("article").getByLabel("Dificultad 1 de 5").locator('svg[fill="currentColor"]')).toHaveCount(1);
+  const list = page.getByRole("navigation", { name: "Preguntas" });
+  async function showList() {
+    if (isMobile) await dialog.getByRole("button", { name: "Preguntas", exact: true }).click();
+  }
+  await showList();
+  await expect(list.getByText("Sin ver")).toHaveCount(1);
+  await expect(list.getByText("En curso")).toHaveCount(1);
+  if (isMobile) await page.keyboard.press("Escape");
   await dialog.getByText("Saltar pregunta").click();
-  await dialog.getByText("Volver").click();
+  await showList();
+  await expect(list.getByText("Sin ver")).toHaveCount(0);
+  await list.getByRole("button", { name: /Saltada/ }).click();
   await dialog.getByRole("button", { name: "Ampliar imagen 1" }).click();
   await expect(page.getByRole("dialog").getByRole("img", { name: "Imagen ampliada" })).toBeVisible();
   await page.keyboard.press("Escape");
@@ -440,16 +565,30 @@ test("estudio muestra la corrección al responder y permite marcar", async ({ pa
   await dialog.getByText("Reintentar", { exact: true }).click();
   await expect(dialog.getByText("Respuesta incorrecta")).toBeVisible();
   await expect(dialog.getByText("Explicación de prueba")).toBeInViewport();
+  await expect(dialog.getByText("Razón B")).toBeVisible();
+  const first = dialog.getByRole("button", { name: /Uno/ });
+  await first.click();
+  await expect(first).toHaveAttribute("aria-pressed", "false");
+  await expect(dialog.getByText("Razón A")).toBeVisible();
+  await first.click();
+  await expect(dialog.getByText("Razón A")).toHaveCount(0);
+  expect(checks).toBe(2);
+  await expect(dialog.getByLabel("Salir del examen")).toHaveCount(0);
+  await showList();
+  await expect(list.getByText("Saltada")).toHaveCount(1);
+  await expect(list.getByLabel("Dificultad 1 de 5")).toBeVisible();
   if (isMobile) {
-    await dialog.getByRole("button", { name: "Preguntas", exact: true }).click();
     await expect(page.getByRole("dialog").getByText(/Ejemplo de estudio/)).toBeVisible();
     await page.keyboard.press("Escape");
   }
   await dialog.getByText("Siguiente").click();
   await expect(dialog.getByRole("heading", { name: "Otra pregunta" })).toBeInViewport();
-  page.once("dialog", (d) => d.accept());
   await dialog.getByText("Mostrar respuesta").click();
   await expect(dialog.getByText("Solución consultada")).toBeVisible();
+  await showList();
+  await expect(list.getByText("Saltada")).toHaveCount(0);
+  await expect(list.getByText("Omitida")).toHaveCount(1);
+  if (isMobile) await page.keyboard.press("Escape");
   await dialog.getByText("Volver").click();
   await expect(dialog.getByRole("heading", { name: /Ejemplo de estudio/ })).toBeInViewport();
   await expect(dialog.getByText("Respuesta incorrecta")).toBeVisible();

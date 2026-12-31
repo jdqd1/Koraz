@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { Difficulty } from "./question-bank-difficulty";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -8,20 +9,26 @@ import {
   Clock,
   Eye,
   Flag,
-  Flame,
   List,
   MagnifyingGlassPlus,
   TextStrikethrough,
   Timer,
-  X,
+  CaretDown,
   XCircle,
 } from "@phosphor-icons/react";
-import type { BankExam } from "@cediah/contracts";
+import type { BankExam, BankFeedback } from "@cediah/contracts";
 import { BankDialog } from "./question-bank-report";
 import s from "./question-bank-player.module.css";
 
-type Solution = { correctOptionIndex: number; explanation: string };
-type Step = { answer: number | null; solution?: Solution; crossed: number[]; reported?: boolean; elapsed: number };
+type Step = {
+  answer: number | null;
+  solution?: BankFeedback;
+  expanded?: number[];
+  crossed: number[];
+  reported?: boolean;
+  skipped?: boolean;
+  elapsed: number;
+};
 function time(ms: number) {
   const seconds = Math.floor(ms / 1000);
   return [Math.floor(seconds / 60), seconds % 60].map((n) => String(n).padStart(2, "0")).join(":");
@@ -58,17 +65,15 @@ export function BankPlayer({
   check,
   finish,
   report,
-  exit,
 }: {
   title: string;
   questions: BankExam["questions"];
   study: boolean;
   marked: Set<string>;
   mark: (key: string) => Promise<void>;
-  check: (key: string, answer: number | null) => Promise<Solution>;
+  check: (key: string, answer: number | null) => Promise<BankFeedback>;
   finish: (answers: (number | null)[]) => Promise<void>;
   report: (key: string) => Promise<void>;
-  exit: () => void;
 }) {
   const [steps, setSteps] = useState<Step[]>(() => questions.map(() => ({ answer: null, crossed: [], elapsed: 0 })));
   const [index, setIndex] = useState(0);
@@ -87,10 +92,13 @@ export function BankPlayer({
   const current = useRef<HTMLButtonElement>(null);
   const q = questions[index]!;
   const step = steps[index]!;
-  const { answer, solution, crossed } = step;
-  const correct = solution?.correctOptionIndex === answer;
+  const { answer, solution, crossed, expanded = [] } = step;
   const count = steps.filter((t) => t.answer !== null && t.solution).length;
-  const last = index === questions.length - 1;
+  const pending = steps.flatMap((t, i) => t.solution ? [] : [i]);
+  const next = pending.find(i => i > index) ?? pending.find(i => i < index);
+  const forwardLabel = next === undefined
+    ? solution ? "Ver resultado" : "Saltar y terminar"
+    : next < index ? "Ir a pendiente" : solution ? "Siguiente" : "Saltar pregunta";
   const locked = busy || !!retry;
   useEffect(() => {
     const siblings = Array.from(document.body.children).filter(
@@ -119,7 +127,7 @@ export function BankPlayer({
         block: bounds.height >= view.height ? "start" : "nearest",
         behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
       });
-  }, [solution]);
+  }, [step.expanded]);
 
   function update(changes: Partial<Step>) {
     setSteps((prev) => prev.map((t, i) => (i === index ? { ...t, ...changes } : t)));
@@ -130,7 +138,7 @@ export function BankPlayer({
     if (i === index) return;
     reveal.current = false;
     const now = new Date().getTime();
-    update({ elapsed: step.elapsed + now - since });
+    update({ elapsed: step.elapsed + now - since, skipped: !step.solution });
     setSince(now);
     setIndex(i);
     setError("");
@@ -153,14 +161,19 @@ export function BankPlayer({
     if (busy || solution) return;
     reveal.current = true;
     update({ answer: value });
-    void run(async () => update({ solution: await check(q.key, value) }), "check");
+    void run(async () => {
+      const result = await check(q.key, value);
+      update({ solution: result, skipped: false, expanded: [value ?? result.correctOptionIndex] });
+    }, "check");
   }
   function end() {
     if (
       !retry &&
-      count < steps.length &&
+      pending.length > 0 &&
       !window.confirm(
-        "Quedan " + (steps.length - count) + " sin responder. Se guardarán como omitidas. ¿Terminar el examen?",
+        pending.length === 1
+          ? "Queda una pregunta sin responder. Se guardará como omitida. ¿Terminar el examen?"
+          : "Quedan " + pending.length + " sin responder. Se guardarán como omitidas. ¿Terminar el examen?",
       )
     )
       return;
@@ -172,18 +185,23 @@ export function BankPlayer({
         const t = steps[i]!;
         const answered = t.solution && t.answer !== null;
         const ok = answered && t.answer === t.solution?.correctOptionIndex;
+        const label = t.solution
+          ? answered ? item.prompt : "Omitida"
+          : t.skipped ? "Saltada" : i === index ? "En curso" : "Sin ver";
         return (
           <button
             key={item.key}
             ref={i === index ? current : null}
             aria-current={i === index ? "step" : undefined}
-            disabled={!study || locked}
+            className={t.skipped ? s.skipped : undefined}
+            disabled={locked}
             onClick={() => go(i)}
           >
             <b>{i + 1}</b>
+            <span>{label}</span>
+            <Difficulty value={item.difficulty} />
             {answered && (
               <>
-                <span>{item.prompt}</span>
                 {ok ? (
                   <CheckCircle aria-label="Correcta" weight="fill" color="#087354" />
                 ) : (
@@ -199,15 +217,6 @@ export function BankPlayer({
   return (
     <main ref={main} aria-label={title} className={s.player}>
       <header className={s.head}>
-        <button
-          aria-label="Salir del examen"
-          disabled={busy}
-          onClick={() => {
-            if (window.confirm("¿Salir sin guardar las respuestas?")) exit();
-          }}
-        >
-          <X size={21} />
-        </button>
         <h1>{title}</h1>
         <Clocks study={study} start={start} since={since} elapsed={step.elapsed} />
         <button className={s.end} disabled={locked} onClick={end}>
@@ -233,18 +242,7 @@ export function BankPlayer({
             <strong>
               Pregunta {index + 1} de {questions.length}
             </strong>
-            {q.difficulty && (
-              <span
-                className={s.level}
-                role="img"
-                aria-label={`Dificultad ${q.difficulty} de 5`}
-                title={`Dificultad ${q.difficulty} de 5`}
-              >
-                {Array.from({ length: q.difficulty }, (_, i) => (
-                  <Flame key={i} weight="fill" />
-                ))}
-              </span>
-            )}
+            <Difficulty value={q.difficulty} />
             <button
               aria-label="Marcar pregunta"
               aria-pressed={marked.has(q.key)}
@@ -272,6 +270,9 @@ export function BankPlayer({
               const right = solution?.correctOptionIndex === i,
                 wrong = !!solution && !right && answer === i;
               const struck = crossed.includes(i);
+              const open = expanded.includes(i);
+              const rationale = solution?.rationales?.[i];
+              const tip = struck ? "Quitar el tachado" : "Tachar para descartar esta opción sin responder";
               return (
                 <div
                   key={i}
@@ -280,8 +281,14 @@ export function BankPlayer({
                 >
                   <button
                     aria-pressed={answer === i}
-                    disabled={locked || !!solution || struck}
-                    onClick={() => choose(i)}
+                    aria-expanded={solution ? open : undefined}
+                    aria-controls={open ? "explanation-" + i : undefined}
+                    disabled={locked || (!solution && struck)}
+                    onClick={() => {
+                      if (!solution) return choose(i);
+                      reveal.current = !open;
+                      update({ expanded: open ? expanded.filter(n => n !== i) : [...expanded, i] });
+                    }}
                   >
                     <b>{letter}</b>
                     <span style={{ textDecoration: struck && !solution ? "line-through" : undefined }}>{option}</span>
@@ -290,42 +297,41 @@ export function BankPlayer({
                     ) : wrong ? (
                       <XCircle size={23} weight="fill" aria-label="Incorrecta" />
                     ) : null}
+                    {solution && <CaretDown className={s.caret} size={16} aria-hidden />}
                   </button>
                   {!solution && (
                     <button
                       aria-label={"Tachar respuesta " + letter}
+                      aria-describedby={"tip-" + i}
                       aria-pressed={struck}
                       disabled={locked}
                       onClick={() => update({ crossed: struck ? crossed.filter((n) => n !== i) : [...crossed, i] })}
                     >
                       <TextStrikethrough size={20} />
+                      <span role="tooltip" id={"tip-" + i} className={s.tip}>{tip}</span>
                     </button>
+                  )}
+                  {solution && open && (
+                    <div
+                      id={"explanation-" + i}
+                      className={s.feedback}
+                      tabIndex={-1}
+                      ref={expanded.at(-1) === i ? feedback : undefined}
+                      role="status"
+                    >
+                      <strong>{right ? "Respuesta correcta" : "Respuesta incorrecta"}</strong>
+                      {rationale && <p>{rationale}</p>}
+                      {solution.explanation && solution.explanation !== rationale && <p>{solution.explanation}</p>}
+                      {!rationale && !solution.explanation && <p>Esta opción no tiene una justificación disponible.</p>}
+                    </div>
                   )}
                 </div>
               );
             })}
           </div>
-          {solution && (
-            <div className={s.feedback} tabIndex={-1} ref={feedback} role="status">
-              <strong>
-                {answer === null
-                  ? "Respuesta correcta · " + String.fromCharCode(65 + solution.correctOptionIndex)
-                  : correct
-                    ? "Respuesta correcta"
-                    : "Respuesta incorrecta"}
-              </strong>
-              <p>{solution.explanation}</p>
-            </div>
-          )}
           <div className={s.tools}>
             {!solution && (
-              <button
-                disabled={locked}
-                onClick={() => {
-                  if (window.confirm("Mostrar la solución dejará esta pregunta como omitida. ¿Continuar?"))
-                    choose(null);
-                }}
-              >
+              <button disabled={locked} onClick={() => choose(null)}>
                 <Eye size={18} />
                 Mostrar respuesta
               </button>
@@ -354,22 +360,14 @@ export function BankPlayer({
           </button>
         ) : (
           <>
-            {study && (
+            {(study || index > 0) && (
               <button disabled={!index || busy} onClick={() => go(index - 1)}>
                 <ArrowLeft />
                 Volver
               </button>
             )}
-            <button className={s.primary} disabled={busy} onClick={() => (last ? end() : go(index + 1))}>
-              {busy
-                ? "Guardando…"
-                : last
-                  ? solution
-                    ? "Ver resultado"
-                    : "Saltar y terminar"
-                  : solution
-                    ? "Siguiente"
-                    : "Saltar pregunta"}
+            <button className={s.primary} disabled={busy} onClick={() => (next === undefined ? end() : go(next))}>
+              {busy ? "Guardando…" : forwardLabel}
               <ArrowRight />
             </button>
           </>

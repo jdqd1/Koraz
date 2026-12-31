@@ -146,6 +146,8 @@ it.skipIf(process.env.KORAZ_TEST_DATABASE !== "true")(
         const manual = await admin(owner, { ...location, question: { ...question, explanation: "" }, archived: false });
         expect(manual.statusCode, manual.body).toBe(200);
         const created = (await list()).items.find(item => item.topic === location.topic)!;
+        const visible = QuestionBankSchema.parse((await call(guest)).json());
+        expect(visible.guides.find(g => g.topics.includes(location.topic))?.units).toEqual([{ ...location, unit: "Letras" }]);
         expect(created.question.prompt).toBe(question.prompt);
         expect((await admin(owner, {action: "delete", id: created.id, version: created.version})).statusCode).toBe(200);
         const bank = {
@@ -177,8 +179,12 @@ it.skipIf(process.env.KORAZ_TEST_DATABASE !== "true")(
         const catalog = await app.inject({ url: "/v1/admin/question-bank?view=catalog", headers: { actor: owner } });
         expect(catalog.json().folders).toContainEqual({ ...location, topic: "Iniciales", unit: "Letras", count: 1 });
         const group = (await call(guest)).json().guides[0];
+        expect(group.questions[0].difficulty).toBe(2);
         const exam = (await call(guest, { ...start, keys: [group.questions[0].key] })).json();
         expect(exam.questions[0]).not.toHaveProperty("card");
+        expect(exam.questions[0]).not.toHaveProperty("rationales");
+        const feedback = await call(guest, { action: "check", id: exam.id, key: group.questions[0].key, answer: 0 });
+        expect(feedback.json().rationales).toEqual(bank.preguntas[0]!.opciones.map((o) => o.explicacion));
         const saveCards = { action: "cards", id: exam.id, deck: "Letras" };
         expect((await call(guest, saveCards)).statusCode).toBe(404);
         expect((await call(guest, { action: "finish", id: exam.id, answers: [0] })).statusCode).toBe(200);
@@ -189,7 +195,16 @@ it.skipIf(process.env.KORAZ_TEST_DATABASE !== "true")(
           difficulty: 2,
           rationales: bank.preguntas[0]!.opciones.map((o) => o.explicacion),
         });
-        const added = await Promise.all([call(guest, saveCards), call(guest, saveCards)]);
+        expect(reviewCards.items[0].card).toEqual({ front: "Primera letra", back: "A" });
+        const omitted = (await call(guest, { ...start, keys: [group.questions[0].key] })).json();
+        await call(guest, { action: "finish", id: omitted.id, answers: [null] });
+        const hidden = (await call(guest, { action: "review", id: omitted.id })).json();
+        expect(hidden.cards).toBe(0);
+        expect(hidden.items[0]).not.toHaveProperty("correctOptionIndex");
+        expect(hidden.items[0]).not.toHaveProperty("card");
+        expect((await call(guest, { ...saveCards, id: omitted.id, indices: [0] })).json()).toEqual({ added: 0 });
+        expect((await call(guest, { ...saveCards, indices: [1] })).json()).toEqual({ added: 0 });
+        const added = await Promise.all([call(guest, { ...saveCards, indices: [0] }), call(guest, saveCards)]);
         expect(added.map((x) => x.json().added).sort()).toEqual([0, 1]);
         expect(
           (await db.pool.query("select deck,front,back from study_flashcards where user_id=$1", [guest])).rows,
@@ -202,7 +217,7 @@ it.skipIf(process.env.KORAZ_TEST_DATABASE !== "true")(
         const nextGroup = (await call(guest)).json().guides[0];
         expect(nextGroup.subjects).toEqual([renamed.subject]);
         const repeated = (await call(guest, { ...start, keys: [nextGroup.questions[0].key] })).json();
-        expect((await call(guest, { action: "finish", id: repeated.id, answers: [null] })).statusCode).toBe(200);
+        expect((await call(guest, { action: "finish", id: repeated.id, answers: [1] })).statusCode).toBe(200);
         expect((await call(guest, { action: "review", id: repeated.id })).json().decks).toEqual(["Letras"]);
         expect((await call(guest, { ...saveCards, id: repeated.id })).json()).toEqual({ added: 0 });
         const row = (await list()).items.find((r) => r.topic === "Iniciales")!;
@@ -298,6 +313,24 @@ it.skipIf(process.env.KORAZ_TEST_DATABASE !== "true")(
       expect((await admin(owner, { ...remove, items: [items[0], current[1]] })).statusCode).toBe(409);
       expect((await admin(owner, remove)).statusCode).toBe(200);
       expect((await search("origin=own&status=active")).total).toBe(10001 - items.length);
+      await db.pool.query(`
+        insert into bank_units values ('A','U');
+        insert into bank_folders(subject,topic,unit) values ('A','X','U'),('A','Y','U'),('A','Z',null);
+        insert into bank_items(source_subjects,source_topics,topic,question,archived) values
+          ('{A,B}','{X,Z}','X','{}',false), ('{A}','{}','Y','{}',true), ('{A}','{X,Z}','X','{}',false);
+      `);
+      const branch = { action: "removeBranch", subject: "A", unit: "U", topic: null,
+        confirmed: [{ topic: "X", count: 2 }, { topic: "Y", count: 1 }] };
+      expect((await admin(guest, branch)).statusCode).toBe(403);
+      expect((await admin(owner, { ...branch, confirmed: [] })).statusCode).toBe(409);
+      const deleted = await admin(owner, branch);
+      expect(deleted.statusCode, deleted.body).toBe(200);
+      const placements = async () => (await db.pool.query(
+        "select subject||topic as label from bank_locations where subject in ('A','B') order by label"
+      )).rows.map(r => r.label);
+      expect(await placements()).toEqual(["AZ", "AZ", "BX", "BZ"]);
+      expect((await admin(owner, { ...branch, unit: null, topic: "Z", confirmed: [{ topic: "Z", count: 2 }] })).statusCode).toBe(200);
+      expect(await placements()).toEqual(["BX", "BZ"]);
       console.info(
         "10k page / search / catalog (ms)",
         [loaded - started, searched - loaded, catalogTime - searched].map(Math.round),

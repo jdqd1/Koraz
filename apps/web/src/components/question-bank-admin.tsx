@@ -1,6 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
+import { DifficultyPicker } from "./question-bank-difficulty";
 import { BankCatalog, BankUpload } from "./question-bank-catalog";
 import { createPortal } from "react-dom";
 import { useBodyScrollLock } from "@/lib/use-body-scroll-lock";
@@ -783,47 +784,38 @@ function Editor({
               </div>
               <div className={s.classify}>
                 <strong>Clasificación y visibilidad</strong>
-                <label>
-                  Dificultad
-                  <select
-                    value={q.difficulty ?? ""}
-                    onChange={(e) => change({ difficulty: Number(e.target.value) || undefined })}
-                  >
-                    <option value="">Sin asignar</option>
-                    {["Muy fácil", "Fácil", "Media", "Difícil", "Muy difícil"].map((label, i) => (
-                      <option key={label} value={i + 1}>
-                        {i + 1} · {label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Materia
-                  <select
-                    value={draft.subject ?? ""}
-                    onChange={(e) => set({ ...draft, subject: e.target.value || null })}
-                  >
-                    <option value="">Sin materia</option>
-                    {subjects.map((x) => (
-                      <option key={x}>{x}</option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Tema
-                  <input
-                    list="bank-topics"
-                    maxLength={120}
-                    placeholder="Selecciona o escribe un tema"
-                    value={draft.topic}
-                    onChange={(e) => set({ ...draft, topic: e.target.value })}
-                  />
-                </label>
-                <datalist id="bank-topics">
-                  {topics.map((x) => (
-                    <option key={x}>{x}</option>
-                  ))}
-                </datalist>
+                <DifficultyPicker value={q.difficulty} onChange={difficulty => change({ difficulty })} />
+                {(initial.id || batch) && (
+                  <>
+                    <label>
+                      Materia
+                      <select
+                        value={draft.subject ?? ""}
+                        onChange={(e) => set({ ...draft, subject: e.target.value || null })}
+                      >
+                        <option value="">Sin materia</option>
+                        {subjects.map((x) => (
+                          <option key={x}>{x}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      Tema
+                      <input
+                        list="bank-topics"
+                        maxLength={120}
+                        placeholder="Selecciona o escribe un tema"
+                        value={draft.topic}
+                        onChange={(e) => set({ ...draft, topic: e.target.value })}
+                      />
+                    </label>
+                    <datalist id="bank-topics">
+                      {topics.map((x) => (
+                        <option key={x}>{x}</option>
+                      ))}
+                    </datalist>
+                  </>
+                )}
 
                 <label>
                   <input

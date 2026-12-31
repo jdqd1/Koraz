@@ -44,11 +44,13 @@ export const QuestionBankSchema = z.object({
       title: z.string(),
       subjects: z.array(z.string()),
       topics: z.array(z.string()),
+      units: z.array(z.object({ subject: z.string(), topic: z.string(), unit: z.string() })).optional(),
       questions: z.array(
         z.object({
           key,
           count: z.int().positive().default(1),
           marked: z.boolean(),
+          difficulty: z.int().min(1).max(5).nullish(),
           hasImage: z.boolean(),
           last: z.boolean().nullable(),
           correct: z.boolean(),
@@ -73,7 +75,7 @@ export const BankActionSchema = z.discriminatedUnion("action", [
       .min(1)
       .refine((keys) => new Set(keys).size === keys.length),
   }),
-  z.strictObject({ action: z.literal("cards"), id: z.uuid(), deck: text(100) }),
+  z.strictObject({ action: z.literal("cards"), id: z.uuid(), deck: text(100), indices: z.array(z.int().min(0).max(499)).min(1).max(500).optional() }),
   z.strictObject({ action: z.literal("review"), id: z.uuid() }),
   z.strictObject({ action: z.literal("mark"), id: z.uuid(), key, marked: z.boolean() }),
   z.strictObject({ action: z.literal("check"), id: z.uuid(), key, answer: answer.nullable() }),
@@ -90,7 +92,8 @@ export const BankReviewSchema = z.object({
       prompt: z.string(),
       options: z.array(z.string()),
       image,
-      correctOptionIndex: answer,
+      card: card.optional(),
+      correctOptionIndex: answer.optional(),
       explanation: z.string(),
       choice: answer.nullable(),
       subjects: z.array(z.string()),
@@ -117,7 +120,12 @@ export const BankExamSchema = z.object({
     .min(1),
 });
 export type BankExam = z.infer<typeof BankExamSchema>;
-export const BankFeedbackSchema = z.object({ correctOptionIndex: answer, explanation: z.string() });
+export const BankFeedbackSchema = z.object({
+  correctOptionIndex: answer,
+  explanation: z.string(),
+  rationales: z.array(z.string()).optional(),
+});
+export type BankFeedback = z.infer<typeof BankFeedbackSchema>;
 export const BankResponseSchema = z.union([
   z.object({ added: z.int().nonnegative() }),
   BankExamSchema,
@@ -196,6 +204,13 @@ export const BankAdminSchema = z.object({
 export type BankAdmin = z.infer<typeof BankAdminSchema>;
 
 const location = { subject: text(160), topic: z.string().trim().max(120) };
+export const BankRemoveBranchSchema = z.strictObject({
+  action: z.literal("removeBranch"),
+  subject: location.subject,
+  unit: text(120).nullable(),
+  topic: text(120).nullable(),
+  confirmed: z.array(z.strictObject({ topic: text(120), count: z.int().nonnegative() })),
+}).refine(({ topic, unit }) => topic !== null || unit !== null);
 export const BankUnitSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("createUnit"), subject: location.subject, name: text(120) }),
   z.strictObject({ action: z.literal("renameUnit"), subject: location.subject, unit: text(120), name: text(120) }),

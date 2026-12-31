@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from "react";
-import { BookOpen, CaretRight, CloudArrowUp, MagnifyingGlass, PencilSimple, Plus, Trash } from "@phosphor-icons/react";
+import { BookOpen, CaretRight, CloudArrowUp, FolderOpen, MagnifyingGlass, PencilSimple, Plus, Trash } from "@phosphor-icons/react";
 import { BankAdminSchema, BankImportSchema, BankSavedSchema, type BankAdmin, type BankEdit } from "@cediah/contracts";
 import { BankDialog } from "./question-bank-report";
 import s from "./question-bank.module.css";
@@ -68,26 +68,40 @@ export function BankCatalog({
     report("");
     change(value);
   }
-  function actions(subject: string, topic = "", occupied = false, unit?: string) {
-    const kind = topic ? "tema" : unit ? "unidad" : "materia",
+  const branch = edit?.action === "remove" && edit.kind !== "materia"
+    ? groups.get(edit.subject)?.filter(t => edit.topic ? t.topic === edit.topic : t.unit === edit.unit)
+    : undefined;
+  const count = branch?.reduce((sum, t) => sum + t.count, 0);
+  function actions(subject: string, unit?: string, topic = "") {
+    const kind = topic ? "tema" : unit !== undefined ? "unidad" : "materia",
       label = kind + " " + (topic || unit || subject);
+    const occupied = kind === "materia" && (!!groups.get(subject)?.length || !!names(subject).length);
+    const add = kind === "materia" ? "Nueva unidad en " + subject : "Nuevo tema en " + (unit || "Sin unidad") + " · " + subject;
     return (
       <div className={s.tools}>
-        <button
-          aria-label={"Editar " + label}
-          title="Cambiar nombre"
-          onClick={() => start({ action: "rename", subject, topic, unit, kind })}
-        >
-          <PencilSimple size={18} />
-        </button>
-        <button
-          aria-label={"Eliminar " + label}
-          disabled={occupied}
-          title={occupied ? "Solo se puede eliminar si está vacío" : "Eliminar"}
-          onClick={() => start({ action: "remove", subject, topic, unit, kind })}
-        >
-          <Trash size={18} />
-        </button>
+        {!topic && (
+          <button className={s.add} aria-label={add} title={add}
+            onClick={() => start({ action: "create", kind: kind === "materia" ? "unidad" : "tema", subject, topic, unit })}>
+            <Plus size={19} weight="bold" />
+          </button>
+        )}
+        {(unit !== "" || topic) && <>
+          <button
+            aria-label={"Editar " + label}
+            title="Cambiar nombre"
+            onClick={() => start({ action: "rename", subject, topic, unit, kind })}
+          >
+            <PencilSimple size={18} />
+          </button>
+          <button
+            aria-label={"Eliminar " + label}
+            disabled={occupied}
+            title={occupied ? "La materia debe estar vacía" : "Eliminar " + label}
+            onClick={() => start({ action: "remove", subject, topic, unit, kind })}
+          >
+            <Trash size={18} />
+          </button>
+        </>}
       </div>
     );
   }
@@ -95,7 +109,9 @@ export function BankCatalog({
     if (!edit || busy) return;
     const { action, kind, subject, topic } = edit;
     const target =
-      kind === "unidad" ? { action: action + "Unit", subject, unit: edit.unit, name: action === "remove" ? undefined : name }
+      branch ? { action: "removeBranch", subject, unit: edit.unit || null, topic: topic || null,
+        confirmed: branch.map(({ topic, count }) => ({ topic, count })) }
+      : kind === "unidad" ? { action: action + "Unit", subject, unit: edit.unit, name }
       : action === "create"
         ? { action, subject: subject || name, topic: subject ? name : "", unit: unit || undefined }
         : { action, subject, topic, name: action === "rename" ? name : undefined };
@@ -108,7 +124,8 @@ export function BankCatalog({
       const moving = action === "rename" && kind === "tema" && name === topic;
       if (!(await post(moving ? { action: "assignUnit", subject, topic, unit: unit || null } : target)))
         return report(
-          "Comprueba que el nombre sea único. Solo se pueden borrar categorías vacías. Los temas compartidos entre materias se editan por pregunta.",
+          action === "remove" ? "El contenido cambió. Actualiza el banco y revisa la selección antes de eliminar."
+          : "Comprueba que el nombre sea único. Los temas compartidos entre materias se editan por pregunta.",
         );
       change(undefined);
       find("");
@@ -138,7 +155,7 @@ export function BankCatalog({
           <MagnifyingGlass size={20} />
           <input
             type="search"
-            aria-label="Buscar materia o tema"
+            aria-label="Buscar materia, unidad o tema"
             placeholder="Buscar materia, unidad o tema"
             value={search}
             onChange={(e) => find(e.target.value)}
@@ -183,20 +200,18 @@ export function BankCatalog({
                   </span>
                   <CaretRight size={17} />
                 </button>
-                {actions(subject, "", topics.length > 0 || names(subject).length > 0)}
+                {actions(subject)}
               </div>
               {show && (
                 <div className={s.children}>
-                  <button onClick={() => start({ action: "create", kind: "unidad", subject, topic: "" })}>
-                    <Plus /> Nueva unidad
-                  </button>
                   {[...names(subject), ""].map(unit => {
                     const matches = normalize(subject).includes(term) || normalize(unit || "Sin unidad").includes(term);
                     const children = topics.filter(t => (t.unit ?? "") === unit && (matches || normalize(t.topic).includes(term)));
                     if (!matches && !children.length) return null;
                     return <section key={unit} className={s.unit}>
-                      <header><strong>{unit || "Sin unidad"}</strong>
-                        {unit && actions(subject, "", children.length > 0, unit)}
+                      <header><FolderOpen size={19} weight="duotone" />
+                        <strong>{unit || "Sin unidad"}</strong>
+                        {actions(subject, unit)}
                       </header>
                       <div className={s.children}>
                         {children.map(({ topic, count }) => (
@@ -206,12 +221,9 @@ export function BankCatalog({
                               <small>{count} {count === 1 ? "pregunta" : "preguntas"}</small>
                               <CaretRight />
                             </button>
-                            {actions(subject, topic, count > 0, unit)}
+                            {actions(subject, unit, topic)}
                           </div>
                         ))}
-                        <button onClick={() => start({ action: "create", kind: "tema", subject, topic: "", unit })}>
-                          <Plus /> Nuevo tema
-                        </button>
                       </div>
                     </section>;
                   })}
@@ -238,8 +250,10 @@ export function BankCatalog({
         >
           <form
             className={s.form}
+            tabIndex={-1}
             onSubmit={(e) => {
               e.preventDefault();
+              e.currentTarget.focus();
               const values = new FormData(e.currentTarget);
               void submit(String(values.get("name") ?? "").trim(), String(values.get("unit") ?? ""));
             }}
@@ -251,7 +265,14 @@ export function BankCatalog({
               </select>
             </label>}
             {edit.action === "remove" ? (
-              <p>¿Eliminar «{edit.topic || edit.unit || edit.subject}» del banco?</p>
+              <div>
+                <p>¿Eliminar «{edit.topic || edit.unit || edit.subject}»{branch ? " de «" + edit.subject + "»" : " del banco"}?</p>
+                {!!branch?.length && <p>
+                  {edit.kind === "unidad" && <>Temas que se eliminarán: {branch.length}. </>}
+                  {!!count && <>Preguntas en esta ubicación: {count}. Se eliminarán de aquí y se conservarán las copias compartidas en otras ubicaciones. </>}
+                  Esta acción no se puede deshacer.
+                </p>}
+              </div>
             ) : (
               <label>
                 Nombre{edit.kind === "tema" ? " · " + edit.subject : ""}
