@@ -114,6 +114,42 @@ it.skipIf(process.env.KORAZ_TEST_DATABASE !== "true")(
           payload,
         });
       const list = async () => BankAdminSchema.parse((await admin(owner)).json());
+      {
+      const location={subject:"Pruebas",topic:"Letras del banco"};
+      const folder={...location,action:"create"};
+      expect((await admin(owner,{...folder,topic:""})).statusCode).toBe(200);
+      expect((await admin(owner,folder)).statusCode).toBe(200);
+      const bank={formato:"koraz-editorial-1",materia:"Pruebas",lote:"abc",preguntas:[{
+        id:"P001",enunciado:"¿Qué letra viene antes de B?",dificultad:2,punto_clave:"A precede a B.",clave:"A",
+        opciones:[..."ABCD"].map(id=>({id,texto:id,explicacion:"Justificación "+id}))
+      }]};
+      const cards={formato:"koraz-flashcards-1",lote:"abc",flashcards:[{pregunta_id:"P001",anverso:"Primera letra",reverso:"A"}]};
+      const batch={action:"import",...location,bank,cards};
+      expect((await admin(owner,{...batch,cards:{...cards,lote:"otro"}})).statusCode).toBe(400);
+      expect((await admin(owner,batch)).statusCode).toBe(200);
+      expect((await admin(owner,batch)).statusCode).toBe(409);
+      expect((await admin(owner,{...location,action:"remove"})).statusCode).toBe(409);
+      expect((await admin(owner,{...location,action:"rename",name:"Iniciales"})).statusCode).toBe(200);
+      const catalog=await app.inject({url:"/v1/admin/question-bank?view=catalog",headers:{actor:owner}});
+      expect(catalog.json().folders).toContainEqual({...location,topic:"Iniciales",count:1});
+      const group=(await call(guest)).json().guides[0];
+      const exam=(await call(guest,{...start,keys:[group.questions[0].key]})).json();
+      expect(exam.questions[0]).not.toHaveProperty("card");
+      const saveCards={action:"cards",id:exam.id,deck:"Letras"};
+      expect((await call(guest,saveCards)).statusCode).toBe(404);
+      expect((await call(guest,{action:"finish",id:exam.id,answers:[0]})).statusCode).toBe(200);
+      expect((await call(owner,saveCards)).statusCode).toBe(404);
+      const reviewCards=(await call(guest,{action:"review",id:exam.id})).json();
+      expect(reviewCards.cards).toBe(1);
+      expect(reviewCards.items[0]).toMatchObject({difficulty:2,rationales:bank.preguntas[0]!.opciones.map(o=>o.explicacion)});
+      const added=await Promise.all([call(guest,saveCards),call(guest,saveCards)]);
+      expect(added.map(x=>x.json().added).sort()).toEqual([0,1]);
+      expect((await db.pool.query("select deck,front,back from study_flashcards where user_id=$1",[guest])).rows).toEqual([{deck:"Letras",front:"Primera letra",back:"A"}]);
+      const row=(await list()).items.find(r=>r.topic==="Iniciales")!;
+      expect((await admin(owner,{action:"delete",id:row.id,version:row.version})).statusCode).toBe(200);
+      expect((await admin(owner,{...location,topic:"Iniciales",action:"remove"})).statusCode).toBe(200);
+      expect((await admin(owner,{...location,topic:"",action:"remove"})).statusCode).toBe(200);
+      }
       const imported = (await list()).items.find((i) => i.question.prompt === question.prompt && !i.archived)!;
       expect(imported.guide).toBe("Letras");
       const edit = {

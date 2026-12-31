@@ -26,7 +26,7 @@ export function GuideQuizModal({
     error:string;
   };
   onClose: () => void;
-  questions: (Pick<QuizQuestion,"prompt" | "options"> & Partial<Pick<QuizQuestion,"correctOptionIndex" | "explanation">> & {image?:string})[];
+  questions: (Pick<QuizQuestion,"prompt" | "options"> & Partial<Pick<QuizQuestion,"correctOptionIndex" | "explanation">> & {image?:string;moreImages?:string[]})[];
   returnLabel?: string;
   title: string;
 }) {
@@ -160,7 +160,7 @@ export function GuideQuizModal({
                 : <strong>{score} {score === 1 ? "acierto" : "aciertos"}</strong>}
             </div>
             <div className="guide-quiz-question">
-              {question.image && <Image unoptimized width={640} height={400} src={question.image} referrerPolicy="no-referrer" alt="Imagen de la pregunta" style={{maxWidth:"100%", height:"auto", maxHeight:"35vh",objectFit:"contain"}} />}
+              {[question.image,...(question.moreImages??[])].map((src,i)=>src&&<Image key={i} unoptimized width={640} height={400} src={src} referrerPolicy="no-referrer" alt={"Imagen de la pregunta "+(i+1)} style={{maxWidth:"100%", height:"auto", maxHeight:"35vh",objectFit:"contain"}} />)}
               <h3 className="guide-quiz-prompt" ref={target} tabIndex={-1}>{question.prompt}</h3>
               <div className="guide-quiz-options" role="group" aria-label="Opciones de respuesta">
                 {question.options.map((option, optionIndex) => {

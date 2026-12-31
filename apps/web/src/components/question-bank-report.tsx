@@ -115,7 +115,7 @@ export function QuestionView({ item }: { item: Item }) {
     <div className={s.review}>
       <small>{[...item.subjects, ...item.topics].filter(Boolean).join(" · ")}</small>
       <h3>{item.prompt}</h3>
-      {item.image && <Image unoptimized width={640} height={400} src={item.image} alt="Imagen de la pregunta" />}
+      {[item.image,...(item.moreImages??[])].map((src,i)=>src&&<Image key={i} unoptimized width={640} height={400} src={src} alt={"Imagen de la pregunta "+(i+1)} />)}
       {item.options.map((option, i) => (
         <div
           key={i}
@@ -125,11 +125,14 @@ export function QuestionView({ item }: { item: Item }) {
           <b>{String.fromCharCode(65 + i)}</b>
           <span>
             {option}
+            {item.rationales?.[i]&&<p>{item.rationales[i]}</p>}
             {i === item.choice && <strong>Tu respuesta</strong>}
             {i === item.correctOptionIndex && <strong>Respuesta correcta</strong>}
           </span>
         </div>
       ))}
+      {item.difficulty&&<small>Dificultad {item.difficulty}/5</small>}
+      {item.links?.map(({href,title},i)=><p key={i}><a href={href} target="_blank" rel="noopener noreferrer">{title} ↗</a></p>)}
       {item.explanation && (
         <div className={s.explain}>
           <strong>Explicación</strong>
@@ -266,6 +269,26 @@ function Breakdown({ data }: { data: BankReview }) {
   );
 }
 
+function SaveCards({id,count}:{id:string;count:number}){
+ const [deck,setDeck]=useState("Banco de preguntas"),[busy,wait]=useState(false),[added,setAdded]=useState<number>(),[error,fail]=useState(false);
+ if(added!==undefined)return <p role="status">{added?"Flashcards añadidas a «"+deck.trim()+"»: "+added:"Ya tienes todas estas flashcards."}</p>;
+ async function save(){
+  if(busy||!deck.trim())return;
+  wait(true);fail(false);
+  try{
+   const res=await fetch("/api/question-bank",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"cards",id,deck}),signal:AbortSignal.timeout(20000)});
+   if(!res.ok)throw new Error();
+   const body=await res.json();
+   if(!Number.isInteger(body.added))throw new Error();
+   setAdded(body.added);
+  }catch{fail(true)}finally{wait(false)}
+ }
+ return <details className={s.form}><summary>Guardar flashcards ({count})</summary>
+ <label>Nombre del mazo<input disabled={busy} maxLength={100} value={deck} onChange={e=>setDeck(e.target.value)}/></label>
+ <button className={s.primary} disabled={busy||!deck.trim()} onClick={save}>{busy?"Guardando…":"Añadir al mazo"}</button>
+ {error&&<p role="alert">No se confirmó el guardado. Vuelve a intentarlo.</p>}</details>
+}
+
 export function ExamReport({
   result: r,
   close,
@@ -325,6 +348,7 @@ export function ExamReport({
           </div>
         </dl>
       </div>
+      {!!data?.cards&&<SaveCards key={r.id} id={r.id} count={data.cards}/>}
       {repeat && (
         <div className={s.controls}>
           <button disabled={busy} onClick={close}>

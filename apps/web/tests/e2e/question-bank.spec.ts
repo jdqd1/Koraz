@@ -43,6 +43,7 @@ test("combina materias y temas, conserva la selección y reintenta el resultado"
     if (body.action === "review")
       return route.fulfill({
         json: {
+          cards:2,
           average: 72,
           items: [0, 1].map((i) => ({
             prompt: "Pregunta del examen " + (i + 1),
@@ -57,6 +58,10 @@ test("combina materias y temas, conserva la selección y reintenta el resultado"
         },
       });
     if (body.action === "mark") return route.fulfill({ json: { marked: true } });
+    if(body.action==="cards"){
+      expect(body.deck).toBe("Banco de preguntas");
+      return route.fulfill({json:{added:1}});
+    }
     expect(body.answers).toEqual([0, null]);
     if (!previous) {
       previous = body.id;
@@ -121,6 +126,9 @@ test("combina materias y temas, conserva la selección y reintenta el resultado"
   await dialog.getByText("Reintentar", { exact: true }).click();
   await expect(dialog.getByText("63%")).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("report.png"), scale: "css" });
+  await dialog.getByText("Guardar flashcards (2)").click();
+  await dialog.getByText("Añadir al mazo").click();
+  await expect(dialog.getByText("Flashcards añadidas a «Banco de preguntas»: 1")).toBeVisible();
   await dialog.getByText("2. Pregunta del examen 2").click();
   await expect(dialog.getByText("Explicación de la pregunta 2")).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("review.png"), scale: "css" });
@@ -150,25 +158,52 @@ test("administra y previsualiza copias y preguntas independientes", async ({ pag
   await page.route("**/api/admin/question-bank**", (route) => {
     if (route.request().method() === "POST") {
       const body = route.request().postDataJSON();
+      if(body.action==="import"){
+        expect(body.topic).toBe("Tórax");
+        expect(body.cards.lote).toBe(body.bank.lote);
+        return route.fulfill({json:{saved:true}});
+      }
       items[1] = { ...body, hidden: false, id: crypto.randomUUID(), version: 1, subjects: [], guide: null };
       return route.fulfill({ json: { saved: true } });
     }
-    return route.fulfill({ json: { subjects: ["Anatomía"], items, total: items.length, page: 1, topics: ["Tórax"] } });
+    return route.fulfill({ json: { folders:[{subject:"Anatomía",topic:"Tórax",count:items.length},{subject:"Anatomía",topic:"Abdomen",count:12},{subject:"Fisiología",topic:"Regulación de la presión arterial y mecanismos de control",count:10},{subject:"Histología",topic:"Tejidos",count:0}],subjects: ["Anatomía"], items, total: items.length, page: 1, topics: ["Tórax"] } });
   });
   await page.goto("/visual-fixtures/aprendizaje?estado=bank-admin");
+  await expect(page.getByText("Ejemplo",{exact:true})).toHaveCount(0);
+  await page.getByRole("button",{name:/^Anatomía/}).click();
+  await page.screenshot({path:test.info().outputPath("catalog.png"),scale:"css"});
+  await page.getByRole("button",{name:/^Tórax/}).click();
+  const drop=page.locator('input[accept=".json,application/json"]');
+  const file=(name:string,data:object)=>({name,mimeType:"application/json",buffer:Buffer.from(JSON.stringify(data))});
+  await drop.setInputFiles(file("preguntas.json",{formato:"koraz-editorial-1",lote:"qa",materia:"Anatomía",preguntas:[{
+    id:"P001",dificultad:3,enunciado:"¿Qué letra sigue a la A?",punto_clave:"Secuencia",clave:"B",opciones:[..."ABCD"].map(id=>({id,texto:id,explicacion:"Explicación "+id}))
+  }]}));
+  await expect(page.getByText(/Añade el JSON/)).toBeVisible();
+  await drop.setInputFiles(file("flashcards.json",{formato:"koraz-flashcards-1",lote:"qa",flashcards:[{pregunta_id:"P001",anverso:"Tras A",reverso:"B"}]}));
+  await page.getByText("Importar y publicar").click();
+  await expect(page.getByText("Preguntas importadas: 1")).toBeVisible();
   await page.getByText("Ejemplo", { exact: true }).click();
   await expect(page.getByText("Respuesta correcta")).toBeVisible();
   await page.keyboard.press("Escape");
   await page.getByText("Añadir pregunta").click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Tema").fill("Tórax");
+  await expect(dialog.getByLabel("Tema")).toHaveValue("Tórax");
   await dialog.getByLabel("Enunciado").fill("¿Cuál es la opción correcta?");
   await dialog.getByLabel("Opción 1").fill("Uno");
   await dialog.getByLabel("Opción 2").fill("Dos");
   await dialog.getByLabel("Correcta 2").check();
+  await dialog.getByLabel("Justificación 2").fill("Esta es la segunda alternativa.");
+  await dialog.getByLabel("Dificultad").selectOption("3");
+  await dialog.getByText("Adicionales · guías y rutas").click();
+  await dialog.getByText("Añadir material").click();
+  await dialog.getByLabel("Título del material").fill("Lectura");
+  await dialog.getByLabel("Enlace de Koraz").fill("/guias/lectura");
+  await dialog.getByLabel("Enunciado").focus();
   await page.screenshot({ path: test.info().outputPath("editor.png"), scale: "css" });
   await dialog.getByText("Guardar pregunta").click();
   await page.getByText("¿Cuál es la opción correcta?").click();
+  await expect(dialog.getByRole("link",{name:/Lectura/})).toHaveAttribute("href","/guias/lectura");
+  await expect(dialog.getByText("Esta es la segunda alternativa.")).toBeVisible();
   await page.getByText("Editar pregunta").click();
   await expect(dialog.getByLabel("Correcta 2")).toBeChecked();
   await dialog.getByLabel(/Archivar/).check();

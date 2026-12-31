@@ -4,8 +4,14 @@ import { retainImages, deleteRemovedImages } from "./guide-image-cleanup.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Pool } from "pg";
 import { BankActionSchema, BankBulkSchema, BankEditSchema, QuizQuestionSchema } from "@cediah/contracts";
+import { BankDeleteSchema } from "@cediah/contracts";
+import {manageBank} from "./bank-folders.js";
 import { bankPage } from "./bank-page.js";
-import { summary, finish, review } from "./bank-results.js";
+import { addCards, summary, finish, review } from "./bank-results.js";
+
+function images(src?:string|null,more:string[]=[]){
+  return [src,...more].map(src=>({type:"image",attrs:{src}}));
+}
 
 // Only identifiers for distinct selectable groups cross the wire. A multi-subject item belongs to one group.
 const metadata = `select b.revision,coalesce(source_title,'') as title,
@@ -27,6 +33,7 @@ export function registerQuestionBank(
   database: DatabaseClient | undefined,
 ) {
   app.route({
+    bodyLimit: 10*1024*1024,
     url: "/v1/admin/question-bank",
     method: ["GET", "POST"],
     async handler(request, reply) {
@@ -37,13 +44,25 @@ export function registerQuestionBank(
         const page = await bankPage(pool, request.query);
         return page ?? reply.code(400).send({ error: "invalid_filter" });
       }
+      const managed=await manageBank(database,request.body);
+      if(managed!==null)return managed?{saved:true}:reply.code(409).send({error:"bank_conflict"});
+      const deletion=BankDeleteSchema.safeParse(request.body);
+      if(deletion.success){
+        const {id,version}=deletion.data;
+        const removed=await pool.query(`with old as (select id,image,question from bank_items where id=$1 and version=$2 and not removed for update)
+          update bank_items b set removed=true,archived=true,image=null,question=b.question-'moreImages',version=version+1 from old where old.id=b.id returning old.image,old.question`,[id,version]);
+        if(!removed.rowCount)return reply.code(409).send({error:"question_changed"});
+        const src=removed.rows[0].image,root=process.env.GUIDE_IMAGE_DIR;
+        if(src&&root)await deleteRemovedImages(database,root,images(src,removed.rows[0].question.moreImages),null).catch(error=>request.log.warn({error},"Bank image cleanup failed"));
+        return {saved:true};
+      }
       const bulk = BankBulkSchema.safeParse(request.body);
       if (bulk.success) {
         const { items, archived } = bulk.data;
         const ok = await database.transaction().execute(async (tx) => {
           const locked = await sql<{ id: string; question: unknown }>`select id,question from bank_items b join
           jsonb_to_recordset(${JSON.stringify(items.map((x) => ({ item_id: x.id, rev: x.version })))}::jsonb) as picked(item_id uuid,rev int) on b.id=picked.item_id and b.version=picked.rev
-          order by b.id for update of b`.execute(tx);
+          where not removed order by b.id for update of b`.execute(tx);
           if (
             locked.rows.length !== items.length ||
             (!archived && locked.rows.some((r) => !QuizQuestionSchema.safeParse(r.question).success))
@@ -56,37 +75,37 @@ export function registerQuestionBank(
         });
         return ok ? { saved: true } : reply.code(409).send({ error: "question_changed" });
       }
-      const subjects = (await pool.query<{ id: string; name: string }>("select id,name from subjects order by name"))
-        .rows;
       if (request.method === "POST") {
         const edit = BankEditSchema.safeParse(request.body);
         if (!edit.success) return reply.code(400).send({ error: "invalid_question" });
         const { id, version, subject, topic, question, archived, image } = edit.data;
-        const subjectId = subjects.find((s) => s.name === subject)?.id;
-        if (subject && !subjectId) return reply.code(400).send({ error: "unknown_subject" });
+        if(subject && !(await pool.query("select 1 from bank_folders where subject=$1 union all select 1 from bank_locations where subject=$1 limit 1",[subject])).rowCount)
+          return reply.code(400).send({error:"unknown_subject"});
+        const names=subject?[subject]:[];
+        const label=topic||"Sin tema";
         const root = process.env.GUIDE_IMAGE_DIR;
-        const asImage = (src?: string) => ({ type: "image", attrs: { src } });
+        const currentImages=images(image,question.moreImages);
         const saved = await database.transaction().execute(async (tx) => {
-          if (image && (!root || !(await retainImages(tx, root, asImage(image))))) return null;
+          if (image && (!root || !(await retainImages(tx, root, currentImages)))) return null;
           if (!id) {
-            await sql`insert into bank_items(subject_id,topic,question,archived,image)
-            values(${subjectId ?? null},${topic},${JSON.stringify(question)},${archived},${image ?? null})`.execute(tx);
+            await sql`insert into bank_items(source_subjects,topic,question,archived,image)
+            values(${names}::text[],${label},${JSON.stringify(question)},${archived},${image ?? null})`.execute(tx);
             return {};
           }
           const old = (
-            await sql<{ image: string | null }>`select image from bank_items
-          where id=${id} and version=${version} for update`.execute(tx)
+            await sql<{ image: string | null;question:{moreImages?:string[]} }>`select image,question from bank_items
+          where id=${id} and version=${version} and not removed for update`.execute(tx)
           ).rows[0];
           if (!old) return null;
-          await sql`update bank_items set source_subjects=case when source_subjects[1]=${subject} then source_subjects else '{}' end,
+          await sql`update bank_items set source_subjects=case when source_subjects[1]=${subject} then source_subjects else ${names}::text[] end,
           source_topics=case when topic=${topic} then source_topics else '{}' end,
-          subject_id=case when source_subjects[1]=${subject} then null else ${subjectId ?? null}::uuid end,topic=${topic},question=${JSON.stringify(question)},
+          subject_id=null,topic=${label},question=${JSON.stringify(question)},
           archived=${archived},image=${image ?? null},version=version+1 where id=${id}`.execute(tx);
-          return { previous: old.image };
+          return { previous: images(old.image,old.question.moreImages) };
         });
         if (!saved) return reply.code(409).send({ error: "question_changed" });
-        if (root && saved.previous && saved.previous !== image) {
-          await deleteRemovedImages(database, root, asImage(saved.previous), asImage(image)).catch((error) =>
+        if (root && saved.previous) {
+          await deleteRemovedImages(database, root, saved.previous, currentImages).catch((error) =>
             request.log.warn({ error }, "Bank image cleanup failed"),
           );
         }
@@ -129,6 +148,7 @@ export function registerQuestionBank(
       if (!input.success) return reply.code(400).send({ error: "invalid_request" });
       const data = input.data;
       const conflict = () => reply.code(409).send({ error: "question_changed" });
+      if(data.action==="cards")return (await addCards(pool,owner,data.id,data.deck))??reply.code(404).send({error:"not_found"});
       if (data.action === "review") {
         return (await review(pool, owner, data.id)) ?? reply.code(404).send({ error: "not_found" });
       }
@@ -158,7 +178,7 @@ export function registerQuestionBank(
           [owner, data.id, data.key, data.answer, paid],
         );
         const q = rows[0]?.question;
-        return q ? { correctOptionIndex: q.correctOptionIndex, explanation: q.explanation ?? "" } : conflict();
+        return q ? { correctOptionIndex: q.correctOptionIndex, explanation: [q.rationales?.[data.answer],q.explanation].filter(Boolean).join("\n\n") } : conflict();
       }
       const size = data.count ?? data.keys.length;
       if (size > 500) return conflict();
@@ -192,6 +212,7 @@ export function registerQuestionBank(
         questions: rows.map(({ key, question, image, marked }) => ({
           key,
           marked,
+          moreImages:question.moreImages,
           prompt: question.prompt,
           options: question.options,
           image: image ?? undefined,

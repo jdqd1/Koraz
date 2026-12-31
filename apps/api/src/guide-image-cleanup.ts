@@ -57,8 +57,8 @@ export async function deleteRemovedImages(db: DatabaseClient, root: string, befo
         select exists(select from content_items where strpos(content::text, ${src}) > 0)
           or exists(select from learning_resource_revisions where strpos(payload_json::text, ${src}) > 0)
           or exists(select from learning_path_versions where strpos(definition_v2_json::text, ${src}) > 0)
-          or exists(select from bank_items where image = ${src})
-          or exists(select from bank_revisions where image = ${src})
+          or exists(select from bank_items where image = ${src} or (question->'moreImages') ? ${src})
+          or exists(select from bank_revisions where image = ${src} or (question->'moreImages') ? ${src})
           or exists(select from content_assets where strpos(storage_path, ${src}) > 0) as used
       `.execute(tx);
       if (rows[0]?.used !== false) continue;

@@ -1,5 +1,7 @@
 "use client";
 
+import {useSearchParams} from "next/navigation";
+import { BankCatalog,BankUpload } from "./question-bank-catalog";
 import Image from "next/image";
 import { useEffect, useState } from "react";
 import { MagnifyingGlass, Plus, X } from "@phosphor-icons/react";
@@ -16,19 +18,33 @@ const blank: BankEdit = {
   question: { prompt: "", options: ["", ""], correctOptionIndex: 0, explanation: "" },
 };
 
-export function BankManager() {
+export function BankManager(){
+ const params=useSearchParams();
+ const subject=params.get("materia"),topic=params.get("tema");
+ function navigate(subject="",topic=""){
+   const url=new URL(window.location.href);
+   if(subject)url.searchParams.set("materia",subject);else url.searchParams.delete("materia");
+   if(topic)url.searchParams.set("tema",topic);else url.searchParams.delete("tema");
+   window.history.pushState(null,"",url);
+   window.scrollTo(0,0);
+ }
+ return subject&&topic?<Topic key={JSON.stringify([subject,topic])} subject={subject} topic={topic} back={()=>navigate(subject)}/>:<BankCatalog initial={subject} open={navigate}/>;
+}
+
+function Topic({subject,topic,back}:{subject:string;topic:string;back:()=>void}) {
   const [bank, setBank] = useState<BankAdmin>();
   const [edit, setEdit] = useState<BankEdit>();
   const [preview, setPreview] = useState<BankAdmin["items"][number]>();
   const [filter, setFilter] = useState({
     q: "",
-    subject: "",
-    topic: "",
+    subject,
+    topic,
     origin: "all",
     status: "all",
     sort: "recent",
     page: 1,
   });
+  const [filters,toggleFilters]=useState(false);
   const [selected, select] = useState<string[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -108,15 +124,17 @@ export function BankManager() {
   const pages = Math.max(1, Math.ceil((bank?.total ?? 0) / 25));
   return (
     <div className={s.bank + " " + s.manager}>
+      <button onClick={back} disabled={busy}>← Materias · {subject}</button>
       <div className={s.head}>
-        <h1>Banco de preguntas</h1>
-        <button className={s.primary} disabled={!bank || busy} onClick={() => setEdit(blank)}>
+        <h1>{topic}</h1>
+        <button className={s.primary} disabled={!bank || busy} onClick={() => setEdit({...blank,subject,topic})}>
           <Plus size={18} />
           Añadir pregunta
         </button>
       </div>
+      <BankUpload subject={subject} topic={topic} done={()=>update({q:"",status:"all",origin:"all",sort:"recent"})}/>
       <div className={s.list}>
-        <fieldset className={s.toolbar} disabled={busy}>
+        <fieldset className={s.toolbar} data-open={filters} disabled={busy}>
           <label className={s.search}>
             <MagnifyingGlass size={20} />
             <input
@@ -124,34 +142,16 @@ export function BankManager() {
               value={filter.q}
               maxLength={160}
               aria-label="Buscar preguntas"
-              placeholder="Buscar enunciado, tema o guía"
+              placeholder="Buscar enunciado o guía"
               onChange={(e) => update({ q: e.target.value })}
             />
           </label>
+          <button aria-expanded={filters} onClick={()=>toggleFilters(!filters)}>Filtros{filter.status!=="all"||filter.origin!=="all"||filter.sort!=="recent"?" •":""}</button>
           <select aria-label="Orden" value={filter.sort} onChange={(e) => update({ sort: e.target.value })}>
             <option value="recent">Más recientes</option>
             <option value="old">Más antiguas</option>
             <option value="az">Enunciado A–Z</option>
           </select>
-          <select aria-label="Materia" value={filter.subject} onChange={(e) => update({ subject: e.target.value })}>
-            <option value="">Materias</option>
-            {bank?.subjects.map((x) => (
-              <option key={x}>{x}</option>
-            ))}
-          </select>
-          <input
-            aria-label="Filtrar por tema"
-            value={filter.topic}
-            list="filter-topics"
-            placeholder="Tema"
-            maxLength={300}
-            onChange={(e) => update({ topic: e.target.value })}
-          />
-          <datalist id="filter-topics">
-            {bank?.topics.map((x) => (
-              <option key={x}>{x}</option>
-            ))}
-          </datalist>
           <select aria-label="Origen" value={filter.origin} onChange={(e) => update({ origin: e.target.value })}>
             <option value="all">Origen</option>
             <option value="guide">De guías</option>
@@ -193,10 +193,10 @@ export function BankManager() {
             </button>
           )}
           {!chosen.length &&
-            (filter.q || filter.topic || filter.subject || filter.status !== "all" || filter.origin !== "all") && (
+            (filter.q || filter.status !== "all" || filter.origin !== "all") && (
               <button
                 disabled={busy}
-                onClick={() => update({ q: "", topic: "", subject: "", status: "all", origin: "all" })}
+                onClick={() => update({ q: "", status: "all", origin: "all" })}
               >
                 Limpiar
               </button>
@@ -219,7 +219,7 @@ export function BankManager() {
               <button onClick={() => setPreview(r)} className={s.previewLink}>
                 <span>{r.question.prompt || "Sin enunciado"}</span>
                 <small>
-                  {[...r.subjects, r.topic, r.guide ? "Guía · " + r.guide : "Independiente"]
+                  {[r.question.difficulty && "Dificultad " + r.question.difficulty + "/5", r.question.card && "Flashcard", r.guide && "Guía · " + r.guide]
                     .filter(Boolean)
                     .join(" · ")}
                 </small>
@@ -230,7 +230,7 @@ export function BankManager() {
               <button onClick={() => open(r)}>Editar</button>
             </div>
           ))}
-          {!items.length && !loading && !error && <p>No hay preguntas con estos filtros.</p>}
+          {!items.length && !loading && !error && <p>{filter.q||filter.status!=="all"||filter.origin!=="all"?"No hay preguntas con estos filtros.":"Este tema aún no tiene preguntas."}</p>}
         </div>
         {bank && pages > 1 && (
           <div className={s.pages}>
@@ -308,6 +308,10 @@ function Editor({
   const [busy, setBusy] = useState(false);
   const q = draft.question;
   const change = (patch: Partial<typeof q>) => set({ ...draft, question: { ...q, ...patch } });
+  const pictures=draft.image?[draft.image,...(q.moreImages??[])]:[];
+  function setPictures([image,...moreImages]:string[]){
+    set({...draft,image,question:{...q,moreImages:moreImages.length?moreImages:undefined}});
+  }
   async function upload(file: File) {
     if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 8 * 1024 ** 2)
       return setError("Usa JPG, PNG o WebP de hasta 8 MB.");
@@ -322,7 +326,7 @@ function Editor({
       });
       if (!r.ok) throw new Error();
       const { src } = await r.json();
-      set((current) => ({ ...current, image: src }));
+      setPictures([...pictures,src]);
     } catch {
       setError("No se pudo subir la imagen. Vuelve a intentarlo.");
     } finally {
@@ -333,6 +337,17 @@ function Editor({
     if (!busy && (JSON.stringify(initial) === JSON.stringify(draft) || window.confirm("¿Descartar los cambios?")))
       close();
   }
+  async function remove(){
+    if(busy||!initial.id||!window.confirm("¿Eliminar esta pregunta del banco? Los exámenes anteriores se conservarán. Esta acción no se puede deshacer."))return;
+    setBusy(true);
+    try{
+      const res=await fetch(api,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"delete",id:initial.id,version:initial.version})});
+      if(!res.ok)throw new Error();
+      saved();
+    }catch{setError("No se pudo eliminar. Actualiza el tema y vuelve a intentarlo.")}finally{setBusy(false)}
+  }
+  const reasons=q.rationales??q.options.map(()=>"");
+  const links=q.links??[];
   async function save() {
     if (busy) return;
     setError("");
@@ -340,7 +355,7 @@ function Editor({
     const input = BankEditSchema.safeParse(draft);
     if (!input.success)
       return setError(
-        "Revisa el enunciado, las opciones y la imagen. Marca la respuesta correcta y usa opciones distintas.",
+        input.error.issues.some(i=>i.path.includes("links"))?"Usa un título y un enlace de Koraz con formato /guias/identificador o /aprendizaje/rutas/identificador.":input.error.issues.some(i=>i.path.includes("card"))?"Completa las dos caras de la flashcard.":"Revisa el enunciado, las opciones y la imagen. Marca la respuesta correcta y usa opciones distintas.",
       );
     setBusy(true);
     try {
@@ -412,23 +427,23 @@ function Editor({
                 onChange={(e) => change({ prompt: e.target.value })}
               />
             </label>
-            {draft.image && (
-              <>
+            {pictures.map((src,i)=>(
+              <div key={i}>
                 <Image
                   unoptimized
-                  src={draft.image}
+                  src={src}
                   alt="Vista previa"
                   width={240}
                   height={150}
                   style={{ objectFit: "contain" }}
                 />
-                <button disabled={busy} type="button" onClick={() => set({ ...draft, image: undefined })}>
+                <button disabled={busy} type="button" onClick={() => setPictures(pictures.filter((_,j)=>i!==j))}>
                   Quitar imagen
                 </button>
-              </>
-            )}
-            <label>
-              Imagen opcional
+              </div>
+            ))}
+            {pictures.length<8&&<label>
+              {pictures.length?"Añadir otra imagen":"Imagen opcional"}
               <input
                 type="file"
                 disabled={busy}
@@ -439,10 +454,11 @@ function Editor({
                   e.target.value = "";
                 }}
               />
-            </label>
+            </label>}
             <strong>Opciones · marca la correcta</strong>
             {q.options.map((text, i) => (
-              <div key={i} className={s.option}>
+              <div key={i} className={s.alternative}>
+              <div className={s.option}>
                 <input
                   type="radio"
                   aria-label={"Correcta " + (i + 1)}
@@ -463,6 +479,7 @@ function Editor({
                     aria-label={"Quitar opción " + (i + 1)}
                     onClick={() =>
                       change({
+                        rationales:reasons.filter((_,j)=>j!==i),
                         options: q.options.filter((_, j) => j !== i),
                         correctOptionIndex:
                           i === q.correctOptionIndex ? -1 : q.correctOptionIndex - Number(i < q.correctOptionIndex),
@@ -473,22 +490,48 @@ function Editor({
                   </button>
                 )}
               </div>
+              <textarea rows={2} aria-label={"Justificación "+(i+1)} placeholder="Justifica esta respuesta" maxLength={4000} value={reasons[i]??""} onChange={e=>change({rationales:reasons.map((x,j)=>i===j?e.target.value:x)})}/>
+              </div>
             ))}
             {q.options.length < 8 && (
-              <button type="button" onClick={() => change({ options: [...q.options, ""] })}>
+              <button type="button" onClick={() => change({ options: [...q.options, ""],rationales:[...reasons,""] })}>
                 Añadir opción
               </button>
             )}
             <label>
-              Explicación
+              Explicación general
               <textarea
                 maxLength={4000}
                 value={q.explanation}
                 onChange={(e) => change({ explanation: e.target.value })}
               />
             </label>
+            <details open={!!initial.question.card}>
+              <summary>Flashcard</summary>
+              {q.card?<div className={s.writing}>
+              <label>Anverso<textarea required maxLength={2000} value={q.card.front} onChange={e=>change({card:{...q.card!,front:e.target.value}})}/></label>
+              <label>Reverso<textarea required maxLength={4000} value={q.card.back} onChange={e=>change({card:{...q.card!,back:e.target.value}})}/></label>
+              <button type="button" onClick={()=>change({card:undefined})}>Quitar flashcard</button>
+              </div>:<button type="button" onClick={()=>change({card:{front:"",back:""}})}>Crear flashcard</button>}
+            </details>
+            <details open={!!initial.question.links?.length}>
+              <summary>Adicionales · guías y rutas</summary>
+              {links.map((link,i)=><div className={s.writing} key={i}>
+              <label>Título del material<input required maxLength={160} value={link.title} onChange={e=>change({links:links.map((l,j)=>j===i?{...l,title:e.target.value}:l)})}/></label>
+              <label>Enlace de Koraz<input required placeholder="/guias/… o /aprendizaje/rutas/…" maxLength={400} value={link.href} onChange={e=>{
+                let href=e.target.value;
+                try{const u=new URL(href);if(u.origin===location.origin)href=u.pathname}catch{}
+                change({links:links.map((l,j)=>j===i?{...l,href}:l)})
+              }}/></label>
+              <button type="button" onClick={()=>change({links:links.filter((_,j)=>j!==i)})}>Quitar enlace</button></div>)}
+              {links.length<20&&<button type="button" onClick={()=>change({links:[...links,{title:"",href:""}]})}>Añadir material</button>}
+            </details>
           </div>
           <div className={s.classify}>
+            <label>Dificultad<select value={q.difficulty??""} onChange={e=>change({difficulty:Number(e.target.value)||undefined})}>
+              <option value="">Sin asignar</option>
+              {["Muy fácil","Fácil","Media","Difícil","Muy difícil"].map((label,i)=><option key={label} value={i+1}>{i+1} · {label}</option>)}
+            </select></label>
             <label>
               Materia
               <select value={draft.subject ?? ""} onChange={(e) => set({ ...draft, subject: e.target.value || null })}>
@@ -525,6 +568,7 @@ function Editor({
           </div>
         </fieldset>
         {error && <p role="alert">{error}</p>}
+        {initial.id&&<button type="button" className={s.danger} disabled={busy} onClick={remove}>Eliminar pregunta</button>}
         <div className={s.save}>
           <button type="button" disabled={busy} onClick={cancel}>
             Cancelar

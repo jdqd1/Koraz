@@ -5,13 +5,20 @@ export async function bankPage(pool: Pool, query: unknown) {
   const parsed = BankQuerySchema.safeParse(query);
   if (!parsed.success) return null;
   const { q, subject, topic, status, origin, sort, page } = parsed.data;
+  if(parsed.data.view==="catalog"){
+    const {rows:folders}=await pool.query(`select subject,topic,count(id)::int as count from (
+      select subject,topic,null::uuid as id from bank_folders
+      union all select subject,topic,id from bank_locations
+    ) f group by subject,topic order by subject,topic`);
+    return {folders,items:[],subjects:[],topics:[],total:0,page:1};
+  }
   const order =
     sort === "az" ? "question->>'prompt',b.id" : sort === "old" ? "b.updated_at,b.id" : "b.updated_at desc,b.id";
   const filters = `from bank_items b left join subjects s on s.id=b.subject_id
- where ($1='' or to_tsvector('simple',cediah_search_normalize(coalesce(question->>'prompt','') || ' ' || b.topic || ' ' || coalesce(source_title,'')))
+ where not b.removed and ($1='' or to_tsvector('simple',cediah_search_normalize(coalesce(question->>'prompt','') || ' ' || b.topic || ' ' || coalesce(source_title,'')))
    @@ to_tsquery('simple',coalesce((select string_agg(quote_literal(t)||':*',' & ') from unnest(tsvector_to_array(to_tsvector('simple',cediah_search_normalize($1)))) t),'')))
- and ($2='' or s.name=$2 or $2=any(source_subjects))
- and ($3='' or b.topic=$3 or $3=any(source_topics))
+ and ($2='' or s.name=$2 or $2=any(source_subjects) or ($2='Sin materia' and s.id is null and cardinality(source_subjects)=0))
+ and ($3='' or b.topic=$3 or $3=any(source_topics) or ($3='Sin tema' and b.topic='' and cardinality(source_topics)=0))
  and ($4='all' or ($4='archive' and archived) or ($4='active' and not archived and not source_hidden) or ($4='hidden' and source_hidden and not archived))
  and ($5='all' or ($5='guide')=(source_guide is not null))`;
   const params = [q, subject, topic, status, origin];
@@ -23,10 +30,10 @@ export async function bankPage(pool: Pool, query: unknown) {
  ${filters} order by ${order} limit 25 offset $6`,
     [...params, (current - 1) * 25],
   );
-  const subjects = (await pool.query("select name from subjects order by name")).rows.map((s) => s.name);
+  const subjects = (await pool.query("select subject as name from bank_folders union select subject from bank_locations order by name")).rows.map((s) => s.name);
   const topics = (
     await pool.query(
-      "select distinct unnest(array_prepend(topic,source_topics)) as name from bank_items order by name limit 500",
+      "select topic as name from bank_folders where topic<>'' union select topic from bank_locations order by name limit 500",
     )
   ).rows
     .map((t) => t.name)

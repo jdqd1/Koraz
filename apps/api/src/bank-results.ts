@@ -22,7 +22,9 @@ export async function review(pool: Pool, owner: string, id: string) {
   const average = rows.pop()!.peers;
   return {
     average,
+    cards:rows.filter(r=>r.question.card).length,
     items: rows.map((r) => ({
+      moreImages:r.question.moreImages,difficulty:r.question.difficulty,rationales:r.question.rationales,links:r.question.links,
       prompt: r.question.prompt,
       options: r.question.options,
       correctOptionIndex: r.question.correctOptionIndex,
@@ -89,7 +91,7 @@ export async function finish(pool: Pool, owner: string, id: string, answers: (nu
         : null;
     await c.query(
       `insert into bank_revisions(key,question,image,subjects,topics)
-     select revision,question,image,case when s.id is null then source_subjects else array[s.name] end,
+     select revision,case when question ? 'card' then question||jsonb_build_object('bankItemId',b.id) else question end,image,case when s.id is null then source_subjects else array[s.name] end,
        case when cardinality(source_topics)>0 then source_topics else array[b.topic] end
      from bank_items b left join subjects s on s.id=b.subject_id where revision=any($1)
      order by revision on conflict do nothing`,
@@ -128,4 +130,23 @@ export async function finish(pool: Pool, owner: string, id: string, answers: (nu
   } finally {
     c.release();
   }
+}
+
+// Stable personal card identity across exams, question edits and concurrent retries.
+export async function addCards(pool:Pool,owner:string,id:string,deck:string){
+ const result=await pool.query(`with exam as (
+ select question_keys from question_bank_exams where user_id=$1 and id=$2 and question_keys is not null
+ ), candidates as (
+ select distinct on (lower(question#>>'{card,front}'),lower(question#>>'{card,back}'))
+   (question->>'bankItemId')::uuid as id,
+   question#>>'{card,front}' as front,question#>>'{card,back}' as back
+ from exam join bank_revisions on key=any(question_keys) where question ? 'card' and question ? 'bankItemId'
+ order by lower(question#>>'{card,front}'),lower(question#>>'{card,back}'),key
+ ), inserted as (
+ insert into study_flashcards(user_id,bank_item_id,deck,front,back)
+ select $1,c.id,$3,c.front,c.back from candidates c where not exists(
+   select from study_flashcards f where f.user_id=$1 and lower(f.front)=lower(c.front) and lower(f.back)=lower(c.back)
+ ) order by c.id on conflict do nothing returning id
+ ) select count(*)::int as added from inserted having exists(select from exam)`,[owner,id,deck]);
+ return result.rows[0];
 }
