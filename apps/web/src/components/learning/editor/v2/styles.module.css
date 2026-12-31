@@ -761,9 +761,3 @@
   .saveStatus { margin-right:auto; max-width:none; }
   .editor .header h1 input { font-size:16px; }
 }
-
-@media(prefers-color-scheme:dark) {
-  .editor[data-current-section="details"] .saveStatus strong,
-  .editor[data-current-section="details"] .header [role=tab] { color:var(--koraz-slate); }
-  .editor[data-current-section="details"] .header [role=tab][aria-selected=true] { color:#94c2ff; }
-}

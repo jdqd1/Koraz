@@ -17,6 +17,16 @@ test("organizar el catálogo y abrir una actividad desde su materia", async ({ p
       await page.screenshot({ scale:"css", path:info.outputPath(screen + width + ".png") });
     }
   }
+  async function checkLightTheme(screen: string) {
+    const colors = () => page.locator("main, h1, h2, article p, fieldset").evaluateAll(nodes =>
+      nodes.map(node => [getComputedStyle(node).color, getComputedStyle(node).backgroundColor]));
+    const light = await colors();
+    expect(light.length).toBeGreaterThan(0);
+    await page.emulateMedia({ colorScheme:"dark" });
+    await check(screen);
+    expect(await colors()).toEqual(light);
+    await page.emulateMedia({ colorScheme:"light" });
+  }
   await user("editor");
   await page.goto("/panel/rutas/nueva?mode=v2");
   await expect(page.getByRole("tab", { name:"Detalles" })).toHaveAttribute("aria-selected","true", { timeout:10000 });
@@ -30,9 +40,7 @@ test("organizar el catálogo y abrir una actividad desde su materia", async ({ p
   await button("Publicar tema").click();
   await expect(page.getByRole("combobox", { name:"Tema del catálogo" }).locator("option:checked")).toHaveText(topic);
   await check("editor");
-  await page.emulateMedia({ colorScheme:"dark" });
-  await check("editor-oscuro");
-  await page.emulateMedia({ colorScheme:"light" });
+  await checkLightTheme("editor-sistema-oscuro");
   await button("Guardar borrador").click();
   await expect(page).toHaveURL(/panel\/rutas\/[a-f0-9-]{36}/, { timeout: 12000 });
   await page.goto("/panel/rutas");
@@ -46,7 +54,7 @@ test("organizar el catálogo y abrir una actividad desde su materia", async ({ p
   await expect(row).toContainText(subject);
   await page.getByRole("combobox", { name:"Materia", exact:true }).selectOption({ label:subject });
   await page.getByRole("combobox", { name:"Tema", exact:true }).selectOption({ label:topic });
-  await check("panel");
+  await checkLightTheme("panel");
   await button("Subir Ruta T035 pequeña").click();
   await expect(page.getByRole("list", { name:"Rutas del catálogo" }).getByRole("listitem").first()).toContainText("Ruta T035 pequeña", { timeout:10000 });
   await page.getByText("Gestionar tema", { exact:true }).click();
@@ -67,9 +75,7 @@ test("organizar el catálogo y abrir una actividad desde su materia", async ({ p
   await page.getByRole("link", { name:"Abrir ruta Ruta T035 pequeña" }).click();
   await expect(button("Comenzar ruta")).toBeVisible();
   await check("ruta");
-  await page.emulateMedia({ colorScheme:"dark" });
-  await check("ruta-oscura");
-  await page.emulateMedia({ colorScheme:"light" });
+  await checkLightTheme("ruta-sistema-oscuro");
   await page.getByRole("link", { name:"Recursos" }).click();
   await expect(page.getByRole("heading", { name:"Flashcards" })).toBeVisible();
   await page.getByRole("link", { name:"Volver a las actividades" }).click();
@@ -80,16 +86,13 @@ test("organizar el catálogo y abrir una actividad desde su materia", async ({ p
   await page.waitForURL(/\/aprendizaje\/sesiones\//);
   await expect(button("Guardar lectura")).toBeVisible();
   await check("actividad");
-  await page.emulateMedia({ colorScheme:"dark" });
-  await check("actividad-oscura");
-  await expect(page.locator(".learning-guide-activity article p")).toHaveCSS("color","rgb(239, 245, 255)");
+  await checkLightTheme("actividad-sistema-oscuro");
   await button("Guardar lectura").click();
   await expect(button("Guardar lectura")).toHaveCount(0);
   await page.goto("/aprendizaje");
   await button("En curso").click();
   await expect(page.getByRole("link", { name:"Abrir ruta Ruta T035 pequeña" })).toBeVisible();
-  await page.emulateMedia({ colorScheme:"dark" });
-  await check("oscuro");
+  await checkLightTheme("catalogo-sistema-oscuro");
   expect(errors).toEqual([]);
 });
 

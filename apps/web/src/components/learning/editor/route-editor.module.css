@@ -1536,27 +1536,3 @@
     animation: none !important;
   }
 }
-
-@media(prefers-color-scheme:dark) {
-  .editor:is([data-current-section="details"],:has([data-manager=true])) {
-    --koraz-ink:#eff5ff;
-    --koraz-slate:#bdcbe3;
-    --koraz-surface:#17243a;
-    --koraz-canvas:#111b2c;
-    --koraz-mint:#30496b;
-    --koraz-line:#384965;
-    --koraz-line-strong:#536889;
-    color:var(--koraz-ink);
-    background:var(--koraz-canvas);
-  }
-  .editor[data-current-section="details"] :is(input:not([type=checkbox],[type=radio]),textarea,select) {
-    background-color:#233956;
-    color:var(--koraz-ink);
-  }
-  .editor[data-current-section="details"] :is(input,textarea)::placeholder { color:var(--koraz-slate); }
-  .editor:is([data-current-section="details"],:has([data-manager=true])) .secondaryButton {
-    background:var(--koraz-surface);
-    color:var(--koraz-ink);
-  }
-  .editor:is([data-current-section="details"],:has([data-manager=true])) :is(.textButton,h1,h2,h3) { color:var(--koraz-ink); }
-}

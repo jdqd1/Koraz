@@ -48,7 +48,4 @@
   .views button { border:0; border-radius:9px; }
   .views button[aria-pressed=true] { background:var(--soft); }
 }
-@media(prefers-color-scheme:dark) {
-  .catalog { max-width:1120px; margin:0 auto; --ink:#eff5ff; --muted:#bdcbe3; --line:#384965; --accent:#8cbcff; --surface:#17243a; --soft:#233956; background:#111b2c; padding:16px; border-radius:14px; }
-}
 .search input::placeholder { color:var(--muted); opacity:1; }

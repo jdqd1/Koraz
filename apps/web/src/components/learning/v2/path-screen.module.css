@@ -185,16 +185,6 @@
 
 .deck { scroll-margin-top:100px; }
 .deck:target { border-color:var(--route-blue); }
-@media(prefers-color-scheme:dark) {
-  .screen:global(.learning-path-detail) { --route-ink:#edf4ff; --route-muted:#bdcbe3; --route-blue:#94c2ff; --route-soft:#233956; --route-line:#384965; color:var(--route-ink); background:#111b2c; border-radius:14px; }
-  .screen .summary,.resourcesView section { background:#17243a; }
-  .screen .completion > div strong { color:#74e1af; }
-  .screen:global(.learning-path-detail) { padding-inline:clamp(12px,2vw,24px); }
-  .screen :is(h1,h2,h3) { color:var(--route-ink); }
-  .screen :global(.learning-primary-button) { background:#1259c3; color:white; }
-  .screen .tools > button:not(:global(.learning-primary-button)),.screen .back { color:var(--route-blue); background:transparent; }
-  .screen .overview { background:#17243a; }
-}
 
 .overall .about { margin-top:8px; overflow-wrap:anywhere; }
 .overall .about summary { min-height:44px; display:flex; align-items:center; color:var(--route-blue); cursor:pointer; }

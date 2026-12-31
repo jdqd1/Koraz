@@ -257,11 +257,3 @@
 .unitPosition select { position:absolute; inset:0; opacity:0; width:100%; cursor:pointer; }
 .unitPosition:focus-within { outline:2px solid currentColor; }
 .cardsLink { display:inline-flex; align-items:center; min-height:44px; font-size:.88rem; color:var(--route-blue); font-weight:600; }
-@media(prefers-color-scheme:dark) {
-  .workspace .unitMeta,.workspace .activityTypeIcon { color:var(--route-muted); }
-  .workspace .activity + .activity { border-color:var(--route-line); }
-  .workspace .activity .stepMarker { box-shadow:none; }
-  .workspace .activity:not([data-done=true]):not([data-current=true]) .stepMarker { background:var(--route-soft); color:var(--route-ink); }
-  .workspace .activity strong,.workspace .activity[data-done="true"]:not([data-current="true"]) strong,.workspace .activityState { color:var(--route-ink); }
-  .workspace .activity[data-current="true"] .activityBody,.workspace .index button[aria-current],.index button:hover { background:var(--route-soft); color:var(--route-blue); }
-}
