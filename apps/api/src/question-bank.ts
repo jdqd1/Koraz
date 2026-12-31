@@ -48,19 +48,26 @@ export function registerQuestionBank(
       if (managed !== null) return managed ? { saved: true } : reply.code(409).send({ error: "bank_conflict" });
       const deletion = BankDeleteSchema.safeParse(request.body);
       if (deletion.success) {
-        const { id, version } = deletion.data;
-        const removed = await pool.query(
-          `with old as (select id,image,question from bank_items where id=$1 and version=$2 and not removed for update)
-          update bank_items b set removed=true,archived=true,image=null,question=b.question-'moreImages',version=version+1 from old where old.id=b.id returning old.image,old.question`,
-          [id, version],
+        const items = "items" in deletion.data ? deletion.data.items : [deletion.data];
+        const removed = await pool.query<{ image: string | null; question: { moreImages?: string[] } }>(
+          `with old as (
+            select b.id,b.image,b.question from bank_items b
+            join jsonb_to_recordset($1::jsonb) as picked(id uuid,version int) using(id,version)
+            where not b.removed order by b.id for update of b
+          )
+          update bank_items b set removed=true,archived=true,image=null,question=b.question-'moreImages',version=version+1
+          from old where old.id=b.id and (select count(distinct id) from old)=$2
+          returning old.image,old.question`,
+          [JSON.stringify(items), items.length],
         );
         if (!removed.rowCount) return reply.code(409).send({ error: "question_changed" });
-        const src = removed.rows[0].image,
-          root = process.env.GUIDE_IMAGE_DIR;
-        if (src && root)
-          await deleteRemovedImages(database, root, images(src, removed.rows[0].question.moreImages), null).catch(
+        const root = process.env.GUIDE_IMAGE_DIR;
+        if (root) {
+          const previous = removed.rows.flatMap((row) => images(row.image, row.question.moreImages));
+          await deleteRemovedImages(database, root, previous, null).catch(
             (error) => request.log.warn({ error }, "Bank image cleanup failed"),
           );
+        }
         return { saved: true };
       }
       const bulk = BankBulkSchema.safeParse(request.body);
@@ -118,7 +125,7 @@ export function registerQuestionBank(
           await sql`update bank_items set source_subjects=case when source_subjects[1]=${subject} then source_subjects else ${names}::text[] end,
           source_topics=case when topic=${topic} then source_topics else '{}' end,
           subject_id=null,topic=${label},question=${JSON.stringify(question)},
-          archived=${archived},image=${image ?? null},version=version+1 where id=${id}`.execute(tx);
+          reported=false,archived=${archived},image=${image ?? null},version=version+1 where id=${id}`.execute(tx);
           return { previous: images(old.image, old.question.moreImages) };
         });
         if (!saved) return reply.code(409).send({ error: "question_changed" });
@@ -190,12 +197,21 @@ export function registerQuestionBank(
         return { marked: data.marked };
       }
       const paid = await canReadPaid(request);
+      if (data.action === "report") {
+        const result = await pool.query(
+          `update bank_items b set reported=true from bank_sessions s
+           where s.user_id=$1 and s.id=$2 and $3=any(s.keys) and b.revision=$3
+           and not archived and not source_hidden and (not source_paid or $4)`,
+          [owner, data.id, data.key, paid],
+        );
+        return result.rowCount ? { reported: true } : conflict();
+      }
       if (data.action === "finish") return (await finish(pool, owner, data.id, data.answers, paid)) ?? conflict();
       if (data.action === "check") {
         const { rows } = await pool.query(
           `update bank_sessions s set checked=checked || jsonb_build_object($3::text,$4::int)
-        from bank_items b where user_id=$1 and s.id=$2 and mode='study' and $3=any(keys) and b.revision=$3
-        and (not checked ? $3 or (checked->>$3)::int=$4) and $4 < jsonb_array_length(question->'options')
+        from bank_items b where user_id=$1 and s.id=$2 and $3=any(keys) and b.revision=$3
+        and (not checked ? $3 or (checked->>$3)::int is not distinct from $4) and ($4 is null or $4 < jsonb_array_length(question->'options'))
         and not archived and not source_hidden and (not source_paid or $5) returning b.question`,
           [owner, data.id, data.key, data.answer, paid],
         );
@@ -203,7 +219,7 @@ export function registerQuestionBank(
         return q
           ? {
               correctOptionIndex: q.correctOptionIndex,
-              explanation: [q.rationales?.[data.answer], q.explanation].filter(Boolean).join("\n\n"),
+              explanation: [data.answer === null ? undefined : q.rationales?.[data.answer], q.explanation].filter(Boolean).join("\n\n"),
             }
           : conflict();
       }
@@ -239,6 +255,7 @@ export function registerQuestionBank(
         questions: rows.map(({ key, question, image, marked }) => ({
           key,
           marked,
+          difficulty: question.difficulty,
           moreImages: question.moreImages,
           prompt: question.prompt,
           options: question.options,

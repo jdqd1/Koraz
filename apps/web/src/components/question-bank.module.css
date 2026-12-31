@@ -828,6 +828,19 @@
 .batch strong {
   margin-right: auto;
 }
+.batchActions {
+  display: flex;
+  margin-left: auto;
+}
+.batchActions button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  border-radius: 8px;
+}
+.batchActions button:hover:not(:disabled) {
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
 .adminRow {
   display: grid;
   grid-template-columns: 22px minmax(0, 1fr) auto;

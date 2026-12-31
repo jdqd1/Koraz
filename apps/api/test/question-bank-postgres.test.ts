@@ -52,6 +52,14 @@ it.skipIf(process.env.KORAZ_TEST_DATABASE !== "true")(
         "insert into content_subjects(content_item_id, subject_id) select $1,id from subjects where slug='anatomia'",
         [guide],
       );
+      expect((await db.pool.query("select id from bank_items")).rows).toEqual([]);
+      expect((await db.pool.query("select * from bank_folders")).rows).toEqual([]);
+      // Simulate a paid copy imported before 0052.
+      await db.pool.query(
+        `insert into bank_items(source_guide,source_title,source_paid,topic,question,archived)
+         values($1,'Letras',true,'Tema',$2,false)`,
+        [guide, question],
+      );
       expect((await call("")).statusCode).toBe(401);
       expect((await call(guest)).json().guides).toEqual([]);
       const { guides } = QuestionBankSchema.parse((await call(owner)).json());
@@ -64,7 +72,11 @@ it.skipIf(process.env.KORAZ_TEST_DATABASE !== "true")(
       expect(opened.questions[0].prompt).toBe(question.prompt);
       expect(opened.questions[0]).not.toHaveProperty("correctOptionIndex");
       const { id } = opened;
+      expect((await call(guest, { action: "report", id, key })).statusCode).toBe(409);
+      expect((await call(owner, { action: "report", id, key })).json()).toEqual({ reported: true });
+      expect((await call(owner, { action: "check", id, key, answer: 0 })).json().correctOptionIndex).toBe(0);
       expect((await call(owner, { action: "check", id, key, answer: 1 })).statusCode).toBe(409);
+      expect((await call(owner, { action: "finish", id, answers: [1] })).statusCode).toBe(409);
       const payload = { action: "finish", id, answers: [0] };
       expect((await call(guest, payload)).statusCode).toBe(409);
       expect((await call(owner, { ...payload, correct: 9 })).statusCode).toBe(400);
@@ -89,6 +101,13 @@ it.skipIf(process.env.KORAZ_TEST_DATABASE !== "true")(
       await db.pool.query("update content_items set requires_subscription=false where id=$1", [guide]);
       async function submit(user: string, choice: number | null) {
         const opened = (await call(user, start)).json();
+        if (choice === null) {
+          const reveal = { action: "check", id: opened.id, key, answer: null };
+          expect((await call(user, reveal)).json().correctOptionIndex).toBe(0);
+          expect((await call(user, reveal)).statusCode).toBe(200);
+          expect((await call(user, { ...reveal, answer: 0 })).statusCode).toBe(409);
+          expect((await call(user, { action: "finish", id: opened.id, answers: [0] })).statusCode).toBe(409);
+        }
         const send = () => call(user, { action: "finish", id: opened.id, answers: [choice] });
         const [first, second] = await Promise.all([send(), send()]);
         expect(first.statusCode).toBe(200);
@@ -199,13 +218,12 @@ it.skipIf(process.env.KORAZ_TEST_DATABASE !== "true")(
           ])
         ).rows[0].prompt,
       ).toBe(question.prompt);
-      await db.pool.query("select private.bank_import(g) from content_items g where id=$1", [guide]);
-      expect((await list()).total).toBe(2);
+      expect((await list()).total).toBe(1);
       await db.pool.query("update content_items set content=$2 where id=$1", [
         guide,
         { quiz: { questions: [{ ...question, id: randomUUID(), prompt: "Nueva pregunta" }] } },
       ]);
-      expect((await list()).total).toBe(3);
+      expect((await list()).total).toBe(1);
       expect((await list()).items.find((q) => q.id === edit.id)?.question.prompt).toBe("Edición independiente");
       expect((await read()).items[0]).toMatchObject({ prompt: question.prompt, correctOptionIndex: 0, peers: 60 });
       const item = { question, subject: null, topic: "Letras", archived: false };
@@ -254,6 +272,13 @@ it.skipIf(process.env.KORAZ_TEST_DATABASE !== "true")(
       const review = BankReviewSchema.parse((await call(guest, { action: "review", id: batch.id })).json());
       expect(review.items.map((i) => i.choice)).toEqual([1, null, 0]);
       expect(review.items.map((i) => i.prompt)).toEqual(batch.questions.map((i: { prompt: string }) => i.prompt));
+      const items = page.items.map(({ id, version }) => ({ id, version }));
+      const remove = { action: "delete", items };
+      expect((await admin(guest, remove)).statusCode).toBe(403);
+      const stale = { ...items[0]!, version: items[0]!.version + 1 };
+      expect((await admin(owner, { ...remove, items: [stale, items[1]] })).statusCode).toBe(409);
+      expect((await admin(owner, remove)).statusCode).toBe(200);
+      expect((await search("origin=own&status=active")).total).toBe(10001 - items.length);
       console.info(
         "10k page / search / catalog (ms)",
         [loaded - started, searched - loaded, catalogTime - searched].map(Math.round),
@@ -299,7 +324,8 @@ it.skipIf(process.env.KORAZ_TEST_DATABASE !== "true")(
       );
       const own = (
         await db.pool.query(
-          "insert into bank_questions(id,topic,question,archived) values($1,'Tema',$2,false) returning question",
+          `insert into bank_questions(id,subject_id,topic,question,archived)
+           select $1,id,'Tema',$2,false from subjects where slug='anatomia' returning question`,
           [id, q],
         )
       ).rows[0].question;
@@ -312,7 +338,10 @@ it.skipIf(process.env.KORAZ_TEST_DATABASE !== "true")(
         [user, { [key]: true, [other]: false }],
       );
       await applySqlMigrations(db.pool, directory, { legacyContentMode: "empty" });
-      await db.pool.query("select private.bank_import(g) from content_items g where id=$1", [guide]);
+      await db.pool.query("update subjects set name='Otra materia' where slug='anatomia'");
+      expect((await db.pool.query("select subject,topic from bank_locations where id=$1", [id])).rows).toEqual([
+        { subject: "Anatomía", topic: "Tema" },
+      ]);
       expect((await db.pool.query("select id from bank_questions")).rows).toEqual([{ id }]);
       expect(
         (await db.pool.query("select last from bank_progress p join bank_items b on b.revision=p.key order by last"))

@@ -19,13 +19,13 @@ export async function bankPage(pool: Pool, query: unknown) {
    @@ to_tsquery('simple',coalesce((select string_agg(quote_literal(t)||':*',' & ') from unnest(tsvector_to_array(to_tsvector('simple',cediah_search_normalize($1)))) t),'')))
  and ($2='' or s.name=$2 or $2=any(source_subjects) or ($2='Sin materia' and s.id is null and cardinality(source_subjects)=0))
  and ($3='' or b.topic=$3 or $3=any(source_topics) or ($3='Sin tema' and b.topic='' and cardinality(source_topics)=0))
- and ($4='all' or ($4='archive' and archived) or ($4='active' and not archived and not source_hidden) or ($4='hidden' and source_hidden and not archived))
+ and ($4='all' or ($4='reported' and reported) or ($4='archive' and archived) or ($4='active' and not archived and not source_hidden) or ($4='hidden' and source_hidden and not archived))
  and ($5='all' or ($5='guide')=(source_guide is not null))`;
   const params = [q, subject, topic, status, origin];
   const total = (await pool.query("select count(*)::int as n " + filters, params)).rows[0].n;
   const current = Math.min(page, Math.max(1, Math.ceil(total / 25)));
   const { rows } = await pool.query(
-    `select b.id,b.version,b.topic,b.image,b.question,b.archived,b.source_title as guide,b.source_hidden as hidden,
+    `select b.id,b.reported,b.version,b.topic,b.image,b.question,b.archived,b.source_title as guide,b.source_hidden as hidden,
  coalesce(s.name,b.source_subjects[1]) as subject,case when s.id is null then b.source_subjects else array[s.name] end as subjects
  ${filters} order by ${order} limit 25 offset $6`,
     [...params, (current - 1) * 25],

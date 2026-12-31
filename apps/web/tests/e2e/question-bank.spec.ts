@@ -36,10 +36,14 @@ test("combina materias y temas, conserva la selección y reintenta el resultado"
           questions: body.keys.slice(0, body.count).map((key: string) => ({
             key,
             prompt: "Pregunta del examen",
+            difficulty: 5,
             options: ["Primera", "Segunda"],
           })),
         },
       });
+    if (body.action === "check")
+      return route.fulfill({ json: { correctOptionIndex: 0, explanation: "Explicación de prueba" } });
+    if (body.action === "report") return route.fulfill({ json: { reported: true } });
     if (body.action === "review")
       return route.fulfill({
         json: {
@@ -119,12 +123,28 @@ test("combina materias y temas, conserva la selección y reintenta el resultado"
   await page.getByRole("spinbutton").fill("2");
   await page.screenshot({ scale: "css", path: test.info().outputPath("selected.png") });
   await page.getByRole("button", { name: "Iniciar examen" }).click();
+  const player = page.getByRole("main", { name: "Simulacro" });
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(player.getByLabel("Dificultad 5 de 5").locator("svg")).toHaveCount(5);
+  await expect(player.getByText("Total")).toBeVisible();
+  await expect(player.getByText("Volver")).toHaveCount(0);
+  for (const width of isMobile ? [360, 390] : [768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.screenshot({ scale: "css", path: test.info().outputPath("player-" + width + ".png") });
+  }
+  const cross = player.getByLabel("Tachar respuesta B");
+  await cross.click();
+  await expect(player.getByRole("button", { name: /Segunda/ })).toBeDisabled();
+  await cross.click();
+  page.on("dialog", (dialog) => dialog.accept());
+  await player.getByText("Reportar error").click();
+  await expect(player.getByText("Error reportado")).toBeVisible();
+  await player.getByRole("button", { name: /Primera/ }).click();
+  await expect(player.getByText("Respuesta correcta")).toBeVisible();
+  await player.getByRole("button", { name: "Siguiente" }).click();
+  await player.getByText("Saltar y terminar").click();
+  await player.getByText("Reintentar", { exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Simulacro" });
-  await dialog.getByRole("button", { name: /Primera/ }).click();
-  await expect(dialog.getByText("Respuesta correcta")).toHaveCount(0);
-  await dialog.getByRole("button", { name: "Siguiente" }).click();
-  await dialog.getByText("Omitir y terminar").click();
-  await dialog.getByText("Reintentar", { exact: true }).click();
   await expect(dialog.getByText("63%")).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("report.png"), scale: "css" });
   await dialog.getByText("Guardar flashcards (2)").click();
@@ -159,6 +179,11 @@ test("administra y previsualiza copias y preguntas independientes", async ({ pag
   await page.route("**/api/admin/question-bank**", (route) => {
     if (route.request().method() === "POST") {
       const body = route.request().postDataJSON();
+      if (body.action === "delete") {
+        expect(body.items).toEqual(items.map(({ id, version }) => ({ id, version })));
+        items.length = 0;
+        return route.fulfill({ json: { saved: true } });
+      }
       if (body.action === "import") {
         expect(body.topic).toBe("Tórax");
         expect(body.cards.lote).toBe(body.bank.lote);
@@ -270,27 +295,70 @@ test("administra y previsualiza copias y preguntas independientes", async ({ pag
   await dialog.getByText("Guardar pregunta").click();
   await expect(page.getByText("Archivada", { exact: true })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("admin.png"), scale: "css" });
+  await page.getByLabel("Seleccionar página").check();
+  await expect(page.getByText("2 seleccionadas")).toBeVisible();
+  for (const name of ["Archivar", "Restaurar", "Eliminar"]) {
+    const action = page.getByRole("button", { name, exact: true });
+    await expect(action.locator("svg")).toBeVisible();
+    await expect(action).toHaveText("");
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  const remove = page.getByRole("button", { name: "Eliminar", exact: true });
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await remove.click();
+  await expect(page.getByText("2 seleccionadas")).toBeVisible();
+  page.once("dialog", (dialog) => dialog.accept());
+  await remove.click();
+  await expect(page.getByText("0 preguntas", { exact: true })).toBeVisible();
+  await expect(remove).toHaveCount(0);
 });
 
-test("estudio muestra la corrección al responder y permite marcar", async ({ page }) => {
+test("estudio muestra la corrección al responder y permite marcar", async ({ page, isMobile }) => {
   let checks = 0;
+  const src = "/api/guide-images/" + crypto.randomUUID();
+  await page.route("**" + src, (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="150"><circle cx="100" cy="70" r="50" fill="blue"/></svg>',
+    }),
+  );
   const key = "a".repeat(64),
     id = crypto.randomUUID();
   const item = { key, marked: false, hasImage: false, last: null, correct: false, incorrect: false };
   await page.route("**/api/question-bank", (route) => {
     if (route.request().method() === "GET")
       return route.fulfill({
-        json: { history: [], guides: [{ title: "", subjects: ["Anatomía"], topics: ["Tórax"], questions: [item] }] },
+        json: {
+          history: [],
+          guides: [
+            {
+              title: "",
+              subjects: ["Anatomía"],
+              topics: ["Tórax"],
+              questions: [item, { ...item, key: "b".repeat(64) }],
+            },
+          ],
+        },
       });
     const data = route.request().postDataJSON();
     if (data.action === "mark") return route.fulfill({ json: { marked: true } });
     if (data.action === "check") {
+      if (data.answer === null)
+        return route.fulfill({ json: { correctOptionIndex: 1, explanation: "Solución consultada" } });
       expect(data.answer).toBe(1);
       if (!checks++) return route.fulfill({ status: 503 });
       return route.fulfill({ json: { correctOptionIndex: 0, explanation: "Explicación de prueba" } });
     }
     expect(data.mode).toBe("study");
-    return route.fulfill({ json: { id, questions: [{ key, prompt: "Ejemplo de estudio", options: ["Uno", "Dos"] }] } });
+    return route.fulfill({
+      json: {
+        id,
+        questions: [
+          { key, prompt: "Ejemplo de estudio. ".repeat(45), image: src, difficulty: 1, options: ["Uno", "Dos"] },
+          { key: "b".repeat(64), prompt: "Otra pregunta", options: ["Tres", "Cuatro"] },
+        ],
+      },
+    });
   });
   await page.goto("/visual-fixtures/aprendizaje?estado=question-bank");
   await expect(page.getByText("Aún no has terminado un examen")).toBeVisible();
@@ -298,7 +366,13 @@ test("estudio muestra la corrección al responder y permite marcar", async ({ pa
   await page.getByRole("checkbox", { name: "Anatomía" }).check();
   await page.getByRole("button", { name: "Estudio", exact: true }).click();
   await page.getByRole("button", { name: "Iniciar examen" }).click();
-  const dialog = page.getByRole("dialog");
+  const dialog = page.getByRole("main");
+  await expect(dialog.getByLabel("Dificultad 1 de 5").locator("svg")).toHaveCount(1);
+  await dialog.getByText("Saltar pregunta").click();
+  await dialog.getByText("Volver").click();
+  await dialog.getByRole("button", { name: "Ampliar imagen 1" }).click();
+  await expect(page.getByRole("dialog").getByRole("img", { name: "Imagen ampliada" })).toBeVisible();
+  await page.keyboard.press("Escape");
   const mark = dialog.getByLabel("Marcar pregunta");
   await mark.click();
   await expect(mark).toHaveAttribute("aria-pressed", "true");
@@ -306,5 +380,18 @@ test("estudio muestra la corrección al responder y permite marcar", async ({ pa
   await expect(dialog.getByRole("button", { name: /Uno/ })).toBeDisabled();
   await dialog.getByText("Reintentar", { exact: true }).click();
   await expect(dialog.getByText("Respuesta incorrecta")).toBeVisible();
-  await expect(dialog.getByText("Explicación de prueba")).toBeVisible();
+  await expect(dialog.getByText("Explicación de prueba")).toBeInViewport();
+  if (isMobile) {
+    await dialog.getByRole("button", { name: "Preguntas", exact: true }).click();
+    await expect(page.getByRole("dialog").getByText(/Ejemplo de estudio/)).toBeVisible();
+    await page.keyboard.press("Escape");
+  }
+  await dialog.getByText("Siguiente").click();
+  await expect(dialog.getByRole("heading", { name: "Otra pregunta" })).toBeInViewport();
+  page.once("dialog", (d) => d.accept());
+  await dialog.getByText("Mostrar respuesta").click();
+  await expect(dialog.getByText("Solución consultada")).toBeVisible();
+  await dialog.getByText("Volver").click();
+  await expect(dialog.getByRole("heading", { name: /Ejemplo de estudio/ })).toBeInViewport();
+  await expect(dialog.getByText("Respuesta incorrecta")).toBeVisible();
 });

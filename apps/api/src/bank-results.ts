@@ -57,7 +57,7 @@ export async function finish(pool: Pool, owner: string, id: string, answers: (nu
   try {
     await c.query("begin");
     const session = (
-      await c.query<{ keys: string[]; mode: string; checked: Record<string, number> }>(
+      await c.query<{ keys: string[]; mode: string; checked: Record<string, number | null> }>(
         "select keys,mode,checked from bank_sessions where user_id=$1 and id=$2 for update",
         [owner, id],
       )
@@ -87,7 +87,7 @@ export async function finish(pool: Pool, owner: string, id: string, answers: (nu
     for (const [i, key] of keys.entries()) {
       const q = available.get(key);
       const answer = answers[i]!;
-      if (!q || (mode === "study" && (checked[key] ?? null) !== answer)) return await invalid();
+      if (!q || ((mode === "study" || key in checked) && (checked[key] ?? null) !== answer)) return await invalid();
       if (answer === null) {
         omitted++;
         continue;

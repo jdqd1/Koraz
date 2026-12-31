@@ -14,7 +14,7 @@ import {
 } from "@cediah/contracts";
 import { countEntries, groupBank, type Entry } from "@/lib/question-bank";
 import { useBodyScrollLock } from "@/lib/use-body-scroll-lock";
-import { GuideQuizModal } from "./guide-quiz-modal";
+import { BankPlayer } from "./question-bank-player";
 import { BankDashboard } from "./question-bank-dashboard";
 import { ExamReport } from "./question-bank-report";
 import styles from "./question-bank.module.css";
@@ -211,6 +211,37 @@ function Creator({ bank, leave, refresh }: { bank: QuestionBank; leave: () => vo
     }
   }
   if (saved) return <ExamReport result={saved} close={refresh} repeat={start} busy={busy} error={error} />;
+  if (exam)
+    return createPortal(
+      <BankPlayer
+        key={exam.id}
+        title={name}
+        questions={exam.questions}
+        study={mode === "study"}
+        marked={marks}
+        mark={async (key) => {
+          await send({ action: "mark", id: exam.id, key, marked: !marks.has(key) });
+          const next = new Set(marks);
+          if (marks.has(key)) next.delete(key);
+          else next.add(key);
+          setMarks(next);
+        }}
+        check={async (key, answer) =>
+          BankFeedbackSchema.parse(await send({ action: "check", id: exam.id, key, answer }))
+        }
+        report={async (key) => {
+          await send({ action: "report", id: exam.id, key });
+        }}
+        finish={async (answers) =>
+          setSaved(BankResultSchema.parse(await send({ action: "finish", id: exam.id, answers })))
+        }
+        exit={() => {
+          if (exam.questions.some((q) => q.marked !== marks.has(q.key))) refresh();
+          else setExam(undefined);
+        }}
+      />,
+      document.body,
+    );
   return (
     <>
       <div className={styles.heading}>
@@ -286,7 +317,9 @@ function Creator({ bank, leave, refresh }: { bank: QuestionBank; leave: () => vo
               Examen
             </button>
           </div>
-          <small>{mode === "exam" ? "Resultado al terminar." : "Corrección después de cada respuesta."}</small>
+          <small>
+            {mode === "exam" ? "Con cronómetro total y sin volver atrás." : "Corrección después de cada respuesta."}
+          </small>
           <strong>Estado de las preguntas</strong>
           {["Sin responder", "Incorrectas", "Correctas"].map((state) => (
             <label key={state}>
@@ -352,49 +385,6 @@ function Creator({ bank, leave, refresh }: { bank: QuestionBank; leave: () => vo
         {error && <span role="alert">{error}</span>}
         {!!quantity && !valid && <span role="alert">Elige entre 1 y {max} preguntas.</span>}
       </div>
-
-      {exam &&
-        createPortal(
-          <GuideQuizModal
-            key={exam.id}
-            title={name}
-            returnLabel="Volver al banco"
-            questions={exam.questions}
-            exam={{
-              restart: start,
-              busy,
-              error,
-              marked: exam.questions.map((q) => marks.has(q.key)),
-              mark: async (i) => {
-                const key = exam.questions[i]!.key;
-                await send({ action: "mark", id: exam.id, key, marked: !marks.has(key) });
-                const next = new Set(marks);
-                if (marks.has(key)) next.delete(key);
-                else next.add(key);
-                setMarks(next);
-              },
-              check:
-                mode === "study"
-                  ? async (i, answer) =>
-                      BankFeedbackSchema.parse(
-                        await send({ action: "check", id: exam.id, key: exam.questions[i]!.key, answer }),
-                      )
-                  : undefined,
-              save: async (answers) => {
-                const result = BankResultSchema.parse(await send({ action: "finish", id: exam.id, answers }));
-                setSaved(result);
-                return result.correct;
-              },
-            }}
-            onClose={() => {
-              if (!busy) {
-                if (exam.questions.some((q) => q.marked !== marks.has(q.key))) refresh();
-                else setExam(undefined);
-              }
-            }}
-          />,
-          document.body,
-        )}
     </>
   );
 }

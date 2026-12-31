@@ -4,13 +4,19 @@ import { useSearchParams } from "next/navigation";
 import { BankCatalog, BankUpload } from "./question-bank-catalog";
 import Image from "next/image";
 import { useEffect, useState } from "react";
-import { MagnifyingGlass, Plus, X } from "@phosphor-icons/react";
+import { Archive, ArrowCounterClockwise, MagnifyingGlass, Plus, Trash, X } from "@phosphor-icons/react";
 import { BankAdminSchema, BankSavedSchema, BankEditSchema, type BankAdmin, type BankEdit } from "@cediah/contracts";
 
 import { BankDialog, QuestionView } from "./question-bank-report";
 import s from "./question-bank.module.css";
 
 const api = "/api/admin/question-bank";
+function confirmDelete(count: number) {
+  const target = count === 1 ? "esta pregunta" : `las ${count} preguntas seleccionadas`;
+  return window.confirm(
+    `¿Eliminar ${target} del banco? Las guías y los exámenes anteriores se conservarán. Esta acción no se puede deshacer.`,
+  );
+}
 const blank: BankEdit = {
   subject: null,
   topic: "",
@@ -95,15 +101,15 @@ function Topic({ subject, topic, back }: { subject: string; topic: string; back:
   }, [filter, retry]);
   const items = bank?.items ?? [];
   const chosen = items.filter((x) => selected.includes(x.id));
-  async function bulk(archived: boolean) {
-    if (busy || !chosen.length) return;
+  async function bulk(change: { archived: boolean } | { action: "delete" }) {
+    if (busy || !chosen.length || ("action" in change && !confirmDelete(chosen.length))) return;
     setBusy(true);
     try {
       const response = await fetch(api, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          archived,
+          ...change,
           items: chosen.map(({ id, version }) => ({ id, version })),
         }),
         signal: AbortSignal.timeout(20000),
@@ -176,6 +182,7 @@ function Topic({ subject, topic, back }: { subject: string; topic: string; back:
             <option value="all">Estado</option>
             <option value="active">Publicadas</option>
             <option value="archive">Archivadas</option>
+            <option value="reported">Reportadas</option>
             <option value="hidden">Restringidas</option>
           </select>
         </fieldset>
@@ -197,15 +204,28 @@ function Topic({ subject, topic, back }: { subject: string; topic: string; back:
                 ? chosen.length + (chosen.length === 1 ? " seleccionada" : " seleccionadas")
                 : (bank?.total ?? 0) + (bank?.total === 1 ? " pregunta" : " preguntas")}
           </strong>
-          {chosen.some((q) => !q.archived) && (
-            <button disabled={busy} onClick={() => bulk(true)}>
-              Archivar
-            </button>
-          )}
-          {chosen.some((q) => q.archived) && (
-            <button disabled={busy} onClick={() => bulk(false)}>
-              Restaurar
-            </button>
+          {!!chosen.length && (
+            <div className={s.batchActions}>
+              {chosen.some((q) => !q.archived) && (
+                <button disabled={busy} title="Archivar" aria-label="Archivar" onClick={() => bulk({ archived: true })}>
+                  <Archive size={20} aria-hidden />
+                </button>
+              )}
+              {chosen.some((q) => q.archived) && (
+                <button disabled={busy} title="Restaurar" aria-label="Restaurar" onClick={() => bulk({ archived: false })}>
+                  <ArrowCounterClockwise size={20} aria-hidden />
+                </button>
+              )}
+              <button
+                className={s.danger}
+                disabled={busy}
+                title="Eliminar"
+                aria-label="Eliminar"
+                onClick={() => bulk({ action: "delete" })}
+              >
+                <Trash size={20} aria-hidden />
+              </button>
+            </div>
           )}
           {!chosen.length && (filter.q || filter.status !== "all" || filter.origin !== "all") && (
             <button disabled={busy} onClick={() => update({ q: "", status: "all", origin: "all" })}>
@@ -231,6 +251,7 @@ function Topic({ subject, topic, back }: { subject: string; topic: string; back:
                 <span>{r.question.prompt || "Sin enunciado"}</span>
                 <small>
                   {[
+                    r.reported && "Error reportado",
                     r.question.difficulty && "Dificultad " + r.question.difficulty + "/5",
                     r.question.card && "Flashcard",
                     r.guide && "Guía · " + r.guide,
@@ -359,14 +380,7 @@ function Editor({
       close();
   }
   async function remove() {
-    if (
-      busy ||
-      !initial.id ||
-      !window.confirm(
-        "¿Eliminar esta pregunta del banco? Los exámenes anteriores se conservarán. Esta acción no se puede deshacer.",
-      )
-    )
-      return;
+    if (busy || !initial.id || !confirmDelete(1)) return;
     setBusy(true);
     try {
       const res = await fetch(api, {

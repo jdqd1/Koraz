@@ -76,7 +76,8 @@ export const BankActionSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("cards"), id: z.uuid(), deck: text(100) }),
   z.strictObject({ action: z.literal("review"), id: z.uuid() }),
   z.strictObject({ action: z.literal("mark"), id: z.uuid(), key, marked: z.boolean() }),
-  z.strictObject({ action: z.literal("check"), id: z.uuid(), key, answer }),
+  z.strictObject({ action: z.literal("check"), id: z.uuid(), key, answer: answer.nullable() }),
+  z.strictObject({ action: z.literal("report"), id: z.uuid(), key }),
   z.strictObject({ action: z.literal("finish"), id: z.uuid(), answers: z.array(answer.nullable()).min(1).max(500) }),
 ]);
 export const BankReviewSchema = z.object({
@@ -110,6 +111,7 @@ export const BankExamSchema = z.object({
         options: z.array(z.string()),
         image,
         moreImages,
+        difficulty: extras.difficulty,
       }),
     )
     .min(1),
@@ -122,6 +124,7 @@ export const BankResponseSchema = z.union([
   BankFeedbackSchema,
   BankReviewSchema,
   result,
+  z.object({ reported: z.boolean() }),
   z.object({ marked: z.boolean() }),
 ]);
 export const BankResultSchema = result;
@@ -148,7 +151,7 @@ export const BankQuerySchema = z.object({
   q: z.string().trim().max(160).default(""),
   subject: z.string().max(160).default(""),
   topic: z.string().max(300).default(""),
-  status: z.enum(["all", "active", "archive", "hidden"]).default("all"),
+  status: z.enum(["all", "active", "archive", "hidden", "reported"]).default("all"),
   origin: z.enum(["all", "guide", "own"]).default("all"),
   sort: z.enum(["recent", "az", "old"]).default("recent"),
   page: z.coerce.number().int().min(1).max(100000).default(1),
@@ -172,6 +175,7 @@ export const BankAdminSchema = z.object({
       ...fields,
       topic: z.string(),
       hidden: z.boolean(),
+      reported: z.boolean().optional(),
       question: z.object({
         ...extras,
         card: card.optional(),
@@ -197,11 +201,10 @@ export const BankFolderSchema = z
     name: text(120).optional(),
   })
   .refine((x) => (x.action === "rename" ? !!x.name : !x.name));
-export const BankDeleteSchema = z.strictObject({
-  action: z.literal("delete"),
-  id: z.uuid(),
-  version: z.int().positive(),
-});
+export const BankDeleteSchema = z.union([
+  z.strictObject({ action: z.literal("delete"), id: z.uuid(), version: z.int().positive() }),
+  z.strictObject({ action: z.literal("delete"), items: BankBulkSchema.shape.items }),
+]);
 const batch = text(120);
 const editorial = z.object({
   formato: z.literal("koraz-editorial-1"),
