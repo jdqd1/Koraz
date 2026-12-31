@@ -43,7 +43,8 @@ test("combina materias y temas, conserva la selección y reintenta el resultado"
     if (body.action === "review")
       return route.fulfill({
         json: {
-          cards:2,
+          cards: 2,
+          decks: ["Anatomía", "Banco de preguntas"],
           average: 72,
           items: [0, 1].map((i) => ({
             prompt: "Pregunta del examen " + (i + 1),
@@ -58,9 +59,9 @@ test("combina materias y temas, conserva la selección y reintenta el resultado"
         },
       });
     if (body.action === "mark") return route.fulfill({ json: { marked: true } });
-    if(body.action==="cards"){
+    if (body.action === "cards") {
       expect(body.deck).toBe("Banco de preguntas");
-      return route.fulfill({json:{added:1}});
+      return route.fulfill({ json: { added: 1 } });
     }
     expect(body.answers).toEqual([0, null]);
     if (!previous) {
@@ -158,28 +159,87 @@ test("administra y previsualiza copias y preguntas independientes", async ({ pag
   await page.route("**/api/admin/question-bank**", (route) => {
     if (route.request().method() === "POST") {
       const body = route.request().postDataJSON();
-      if(body.action==="import"){
+      if (body.action === "import") {
         expect(body.topic).toBe("Tórax");
         expect(body.cards.lote).toBe(body.bank.lote);
-        return route.fulfill({json:{saved:true}});
+        return route.fulfill({ json: { saved: true } });
       }
       items[1] = { ...body, hidden: false, id: crypto.randomUUID(), version: 1, subjects: [], guide: null };
       return route.fulfill({ json: { saved: true } });
     }
-    return route.fulfill({ json: { folders:[{subject:"Anatomía",topic:"Tórax",count:items.length},{subject:"Anatomía",topic:"Abdomen",count:12},{subject:"Fisiología",topic:"Regulación de la presión arterial y mecanismos de control",count:10},{subject:"Histología",topic:"Tejidos",count:0}],subjects: ["Anatomía"], items, total: items.length, page: 1, topics: ["Tórax"] } });
+    return route.fulfill({
+      json: {
+        folders: [
+          { subject: "Anatomía", topic: "Tórax", count: items.length },
+          { subject: "Anatomía", topic: "Abdomen", count: 12 },
+          { subject: "Fisiología", topic: "Regulación de la presión arterial y mecanismos de control", count: 10 },
+          { subject: "Histología", topic: "Tejidos", count: 0 },
+        ],
+        subjects: ["Anatomía"],
+        items,
+        total: items.length,
+        page: 1,
+        topics: ["Tórax"],
+      },
+    });
   });
   await page.goto("/visual-fixtures/aprendizaje?estado=bank-admin");
-  await expect(page.getByText("Ejemplo",{exact:true})).toHaveCount(0);
-  await page.getByRole("button",{name:/^Anatomía/}).click();
-  await page.screenshot({path:test.info().outputPath("catalog.png"),scale:"css"});
-  await page.getByRole("button",{name:/^Tórax/}).click();
-  const drop=page.locator('input[accept=".json,application/json"]');
-  const file=(name:string,data:object)=>({name,mimeType:"application/json",buffer:Buffer.from(JSON.stringify(data))});
-  await drop.setInputFiles(file("preguntas.json",{formato:"koraz-editorial-1",lote:"qa",materia:"Anatomía",preguntas:[{
-    id:"P001",dificultad:3,enunciado:"¿Qué letra sigue a la A?",punto_clave:"Secuencia",clave:"B",opciones:[..."ABCD"].map(id=>({id,texto:id,explicacion:"Explicación "+id}))
-  }]}));
+  await expect(page.getByText("Ejemplo", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: /^Anatomía/ }).click();
+  await page.screenshot({ path: test.info().outputPath("catalog.png"), scale: "css" });
+  const viewport = page.viewportSize()!;
+  await page.getByLabel("Buscar materia o tema").fill("regulacion");
+  await expect(page.getByText(/Regulación de la presión/)).toBeVisible();
+  for (const width of [360, 390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: viewport.height });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  }
+  await page.setViewportSize(viewport);
+  await page.getByLabel("Buscar materia o tema").clear();
+  await page.getByRole("button", { name: /^Tórax/ }).click();
+  const drop = page.locator('input[accept=".json,application/json"]');
+  const file = (name: string, data: object) => ({
+    name,
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(data)),
+  });
+  await drop.setInputFiles(
+    file("preguntas.json", {
+      formato: "koraz-editorial-1",
+      lote: "qa",
+      materia: "Anatomía",
+      preguntas: [
+        {
+          id: "P001",
+          dificultad: 3,
+          enunciado: "¿Qué letra sigue a la A?",
+          punto_clave: "Secuencia",
+          clave: "B",
+          opciones: [..."ABCD"].map((id) => ({ id, texto: id, explicacion: "Explicación " + id })),
+        },
+      ],
+    }),
+  );
   await expect(page.getByText(/Añade el JSON/)).toBeVisible();
-  await drop.setInputFiles(file("flashcards.json",{formato:"koraz-flashcards-1",lote:"qa",flashcards:[{pregunta_id:"P001",anverso:"Tras A",reverso:"B"}]}));
+  const transfer = await page.evaluateHandle(() => {
+    const data = new DataTransfer();
+    data.items.add(
+      new File(
+        [
+          JSON.stringify({
+            formato: "koraz-flashcards-1",
+            lote: "qa",
+            flashcards: [{ pregunta_id: "P001", anverso: "Tras A", reverso: "B" }],
+          }),
+        ],
+        "flashcards.json",
+        { type: "application/json" },
+      ),
+    );
+    return data;
+  });
+  await page.getByRole("button", { name: /Suelta aquí/ }).dispatchEvent("drop", { dataTransfer: transfer });
+  await transfer.dispose();
   await page.getByText("Importar y publicar").click();
   await expect(page.getByText("Preguntas importadas: 1")).toBeVisible();
   await page.getByText("Ejemplo", { exact: true }).click();
@@ -202,7 +262,7 @@ test("administra y previsualiza copias y preguntas independientes", async ({ pag
   await page.screenshot({ path: test.info().outputPath("editor.png"), scale: "css" });
   await dialog.getByText("Guardar pregunta").click();
   await page.getByText("¿Cuál es la opción correcta?").click();
-  await expect(dialog.getByRole("link",{name:/Lectura/})).toHaveAttribute("href","/guias/lectura");
+  await expect(dialog.getByRole("link", { name: /Lectura/ })).toHaveAttribute("href", "/guias/lectura");
   await expect(dialog.getByText("Esta es la segunda alternativa.")).toBeVisible();
   await page.getByText("Editar pregunta").click();
   await expect(dialog.getByLabel("Correcta 2")).toBeChecked();

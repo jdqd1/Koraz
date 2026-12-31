@@ -10,17 +10,21 @@ const image = z
   .refine((src) => z.uuid().safeParse(src.slice("/api/guide-images/".length)).success)
   .optional();
 const answer = z.int().min(0).max(7);
-const text = (max:number) => z.string().trim().min(1).max(max);
-const moreImages=z.array(image.unwrap()).max(7).optional();
+const text = (max: number) => z.string().trim().min(1).max(max);
+const moreImages = z.array(image.unwrap()).max(7).optional();
 const extras = {
- moreImages,
- difficulty:z.int().min(1).max(5).optional(),
- rationales:z.array(z.string().trim().max(4000)).max(8).optional(),
- links:z.array(z.object({title:text(160),href:text(400).regex(/^\/(guias|aprendizaje\/rutas)\/[\w-]+$/)})).max(20).optional(),
+  moreImages,
+  difficulty: z.int().min(1).max(5).optional(),
+  rationales: z.array(z.string().trim().max(4000)).max(8).optional(),
+  links: z
+    .array(z.object({ title: text(160), href: text(400).regex(/^\/(guias|aprendizaje\/rutas)\/[\w-]+$/) }))
+    .max(20)
+    .optional(),
 };
-const card = z.object({front:text(2000),back:text(4000)});
-const bankQuestion = QuizQuestionSchema.safeExtend({...extras,card:card.optional()})
-.refine(q=>!q.rationales || q.rationales.length===q.options.length);
+const card = z.object({ front: text(2000), back: text(4000) });
+const bankQuestion = QuizQuestionSchema.safeExtend({ ...extras, card: card.optional() }).refine(
+  (q) => !q.rationales || q.rationales.length === q.options.length,
+);
 const result = z.object({
   id: z.uuid(),
   title: z.string(),
@@ -69,14 +73,15 @@ export const BankActionSchema = z.discriminatedUnion("action", [
       .min(1)
       .refine((keys) => new Set(keys).size === keys.length),
   }),
-  z.strictObject({ action:z.literal("cards"),id:z.uuid(),deck:text(100) }),
+  z.strictObject({ action: z.literal("cards"), id: z.uuid(), deck: text(100) }),
   z.strictObject({ action: z.literal("review"), id: z.uuid() }),
   z.strictObject({ action: z.literal("mark"), id: z.uuid(), key, marked: z.boolean() }),
   z.strictObject({ action: z.literal("check"), id: z.uuid(), key, answer }),
   z.strictObject({ action: z.literal("finish"), id: z.uuid(), answers: z.array(answer.nullable()).min(1).max(500) }),
 ]);
 export const BankReviewSchema = z.object({
-  cards:z.int().nonnegative().optional(),
+  cards: z.int().nonnegative().optional(),
+  decks: z.array(z.string()).optional(),
   average: z.number().nullable(),
   items: z.array(
     z.object({
@@ -98,14 +103,21 @@ export const BankExamSchema = z.object({
   id: z.uuid(),
   questions: z
     .array(
-      z.object({ key, marked: z.boolean().default(false), prompt: z.string(), options: z.array(z.string()), image,moreImages }),
+      z.object({
+        key,
+        marked: z.boolean().default(false),
+        prompt: z.string(),
+        options: z.array(z.string()),
+        image,
+        moreImages,
+      }),
     )
     .min(1),
 });
 export type BankExam = z.infer<typeof BankExamSchema>;
 export const BankFeedbackSchema = z.object({ correctOptionIndex: answer, explanation: z.string() });
 export const BankResponseSchema = z.union([
-  z.object({added:z.int().nonnegative()}),
+  z.object({ added: z.int().nonnegative() }),
   BankExamSchema,
   BankFeedbackSchema,
   BankReviewSchema,
@@ -128,11 +140,11 @@ export const BankEditSchema = z
     version: z.int().positive().optional(),
   })
   .refine((row) => row.subject || row.topic)
-  .refine(row=>!row.question.moreImages?.length||!!row.image)
+  .refine((row) => !row.question.moreImages?.length || !!row.image)
   .refine((row) => !!row.id === !!row.version);
 export type BankEdit = z.infer<typeof BankEditSchema>;
 export const BankQuerySchema = z.object({
-  view:z.enum(["list","catalog"]).default("list"),
+  view: z.enum(["list", "catalog"]).default("list"),
   q: z.string().trim().max(160).default(""),
   subject: z.string().max(160).default(""),
   topic: z.string().max(300).default(""),
@@ -150,7 +162,7 @@ export const BankBulkSchema = z.strictObject({
 });
 export const BankSavedSchema = z.object({ saved: z.boolean() });
 export const BankAdminSchema = z.object({
-  folders:z.array(z.object({subject:z.string(),topic:z.string(),count:z.int()})).optional(),
+  folders: z.array(z.object({ subject: z.string(), topic: z.string(), count: z.int() })).optional(),
   total: z.int(),
   page: z.int(),
   topics: z.array(z.string()),
@@ -161,7 +173,8 @@ export const BankAdminSchema = z.object({
       topic: z.string(),
       hidden: z.boolean(),
       question: z.object({
-        ...extras,card:card.optional(),
+        ...extras,
+        card: card.optional(),
         prompt: z.string(),
         options: z.array(z.string()),
         correctOptionIndex: z.int(),
@@ -176,37 +189,86 @@ export const BankAdminSchema = z.object({
 });
 export type BankAdmin = z.infer<typeof BankAdminSchema>;
 
-const location = {subject:text(160),topic:z.string().trim().max(120)};
-export const BankFolderSchema=z.strictObject({
- action:z.enum(["create","rename","remove"]),...location,name:text(120).optional()
-}).refine(x=>x.action==="rename" ? !!x.name : !x.name);
-export const BankDeleteSchema=z.strictObject({action:z.literal("delete"),id:z.uuid(),version:z.int().positive()});
-const batch=text(120);
-const editorial=z.object({
- formato:z.literal("koraz-editorial-1"),lote:batch.optional(),materia:text(160),
- preguntas:z.array(z.object({
- id:text(120),enunciado:text(2000),dificultad:z.int().min(1).max(5),punto_clave:text(4000),
- opciones:z.array(z.object({id:z.string(),texto:text(500),explicacion:text(4000)})).min(4).max(5),
- clave:z.string()
- }).refine(q=>q.opciones.every((o,i)=>o.id==="ABCDE"[i])&&q.opciones.some(o=>o.id===q.clave))).min(1)
+const location = { subject: text(160), topic: z.string().trim().max(120) };
+export const BankFolderSchema = z
+  .strictObject({
+    action: z.enum(["create", "rename", "remove"]),
+    ...location,
+    name: text(120).optional(),
+  })
+  .refine((x) => (x.action === "rename" ? !!x.name : !x.name));
+export const BankDeleteSchema = z.strictObject({
+  action: z.literal("delete"),
+  id: z.uuid(),
+  version: z.int().positive(),
 });
-const flashcards=z.object({formato:z.literal("koraz-flashcards-1"),lote:batch,
- flashcards:z.array(z.object({pregunta_id:text(120),anverso:text(2000),reverso:text(4000)})).min(1)});
-export const BankImportSchema=z.strictObject({
- action:z.literal("import"),subject:text(160),topic:text(120),bank:editorial,cards:flashcards.optional()
-}).transform<unknown>(({bank,cards,subject,topic},ctx)=>{
- const byId=new Map(cards?.flashcards.map(c=>[c.pregunta_id,c]));
- const ids=new Set(bank.preguntas.map(q=>q.id));
- const prompts=new Set(bank.preguntas.map(q=>q.enunciado.toLowerCase().replace(/\s+/g," ")));
- if(ids.size!==bank.preguntas.length||prompts.size!==ids.size||
- (bank.lote||cards)&&(bank.lote!==cards?.lote||byId.size!==ids.size||cards?.flashcards.length!==ids.size||[...ids].some(id=>!byId.has(id)))){
- ctx.addIssue({code:"custom",message:"Revisa el lote, los duplicados y la correspondencia de las tarjetas."});
- return z.NEVER;
- }
- return {subject,topic,questions:bank.preguntas.map(q=>{
- const c=byId.get(q.id);
- return {prompt:q.enunciado,options:q.opciones.map(o=>o.texto),rationales:q.opciones.map(o=>o.explicacion),
- correctOptionIndex:q.opciones.findIndex(o=>o.id===q.clave),explanation:q.punto_clave,difficulty:q.dificultad,
- card:c?{front:c.anverso,back:c.reverso}:undefined};
- })};
-}).pipe(z.object({subject:text(160),topic:text(120),questions:z.array(bankQuestion)}));
+const batch = text(120);
+const editorial = z.object({
+  formato: z.literal("koraz-editorial-1"),
+  lote: batch.optional(),
+  materia: text(160),
+  preguntas: z
+    .array(
+      z
+        .object({
+          id: text(120),
+          enunciado: text(2000),
+          dificultad: z.int().min(1).max(5),
+          punto_clave: text(4000),
+          opciones: z
+            .array(z.object({ id: z.string(), texto: text(500), explicacion: text(4000) }))
+            .min(4)
+            .max(5),
+          clave: z.string(),
+        })
+        .refine((q) => q.opciones.every((o, i) => o.id === "ABCDE"[i]) && q.opciones.some((o) => o.id === q.clave)),
+    )
+    .min(1),
+});
+const flashcards = z.object({
+  formato: z.literal("koraz-flashcards-1"),
+  lote: batch,
+  flashcards: z.array(z.object({ pregunta_id: text(120), anverso: text(2000), reverso: text(4000) })).min(1),
+});
+export const BankImportSchema = z
+  .strictObject({
+    action: z.literal("import"),
+    subject: text(160),
+    topic: text(120),
+    bank: editorial,
+    cards: flashcards.optional(),
+  })
+  .transform<unknown>(({ bank, cards, subject, topic }, ctx) => {
+    const byId = new Map(cards?.flashcards.map((c) => [c.pregunta_id, c]));
+    const ids = new Set(bank.preguntas.map((q) => q.id));
+    const prompts = new Set(bank.preguntas.map((q) => q.enunciado.toLowerCase().replace(/\s+/g, " ")));
+    if (
+      ids.size !== bank.preguntas.length ||
+      prompts.size !== ids.size ||
+      ((bank.lote || cards) &&
+        (bank.lote !== cards?.lote ||
+          byId.size !== ids.size ||
+          cards?.flashcards.length !== ids.size ||
+          [...ids].some((id) => !byId.has(id))))
+    ) {
+      ctx.addIssue({ code: "custom", message: "Revisa el lote, los duplicados y la correspondencia de las tarjetas." });
+      return z.NEVER;
+    }
+    return {
+      subject,
+      topic,
+      questions: bank.preguntas.map((q) => {
+        const c = byId.get(q.id);
+        return {
+          prompt: q.enunciado,
+          options: q.opciones.map((o) => o.texto),
+          rationales: q.opciones.map((o) => o.explicacion),
+          correctOptionIndex: q.opciones.findIndex((o) => o.id === q.clave),
+          explanation: q.punto_clave,
+          difficulty: q.dificultad,
+          card: c ? { front: c.anverso, back: c.reverso } : undefined,
+        };
+      }),
+    };
+  })
+  .pipe(z.object({ subject: text(160), topic: text(120), questions: z.array(bankQuestion) }));

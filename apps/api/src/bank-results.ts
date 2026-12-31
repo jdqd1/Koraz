@@ -1,3 +1,4 @@
+import { flashcardCollectionSql } from "./flashcards.js";
 import type { Pool } from "pg";
 import { createHash } from "node:crypto";
 
@@ -20,11 +21,24 @@ export async function review(pool: Pool, owner: string, id: string) {
   );
   if (!rows.length) return null;
   const average = rows.pop()!.peers;
+  const cards = rows.filter((r) => r.question.card).length;
+  const decks = cards
+    ? (
+        await pool.query<{ deck: string }>(
+          "select distinct deck from study_flashcards where user_id=$1 and source_id is null and enrollment_id is null and deck is not null order by deck",
+          [owner],
+        )
+      ).rows.map((row) => row.deck)
+    : [];
   return {
     average,
-    cards:rows.filter(r=>r.question.card).length,
+    cards,
+    decks,
     items: rows.map((r) => ({
-      moreImages:r.question.moreImages,difficulty:r.question.difficulty,rationales:r.question.rationales,links:r.question.links,
+      moreImages: r.question.moreImages,
+      difficulty: r.question.difficulty,
+      rationales: r.question.rationales,
+      links: r.question.links,
       prompt: r.question.prompt,
       options: r.question.options,
       correctOptionIndex: r.question.correctOptionIndex,
@@ -133,9 +147,10 @@ export async function finish(pool: Pool, owner: string, id: string, answers: (nu
 }
 
 // Stable personal card identity across exams, question edits and concurrent retries.
-export async function addCards(pool:Pool,owner:string,id:string,deck:string){
- const result=await pool.query(`with exam as (
- select question_keys from question_bank_exams where user_id=$1 and id=$2 and question_keys is not null
+export async function addCards(pool: Pool, owner: string, id: string, deck: string, paid: boolean) {
+  const result = await pool.query(
+    `with exam as (
+ select question_keys from question_bank_exams where user_id=$1 and id=$4 and question_keys is not null
  ), candidates as (
  select distinct on (lower(question#>>'{card,front}'),lower(question#>>'{card,back}'))
    (question->>'bankItemId')::uuid as id,
@@ -145,8 +160,10 @@ export async function addCards(pool:Pool,owner:string,id:string,deck:string){
  ), inserted as (
  insert into study_flashcards(user_id,bank_item_id,deck,front,back)
  select $1,c.id,$3,c.front,c.back from candidates c where not exists(
-   select from study_flashcards f where f.user_id=$1 and lower(f.front)=lower(c.front) and lower(f.back)=lower(c.back)
+   select from (${flashcardCollectionSql}) f where lower(trim(f.front))=lower(trim(c.front)) and lower(trim(f.back))=lower(trim(c.back))
  ) order by c.id on conflict do nothing returning id
- ) select count(*)::int as added from inserted having exists(select from exam)`,[owner,id,deck]);
- return result.rows[0];
+ ) select count(*)::int as added from inserted having exists(select from exam)`,
+    [owner, paid, deck, id],
+  );
+  return result.rows[0];
 }

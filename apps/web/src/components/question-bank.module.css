@@ -996,53 +996,200 @@
   }
 }
 
-.folder{border-top:1px solid var(--line)}
-.folder>div:first-child,.children>div,.tools,.folder button,.drop{display:flex;align-items:center}
-.folder button{gap:12px;text-align:left}
-.folder button span{flex:1;min-width:0}
-.folder svg{flex:none}
-.folder .disclosure,.children>div>button{flex:1;min-width:0;padding:14px 18px;color:var(--ink);font-size:1rem}
-.disclosure small{display:block;margin-top:3px}
-.disclosure svg:first-child{color:var(--accent);background:#edf4ff;border-radius:12px;padding:10px;width:42px;height:42px}
-.disclosure svg:last-child{transition:transform .16s}
-.disclosure[aria-expanded=true] svg:last-child{transform:rotate(90deg)}
-.folder .children{background:#f6f9ff;padding-left:clamp(12px,5vw,54px)}
-.children>div{border-top:1px solid #e6edf8}
-.children>div>button{padding:10px 12px;font-size:.94rem;font-weight:600}
-.children>button{padding:0 12px}
-.tools{padding-right:10px}
-.tools button{justify-content:center;width:42px;color:var(--muted);border-radius:10px}
-.tools button:disabled{opacity:.35;cursor:default}
-.folder button:hover:not(:disabled){color:var(--accent);background:#eef4ff}
-.bank .danger,.tools button:last-child:hover:not(:disabled){color:#b3273b}
-.importer{margin:0 0 18px}
-.bank .drop{padding:18px;gap:12px;justify-content:center;width:100%;border:1.5px dashed #9bb7e7;border-radius:14px;background:#f6f9ff;transition:background .15s}
-.drop svg{flex:none}
-.bank .drop:is(:hover,[data-drag=true]){background:#e7f0ff;border-color:var(--accent)}
-.alternative{display:grid;gap:6px;min-width:0}
-.alternative textarea{min-height:66px}
-.alternative .option{cursor:auto}
-.alternative .option button{width:28px}
-.manager .toolbar{grid-template-columns:repeat(2,minmax(0,1fr))}
-.manager .toolbar .search,.manager .toolbar select:first-of-type{grid-column:1/-1}
-@media(min-width:850px){
-.manager .toolbar{grid-template-columns:minmax(0,1fr) repeat(3,160px)}
-.manager .toolbar .search,.manager .toolbar select:first-of-type{grid-column:auto}
+.folder {
+  border-top: 1px solid var(--line);
 }
-@media(max-width:540px){
-.folder .disclosure,.children>div>button{padding:10px;gap:8px}
-.children>div>button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px}
-.children>div>button svg{grid-column:2;grid-row:1/3}
-.tools{padding-right:4px}
-.tools button{width:38px}
-.disclosure svg:first-child{display:none}
+.folder > div:first-child,
+.children > div,
+.tools,
+.folder button,
+.drop {
+  display: flex;
+  align-items: center;
 }
-@media(prefers-reduced-motion:reduce){.disclosure svg:last-child,.bank .drop{transition:none}}
+.folder button {
+  gap: 12px;
+  text-align: left;
+}
+.folder button span {
+  flex: 1;
+  min-width: 0;
+}
+.folder svg {
+  flex: none;
+}
+.folder .disclosure,
+.children > div > button {
+  flex: 1;
+  min-width: 0;
+  padding: 14px 18px;
+  color: var(--ink);
+  font-size: 1rem;
+}
+.disclosure small {
+  display: block;
+  margin-top: 3px;
+}
+.disclosure svg:first-child {
+  color: var(--accent);
+  background: #edf4ff;
+  border-radius: 12px;
+  padding: 10px;
+  width: 42px;
+  height: 42px;
+}
+.disclosure svg:last-child {
+  transition: transform 0.16s;
+}
+.disclosure[aria-expanded="true"] svg:last-child {
+  transform: rotate(90deg);
+}
+.folder .children {
+  background: #f6f9ff;
+  padding-left: clamp(12px, 5vw, 54px);
+}
+.children > div {
+  border-top: 1px solid #e6edf8;
+}
+.children > div > button {
+  padding: 10px 12px;
+  font-size: 0.94rem;
+  font-weight: 600;
+}
+.children > button {
+  padding: 0 12px;
+}
+.tools {
+  padding-right: 10px;
+}
+.tools button {
+  justify-content: center;
+  width: 42px;
+  color: var(--muted);
+  border-radius: 10px;
+}
+.tools button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.folder button:hover:not(:disabled) {
+  color: var(--accent);
+  background: #eef4ff;
+}
+.bank .danger,
+.tools button:last-child:hover:not(:disabled) {
+  color: #b3273b;
+}
+.importer {
+  margin: 0 0 18px;
+}
+.bank .drop {
+  padding: 18px;
+  gap: 12px;
+  justify-content: center;
+  width: 100%;
+  border: 1.5px dashed #9bb7e7;
+  border-radius: 14px;
+  background: #f6f9ff;
+  transition: background 0.15s;
+}
+.drop svg {
+  flex: none;
+}
+.bank .drop:is(:hover, [data-drag="true"]) {
+  background: #e7f0ff;
+  border-color: var(--accent);
+}
+.alternative {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.alternative textarea {
+  min-height: 66px;
+}
+.alternative .option {
+  cursor: auto;
+}
+.alternative .option button {
+  width: 28px;
+}
+.manager .toolbar {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.manager .toolbar .search,
+.manager .toolbar select:first-of-type {
+  grid-column: 1/-1;
+}
+@media (min-width: 850px) {
+  .manager .toolbar {
+    grid-template-columns: minmax(0, 1fr) repeat(3, 160px);
+  }
+  .manager .toolbar .search,
+  .manager .toolbar select:first-of-type {
+    grid-column: auto;
+  }
+}
+@media (max-width: 540px) {
+  .folder .disclosure,
+  .children > div > button {
+    padding: 10px;
+    gap: 8px;
+  }
+  .children > div > button {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 3px;
+  }
+  .children > div > button svg {
+    grid-column: 2;
+    grid-row: 1/3;
+  }
+  .tools {
+    padding-right: 4px;
+  }
+  .tools button {
+    width: 38px;
+  }
+  .disclosure svg:first-child {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .disclosure svg:last-child,
+  .bank .drop {
+    transition: none;
+  }
+}
 
-@media(max-width:849px){
-.manager .toolbar{grid-template-columns:minmax(0,1fr) auto}
-.manager .toolbar .search{grid-column:1}
-.manager .toolbar select{grid-column:1/-1}
-.manager .toolbar[data-open=false] select{display:none}
+@media (max-width: 849px) {
+  .manager .toolbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .manager .toolbar .search {
+    grid-column: 1;
+  }
+  .manager .toolbar select {
+    grid-column: 1/-1;
+  }
+  .manager .toolbar[data-open="false"] select {
+    display: none;
+  }
 }
-@media(min-width:850px){.manager .toolbar>button{display:none}}
+@media (min-width: 850px) {
+  .manager .toolbar > button {
+    display: none;
+  }
+}
+
+.reason {
+  display: block;
+  margin-top: 6px;
+  white-space: pre-wrap;
+  font-size: 0.9rem;
+}
+.review a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

@@ -11,7 +11,7 @@ const sources = `
   where i.kind in ('guide','flashcards') and i.status='published' and i.catalog_visibility='catalog'
     and (not i.requires_subscription or $2) and c->>'id' is not null
 `;
-const collection = `
+export const flashcardCollectionSql = `
   select f.id, f.version, f.enrollment_id as "enrollmentId", f.unit_key as "unitKey", f.route_card_id as "routeCardId", f.source_id as "sourceId", f.source_card_id as "sourceCardId",
     coalesce(s.title, f.deck) as deck, coalesce(s.front, f.front) as front, coalesce(s.back, f.back) as back,
     coalesce(s.revision, 1) as revision,
@@ -58,12 +58,12 @@ export async function changeFlashcard(pool: Pool, owner: string, paid: boolean, 
     [...key, input.deck, input.front, input.back]);
     return result.rowCount ? { affected: 1 } : null;
   }
-  const current = await pool.query<{ box: number }>(`${collection}
+  const current = await pool.query<{ box: number }>(`${flashcardCollectionSql}
     and f.id=$3 and f.version=$4`, [owner, paid, input.id, input.version]);
   if (!current.rows[0]) return null;
   const next = nextReview(current.rows[0].box, input.recall);
   const result = await pool.query(`update study_flashcards f set box=$6, due_at=now()+$7 * interval '1 minute',
-    revision=$5, version=f.version+1 from (${collection}) candidate
+    revision=$5, version=f.version+1 from (${flashcardCollectionSql}) candidate
     where f.id=candidate.id and f.user_id=$1 and f.id=$3 and f.version=$4 and candidate.revision=$5
       and candidate."dueAt" <= now()
     returning f.version, f.box, f.due_at as "dueAt"`,
@@ -86,15 +86,15 @@ export function registerFlashcards(app: FastifyInstance, pool: Pool | undefined,
         const filter = collectionQuery.safeParse(request.query);
         if (!filter.success) return reply.code(400).send({ error: "invalid_request" });
         if ("view" in filter.data) {
-          const result = await pool.query(`select min("dueAt") as "nextDueAt" from (${collection}) visible`,
+          const result = await pool.query(`select now() as "serverNow",min("dueAt") as "nextDueAt" from (${flashcardCollectionSql}) visible`,
             [owner, await canReadPaid(request)]);
-          return { now: new Date().toISOString(), nextDueAt: result.rows[0].nextDueAt?.toISOString() ?? null };
+          return { now: result.rows[0].serverNow.toISOString(), nextDueAt: result.rows[0].nextDueAt?.toISOString() ?? null };
         }
-        const result = await pool.query(`${collection}
-          and ($3::uuid is null or f.source_id=$3) and ($4::uuid is null or f.enrollment_id=$4) order by "dueAt", f.id`,
+        const result = await pool.query(`select visible.*, now() as "serverNow" from (${flashcardCollectionSql}
+          and ($3::uuid is null or f.source_id=$3) and ($4::uuid is null or f.enrollment_id=$4)) visible order by "dueAt", id`,
         [owner, await canReadPaid(request), filter.data.sourceId ?? null, filter.data.enrollmentId ?? null]);
         const cards = result.rows.map(row => ({ ...row, dueAt: row.dueAt.toISOString() }));
-        return FlashcardCollectionSchema.parse({ now: new Date().toISOString(), cards });
+        return FlashcardCollectionSchema.parse({ now: (result.rows[0]?.serverNow ?? new Date()).toISOString(), cards });
       }
       const parsed = FlashcardChangeSchema.safeParse(request.body);
       if (!parsed.success) return reply.code(400).send({ error: "invalid_request" });

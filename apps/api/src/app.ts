@@ -399,8 +399,8 @@ export async function buildApp(
       const paid = await canReadPaid(request);
       if (paymentRequired && paid && await publishedImage(pool, src)) return true;
       const match = await pool.query(`select 1 from bank_items where not archived and not source_hidden
-        and (not source_paid or $2) and image=$1
-        union all select 1 from bank_revisions r where image=$1 and exists(
+        and (not source_paid or $2) and (image=$1 or (question->'moreImages') ? $1)
+        union all select 1 from bank_revisions r where (image=$1 or (question->'moreImages') ? $1) and exists(
           select from question_bank_exams where user_id=$3 and question_keys @> array[r.key]) limit 1`, [src,paid,owner]);
       return !!match.rowCount;
     },

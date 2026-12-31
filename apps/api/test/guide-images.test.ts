@@ -21,7 +21,7 @@ it("converts only permitted images, protects drafts and serves published variant
     end: async () => pg.close(),
   } as unknown as Pool);
   try {
-    await pg.exec("create table content_items(content jsonb); create table learning_resource_revisions(payload_json jsonb); create table learning_path_versions(definition_v2_json jsonb); create table content_assets(storage_path text); create table bank_items(image text); create table bank_revisions(image text)");
+    await pg.exec("create table content_items(content jsonb); create table learning_resource_revisions(payload_json jsonb); create table learning_path_versions(definition_v2_json jsonb); create table content_assets(storage_path text); create table bank_items(image text,question jsonb); create table bank_revisions(image text,question jsonb)");
     await app.register(guideImages, {
       root, database: db,
       editor: async ({ headers }) => headers.authorization ? { id: headers.authorization, all: headers.authorization === "admin" } : null,
@@ -90,6 +90,10 @@ it("converts only permitted images, protects drafts and serves published variant
     expect((await app.inject({ method: "DELETE", url: draftUrl, headers: { authorization: "owner" } })).statusCode).toBe(204);
     expect((await app.inject({ url: draftUrl, headers: { authorization: "owner" } })).statusCode).toBe(200);
     await pg.exec("delete from bank_items");
+    await pg.query("insert into bank_revisions(question) values ($1)", [JSON.stringify({moreImages:[draftUrl.replace("/v1/","/api/")]})]);
+    expect((await app.inject({ method: "DELETE", url: draftUrl, headers: { authorization: "owner" } })).statusCode).toBe(204);
+    expect((await app.inject({ url: draftUrl, headers: { authorization: "owner" } })).statusCode).toBe(200);
+    await pg.exec("delete from bank_revisions");
     expect((await app.inject({ method: "DELETE", url: draftUrl, headers: { authorization: "owner" } })).statusCode).toBe(204);
     expect((await app.inject({ url: draftUrl })).statusCode).toBe(404);
     const base = { type: "image", attrs };

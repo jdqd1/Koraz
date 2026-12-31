@@ -12,7 +12,9 @@ export async function imageReferences(pool: Pool) {
       jsonb_path_query(c.content, '$.document.** ? (@.type == "image").attrs.src') i(src)
     where c.kind = 'guide' and i.src #>> '{}' like '/api/guide-images/%'
     union all select id, 'Banco de preguntas', image from bank_items where image is not null
+    union all select id, 'Banco de preguntas', jsonb_array_elements_text(question->'moreImages') from bank_items where image is not null
     union all select null::uuid, 'Historial de exámenes', image from bank_revisions where image is not null
+    union all select null::uuid, 'Historial de exámenes', jsonb_array_elements_text(question->'moreImages') from bank_revisions where image is not null
   `);
   return rows;
 }

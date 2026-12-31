@@ -5,12 +5,12 @@ export async function bankPage(pool: Pool, query: unknown) {
   const parsed = BankQuerySchema.safeParse(query);
   if (!parsed.success) return null;
   const { q, subject, topic, status, origin, sort, page } = parsed.data;
-  if(parsed.data.view==="catalog"){
-    const {rows:folders}=await pool.query(`select subject,topic,count(id)::int as count from (
+  if (parsed.data.view === "catalog") {
+    const { rows: folders } = await pool.query(`select subject,topic,count(id)::int as count from (
       select subject,topic,null::uuid as id from bank_folders
       union all select subject,topic,id from bank_locations
     ) f group by subject,topic order by subject,topic`);
-    return {folders,items:[],subjects:[],topics:[],total:0,page:1};
+    return { folders, items: [], subjects: [], topics: [], total: 0, page: 1 };
   }
   const order =
     sort === "az" ? "question->>'prompt',b.id" : sort === "old" ? "b.updated_at,b.id" : "b.updated_at desc,b.id";
@@ -30,7 +30,9 @@ export async function bankPage(pool: Pool, query: unknown) {
  ${filters} order by ${order} limit 25 offset $6`,
     [...params, (current - 1) * 25],
   );
-  const subjects = (await pool.query("select subject as name from bank_folders union select subject from bank_locations order by name")).rows.map((s) => s.name);
+  const subjects = (
+    await pool.query("select subject as name from bank_folders union select subject from bank_locations order by name")
+  ).rows.map((s) => s.name);
   const topics = (
     await pool.query(
       "select topic as name from bank_folders where topic<>'' union select topic from bank_locations order by name limit 500",
