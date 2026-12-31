@@ -188,7 +188,7 @@ export function registerQuestionBank(
       const conflict = () => reply.code(409).send({ error: "question_changed" });
       if (data.action === "cards")
         return (
-          (await addCards(pool, owner, data.id, data.deck, await canReadPaid(request), data.indices)) ??
+          (await addCards(pool, owner, data.id, data.deck, await canReadPaid(request))) ??
           reply.code(404).send({ error: "not_found" })
         );
       if (data.action === "review") {

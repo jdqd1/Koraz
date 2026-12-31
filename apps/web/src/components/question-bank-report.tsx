@@ -169,21 +169,6 @@ function Breakdown({ data }: { data: BankReview }) {
   const [index, setIndex] = useState<number>();
   const ref = useRef<HTMLDivElement>(null);
   const { items } = data;
-  const areas = new Map<string, { total: number; correct: number }>();
-  for (const item of items) {
-    const labels = item.topics.filter((t) => t && t !== "Sin tema");
-    for (const label of new Set(labels.length ? labels : item.subjects)) {
-      if (!label || label === "Sin materia") continue;
-      const area = areas.get(label) ?? { total: 0, correct: 0 };
-      area.total++;
-      area.correct += Number(hit(item));
-      areas.set(label, area);
-    }
-  }
-  const weak = [...areas]
-    .filter(([, a]) => a.correct < a.total)
-    .sort(([, a], [, b]) => a.correct / a.total - b.correct / b.total)
-    .slice(0, 4);
   const groups = items.map((item) => (item.choice === null ? "Omisiones" : hit(item) ? "Correctas" : "Incorrectas"));
   const shown = items.map((_, i) => i).filter((i) => filter === "Todas" || groups[i] === filter);
   const answered = shown.filter((i) => items[i]!.choice !== null);
@@ -205,20 +190,6 @@ function Breakdown({ data }: { data: BankReview }) {
         <p className={s.compare}>
           Promedio de otros estudiantes en este examen <strong>{data.average}%</strong>
         </p>
-      )}
-      {weak.length > 0 && (
-        <section className={s.weak}>
-          <h3>Para repasar</h3>
-          {weak.map(([label, area]) => (
-            <div key={label}>
-              <span>{label}</span>
-              <progress aria-label={label} value={area.correct} max={area.total} />
-              <b>
-                {area.correct} de {area.total}
-              </b>
-            </div>
-          ))}
-        </section>
       )}
       <div className={s.questionHeader}>
         <h2>Preguntas</h2>
@@ -305,29 +276,26 @@ function Breakdown({ data }: { data: BankReview }) {
   );
 }
 
-function SaveCards({ id, items, decks = [] }: { id: string; items: Item[]; decks?: string[] }) {
-  const cards = items.flatMap(({ choice, card }, index) => (choice !== null && card ? [{ ...card, index }] : []));
+function SaveCards({ id, count, decks = [] }: { id: string; count: number; decks?: string[] }) {
   const [open, setOpen] = useState(false);
-  const [indices, choose] = useState(() => cards.map((c) => c.index));
   const [selected, select] = useState(decks.includes("Banco de preguntas") ? "Banco de preguntas" : (decks[0] ?? ""));
-  const [custom, rename] = useState("Banco de preguntas");
+  const [custom, rename] = useState("");
   const deck = selected || custom;
   const [busy, wait] = useState(false),
     [added, setAdded] = useState<string>(),
     [error, fail] = useState(false);
-  if (!cards.length) return null;
   function close() {
     if (!busy) setOpen(false);
   }
   async function save() {
-    if (busy || !indices.length || !deck.trim()) return;
+    if (busy || !deck.trim()) return;
     wait(true);
     fail(false);
     try {
       const res = await fetch("/api/question-bank", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "cards", id, deck, indices }),
+        body: JSON.stringify({ action: "cards", id, deck }),
         signal: AbortSignal.timeout(20000),
       });
       if (!res.ok) throw new Error();
@@ -347,39 +315,34 @@ function SaveCards({ id, items, decks = [] }: { id: string; items: Item[]; decks
   }
   return (
     <>
-      <button className={s.cardLaunch} aria-haspopup="dialog" onClick={() => setOpen(true)}>
+      <button
+        className={s.cardLaunch}
+        aria-haspopup="dialog"
+        onClick={() => {
+          fail(false);
+          setOpen(true);
+        }}
+      >
         <Cards size={30} weight="duotone" />
         <span>
-          Revisar flashcards
-          <small>{cards.length === 1 ? "1 tarjeta disponible" : cards.length + " tarjetas disponibles"}</small>
+          Guardar flashcards
+          <small>{count === 1 ? "1 tarjeta disponible" : count + " tarjetas disponibles"}</small>
         </span>
         <CaretRight size={20} />
       </button>
       {added !== undefined && <p role="status">{added}</p>}
       {open && (
         <BankDialog title="Guardar flashcards" close={close}>
-          <div className={s.form}>
-            <div className={s.cardList}>
-              {cards.map(({ front, back, index }) => (
-                <label key={index}>
-                  <input
-                    type="checkbox"
-                    disabled={busy}
-                    checked={indices.includes(index)}
-                    onChange={(e) =>
-                      choose(e.target.checked ? [...indices, index] : indices.filter((i) => i !== index))
-                    }
-                  />
-                  <span>
-                    {front}
-                    <small>{back}</small>
-                  </span>
-                </label>
-              ))}
-            </div>
+          <form
+            className={s.form}
+            onSubmit={(event) => {
+              event.preventDefault();
+              void save();
+            }}
+          >
             {!!decks.length && (
               <label>
-                Mazo
+                Mazo de destino
                 <select disabled={busy} value={selected} onChange={(e) => select(e.target.value)}>
                   {decks.map((name) => (
                     <option key={name}>{name}</option>
@@ -391,19 +354,25 @@ function SaveCards({ id, items, decks = [] }: { id: string; items: Item[]; decks
             {!selected && (
               <label>
                 Nombre del mazo
-                <input disabled={busy} maxLength={100} value={custom} onChange={(e) => rename(e.target.value)} />
+                <input
+                  disabled={busy}
+                  maxLength={100}
+                  placeholder="Ej. Anatomía"
+                  value={custom}
+                  onChange={(e) => rename(e.target.value)}
+                />
               </label>
             )}
-            <div className={s.controls}>
-              <button disabled={busy} onClick={close}>
+            <div className={s.deckActions}>
+              <button type="button" disabled={busy} onClick={close}>
                 Cancelar
               </button>
-              <button className={s.primary} disabled={busy || !indices.length || !deck.trim()} onClick={save}>
-                {busy ? "Guardando…" : "Añadir al mazo (" + indices.length + ")"}
+              <button className={s.primary} type="submit" disabled={busy || !deck.trim()}>
+                {busy ? "Guardando…" : count === 1 ? "Guardar 1 tarjeta" : "Guardar " + count + " tarjetas"}
               </button>
             </div>
             {error && <p role="alert">No se confirmó el guardado. Vuelve a intentarlo.</p>}
-          </div>
+          </form>
         </BankDialog>
       )}
     </>
@@ -481,7 +450,7 @@ export function ExamReport({
           </div>
         </dl>
       </div>
-      {data && <SaveCards id={r.id} items={data.items} decks={data.decks} />}
+      {!!data?.cards && <SaveCards id={r.id} count={data.cards} decks={data.decks} />}
       {error && <p role="alert">{error}</p>}
       {!r.reviewable ? (
         <small>Este examen solo conserva el resumen.</small>

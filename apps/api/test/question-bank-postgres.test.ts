@@ -195,16 +195,15 @@ it.skipIf(process.env.KORAZ_TEST_DATABASE !== "true")(
           difficulty: 2,
           rationales: bank.preguntas[0]!.opciones.map((o) => o.explicacion),
         });
-        expect(reviewCards.items[0].card).toEqual({ front: "Primera letra", back: "A" });
+        expect(reviewCards.items[0]).not.toHaveProperty("card");
         const omitted = (await call(guest, { ...start, keys: [group.questions[0].key] })).json();
         await call(guest, { action: "finish", id: omitted.id, answers: [null] });
         const hidden = (await call(guest, { action: "review", id: omitted.id })).json();
         expect(hidden.cards).toBe(0);
         expect(hidden.items[0]).not.toHaveProperty("correctOptionIndex");
         expect(hidden.items[0]).not.toHaveProperty("card");
-        expect((await call(guest, { ...saveCards, id: omitted.id, indices: [0] })).json()).toEqual({ added: 0 });
-        expect((await call(guest, { ...saveCards, indices: [1] })).json()).toEqual({ added: 0 });
-        const added = await Promise.all([call(guest, { ...saveCards, indices: [0] }), call(guest, saveCards)]);
+        expect((await call(guest, { ...saveCards, id: omitted.id })).json()).toEqual({ added: 0 });
+        const added = await Promise.all([call(guest, saveCards), call(guest, saveCards)]);
         expect(added.map((x) => x.json().added).sort()).toEqual([0, 1]);
         expect(
           (await db.pool.query("select deck,front,back from study_flashcards where user_id=$1", [guest])).rows,

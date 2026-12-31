@@ -37,7 +37,6 @@ export async function review(pool: Pool, owner: string, id: string) {
     items: rows.map((r) => ({
       prompt: r.question.prompt,
       ...(r.choice === null ? { options: [], explanation: "" } : {
-        card: r.question.bankItemId ? r.question.card : undefined,
         moreImages: r.question.moreImages,
         difficulty: r.question.difficulty,
         rationales: r.question.rationales,
@@ -150,7 +149,7 @@ export async function finish(pool: Pool, owner: string, id: string, answers: (nu
 }
 
 // Stable personal card identity across exams, question edits and concurrent retries.
-export async function addCards(pool: Pool, owner: string, id: string, deck: string, paid: boolean, indices?: number[]) {
+export async function addCards(pool: Pool, owner: string, id: string, deck: string, paid: boolean) {
   const result = await pool.query(
     `with exam as (
  select question_keys, choices from question_bank_exams where user_id=$1 and id=$4 and question_keys is not null
@@ -160,7 +159,7 @@ export async function addCards(pool: Pool, owner: string, id: string, deck: stri
    question#>>'{card,front}' as front,question#>>'{card,back}' as back
  from exam cross join lateral unnest(question_keys) with ordinality k(item_key,ord)
  join bank_revisions on key=k.item_key
- where choices[k.ord] is not null and ($5::int[] is null or k.ord - 1 = any($5)) and question ? 'card' and question ? 'bankItemId'
+ where choices[k.ord] is not null and question ? 'card' and question ? 'bankItemId'
  order by lower(question#>>'{card,front}'),lower(question#>>'{card,back}'),key
  ), inserted as (
  insert into study_flashcards(user_id,bank_item_id,deck,front,back)
@@ -168,7 +167,7 @@ export async function addCards(pool: Pool, owner: string, id: string, deck: stri
    select from (${flashcardCollectionSql}) f where lower(trim(f.front))=lower(trim(c.front)) and lower(trim(f.back))=lower(trim(c.back))
  ) order by c.id on conflict do nothing returning id
  ) select count(*)::int as added from inserted having exists(select from exam)`,
-    [owner, paid, deck, id, indices ?? null],
+    [owner, paid, deck, id],
   );
   return result.rows[0];
 }

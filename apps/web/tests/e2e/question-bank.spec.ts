@@ -58,7 +58,6 @@ test("combina materias y temas, conserva la selección y reintenta el resultado"
             topics: ["Tórax"],
             options: ["Primera", "Segunda"],
             choice: i === 1 ? null : 0,
-            card: { front: "Frente " + i, back: "Reverso " + i },
             correctOptionIndex: 0,
             explanation: "Explicación de la pregunta " + (i + 1),
             peers: i === 0 ? 63 : null,
@@ -68,7 +67,7 @@ test("combina materias y temas, conserva la selección y reintenta el resultado"
     if (body.action === "mark") return route.fulfill({ json: { marked: true } });
     if (body.action === "cards") {
       expect(body.deck).toBe("Anatomía");
-      expect(body.indices).toEqual([0]);
+      expect(body).not.toHaveProperty("indices");
       return route.fulfill({ json: { added: 1 } });
     }
     expect(body.answers).toEqual([0, null]);
@@ -180,18 +179,15 @@ test("combina materias y temas, conserva la selección y reintenta el resultado"
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: test.info().outputPath("report-" + width + ".png"), fullPage: true, scale: "css" });
   }
-  await report.getByText("Revisar flashcards").click();
+  await report.getByText("Guardar flashcards").click();
   const dialog = page.getByRole("dialog", { name: "Guardar flashcards" });
-  await expect(dialog.getByText("Reverso 0")).toBeVisible();
-  await expect(dialog.getByText("Reverso 1")).toHaveCount(0);
-  await dialog.getByRole("checkbox").uncheck();
-  await expect(dialog.getByText(/Añadir al mazo/)).toBeDisabled();
+  await expect(report.getByText("Para repasar")).toHaveCount(0);
+  await expect(dialog.getByRole("checkbox")).toHaveCount(0);
   await page.keyboard.press("Escape");
-  await report.getByText("Revisar flashcards").click();
-  await dialog.getByRole("checkbox").check();
-  await dialog.getByLabel("Mazo").selectOption("Anatomía");
+  await report.getByText("Guardar flashcards").click();
+  await dialog.getByLabel("Mazo de destino").selectOption("Anatomía");
   await page.screenshot({ path: test.info().outputPath("cards.png"), scale: "css" });
-  await dialog.getByText(/Añadir al mazo/).click();
+  await dialog.getByText("Guardar 1 tarjeta").click();
   await expect(report.getByText("Flashcards añadidas a «Anatomía»: 1")).toBeVisible();
   await report.getByText(/Omisiones/).click();
   await expect(report.getByText(/Aciertos de otros|Datos insuficientes|Cómo se calcula/)).toHaveCount(0);
@@ -216,14 +212,13 @@ test("filtra el historial y salta las omisiones al navegar y guardar", async ({ 
     choice, prompt: "Enunciado " + i, subjects: [], topics: [], peers: null,
     ...(choice === null ? { options: [], explanation: "" } : {
       options: ["A", "B"], correctOptionIndex: 0, explanation: "Solución " + i,
-      card: {front: "Tarjeta " + i, back: "Respuesta " + i},
     }),
   }));
   await page.route("**/api/question-bank", (route) => {
     if (route.request().method() === "GET") return route.fulfill({json: {history, guides: []}});
     const body = route.request().postDataJSON();
-    if (body.action === "review") return route.fulfill({json: {items, average: null, decks: ["Otro"]}});
-    expect(body).toEqual({action: "cards", id, deck: "Repaso", indices: [2]});
+    if (body.action === "review") return route.fulfill({json: {items, cards: 2, average: null, decks: ["Otro"]}});
+    expect(body).toEqual({action: "cards", id, deck: "Repaso"});
     return route.fulfill({json: {added: 1}});
   });
   await page.goto("/visual-fixtures/aprendizaje?estado=question-bank");
@@ -240,12 +235,15 @@ test("filtra el historial y salta las omisiones al navegar y guardar", async ({ 
   await report.getByText("1. Enunciado 0").click();
   await report.getByText("Siguiente").click();
   await expect(report.getByText("Solución 2")).toBeVisible();
-  await report.getByText("Revisar flashcards").click();
+  await report.getByText("Guardar flashcards").click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByLabel(/Tarjeta 0/).uncheck();
   await dialog.getByRole("combobox").selectOption("");
+  await expect(dialog.getByLabel("Nombre del mazo")).toHaveValue("");
+  await dialog.getByLabel("Nombre del mazo").fill(" ");
+  await expect(dialog.getByText("Guardar 2 tarjetas")).toBeDisabled();
   await dialog.getByLabel("Nombre del mazo").fill("Repaso");
-  await dialog.getByText(/Añadir al mazo/).click();
+  await page.screenshot({ path: test.info().outputPath("new-deck.png"), scale: "css" });
+  await dialog.getByText("Guardar 2 tarjetas").click();
   await expect(report.getByText("Flashcards añadidas a «Repaso»: 1")).toBeVisible();
 });
 

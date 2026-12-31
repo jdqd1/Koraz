@@ -75,7 +75,7 @@ export const BankActionSchema = z.discriminatedUnion("action", [
       .min(1)
       .refine((keys) => new Set(keys).size === keys.length),
   }),
-  z.strictObject({ action: z.literal("cards"), id: z.uuid(), deck: text(100), indices: z.array(z.int().min(0).max(499)).min(1).max(500).optional() }),
+  z.strictObject({ action: z.literal("cards"), id: z.uuid(), deck: text(100) }),
   z.strictObject({ action: z.literal("review"), id: z.uuid() }),
   z.strictObject({ action: z.literal("mark"), id: z.uuid(), key, marked: z.boolean() }),
   z.strictObject({ action: z.literal("check"), id: z.uuid(), key, answer: answer.nullable() }),
@@ -92,7 +92,6 @@ export const BankReviewSchema = z.object({
       prompt: z.string(),
       options: z.array(z.string()),
       image,
-      card: card.optional(),
       correctOptionIndex: answer.optional(),
       explanation: z.string(),
       choice: answer.nullable(),
