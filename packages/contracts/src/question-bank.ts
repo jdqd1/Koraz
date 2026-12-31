@@ -225,6 +225,7 @@ const editorial = z.object({
         .object({
           id: text(120),
           enunciado: text(2000),
+          flashcard: z.object({ anverso: text(2000), reverso: text(4000) }).optional(),
           dificultad: z.int().min(1).max(5),
           punto_clave: text(4000),
           opciones: z
@@ -251,13 +252,15 @@ export const BankImportSchema = z
     cards: flashcards.optional(),
   })
   .transform<unknown>(({ bank, cards, subject, topic }, ctx) => {
+    const inline = bank.preguntas.some(q => q.flashcard);
     const byId = new Map(cards?.flashcards.map((c) => [c.pregunta_id, c]));
     const ids = new Set(bank.preguntas.map((q) => q.id));
     const prompts = new Set(bank.preguntas.map((q) => q.enunciado.toLowerCase().replace(/\s+/g, " ")));
     if (
       ids.size !== bank.preguntas.length ||
       prompts.size !== ids.size ||
-      ((bank.lote || cards) &&
+      (inline && (!!cards || bank.preguntas.some(q => !q.flashcard))) ||
+      (!inline && (bank.lote || cards) &&
         (bank.lote !== cards?.lote ||
           byId.size !== ids.size ||
           cards?.flashcards.length !== ids.size ||
@@ -270,7 +273,7 @@ export const BankImportSchema = z
       subject,
       topic,
       questions: bank.preguntas.map((q) => {
-        const c = byId.get(q.id);
+        const c = q.flashcard ?? byId.get(q.id);
         return {
           prompt: q.enunciado,
           options: q.opciones.map((o) => o.texto),
@@ -284,3 +287,15 @@ export const BankImportSchema = z
     };
   })
   .pipe(z.object({ subject: text(160), topic: text(120), questions: z.array(bankQuestion) }));
+
+export const BankReviewImportSchema = z.strictObject({
+  action: z.literal("importReviewed"),
+  items: z.array(BankEditSchema.refine(row => !row.id && !!row.subject && !!row.topic && !!row.question.card)).min(1),
+}).superRefine(({ items }, ctx) => {
+  const seen = new Set<string>();
+  items.forEach(({ subject, topic, question }, i) => {
+    const key = JSON.stringify([subject, topic, question.prompt.toLowerCase().replace(/\s+/g, " ")]);
+    if (seen.has(key)) ctx.addIssue({ code: "custom", path: ["items", i], message: "Enunciado repetido" });
+    seen.add(key);
+  });
+});

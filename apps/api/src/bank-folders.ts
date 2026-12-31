@@ -1,12 +1,15 @@
 import { sql } from "kysely";
 import type { DatabaseClient } from "./db/database.js";
-import { BankUnitSchema, BankFolderSchema, BankImportSchema } from "@cediah/contracts";
+import { BankReviewImportSchema, BankUnitSchema, BankFolderSchema, BankImportSchema } from "@cediah/contracts";
+
+import { retainImages } from "./guide-image-cleanup.js";
 
 export async function manageBank(db: DatabaseClient, body: unknown) {
+  const reviewed = BankReviewImportSchema.safeParse(body);
   const folder = BankFolderSchema.safeParse(body);
   const batch = BankImportSchema.safeParse(body);
   const unit = BankUnitSchema.safeParse(body);
-  if (!unit.success && !folder.success && !batch.success) return null;
+  if (!reviewed.success && !unit.success && !folder.success && !batch.success) return null;
   return db.transaction().execute(async (tx) => {
     // Serialize catalog changes and overlapping imports across API processes.
     await sql`select pg_advisory_xact_lock(510051)`.execute(tx);
@@ -35,6 +38,25 @@ export async function manageBank(db: DatabaseClient, body: unknown) {
         : await sql`delete from bank_units where subject=${subject} and name=${label}
           and not exists(select from bank_folders where subject=${subject} and unit=${label})`.execute(tx);
       return !!result.numAffectedRows;
+    }
+    if (reviewed.success) {
+      const { items } = reviewed.data;
+      const images = items.flatMap(({ image, question }) =>
+        image ? [image, ...(question.moreImages ?? [])].map(src => ({ type: "image", attrs: { src } })) : []);
+      const root = process.env.GUIDE_IMAGE_DIR;
+      if (images.length && (!root || !(await retainImages(tx, root, images)))) return false;
+      const result = await sql`with incoming as (
+        select * from jsonb_to_recordset(${JSON.stringify(items)}::jsonb)
+          as i(subject text,topic text,question jsonb,archived boolean,image text)
+      ), targets as (
+        select subject,topic from bank_folders union select subject,topic from bank_locations
+      )
+      insert into bank_items(source_subjects,topic,question,archived,image)
+      select array[subject],topic,question,archived,image from incoming
+      where not exists (select from incoming i left join targets t using(subject,topic) where t.subject is null)
+        and not exists (select from incoming i join bank_locations l using(subject,topic)
+          join bank_items b on b.id=l.id where lower(b.question->>'prompt')=lower(i.question->>'prompt'))`.execute(tx);
+      return result.numAffectedRows === BigInt(items.length);
     }
     if (batch.success) {
       const { subject, topic, questions } = batch.data;

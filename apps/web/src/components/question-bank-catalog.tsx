@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef } from "react";
 import { BookOpen, CaretRight, CloudArrowUp, MagnifyingGlass, PencilSimple, Plus, Trash } from "@phosphor-icons/react";
-import { BankAdminSchema, BankImportSchema, BankSavedSchema, type BankAdmin } from "@cediah/contracts";
+import { BankAdminSchema, BankImportSchema, BankSavedSchema, type BankAdmin, type BankEdit } from "@cediah/contracts";
 import { BankDialog } from "./question-bank-report";
 import s from "./question-bank.module.css";
 
@@ -280,14 +280,12 @@ export function BankCatalog({
   );
 }
 
-export function BankUpload({ subject, topic, done }: { subject: string; topic: string; done: () => void }) {
+export function BankUpload({ subject, topic, review }: { subject: string; topic: string; review: (items: BankEdit[]) => void }) {
   const input = useRef<HTMLInputElement>(null);
   const [drag, setDrag] = useState(false),
     [busy, setBusy] = useState(false),
     [message, notify] = useState("");
   const [files, setFiles] = useState<{ bank?: unknown; cards?: unknown }>({});
-  const payload = { action: "import", subject, topic, ...files };
-  const parsed = BankImportSchema.safeParse(payload);
   async function load(list: File[]) {
     if (!list.length || busy) return;
     setBusy(true);
@@ -302,28 +300,27 @@ export function BankUpload({ subject, topic, done }: { subject: string; topic: s
           doc.formato === "koraz-editorial-1" ? "bank" : doc.formato === "koraz-flashcards-1" ? "cards" : null;
         if (!key || seen.has(key)) throw new Error();
         seen.add(key);
+        if (key === "bank" && doc.preguntas?.some((q: { flashcard?: unknown }) => q.flashcard) && list.length === 1)
+          delete next.cards;
         next[key] = doc;
       }
       if (new Blob([JSON.stringify(next)]).size > 9 * 1024 * 1024) throw new Error();
-      setFiles(next);
+      const result = BankImportSchema.safeParse({ action: "import", subject, topic, ...next });
+      if (result.success && result.data.questions.every(q => q.card)) {
+        review(result.data.questions.map(question => ({ subject, topic, archived: false, question })));
+        return;
+      }
+      const bank = next.bank as { preguntas?: { flashcard?: unknown }[] } | undefined;
+      if (list.length === 1 && (!bank || (!next.cards && bank.preguntas?.length && bank.preguntas.every(q => !q.flashcard)))) {
+        setFiles(next);
+        notify(bank ? "Añade el JSON de flashcards del mismo lote antiguo o selecciona el JSON unificado." : "Falta el JSON de preguntas del lote antiguo.");
+        return;
+      }
+      setFiles({});
+      notify("Revisa las preguntas y sus flashcards. " + (result.success ? "" : result.error.issues[0]?.path.join(" · ")));
     } catch {
       setFiles({});
-      notify("Elige un JSON de preguntas y otro de flashcards de Koraz. Máximo 8 MB por archivo y 9 MB en total.");
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function upload() {
-    if (!parsed.success || busy) return;
-    setBusy(true);
-    try {
-      if (!(await post(payload)))
-        return notify("No se importó el lote. Revisa si el tema cambió o ya contiene alguno de los enunciados.");
-      notify("Preguntas importadas: " + parsed.data.questions.length);
-      setFiles({});
-      done();
-    } catch {
-      notify("No se confirmó la importación. Revisa el tema antes de reintentar.");
+      notify("Usa un JSON de Koraz con una flashcard por pregunta. Máximo 8 MB por archivo.");
     } finally {
       setBusy(false);
     }
@@ -358,39 +355,10 @@ export function BankUpload({ subject, topic, done }: { subject: string; topic: s
         }}
       >
         <CloudArrowUp size={26} />
-        Suelta aquí los JSON de preguntas y flashcards o selecciónalos
+        Suelta aquí el JSON de preguntas o selecciónalo para revisarlo
       </button>
-      {!!(files.bank || files.cards) && (
-        <div className={s.batch}>
-          {parsed.success ? (
-            <>
-              <span>
-                {parsed.data.questions.length} preguntas · {files.cards ? parsed.data.questions.length : 0} flashcards ·{" "}
-                {topic}
-              </span>
-              <button disabled={busy} className={s.primary} onClick={upload}>
-                Importar y publicar
-              </button>
-            </>
-          ) : (
-            <span role="alert">
-              {!files.bank
-                ? "Falta el JSON de preguntas."
-                : !files.cards && parsed.error.issues[0]?.code === "custom"
-                  ? "Añade el JSON de flashcards del mismo lote."
-                  : "Revisa el formato y el lote. " + parsed.error.issues[0]?.path.join(" · ")}
-            </span>
-          )}
-          <button
-            disabled={busy}
-            onClick={() => {
-              setFiles({});
-              notify("");
-            }}
-          >
-            Cancelar
-          </button>
-        </div>
+      {(!!files.bank || !!files.cards) && (
+        <button disabled={busy} onClick={() => { setFiles({}); notify(""); }}>Cancelar</button>
       )}
       {message && <p role="status">{message}</p>}
     </div>

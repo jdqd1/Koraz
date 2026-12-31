@@ -2,6 +2,8 @@
 
 import { useSearchParams } from "next/navigation";
 import { BankCatalog, BankUpload } from "./question-bank-catalog";
+import { createPortal } from "react-dom";
+import { useBodyScrollLock } from "@/lib/use-body-scroll-lock";
 import Image from "next/image";
 import { useEffect, useState } from "react";
 import {
@@ -16,7 +18,7 @@ import {
   Trash,
   X,
 } from "@phosphor-icons/react";
-import { BankAdminSchema, BankSavedSchema, BankEditSchema, type BankAdmin, type BankEdit } from "@cediah/contracts";
+import { BankAdminSchema, BankSavedSchema, BankEditSchema, BankReviewImportSchema, type BankAdmin, type BankEdit } from "@cediah/contracts";
 
 import { BankDialog, QuestionView } from "./question-bank-report";
 import studio from "./learning/editor/v2/styles.module.css";
@@ -33,7 +35,7 @@ const blank: BankEdit = {
   subject: null,
   topic: "",
   archived: false,
-  question: { prompt: "", options: ["", ""], correctOptionIndex: 0, explanation: "" },
+  question: { card: { front: "", back: "" }, prompt: "", options: ["", ""], correctOptionIndex: 0, explanation: "" },
 };
 
 export function BankManager() {
@@ -60,6 +62,8 @@ export function BankManager() {
 
 function Topic({ subject, unit, topic, back }: { unit: string | null; subject: string; topic: string; back: () => void }) {
   const [bank, setBank] = useState<BankAdmin>();
+  const [batch, setBatch] = useState<BankEdit[]>();
+  const [notice, setNotice] = useState("");
   const [edit, setEdit] = useState<BankEdit>();
   const [preview, setPreview] = useState<BankAdmin["items"][number]>();
   const [filter, setFilter] = useState({
@@ -164,15 +168,18 @@ function Topic({ subject, unit, topic, back }: { unit: string | null; subject: s
       archived: r.archived,
     });
   };
-  if (edit && bank)
+  if ((edit || batch) && bank)
     return (
       <Editor
-        initial={edit}
+        initial={edit ?? batch![0]!}
+        batch={batch}
         subjects={bank.subjects}
         topics={bank.topics}
-        close={() => setEdit(undefined)}
+        close={() => { setEdit(undefined); setBatch(undefined); }}
         saved={() => {
-          if (edit.id) refresh();
+          if (batch) setNotice("Preguntas importadas: " + batch.length);
+          setBatch(undefined);
+          if (edit?.id) refresh();
           else update({ q: "", status: "all", sort: "recent" });
           setEdit(undefined);
         }}
@@ -191,11 +198,12 @@ function Topic({ subject, unit, topic, back }: { unit: string | null; subject: s
           Añadir pregunta
         </button>
       </div>
-      <BankUpload
+      {notice && <p role="status">{notice}</p>}
+      {bank && !busy && <BankUpload
         subject={subject}
         topic={topic}
-        done={() => update({ q: "", status: "all", sort: "recent" })}
-      />
+        review={items => { setNotice(""); setBatch(items); }}
+      />}
       <div className={s.list}>
         <fieldset className={s.toolbar} data-open={filters} disabled={busy}>
           <label className={s.search}>
@@ -375,12 +383,14 @@ function Topic({ subject, unit, topic, back }: { unit: string | null; subject: s
 }
 
 function Editor({
+  batch,
   initial,
   subjects,
   topics,
   close,
   saved,
 }: {
+  batch?: BankEdit[];
   initial: BankEdit;
   subjects: string[];
   topics: string[];
@@ -389,7 +399,19 @@ function Editor({
 }) {
   const [preview, setPreview] = useState(false);
   const [choice, setChoice] = useState<number | null>(null);
-  const [draft, set] = useState(initial);
+  useBodyScrollLock(true);
+  const [items, setItems] = useState(batch ?? [initial]);
+  const [index, selectIndex] = useState(0);
+  const draft = items[index]!;
+  useEffect(() => {
+    document.querySelector<HTMLElement>("." + s.navigator + " [aria-current]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [index]);
+  const set = (row: BankEdit) => setItems(rows => rows.map((item, i) => i === index ? row : item));
+  function choose(i: number) {
+    selectIndex(i);
+    setChoice(null);
+    setError("");
+  }
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const q = draft.question;
@@ -420,7 +442,7 @@ function Editor({
     }
   }
   function cancel() {
-    if (!busy && (JSON.stringify(initial) === JSON.stringify(draft) || window.confirm("¿Descartar los cambios?")))
+    if (!busy && ((!batch && JSON.stringify(initial) === JSON.stringify(draft)) || window.confirm("¿Descartar los cambios?")))
       close();
   }
   async function remove() {
@@ -445,8 +467,17 @@ function Editor({
   async function save() {
     if (busy) return;
     setError("");
+    if (!batch && (!initial.id || initial.question.card) && !q.card) return setError("Crea la flashcard antes de guardar.");
     if (!draft.subject && !draft.topic.trim()) return setError("Elige una materia o escribe un tema.");
-    const input = BankEditSchema.safeParse(draft);
+    const input = batch ? BankReviewImportSchema.safeParse({ action: "importReviewed", items }) : BankEditSchema.safeParse(draft);
+    if (!input.success && batch) {
+      const issue = input.error.issues[0];
+      const i = Number(issue?.path[1]);
+      if (Number.isInteger(i)) choose(i);
+      setPreview(false);
+      return setError("Pregunta " + (Number.isInteger(i) ? i + 1 : index + 1) + " · " +
+        (issue?.message === "Enunciado repetido" ? issue.message : "Revisa la materia, el tema, las opciones, la flashcard y los enlaces."));
+    }
     if (!input.success)
       return setError(
         input.error.issues.some((i) => i.path.includes("links"))
@@ -455,14 +486,17 @@ function Editor({
             ? "Completa las dos caras de la flashcard."
             : "Revisa el enunciado, las opciones y la imagen. Marca la respuesta correcta y usa opciones distintas.",
       );
+    const body = JSON.stringify(input.data);
+    if (new Blob([body]).size > 9 * 1024 * 1024) return setError("El lote editado supera 9 MB. Reduce el contenido.");
     setBusy(true);
     try {
       const response = await fetch(api, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(input.data),
+        body,
         signal: AbortSignal.timeout(20000),
       });
+      if (batch && response.status === 409) return setError("No se importó el lote. Comprueba los temas de destino, imágenes y enunciados duplicados.");
       if (response.status === 409)
         return setError("La pregunta cambió. Conserva tus cambios y actualiza la página antes de editarla.");
       if (!response.ok) throw new Error();
@@ -474,8 +508,8 @@ function Editor({
       setBusy(false);
     }
   }
-  const title = initial.id ? "Editar pregunta" : "Nueva pregunta";
-  return (
+  const title = batch ? "Revisar preguntas" : initial.id ? "Editar pregunta" : "Nueva pregunta";
+  return createPortal(
     <section className={s.bank + " " + s.workspace} aria-label={title}>
       <form
         className={s.form + " " + s.editor}
@@ -494,7 +528,7 @@ function Editor({
       >
         <div className={studio.activityToolbar}>
           <button type="button" aria-label="Volver al tema" disabled={busy} onClick={cancel}>
-            <ArrowLeft size={20} />
+            <ArrowLeft size={20} /> Volver
           </button>
           <h1>{title}</h1>
           <div className={studio.modeSwitch} role="group" aria-label="Modo de pregunta">
@@ -513,11 +547,21 @@ function Editor({
             </button>
           </div>
           <button title="Ctrl + Enter" disabled={busy} className={s.primary}>
-            {busy ? "Guardando…" : "Guardar pregunta"}
+            {busy ? "Guardando…" : batch ? "Guardar lote (" + items.length + ")" : "Guardar pregunta"}
           </button>
         </div>
         {error && <p role="alert">{error}</p>}
-        <div className={studio.activityColumns} data-preview={preview}>
+        <div className={s.desk}>
+          <nav className={s.navigator} aria-label="Preguntas del editor">
+            <strong>Preguntas · {index + 1} de {items.length}</strong>
+            {items.map((item, i) => (
+              <button type="button" key={i} aria-label={"Pregunta " + (i + 1)} aria-current={i === index ? "step" : undefined}
+                disabled={busy} onClick={() => choose(i)}>
+                <b>{i + 1}</b><span>{item.question.prompt || "Nueva pregunta"}</span>
+              </button>
+            ))}
+          </nav>
+        <div key={index} className={studio.activityColumns} data-preview={preview}>
           <div className={studio.activityCanvas}>
             <div className={studio.studentPreview}>
               <div className={studio.studentCard}>
@@ -548,6 +592,7 @@ function Editor({
           <aside hidden={preview} className={studio.activityInspector} aria-label="Configuración de la pregunta">
             <fieldset disabled={busy} className={s.fields}>
               <div className={s.writing}>
+                <strong>Pregunta</strong>
                 <label>
                   Enunciado
                   <textarea
@@ -593,10 +638,11 @@ function Editor({
                     />
                   </label>
                 )}
-                <strong>Opciones · marca la correcta</strong>
+                <strong>Respuestas · marca la correcta</strong>
                 {q.options.map((text, i) => (
-                  <div key={i} className={s.alternative}>
+                  <div key={i} className={s.alternative} data-correct={q.correctOptionIndex === i}>
                     <div className={s.option}>
+                      <b>{"ABCDEFGH"[i]}</b>
                       <input
                         type="radio"
                         aria-label={"Correcta " + (i + 1)}
@@ -657,8 +703,8 @@ function Editor({
                     onChange={(e) => change({ explanation: e.target.value })}
                   />
                 </label>
-                <details open={!!initial.question.card}>
-                  <summary>Flashcard</summary>
+                <div className={s.writing}>
+                  <strong>Flashcard</strong>
                   {q.card ? (
                     <div className={s.writing}>
                       <label>
@@ -666,6 +712,7 @@ function Editor({
                         <textarea
                           required
                           maxLength={2000}
+                          aria-label="Anverso"
                           value={q.card.front}
                           onChange={(e) => change({ card: { ...q.card!, front: e.target.value } })}
                         />
@@ -675,6 +722,7 @@ function Editor({
                         <textarea
                           required
                           maxLength={4000}
+                          aria-label="Reverso"
                           value={q.card.back}
                           onChange={(e) => change({ card: { ...q.card!, back: e.target.value } })}
                         />
@@ -688,8 +736,8 @@ function Editor({
                       Crear flashcard
                     </button>
                   )}
-                </details>
-                <details open={!!initial.question.links?.length}>
+                </div>
+                <details open={!!q.links?.length}>
                   <summary>Adicionales · guías y rutas</summary>
                   {links.map((link, i) => (
                     <div className={s.writing} key={i}>
@@ -734,6 +782,7 @@ function Editor({
                 </details>
               </div>
               <div className={s.classify}>
+                <strong>Clasificación y visibilidad</strong>
                 <label>
                   Dificultad
                   <select
@@ -793,7 +842,8 @@ function Editor({
             )}
           </aside>
         </div>
+        </div>
       </form>
-    </section>
+    </section>, document.body
   );
 }

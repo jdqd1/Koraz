@@ -189,9 +189,9 @@ test("administra y previsualiza copias y preguntas independientes", async ({ pag
         item.archived = body.archived;
         return route.fulfill({ json: { saved: true } });
       }
-      if (body.action === "import") {
-        expect(body.topic).toBe("Tórax");
-        expect(body.cards.lote).toBe(body.bank.lote);
+      if (body.action === "importReviewed") {
+        expect(body.items[0].topic).toBe("Tórax");
+        expect(body.items[0].question.card.back).toBe("B editada");
         return route.fulfill({ json: { saved: true } });
       }
       items[1] = { ...body, hidden: false, id: crypto.randomUUID(), version: 1, subjects: [], guide: null };
@@ -245,8 +245,7 @@ test("administra y previsualiza copias y preguntas independientes", async ({ pag
     mimeType: "application/json",
     buffer: Buffer.from(JSON.stringify(data)),
   });
-  await drop.setInputFiles(
-    file("preguntas.json", {
+  const source = {
       formato: "koraz-editorial-1",
       lote: "qa",
       materia: "Anatomía",
@@ -260,8 +259,15 @@ test("administra y previsualiza copias y preguntas independientes", async ({ pag
           opciones: [..."ABCD"].map((id) => ({ id, texto: id, explicacion: "Explicación " + id })),
         },
       ],
-    }),
-  );
+  };
+  await drop.setInputFiles(file("unificado.json", {
+    ...source,
+    preguntas: source.preguntas.map(q => ({ ...q, flashcard: { anverso: "Tras A", reverso: "B" } })),
+  }));
+  await expect(page.getByLabel("Reverso")).toHaveValue("B");
+  page.once("dialog", d => d.accept());
+  await page.getByRole("button", { name: "Volver al tema" }).click();
+  await drop.setInputFiles(file("preguntas.json", source));
   await expect(page.getByText(/Añade el JSON/)).toBeVisible();
   const transfer = await page.evaluateHandle(() => {
     const data = new DataTransfer();
@@ -282,7 +288,8 @@ test("administra y previsualiza copias y preguntas independientes", async ({ pag
   });
   await page.getByRole("button", { name: /Suelta aquí/ }).dispatchEvent("drop", { dataTransfer: transfer });
   await transfer.dispose();
-  await page.getByText("Importar y publicar").click();
+  await page.getByLabel("Reverso").fill("B editada");
+  await page.getByText("Guardar lote (1)").click();
   await expect(page.getByText("Preguntas importadas: 1")).toBeVisible();
   await page.getByText("Ejemplo", { exact: true }).click();
   await expect(page.getByText("Respuesta correcta")).toBeVisible();
@@ -298,6 +305,8 @@ test("administra y previsualiza copias y preguntas independientes", async ({ pag
   await editor.getByLabel("Opción 2").fill("Dos");
   await editor.getByLabel("Correcta 2").check();
   await editor.getByLabel("Justificación 2").fill("Esta es la segunda alternativa.");
+  await editor.getByLabel("Anverso").fill("Primera cifra positiva");
+  await editor.getByLabel("Reverso").fill("Uno");
   await editor.getByLabel("Dificultad").selectOption("3");
   await editor.getByText("Adicionales · guías y rutas").click();
   await editor.getByText("Añadir material").click();
