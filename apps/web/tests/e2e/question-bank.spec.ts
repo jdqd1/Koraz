@@ -163,7 +163,7 @@ test("combina materias y temas, conserva la selección y reintenta el resultado"
   await expect(page.getByText(/NaN/)).toHaveCount(0);
 });
 
-test("administra y previsualiza copias y preguntas independientes", async ({ page }) => {
+test("administra y previsualiza copias y preguntas independientes", async ({ page, isMobile }) => {
   const item = {
     id: crypto.randomUUID(),
     version: 1,
@@ -184,14 +184,26 @@ test("administra y previsualiza copias y preguntas independientes", async ({ pag
         items.length = 0;
         return route.fulfill({ json: { saved: true } });
       }
+      if (body.items) {
+        expect(body.items).toEqual([{ id: item.id, version: 1 }]);
+        item.archived = body.archived;
+        return route.fulfill({ json: { saved: true } });
+      }
       if (body.action === "import") {
         expect(body.topic).toBe("Tórax");
         expect(body.cards.lote).toBe(body.bank.lote);
         return route.fulfill({ json: { saved: true } });
       }
       items[1] = { ...body, hidden: false, id: crypto.randomUUID(), version: 1, subjects: [], guide: null };
+      if (body.archived) {
+        for (let i = 3; i <= 28; i++)
+          items.push({ ...item, id: crypto.randomUUID(), question: { ...item.question, prompt: "Ejercicio " + i } });
+      }
       return route.fulfill({ json: { saved: true } });
     }
+    const params = new URL(route.request().url()).searchParams;
+    const current = Number(params.get("page") ?? 1);
+    const selection = params.get("view") === "selection";
     return route.fulfill({
       json: {
         folders: [
@@ -201,9 +213,10 @@ test("administra y previsualiza copias y preguntas independientes", async ({ pag
           { subject: "Histología", topic: "Tejidos", count: 0 },
         ],
         subjects: ["Anatomía"],
-        items,
+        items: selection ? [] : items.slice((current - 1) * 25, current * 25),
+        selection: selection ? items.map(({ id, version, archived }) => ({ id, version, archived })) : undefined,
         total: items.length,
-        page: 1,
+        page: current,
         topics: ["Tórax"],
       },
     });
@@ -295,8 +308,30 @@ test("administra y previsualiza copias y preguntas independientes", async ({ pag
   await dialog.getByText("Guardar pregunta").click();
   await expect(page.getByText("Archivada", { exact: true })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("admin.png"), scale: "css" });
-  await page.getByLabel("Seleccionar página").check();
-  await expect(page.getByText("2 seleccionadas")).toBeVisible();
+  await expect(page.getByLabel("Origen")).toHaveCount(0);
+  const first = page.getByText("Ejemplo", { exact: true });
+  const edit = page.getByRole("button", { name: "Editar pregunta", exact: true }).first();
+  if (!isMobile) {
+    await page.mouse.move(0, 0);
+    await expect(edit.locator("..")).toHaveCSS("opacity", "0");
+    await first.hover();
+  }
+  await expect(edit.locator("..")).toHaveCSS("opacity", "1");
+  await page.getByRole("button", { name: "Archivar pregunta", exact: true }).first().click();
+  await expect(page.getByText("Archivada", { exact: true })).toHaveCount(2);
+  const all = page.getByLabel("Seleccionar todas las preguntas");
+  await all.click();
+  await expect(all).toBeChecked();
+  await expect(page.getByText("28 seleccionadas")).toBeVisible();
+  await page.getByRole("button", { name: "Siguiente", exact: true }).click();
+  await expect(page.getByText("Ejercicio 28", { exact: true })).toBeVisible();
+  const one = page.getByLabel("Seleccionar pregunta 1", { exact: true });
+  await expect(one).toBeChecked();
+  await one.uncheck();
+  await expect(page.getByText("27 seleccionadas")).toBeVisible();
+  await all.click();
+  await expect(all).toBeChecked();
+  await expect(page.getByText("28 seleccionadas")).toBeVisible();
   for (const name of ["Archivar", "Restaurar", "Eliminar"]) {
     const action = page.getByRole("button", { name, exact: true });
     await expect(action.locator("svg")).toBeVisible();
@@ -306,7 +341,7 @@ test("administra y previsualiza copias y preguntas independientes", async ({ pag
   const remove = page.getByRole("button", { name: "Eliminar", exact: true });
   page.once("dialog", (dialog) => dialog.dismiss());
   await remove.click();
-  await expect(page.getByText("2 seleccionadas")).toBeVisible();
+  await expect(page.getByText("28 seleccionadas")).toBeVisible();
   page.once("dialog", (dialog) => dialog.accept());
   await remove.click();
   await expect(page.getByText("0 preguntas", { exact: true })).toBeVisible();

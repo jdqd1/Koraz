@@ -4,7 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { BankCatalog, BankUpload } from "./question-bank-catalog";
 import Image from "next/image";
 import { useEffect, useState } from "react";
-import { Archive, ArrowCounterClockwise, MagnifyingGlass, Plus, Trash, X } from "@phosphor-icons/react";
+import { Archive, ArrowCounterClockwise, MagnifyingGlass, PencilSimple, Plus, Trash, X } from "@phosphor-icons/react";
 import { BankAdminSchema, BankSavedSchema, BankEditSchema, type BankAdmin, type BankEdit } from "@cediah/contracts";
 
 import { BankDialog, QuestionView } from "./question-bank-report";
@@ -52,13 +52,12 @@ function Topic({ subject, topic, back }: { subject: string; topic: string; back:
     q: "",
     subject,
     topic,
-    origin: "all",
     status: "all",
     sort: "recent",
     page: 1,
   });
   const [filters, toggleFilters] = useState(false);
-  const [selected, select] = useState<string[]>([]);
+  const [chosen, select] = useState<NonNullable<BankAdmin["selection"]>>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -71,7 +70,7 @@ function Topic({ subject, topic, back }: { subject: string; topic: string; back:
   }
   function update(patch: Partial<typeof filter>) {
     if (patch.page) document.querySelector("." + s.toolbar)?.scrollIntoView({ block: "center" });
-    select([]);
+    if (patch.q !== undefined || patch.status !== undefined) select([]);
     setLoading(true);
     setError("");
     setFilter((current) => ({ ...current, page: 1, ...patch }));
@@ -100,9 +99,26 @@ function Topic({ subject, topic, back }: { subject: string; topic: string; back:
     };
   }, [filter, retry]);
   const items = bank?.items ?? [];
-  const chosen = items.filter((x) => selected.includes(x.id));
-  async function bulk(change: { archived: boolean } | { action: "delete" }) {
-    if (busy || !chosen.length || ("action" in change && !confirmDelete(chosen.length))) return;
+  const selected = new Set(chosen.map((x) => x.id));
+  async function selectAll(checked: boolean) {
+    if (!checked) return select([]);
+    if (bank?.total === items.length) return select(items);
+    setBusy(true);
+    try {
+      const params = new URLSearchParams({ ...filter, page: "1", view: "selection" });
+      const response = await fetch(api + "?" + params, { cache: "no-store", signal: AbortSignal.timeout(20000) });
+      if (!response.ok) throw new Error();
+      const { selection } = BankAdminSchema.parse(await response.json());
+      if (!selection || selection.length !== bank?.total) throw new Error();
+      select(selection);
+    } catch {
+      setError("No se pudo seleccionar todo. Actualiza la lista e inténtalo de nuevo.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function bulk(change: { archived: boolean } | { action: "delete" }, targets = chosen) {
+    if (busy || loading || error || !targets.length || ("action" in change && !confirmDelete(targets.length))) return;
     setBusy(true);
     try {
       const response = await fetch(api, {
@@ -110,7 +126,7 @@ function Topic({ subject, topic, back }: { subject: string; topic: string; back:
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...change,
-          items: chosen.map(({ id, version }) => ({ id, version })),
+          items: targets.map(({ id, version }) => ({ id, version })),
         }),
         signal: AbortSignal.timeout(20000),
       });
@@ -150,7 +166,7 @@ function Topic({ subject, topic, back }: { subject: string; topic: string; back:
       <BankUpload
         subject={subject}
         topic={topic}
-        done={() => update({ q: "", status: "all", origin: "all", sort: "recent" })}
+        done={() => update({ q: "", status: "all", sort: "recent" })}
       />
       <div className={s.list}>
         <fieldset className={s.toolbar} data-open={filters} disabled={busy}>
@@ -166,17 +182,12 @@ function Topic({ subject, topic, back }: { subject: string; topic: string; back:
             />
           </label>
           <button aria-expanded={filters} onClick={() => toggleFilters(!filters)}>
-            Filtros{filter.status !== "all" || filter.origin !== "all" || filter.sort !== "recent" ? " •" : ""}
+            Filtros{filter.status !== "all" || filter.sort !== "recent" ? " •" : ""}
           </button>
           <select aria-label="Orden" value={filter.sort} onChange={(e) => update({ sort: e.target.value })}>
             <option value="recent">Más recientes</option>
             <option value="old">Más antiguas</option>
             <option value="az">Enunciado A–Z</option>
-          </select>
-          <select aria-label="Origen" value={filter.origin} onChange={(e) => update({ origin: e.target.value })}>
-            <option value="all">Origen</option>
-            <option value="guide">De guías</option>
-            <option value="own">Independientes</option>
           </select>
           <select aria-label="Estado" value={filter.status} onChange={(e) => update({ status: e.target.value })}>
             <option value="all">Estado</option>
@@ -189,13 +200,14 @@ function Topic({ subject, topic, back }: { subject: string; topic: string; back:
         <div className={s.batch}>
           <input
             type="checkbox"
-            aria-label="Seleccionar página"
-            checked={!!items.length && chosen.length === items.length}
+            aria-label="Seleccionar todas las preguntas"
+            title="Seleccionar todas las preguntas de todas las páginas"
+            checked={!!chosen.length && chosen.length === bank?.total}
             disabled={loading || busy || !items.length || !!error}
             ref={(n) => {
-              if (n) n.indeterminate = !!chosen.length && chosen.length < items.length;
+              if (n) n.indeterminate = !!chosen.length && chosen.length !== bank?.total;
             }}
-            onChange={(e) => select(e.target.checked ? items.map((x) => x.id) : [])}
+            onChange={(e) => selectAll(e.target.checked)}
           />
           <strong role="status">
             {loading
@@ -204,7 +216,7 @@ function Topic({ subject, topic, back }: { subject: string; topic: string; back:
                 ? chosen.length + (chosen.length === 1 ? " seleccionada" : " seleccionadas")
                 : (bank?.total ?? 0) + (bank?.total === 1 ? " pregunta" : " preguntas")}
           </strong>
-          {!!chosen.length && (
+          {!!chosen.length && !loading && !error && (
             <div className={s.batchActions}>
               {chosen.some((q) => !q.archived) && (
                 <button disabled={busy} title="Archivar" aria-label="Archivar" onClick={() => bulk({ archived: true })}>
@@ -227,8 +239,8 @@ function Topic({ subject, topic, back }: { subject: string; topic: string; back:
               </button>
             </div>
           )}
-          {!chosen.length && (filter.q || filter.status !== "all" || filter.origin !== "all") && (
-            <button disabled={busy} onClick={() => update({ q: "", status: "all", origin: "all" })}>
+          {!chosen.length && (filter.q || filter.status !== "all") && (
+            <button disabled={busy} onClick={() => update({ q: "", status: "all" })}>
               Limpiar
             </button>
           )}
@@ -244,8 +256,8 @@ function Topic({ subject, topic, back }: { subject: string; topic: string; back:
               <input
                 type="checkbox"
                 aria-label={"Seleccionar pregunta " + (i + 1)}
-                checked={selected.includes(r.id)}
-                onChange={(e) => select(e.target.checked ? [...selected, r.id] : selected.filter((id) => id !== r.id))}
+                checked={selected.has(r.id)}
+                onChange={(e) => select(e.target.checked ? [...chosen, r] : chosen.filter((x) => x.id !== r.id))}
               />
               <button onClick={() => setPreview(r)} className={s.previewLink}>
                 <span>{r.question.prompt || "Sin enunciado"}</span>
@@ -263,12 +275,27 @@ function Topic({ subject, topic, back }: { subject: string; topic: string; back:
               <small data-active={!r.archived && !r.hidden}>
                 {r.archived ? "Archivada" : r.hidden ? "Restringida" : "Publicada"}
               </small>
-              <button onClick={() => open(r)}>Editar</button>
+              <div className={s.rowActions}>
+                <button title="Editar" aria-label="Editar pregunta" onClick={() => open(r)}>
+                  <PencilSimple size={19} aria-hidden />
+                </button>
+                <button
+                  title={r.archived ? "Restaurar" : "Archivar"}
+                  aria-label={r.archived ? "Restaurar pregunta" : "Archivar pregunta"}
+                  onClick={() => bulk({ archived: !r.archived }, [r])}
+                >
+                  {r.archived ? <ArrowCounterClockwise size={19} aria-hidden /> : <Archive size={19} aria-hidden />}
+                </button>
+                <button className={s.danger} title="Eliminar" aria-label="Eliminar pregunta"
+                  onClick={() => bulk({ action: "delete" }, [r])}>
+                  <Trash size={19} aria-hidden />
+                </button>
+              </div>
             </div>
           ))}
           {!items.length && !loading && !error && (
             <p>
-              {filter.q || filter.status !== "all" || filter.origin !== "all"
+              {filter.q || filter.status !== "all"
                 ? "No hay preguntas con estos filtros."
                 : "Este tema aún no tiene preguntas."}
             </p>

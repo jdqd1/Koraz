@@ -22,6 +22,11 @@ export async function bankPage(pool: Pool, query: unknown) {
  and ($4='all' or ($4='reported' and reported) or ($4='archive' and archived) or ($4='active' and not archived and not source_hidden) or ($4='hidden' and source_hidden and not archived))
  and ($5='all' or ($5='guide')=(source_guide is not null))`;
   const params = [q, subject, topic, status, origin];
+  if (parsed.data.view === "selection") {
+    if (!subject || !topic) return null;
+    const { rows: selection } = await pool.query("select b.id,b.version,b.archived " + filters, params);
+    return { selection, total: selection.length, items: [], subjects: [], topics: [], page: 1 };
+  }
   const total = (await pool.query("select count(*)::int as n " + filters, params)).rows[0].n;
   const current = Math.min(page, Math.max(1, Math.ceil(total / 25)));
   const { rows } = await pool.query(

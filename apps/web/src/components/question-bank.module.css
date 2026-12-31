@@ -832,13 +832,15 @@
   display: flex;
   margin-left: auto;
 }
-.batchActions button {
+.batchActions button,
+.rowActions button {
   display: grid;
   place-items: center;
   width: 44px;
   border-radius: 8px;
 }
-.batchActions button:hover:not(:disabled) {
+.batchActions button:hover:not(:disabled),
+.rowActions button:hover:not(:disabled) {
   background: color-mix(in srgb, currentColor 8%, transparent);
 }
 .adminRow {
@@ -867,10 +869,24 @@
   background: currentColor;
   margin-right: 6px;
 }
-.adminRow > button:last-child {
+.rowActions {
+  display: flex;
   grid-column: 3;
-  grid-row: 1;
-  font-size: 0.88rem;
+  grid-row: 2;
+}
+@media (hover: hover) and (pointer: fine) {
+  .adminRow:not(:hover):not(:has(:focus-visible)) .rowActions {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+@media (max-width: 699px) {
+  .adminRow .previewLink {
+    grid-column: 2/-1;
+  }
+  .adminRow {
+    column-gap: 6px;
+  }
 }
 .previewLink {
   text-align: left;
@@ -963,14 +979,15 @@
     gap: 16px;
   }
   .adminRow {
-    grid-template-columns: 22px minmax(0, 1fr) 108px 64px;
+    grid-template-columns: 22px minmax(0, 1fr) 108px auto;
   }
   .adminRow > small {
     grid-column: 3;
     font-size: 0.82rem;
   }
-  .adminRow > button:last-child {
+  .rowActions {
     grid-column: 4;
+    grid-row: 1;
   }
   .editor .fields {
     grid-template-columns: minmax(0, 1fr) 240px;
@@ -1136,7 +1153,7 @@
 }
 @media (min-width: 850px) {
   .manager .toolbar {
-    grid-template-columns: minmax(0, 1fr) repeat(3, 160px);
+    grid-template-columns: minmax(0, 1fr) repeat(2, 160px);
   }
   .manager .toolbar .search,
   .manager .toolbar select:first-of-type {
@@ -1176,6 +1193,12 @@
 }
 
 @media (max-width: 849px) {
+  .manager .pages {
+    padding-bottom: calc(88px + env(safe-area-inset-bottom));
+  }
+  .manager .pages button {
+    scroll-margin-block-end: 88px;
+  }
   .manager .toolbar {
     grid-template-columns: minmax(0, 1fr) auto;
   }

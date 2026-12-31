@@ -147,7 +147,7 @@ export const BankEditSchema = z
   .refine((row) => !!row.id === !!row.version);
 export type BankEdit = z.infer<typeof BankEditSchema>;
 export const BankQuerySchema = z.object({
-  view: z.enum(["list", "catalog"]).default("list"),
+  view: z.enum(["list", "catalog", "selection"]).default("list"),
   q: z.string().trim().max(160).default(""),
   subject: z.string().max(160).default(""),
   topic: z.string().max(300).default(""),
@@ -161,10 +161,11 @@ export const BankBulkSchema = z.strictObject({
   items: z
     .array(z.strictObject({ id: z.uuid(), version: z.int().positive() }))
     .min(1)
-    .max(25),
+    .max(100000),
 });
 export const BankSavedSchema = z.object({ saved: z.boolean() });
 export const BankAdminSchema = z.object({
+  selection: z.array(z.object({ id: z.uuid(), version: z.int().positive(), archived: z.boolean() })).optional(),
   folders: z.array(z.object({ subject: z.string(), topic: z.string(), count: z.int() })).optional(),
   total: z.int(),
   page: z.int(),

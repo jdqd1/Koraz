@@ -272,11 +272,19 @@ it.skipIf(process.env.KORAZ_TEST_DATABASE !== "true")(
       const review = BankReviewSchema.parse((await call(guest, { action: "review", id: batch.id })).json());
       expect(review.items.map((i) => i.choice)).toEqual([1, null, 0]);
       expect(review.items.map((i) => i.prompt)).toEqual(batch.questions.map((i: { prompt: string }) => i.prompt));
-      const items = page.items.map(({ id, version }) => ({ id, version }));
-      const remove = { action: "delete", items };
+      const scope = "view=selection&subject=Sin+materia&topic=Banco+1&q=Ejercicio";
+      const selection = (await search(scope + "&status=active")).selection!;
+      expect(selection).toHaveLength(200);
+      const items = selection.map(({ id, version }) => ({ id, version }));
+      expect((await admin(owner, { archived: true, items })).statusCode).toBe(200);
+      expect((await search(scope + "&status=active")).selection).toEqual([]);
+      const archived = (await search(scope + "&status=archive")).selection!;
+      expect(archived).toHaveLength(200);
+      expect((await admin(owner, { archived: false, items: archived.map(({ id, version }) => ({ id, version })) })).statusCode).toBe(200);
+      const current = (await search(scope)).selection!.map(({ id, version }) => ({ id, version }));
+      const remove = { action: "delete", items: current };
       expect((await admin(guest, remove)).statusCode).toBe(403);
-      const stale = { ...items[0]!, version: items[0]!.version + 1 };
-      expect((await admin(owner, { ...remove, items: [stale, items[1]] })).statusCode).toBe(409);
+      expect((await admin(owner, { ...remove, items: [items[0], current[1]] })).statusCode).toBe(409);
       expect((await admin(owner, remove)).statusCode).toBe(200);
       expect((await search("origin=own&status=active")).total).toBe(10001 - items.length);
       console.info(
