@@ -17,7 +17,7 @@ async function post(body: unknown) {
   return BankSavedSchema.parse(await res.json()).saved;
 }
 type Folder = NonNullable<BankAdmin["folders"]>[number];
-type Change = { action: "create" | "rename" | "remove"; subject: string; topic: string; kind: "materia" | "tema" };
+type Change = { action: "create" | "rename" | "remove"; subject: string; topic: string; unit?: string; kind: "materia" | "unidad" | "tema" };
 const normalize = (x: string) =>
   x
     .normalize("NFD")
@@ -30,8 +30,9 @@ export function BankCatalog({
   open,
 }: {
   initial: string | null;
-  open: (subject: string, topic: string) => void;
+  open: (subject: string, topic: string, unit: string) => void;
 }) {
+  const [units, setUnits] = useState<NonNullable<BankAdmin["units"]>>([]);
   const [rows, setRows] = useState<Folder[]>(),
     [error, setError] = useState(""),
     [retry, reload] = useState(0);
@@ -46,7 +47,7 @@ export function BankCatalog({
       .then(async (r) => {
         if (!r.ok) throw new Error();
         const data = BankAdminSchema.parse(await r.json());
-        if (!controller.signal.aborted) setRows(data.folders ?? []);
+        if (!controller.signal.aborted) { setRows(data.folders ?? []); setUnits(data.units ?? []); }
       })
       .catch(() => {
         if (!controller.signal.aborted) setError("No se pudieron cargar las materias.");
@@ -58,23 +59,24 @@ export function BankCatalog({
     if (!groups.has(row.subject)) groups.set(row.subject, []);
     if (row.topic) groups.get(row.subject)!.push(row);
   }
+  const names = (subject: string) => units.filter(u => u.subject === subject).map(u => u.name);
   const term = normalize(search);
   const visible = [...groups].filter(
-    ([name, topics]) => normalize(name).includes(term) || topics.some((t) => normalize(t.topic).includes(term)),
+    ([name, topics]) => normalize(name).includes(term) || names(name).some(u => normalize(u).includes(term)) || topics.some((t) => normalize(t.topic).includes(term)),
   );
   function start(value: Change) {
     report("");
     change(value);
   }
-  function actions(subject: string, topic = "", occupied = false) {
-    const kind = topic ? "tema" : "materia",
-      label = kind + " " + (topic || subject);
+  function actions(subject: string, topic = "", occupied = false, unit?: string) {
+    const kind = topic ? "tema" : unit ? "unidad" : "materia",
+      label = kind + " " + (topic || unit || subject);
     return (
       <div className={s.tools}>
         <button
           aria-label={"Editar " + label}
           title="Cambiar nombre"
-          onClick={() => start({ action: "rename", subject, topic, kind })}
+          onClick={() => start({ action: "rename", subject, topic, unit, kind })}
         >
           <PencilSimple size={18} />
         </button>
@@ -82,23 +84,29 @@ export function BankCatalog({
           aria-label={"Eliminar " + label}
           disabled={occupied}
           title={occupied ? "Solo se puede eliminar si está vacío" : "Eliminar"}
-          onClick={() => start({ action: "remove", subject, topic, kind })}
+          onClick={() => start({ action: "remove", subject, topic, unit, kind })}
         >
           <Trash size={18} />
         </button>
       </div>
     );
   }
-  async function submit(name: string) {
+  async function submit(name: string, unit: string) {
     if (!edit || busy) return;
     const { action, kind, subject, topic } = edit;
     const target =
-      action === "create"
-        ? { action, subject: subject || name, topic: subject ? name : "" }
+      kind === "unidad" ? { action: action + "Unit", subject, unit: edit.unit, name: action === "remove" ? undefined : name }
+      : action === "create"
+        ? { action, subject: subject || name, topic: subject ? name : "", unit: unit || undefined }
         : { action, subject, topic, name: action === "rename" ? name : undefined };
     setBusy(true);
     try {
-      if (!(await post(target)))
+      if (action === "rename" && kind === "tema" && unit !== (edit.unit ?? "") && name !== topic) {
+        // A single request keeps a rename and a move atomic.
+        Object.assign(target, { unit: unit || null });
+      }
+      const moving = action === "rename" && kind === "tema" && name === topic;
+      if (!(await post(moving ? { action: "assignUnit", subject, topic, unit: unit || null } : target)))
         return report(
           "Comprueba que el nombre sea único. Solo se pueden borrar categorías vacías. Los temas compartidos entre materias se editan por pregunta.",
         );
@@ -131,7 +139,7 @@ export function BankCatalog({
           <input
             type="search"
             aria-label="Buscar materia o tema"
-            placeholder="Buscar materia o tema"
+            placeholder="Buscar materia, unidad o tema"
             value={search}
             onChange={(e) => find(e.target.value)}
           />
@@ -175,28 +183,38 @@ export function BankCatalog({
                   </span>
                   <CaretRight size={17} />
                 </button>
-                {actions(subject, "", topics.length > 0)}
+                {actions(subject, "", topics.length > 0 || names(subject).length > 0)}
               </div>
               {show && (
                 <div className={s.children}>
-                  {topics
-                    .filter((t) => normalize(subject).includes(term) || normalize(t.topic).includes(term))
-                    .map(({ topic, count }) => (
-                      <div key={topic}>
-                        <button onClick={() => open(subject, topic)}>
-                          <span>{topic}</span>
-                          <small>
-                            {count} {count === 1 ? "pregunta" : "preguntas"}
-                          </small>
-                          <CaretRight />
-                        </button>
-                        {actions(subject, topic, count > 0)}
-                      </div>
-                    ))}
-                  <button onClick={() => start({ action: "create", kind: "tema", subject, topic: "" })}>
-                    <Plus />
-                    Nuevo tema
+                  <button onClick={() => start({ action: "create", kind: "unidad", subject, topic: "" })}>
+                    <Plus /> Nueva unidad
                   </button>
+                  {[...names(subject), ""].map(unit => {
+                    const matches = normalize(subject).includes(term) || normalize(unit || "Sin unidad").includes(term);
+                    const children = topics.filter(t => (t.unit ?? "") === unit && (matches || normalize(t.topic).includes(term)));
+                    if (!matches && !children.length) return null;
+                    return <section key={unit} className={s.unit}>
+                      <header><strong>{unit || "Sin unidad"}</strong>
+                        {unit && actions(subject, "", children.length > 0, unit)}
+                      </header>
+                      <div className={s.children}>
+                        {children.map(({ topic, count }) => (
+                          <div key={topic}>
+                            <button onClick={() => open(subject, topic, unit)}>
+                              <span>{topic}</span>
+                              <small>{count} {count === 1 ? "pregunta" : "preguntas"}</small>
+                              <CaretRight />
+                            </button>
+                            {actions(subject, topic, count > 0, unit)}
+                          </div>
+                        ))}
+                        <button onClick={() => start({ action: "create", kind: "tema", subject, topic: "", unit })}>
+                          <Plus /> Nuevo tema
+                        </button>
+                      </div>
+                    </section>;
+                  })}
                 </div>
               )}
             </section>
@@ -222,11 +240,18 @@ export function BankCatalog({
             className={s.form}
             onSubmit={(e) => {
               e.preventDefault();
-              void submit(String(new FormData(e.currentTarget).get("name") ?? "").trim());
+              const values = new FormData(e.currentTarget);
+              void submit(String(values.get("name") ?? "").trim(), String(values.get("unit") ?? ""));
             }}
           >
+            {edit.kind === "tema" && edit.action !== "remove" && <label>Unidad
+              <select name="unit" defaultValue={edit.unit ?? ""}>
+                <option value="">Sin unidad</option>
+                {names(edit.subject).map(u => <option key={u}>{u}</option>)}
+              </select>
+            </label>}
             {edit.action === "remove" ? (
-              <p>¿Eliminar «{edit.topic || edit.subject}» del banco?</p>
+              <p>¿Eliminar «{edit.topic || edit.unit || edit.subject}» del banco?</p>
             ) : (
               <label>
                 Nombre{edit.kind === "tema" ? " · " + edit.subject : ""}
@@ -235,7 +260,7 @@ export function BankCatalog({
                   required
                   pattern=".*\S.*"
                   maxLength={120}
-                  defaultValue={edit.action === "rename" ? edit.topic || edit.subject : ""}
+                  defaultValue={edit.action === "rename" ? edit.topic || edit.unit || edit.subject : ""}
                 />
               </label>
             )}

@@ -166,7 +166,8 @@ export const BankBulkSchema = z.strictObject({
 export const BankSavedSchema = z.object({ saved: z.boolean() });
 export const BankAdminSchema = z.object({
   selection: z.array(z.object({ id: z.uuid(), version: z.int().positive(), archived: z.boolean() })).optional(),
-  folders: z.array(z.object({ subject: z.string(), topic: z.string(), count: z.int() })).optional(),
+  units: z.array(z.object({ subject: z.string(), name: z.string() })).optional(),
+  folders: z.array(z.object({ unit: z.string().optional(), subject: z.string(), topic: z.string(), count: z.int() })).optional(),
   total: z.int(),
   page: z.int(),
   topics: z.array(z.string()),
@@ -195,10 +196,17 @@ export const BankAdminSchema = z.object({
 export type BankAdmin = z.infer<typeof BankAdminSchema>;
 
 const location = { subject: text(160), topic: z.string().trim().max(120) };
+export const BankUnitSchema = z.discriminatedUnion("action", [
+  z.strictObject({ action: z.literal("createUnit"), subject: location.subject, name: text(120) }),
+  z.strictObject({ action: z.literal("renameUnit"), subject: location.subject, unit: text(120), name: text(120) }),
+  z.strictObject({ action: z.literal("removeUnit"), subject: location.subject, unit: text(120) }),
+  z.strictObject({ action: z.literal("assignUnit"), subject: location.subject, topic: text(120), unit: text(120).nullable() }),
+]);
 export const BankFolderSchema = z
   .strictObject({
     action: z.enum(["create", "rename", "remove"]),
     ...location,
+    unit: text(120).nullable().optional(),
     name: text(120).optional(),
   })
   .refine((x) => (x.action === "rename" ? !!x.name : !x.name));

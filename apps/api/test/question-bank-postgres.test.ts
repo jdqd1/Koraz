@@ -138,6 +138,16 @@ it.skipIf(process.env.KORAZ_TEST_DATABASE !== "true")(
         const folder = { ...location, action: "create" };
         expect((await admin(owner, { ...folder, topic: "" })).statusCode).toBe(200);
         expect((await admin(owner, folder)).statusCode).toBe(200);
+        const unit = { subject: location.subject, unit: "Cabeza" };
+        expect((await admin(owner, { action: "createUnit", subject: unit.subject, name: unit.unit })).statusCode).toBe(200);
+        expect((await admin(owner, { action: "assignUnit", ...unit, topic: location.topic })).statusCode).toBe(200);
+        expect((await admin(owner, { action: "removeUnit", ...unit })).statusCode).toBe(409);
+        expect((await admin(owner, { action: "renameUnit", ...unit, name: "Letras" })).statusCode).toBe(200);
+        const manual = await admin(owner, { ...location, question: { ...question, explanation: "" }, archived: false });
+        expect(manual.statusCode, manual.body).toBe(200);
+        const created = (await list()).items.find(item => item.topic === location.topic)!;
+        expect(created.question.prompt).toBe(question.prompt);
+        expect((await admin(owner, {action: "delete", id: created.id, version: created.version})).statusCode).toBe(200);
         const bank = {
           formato: "koraz-editorial-1",
           materia: "Pruebas",
@@ -165,7 +175,7 @@ it.skipIf(process.env.KORAZ_TEST_DATABASE !== "true")(
         expect((await admin(owner, { ...location, action: "remove" })).statusCode).toBe(409);
         expect((await admin(owner, { ...location, action: "rename", name: "Iniciales" })).statusCode).toBe(200);
         const catalog = await app.inject({ url: "/v1/admin/question-bank?view=catalog", headers: { actor: owner } });
-        expect(catalog.json().folders).toContainEqual({ ...location, topic: "Iniciales", count: 1 });
+        expect(catalog.json().folders).toContainEqual({ ...location, topic: "Iniciales", unit: "Letras", count: 1 });
         const group = (await call(guest)).json().guides[0];
         const exam = (await call(guest, { ...start, keys: [group.questions[0].key] })).json();
         expect(exam.questions[0]).not.toHaveProperty("card");
@@ -198,6 +208,7 @@ it.skipIf(process.env.KORAZ_TEST_DATABASE !== "true")(
         const row = (await list()).items.find((r) => r.topic === "Iniciales")!;
         expect((await admin(owner, { action: "delete", id: row.id, version: row.version })).statusCode).toBe(200);
         expect((await admin(owner, { ...renamed, action: "remove" })).statusCode).toBe(200);
+        expect((await admin(owner, { action: "removeUnit", subject: renamed.subject, unit: "Letras" })).statusCode).toBe(200);
         expect((await admin(owner, { ...renamed, topic: "", action: "remove" })).statusCode).toBe(200);
       }
       const imported = (await list()).items.find((i) => i.question.prompt === question.prompt && !i.archived)!;

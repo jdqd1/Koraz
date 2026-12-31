@@ -6,11 +6,13 @@ export async function bankPage(pool: Pool, query: unknown) {
   if (!parsed.success) return null;
   const { q, subject, topic, status, origin, sort, page } = parsed.data;
   if (parsed.data.view === "catalog") {
-    const { rows: folders } = await pool.query(`select subject,topic,count(id)::int as count from (
-      select subject,topic,null::uuid as id from bank_folders
-      union all select subject,topic,id from bank_locations
+    const { rows: folders } = await pool.query(`select subject,topic,max(unit) as unit,count(id)::int as count from (
+      select subject,topic,unit,null::uuid as id from bank_folders
+      union all select subject,topic,null,id from bank_locations
     ) f group by subject,topic order by subject,topic`);
-    return { folders, items: [], subjects: [], topics: [], total: 0, page: 1 };
+    const { rows: units } = await pool.query("select subject,name from bank_units order by subject,name");
+    for (const row of folders) if (!row.unit) delete row.unit;
+    return { folders, units, items: [], subjects: [], topics: [], total: 0, page: 1 };
   }
   const order =
     sort === "az" ? "question->>'prompt',b.id" : sort === "old" ? "b.updated_at,b.id" : "b.updated_at desc,b.id";

@@ -28,23 +28,25 @@ export function BankManager() {
   const params = useSearchParams();
   const subject = params.get("materia"),
     topic = params.get("tema");
-  function navigate(subject = "", topic = "") {
+  function navigate(subject = "", topic = "", unit = "") {
     const url = new URL(window.location.href);
     if (subject) url.searchParams.set("materia", subject);
     else url.searchParams.delete("materia");
+    if (unit) url.searchParams.set("unidad", unit);
+    else url.searchParams.delete("unidad");
     if (topic) url.searchParams.set("tema", topic);
     else url.searchParams.delete("tema");
     window.history.pushState(null, "", url);
     window.scrollTo(0, 0);
   }
   return subject && topic ? (
-    <Topic key={JSON.stringify([subject, topic])} subject={subject} topic={topic} back={() => navigate(subject)} />
+    <Topic unit={params.get("unidad")} key={JSON.stringify([subject, topic])} subject={subject} topic={topic} back={() => navigate(subject)} />
   ) : (
     <BankCatalog initial={subject} open={navigate} />
   );
 }
 
-function Topic({ subject, topic, back }: { subject: string; topic: string; back: () => void }) {
+function Topic({ subject, unit, topic, back }: { unit: string | null; subject: string; topic: string; back: () => void }) {
   const [bank, setBank] = useState<BankAdmin>();
   const [edit, setEdit] = useState<BankEdit>();
   const [preview, setPreview] = useState<BankAdmin["items"][number]>();
@@ -154,7 +156,7 @@ function Topic({ subject, topic, back }: { subject: string; topic: string; back:
   return (
     <div className={s.bank + " " + s.manager}>
       <button onClick={back} disabled={busy}>
-        ← Materias · {subject}
+        ← {subject} · {unit || "Sin unidad"}
       </button>
       <div className={s.head}>
         <h1>{topic}</h1>
@@ -349,7 +351,8 @@ function Topic({ subject, topic, back }: { subject: string; topic: string; back:
           topics={bank.topics}
           close={() => setEdit(undefined)}
           saved={() => {
-            refresh();
+            if (edit.id) refresh();
+            else update({ q: "", status: "all", sort: "recent" });
             setEdit(undefined);
           }}
         />

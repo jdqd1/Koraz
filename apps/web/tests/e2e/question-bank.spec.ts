@@ -206,8 +206,9 @@ test("administra y previsualiza copias y preguntas independientes", async ({ pag
     const selection = params.get("view") === "selection";
     return route.fulfill({
       json: {
+        units: [{ subject: "Anatomía", name: "Tronco" }],
         folders: [
-          { subject: "Anatomía", topic: "Tórax", count: items.length },
+          { subject: "Anatomía", unit: "Tronco", topic: "Tórax", count: items.length },
           { subject: "Anatomía", topic: "Abdomen", count: 12 },
           { subject: "Fisiología", topic: "Regulación de la presión arterial y mecanismos de control", count: 10 },
           { subject: "Histología", topic: "Tejidos", count: 0 },
@@ -224,6 +225,9 @@ test("administra y previsualiza copias y preguntas independientes", async ({ pag
   await page.goto("/visual-fixtures/aprendizaje?estado=bank-admin");
   await expect(page.getByText("Ejemplo", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: /^Anatomía/ }).click();
+  await page.getByRole("button", {name: "Editar tema Tórax"}).click();
+  await expect(page.getByRole("dialog").getByLabel("Unidad")).toHaveValue("Tronco");
+  await page.getByRole("button", {name:"Cancelar", exact:true}).click();
   await page.screenshot({ path: test.info().outputPath("catalog.png"), scale: "css" });
   const viewport = page.viewportSize()!;
   await page.getByLabel("Buscar materia o tema").fill("regulacion");
@@ -283,6 +287,7 @@ test("administra y previsualiza copias y preguntas independientes", async ({ pag
   await page.getByText("Ejemplo", { exact: true }).click();
   await expect(page.getByText("Respuesta correcta")).toBeVisible();
   await page.keyboard.press("Escape");
+  await page.getByLabel("Buscar preguntas").fill("Ejemplo");
   await page.getByText("Añadir pregunta").click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByLabel("Tema")).toHaveValue("Tórax");
@@ -299,6 +304,7 @@ test("administra y previsualiza copias y preguntas independientes", async ({ pag
   await dialog.getByLabel("Enunciado").focus();
   await page.screenshot({ path: test.info().outputPath("editor.png"), scale: "css" });
   await dialog.getByText("Guardar pregunta").click();
+  await expect(page.getByLabel("Buscar preguntas")).toHaveValue("");
   await page.getByText("¿Cuál es la opción correcta?").click();
   await expect(dialog.getByRole("link", { name: /Lectura/ })).toHaveAttribute("href", "/guias/lectura");
   await expect(dialog.getByText("Esta es la segunda alternativa.")).toBeVisible();

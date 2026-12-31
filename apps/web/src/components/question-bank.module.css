@@ -1229,3 +1229,14 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+
+.unit > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-left: 12px;
+  min-height: 44px;
+  border-top: 1px solid var(--line);
+}
+.unit strong { min-width: 0; overflow-wrap: anywhere; }
+.folder .unit .children { padding-left: clamp(4px, 2vw, 24px); }
