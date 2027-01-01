@@ -1,16 +1,20 @@
 import { Tabs } from "radix-ui";
 import labs from "./question-bank-labs.json";
 import Image from "next/image";
-import { Difficulty } from "./question-bank-difficulty";
+import { difficultyLabels } from "./question-bank-difficulty";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
   BookmarkSimple,
   CheckCircle,
-  Clock,
+  BookBookmark,
+  Check,
+  FireSimple,
+  X,
   Eye,
   Flag,
+  Flask,
   List,
   MagnifyingGlassPlus,
   TextStrikethrough,
@@ -60,7 +64,19 @@ function Laboratory() {
   );
 }
 
-function Clocks({ study, start, since, elapsed }: { study: boolean; start: number; since: number; elapsed: number }) {
+function Level({ value = 0 }: { value?: number }) {
+  const label = value ? "Dificultad " + value + " de 5" : "Dificultad sin asignar";
+  return (
+    <span className={s.level} data-level={value} role="img" aria-label={label} title={label}>
+      {value === 5 && <FireSimple size={34} />}
+      {[1, 2, 3, 4, 5].map(n => (
+        <i key={n} style={{ height: 6 + 2 * n, background: n <= value ? "currentColor" : "#dce1ea" }} />
+      ))}
+    </span>
+  );
+}
+
+function Clocks({ mobile, start, since, elapsed }: { mobile: boolean; start: number; since: number; elapsed: number }) {
   const [now, tick] = useState(Date.now);
   useEffect(() => {
     const timer = setInterval(() => tick(Date.now()), 500);
@@ -70,19 +86,18 @@ function Clocks({ study, start, since, elapsed }: { study: boolean; start: numbe
     <div className={s.clocks}>
       <span>
         <Timer size={18} />
-        Pregunta <b>{time(elapsed + Math.max(0, now - since))}</b>
+        {mobile ? "Preg." : "Pregunta"} <b>{time(elapsed + Math.max(0, now - since))}</b>
       </span>
-      {!study && (
-        <span>
-          <Clock size={18} />
-          Total <b>{time(now - start)}</b>
-        </span>
-      )}
+      <span>
+        <Timer size={18} />
+        Total <b>{time(Math.max(0, now - start))}</b>
+      </span>
     </div>
   );
 }
 
 export function BankPlayer({
+  mobile,
   title,
   questions,
   study,
@@ -92,6 +107,7 @@ export function BankPlayer({
   finish,
   report,
 }: {
+  mobile: boolean;
   title: string;
   questions: BankExam["questions"];
   study: boolean;
@@ -109,17 +125,21 @@ export function BankPlayer({
   const [error, setError] = useState("");
   const [image, setImage] = useState("");
   const [panel, setPanel] = useState("labs");
+  const [reading, setReading] = useState("question");
+  const [showLabs, setShowLabs] = useState(false);
   const [menu, setMenu] = useState(false);
   const [retry, setRetry] = useState<"finish" | "check">();
   const main = useRef<HTMLElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  const reveal = useRef(false);
-  const feedback = useRef<HTMLDivElement>(null);
+  const reveal = useRef<number | null>(null);
   const current = useRef<HTMLButtonElement>(null);
   const q = questions[index]!;
   const step = steps[index]!;
   const { answer, solution, crossed, expanded = [] } = step;
+  const [summary, points] = solution?.explanation
+    .replace(/^\s*síntesis conceptual[ \t]*:?[ \t]*\r?\n/i, "")
+    .split(/^[ \t]*puntos clave[ \t]*:?[ \t]*\r?\n(?=[\s\S]*\S)/im) ?? [];
   const count = steps.filter((t) => t.solution).length;
   const pending = steps.flatMap((t, i) => t.solution ? [] : [i]);
   const next = pending.find(i => i > index) ?? pending.find(i => i < index);
@@ -143,10 +163,11 @@ export function BankPlayer({
     current.current?.scrollIntoView({ block: "nearest" });
   }, [index, menu]);
   useEffect(() => {
-    const el = feedback.current,
+    if (reveal.current === null) return;
+    const el = scroll.current?.querySelector<HTMLElement>("#explanation-" + reveal.current + ", #verdict-" + reveal.current),
       box = scroll.current?.parentElement?.clientHeight ? scroll.current.parentElement : scroll.current;
-    if (!el || !box || !reveal.current) return;
-    reveal.current = false;
+    reveal.current = null;
+    if (!el || !box) return;
     el.focus({ preventScroll: true });
     const bounds = el.getBoundingClientRect(),
       view = box.getBoundingClientRect();
@@ -163,8 +184,9 @@ export function BankPlayer({
   function go(i: number) {
     if (locked) return;
     setMenu(false);
+    setReading("question");
     if (i === index) return;
-    reveal.current = false;
+    reveal.current = null;
     const now = new Date().getTime();
     update({ elapsed: step.elapsed + now - since, skipped: !step.solution });
     setSince(now);
@@ -188,12 +210,15 @@ export function BankPlayer({
   }
   function choose(value: number | null) {
     if (busy || solution) return;
-    reveal.current = true;
     update({ answer: value });
     void run(async () => {
       const result = await check(q.key, value);
       if (study) setPanel("why");
-      update({ solution: result, skipped: false, expanded: [value ?? result.correctOptionIndex] });
+      reveal.current = value ?? result.correctOptionIndex;
+      const expanded = study
+        ? q.options.flatMap((_, i) => result.rationales?.[i] && result.rationales[i] !== result.explanation ? [i] : [])
+        : [];
+      update({ solution: result, skipped: false, expanded });
     }, "check");
   }
   function end() {
@@ -229,13 +254,13 @@ export function BankPlayer({
           >
             <b>{i + 1}</b>
             {label && <span>{label}</span>}
-            {answered && <Difficulty value={item.difficulty} />}
+            <Level value={item.difficulty} />
             {answered && (
               <>
                 {ok ? (
                   <CheckCircle aria-label="Correcta" weight="fill" color="#087354" />
                 ) : (
-                  <XCircle aria-label="Incorrecta" weight="fill" color="#b52c39" />
+                  <XCircle aria-label="Incorrecta" weight="fill" color="#ec505b" />
                 )}
               </>
             )}
@@ -244,14 +269,25 @@ export function BankPlayer({
       })}
     </nav>
   );
+  const clocks = <Clocks mobile={mobile} start={start} since={since} elapsed={step.elapsed} />;
+  const progress = <progress value={count} max={questions.length} aria-label="Respondidas" />;
   return (
     <main ref={main} aria-label={title} className={s.player}>
       <header className={s.head}>
+        <BookBookmark size={24} aria-hidden />
         <h1>{title}</h1>
-        <Clocks study={study} start={start} since={since} elapsed={step.elapsed} />
+        {!mobile && clocks}
         <button className={s.end} disabled={locked} onClick={end}>
-          Terminar examen
+          {mobile && <Flag size={16} />} Terminar examen
         </button>
+        {mobile && (
+          <>
+            <button className={s.end} aria-label="Valores de laboratorio" onClick={() => setShowLabs(true)}>
+              <Flask size={16} /> Valores de lab.
+            </button>
+            {progress}
+          </>
+        )}
       </header>
       <aside>
         <strong>
@@ -260,20 +296,27 @@ export function BankPlayer({
             {count} / {questions.length}
           </span>
         </strong>
-        <progress value={count} max={questions.length} aria-label="Respondidas" />
+        {progress}
         {!menu && list}
       </aside>
-      <div className={s.workspace}>
-        <div className={s.scroll} ref={scroll}>
+      <Tabs.Root className={s.workspace} value={mobile ? reading : panel} onValueChange={mobile ? setReading : setPanel}>
+        {mobile && (
+          <div className={s.mobileBar}>
+            <Tabs.List aria-label="Consulta">
+              <Tabs.Trigger id="question-tab" value="question">Pregunta</Tabs.Trigger>
+              {study && <Tabs.Trigger value="why" disabled={!solution}>Explicación</Tabs.Trigger>}
+            </Tabs.List>
+            {clocks}
+          </div>
+        )}
+        <Tabs.Content value="question" forceMount hidden={mobile && reading !== "question"}
+          role={mobile ? "tabpanel" : "region"} aria-labelledby={mobile ? "question-tab" : "question-heading"}
+          className={s.scroll} ref={scroll}>
           <article>
             <div className={s.toolbar}>
-              <button className={s.menu} aria-label="Preguntas" onClick={() => setMenu(true)}>
-                <List size={22} />
-              </button>
-              <strong>
-                Pregunta {index + 1} de {questions.length}
-              </strong>
-              <Difficulty value={q.difficulty} />
+              <span>Dificultad:</span>
+              <Level value={q.difficulty} />
+              {difficultyLabels[q.difficulty ?? 0]}
               <button
                 aria-label="Marcar pregunta"
                 aria-pressed={marked.has(q.key)}
@@ -283,7 +326,7 @@ export function BankPlayer({
                 <BookmarkSimple size={22} weight={marked.has(q.key) ? "fill" : "regular"} />
               </button>
             </div>
-            <h2 tabIndex={-1} ref={heading}>
+            <h2 id="question-heading" tabIndex={-1} ref={heading}>
               {q.prompt}
             </h2>
             {[q.image, ...(q.moreImages ?? [])].map(
@@ -303,6 +346,7 @@ export function BankPlayer({
                 const struck = crossed.includes(i);
                 const open = expanded.includes(i);
                 const rationale = study ? solution?.rationales?.[i] : undefined;
+                const expandable = !!rationale && rationale !== solution?.explanation;
                 const tip = struck ? "Quitar el tachado" : "Tachar para descartar esta opción sin responder";
                 return (
                   <div
@@ -312,23 +356,25 @@ export function BankPlayer({
                   >
                     <button
                       aria-pressed={answer === i}
-                      aria-expanded={solution ? open : undefined}
+                      aria-expanded={expandable ? open : undefined}
                       aria-controls={open ? "explanation-" + i : undefined}
-                      disabled={locked || (!solution && struck)}
+                      disabled={locked || (solution ? !expandable : struck)}
                       onClick={() => {
                         if (!solution) return choose(i);
-                        reveal.current = !open;
+                        reveal.current = open ? null : i;
                         update({ expanded: open ? expanded.filter(n => n !== i) : [...expanded, i] });
                       }}
                     >
                       <b>{letter}</b>
                       <span style={{ textDecoration: struck && !solution ? "line-through" : undefined }}>{option}</span>
-                      {right ? (
-                        <CheckCircle size={23} weight="fill" aria-label="Correcta" />
-                      ) : wrong ? (
-                        <XCircle size={23} weight="fill" aria-label="Incorrecta" />
-                      ) : null}
-                      {solution && <CaretDown className={s.caret} size={16} aria-hidden />}
+                      {solution && (
+                        <small className={s.verdict} id={expandable ? undefined : "verdict-" + i} tabIndex={-1}>
+                          {right ? <Check aria-hidden /> : wrong ? <X aria-hidden /> : null}
+                          {answer === i && "Tu respuesta · "}
+                          {right ? "Respuesta correcta" : "Incorrecta"}
+                        </small>
+                      )}
+                      {expandable && <CaretDown className={s.caret} size={16} aria-hidden />}
                     </button>
                     {!solution && (
                       <button
@@ -347,11 +393,9 @@ export function BankPlayer({
                         id={"explanation-" + i}
                         className={s.feedback}
                         tabIndex={-1}
-                        ref={expanded.at(-1) === i ? feedback : undefined}
                         role="status"
                       >
-                        <strong>{right ? "Respuesta correcta" : "Respuesta incorrecta"}</strong>
-                        {rationale && rationale !== solution.explanation && <p>{rationale}</p>}
+                        <p>{rationale}</p>
                       </div>
                     )}
                   </div>
@@ -380,26 +424,35 @@ export function BankPlayer({
               </button>
             </div>
           </article>
-        </div>
-        <Tabs.Root className={s.reference} value={panel} onValueChange={setPanel}>
-          <Tabs.List aria-label="Consulta">
+        </Tabs.Content>
+        <div className={s.reference} hidden={mobile && reading === "question"}>
+          {!mobile && <Tabs.List aria-label="Consulta">
             {study && <Tabs.Trigger value="why" disabled={!solution}>Explicación</Tabs.Trigger>}
             <Tabs.Trigger value="labs">Valores de laboratorio</Tabs.Trigger>
-          </Tabs.List>
+          </Tabs.List>}
           {study && solution && (
             <Tabs.Content key={q.key} value="why" className={s.explanation}>
-              {(solution.explanation || !solution.explanationImages?.length) && <p>{solution.explanation || "Esta pregunta no tiene explicación general."}</p>}
+              {summary?.trim() && <><h3>Síntesis conceptual</h3><p>{summary.trim()}</p></>}
+              {!solution.explanation && !solution.explanationImages?.length && <p>Esta pregunta no tiene explicación general.</p>}
               {solution.explanationImages?.map((src, i) => (
                 <button key={i} className={s.picture} onClick={() => setImage(src)}>
                   <Image unoptimized width={640} height={400} src={src} alt={"Ampliar imagen de la explicación " + (i + 1)} />
                   <MagnifyingGlassPlus size={26} />
                 </button>
               ))}
+              {points?.trim() && (
+                <>
+                  <h3>Puntos clave</h3>
+                  <ul>{points.trim().split(/\n\s*(?:[-•*]|\d+[.)])\s+/).map((point, i) => (
+                    <li key={i}>{point.replace(/^(?:[-•*]|\d+[.)])\s+/, "")}</li>
+                  ))}</ul>
+                </>
+              )}
             </Tabs.Content>
           )}
-          <Tabs.Content value="labs"><Laboratory /></Tabs.Content>
-        </Tabs.Root>
-      </div>
+          {!mobile && <Tabs.Content value="labs"><Laboratory /></Tabs.Content>}
+        </div>
+      </Tabs.Root>
       <footer>
         {error && <span role="alert">{error}</span>}
         {retry ? (
@@ -408,8 +461,12 @@ export function BankPlayer({
           </button>
         ) : (
           <>
-            {(study || index > 0) && (
-              <button disabled={!index || busy} onClick={() => go(index - 1)}>
+            {mobile ? (
+              <button className={s.menu} onClick={() => setMenu(true)}>
+                <List size={17} /> Preguntas
+              </button>
+            ) : index > 0 && (
+              <button disabled={busy} onClick={() => go(index - 1)}>
                 <ArrowLeft />
                 Volver
               </button>
@@ -426,8 +483,14 @@ export function BankPlayer({
           <Image className={s.zoom} unoptimized width={1400} height={900} src={image} alt="Imagen ampliada" />
         </BankDialog>
       )}
+      {showLabs && (
+        <BankDialog title="Valores de laboratorio" close={() => setShowLabs(false)}>
+          <div className={s.reference}><Laboratory /></div>
+        </BankDialog>
+      )}
       {menu && (
         <BankDialog title="Preguntas" close={() => setMenu(false)}>
+          {index > 0 && <button disabled={locked} onClick={() => go(index - 1)}><ArrowLeft /> Volver</button>}
           {list}
         </BankDialog>
       )}

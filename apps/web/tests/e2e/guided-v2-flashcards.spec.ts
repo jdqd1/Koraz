@@ -11,7 +11,12 @@ test("combina mazos y rutas sin dejar repasos duplicados", async ({ page, baseUR
   expect(response.ok()).toBeTruthy();
   await page.goto("/flashcards");
   const click = (name: string) => page.getByRole("button", { name, exact: true }).click();
-  await expect(page.getByText("4 repasos pendientes", { exact: true })).toBeVisible();
+  await expect(page.getByText("4 tarjetas pendientes", { exact: true })).toBeVisible();
+  await click("Vista de lista");
+  await click("Ver mazo");
+  await expect(page.getByRole("button", { name: /^Frente/ })).toBeVisible();
+  await click("Vista de cuadrícula");
+  await click("Ocultar mazo");
   await click("Estudiar ahora");
   await click("Mostrar respuesta");
   await page.getByRole("button", { name: /^La recordé/ }).click();

@@ -18,7 +18,6 @@ export function groupBank(guides: Guide[], search: string) {
         const whole = !query || normalizeSearchText([name, topic, guide.title, unitName || "Sin unidad"].join(" ")).includes(query);
         if (!whole) continue;
         const entries = guide.questions;
-        if (!entries.length) continue;
         if (!subjects.has(name)) subjects.set(name, { name, units: new Map(), entries: new Map() });
         const subject = subjects.get(name)!;
         if (!subject.units.has(unitName)) {

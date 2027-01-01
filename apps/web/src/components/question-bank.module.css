@@ -26,28 +26,19 @@
   cursor: pointer;
 }
 .stats,
-.list,
-.footer {
+.list {
   background: white;
   border: 1px solid var(--line);
   border-radius: 18px;
 }
 .head,
-.footer span,
 .search,
-.row,
-.heading,
-.row label,
-.footer,
-.footer button,
-.footer label {
+.heading {
   display: flex;
   align-items: center;
   gap: 9px;
 }
-.bank small,
-.footer span,
-.row span {
+.bank small {
   color: var(--muted);
   font-size: 0.85rem;
   font-weight: 600;
@@ -84,39 +75,6 @@
 .search:focus-within {
   outline: 2px solid var(--accent);
 }
-.row {
-  padding: 0 12px 0 20px;
-  border-top: 1px solid #e9eef6;
-}
-.row label {
-  flex: 1;
-  min-height: 56px;
-  cursor: pointer;
-  gap: 14px;
-  padding-block: 10px;
-  font-weight: 700;
-}
-.row:hover {
-  background: #f3f7ff;
-}
-.list > div > .row:first-child:not(:has(button)) {
-  background: #f2f6fd;
-  color: var(--accent);
-  padding-right: 65px;
-}
-.row span {
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.row button {
-  width: 44px;
-  display: grid;
-  place-items: center;
-  color: var(--muted);
-}
-.row button[aria-expanded="true"] svg {
-  transform: rotate(90deg);
-}
 .bank input[type="checkbox"] {
   width: 19px;
   height: 19px;
@@ -124,106 +82,11 @@
   accent-color: var(--accent);
   cursor: pointer;
 }
-.nested {
-  padding-left: 32px;
-  background: #fafcff;
-}
-.nested .row label {
-  font-size: 0.94rem;
-  min-height: 48px;
-  font-weight: 600;
-}
-
-.footer {
-  position: sticky;
-  bottom: 16px;
-  z-index: 2;
-  margin-top: 16px;
-  padding: 16px 20px;
-  gap: 22px;
-  flex-wrap: wrap;
-  box-shadow: 0 6px 24px #142c5910;
-}
-.footer div {
-  margin-right: auto;
-}
-.footer span {
-  margin-top: 4px;
-}
-.footer label {
-  font-size: 0.88rem;
-  font-weight: 650;
-}
-.footer input {
-  width: 90px;
-  height: 44px;
-  padding: 0 10px;
-  border: 1px solid #c6d3e6;
-  border-radius: 10px;
-}
-.footer button {
-  background: var(--accent);
-  border-radius: 12px;
-  color: white;
-  padding: 0 20px;
-  justify-content: center;
-  min-height: 48px;
-}
-.footer button:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-.footer button:enabled:hover {
-  background: #103e99;
-}
-.footer [role="alert"] {
-  width: 100%;
-  color: #a52432;
-}
-@media (max-width: 960px) {
-  .list :is(input, button) {
-    scroll-margin-block: 96px 245px;
-  }
-  .footer {
-    bottom: calc(84px + env(safe-area-inset-bottom));
-  }
-}
 @media (max-width: 680px) {
-  .row {
-    padding-left: 12px;
-    padding-right: 4px;
-    gap: 4px;
-  }
-  .list > div > .row:first-child:not(:has(button)) {
-    padding-right: 52px;
-  }
-  .row label {
-    gap: 10px;
-    font-size: 0.92rem;
-  }
-  .nested {
-    padding-left: 14px;
-  }
   .search {
     margin: 10px;
     font-size: 0.9rem;
     padding: 0 9px;
-  }
-  .footer {
-    padding: 12px;
-    gap: 10px;
-  }
-  .footer label {
-    flex-direction: column;
-    gap: 3px;
-    font-size: 0.78rem;
-  }
-  .footer input {
-    height: 36px;
-    font-size: 1rem;
-  }
-  .footer button {
-    width: 100%;
   }
   .heading h2 {
     font-size: 1.05rem;
@@ -461,7 +324,6 @@
 .dialog .score {
   margin-block: 22px;
 }
-.layout,
 .form,
 .filters {
   display: grid;
@@ -524,21 +386,6 @@
 .form [role="alert"] {
   color: #a52432;
 }
-.segment {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  background: #edf3fd;
-  padding: 4px;
-  border-radius: 13px;
-}
-.segment button[aria-pressed="true"] {
-  background: white;
-  box-shadow: 0 1px 5px #10214320;
-  border-radius: 10px;
-}
-.layout :is(input, button, select, summary) {
-  scroll-margin-block: 100px 250px;
-}
 @media (max-width: 540px) {
   .head .primary {
     width: 100%;
@@ -549,28 +396,6 @@
   }
   .record > small {
     display: none;
-  }
-  .footer {
-    position: sticky;
-    padding: 10px;
-    gap: 6px;
-  }
-  .footer span:not([role]) {
-    display: none;
-  }
-  .footer label {
-    flex-direction: row;
-    gap: 6px;
-  }
-  .footer input {
-    width: 68px;
-    padding: 0 6px;
-  }
-  .footer div {
-    font-size: 0.83rem;
-  }
-  .footer button {
-    min-height: 44px;
   }
   .score {
     gap: 10px;
@@ -592,12 +417,6 @@
   .record {
     padding: 18px 24px;
     gap: 28px;
-  }
-}
-@media (min-width: 760px) {
-  .layout {
-    grid-template-columns: minmax(0, 1fr) minmax(300px, 38%);
-    gap: 20px;
   }
 }
 .fields {
@@ -1518,7 +1337,6 @@ body:has(.workspace) :global(.app-shell) { display: none; }
 }
 @media (max-width: 480px) {
   .flames { font-size: 15px; }
-  .nested .nested { padding-left: 14px; }
 }
 
 .library {

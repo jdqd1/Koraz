@@ -4,7 +4,7 @@ import { ReviewLauncher } from "../learning/review-launcher";
 import { createV2Reader } from "../learning/v2/client";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, ArrowRight, CardsThree, CaretRight, CheckCircle, MagnifyingGlass, PencilSimple, Plus, Trash } from "@phosphor-icons/react";
+import { ArrowLeft, ArrowRight, Book, CardsThree, CheckCircle, DotsThree, ListBullets, MagnifyingGlass, PencilSimple, Plus, SquaresFour, Stack, Trash } from "@phosphor-icons/react";
 import type { FlashcardCollection, StudyCard } from "@cediah/contracts";
 import { normalizeSearchText } from "@/lib/content-search";
 import { useBodyScrollLock } from "@/lib/use-body-scroll-lock";
@@ -65,6 +65,8 @@ export function FlashcardsScreen({ guided, userId }: { guided: boolean; userId: 
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState("");
+  const [searching, setSearching] = useState(false);
+  const [list, setList] = useState(false);
   const [open, setOpen] = useState("");
   const [editing, setEditing] = useState<StudyCard | "new" | null>(null);
   const [classic, setClassic] = useState(0);
@@ -119,7 +121,6 @@ export function FlashcardsScreen({ guided, userId }: { guided: boolean; userId: 
   const cards = collection?.cards ?? [];
   const due = cards.filter(card => card.dueAt <= collection!.now);
   const upcoming = cards[due.length];
-  const fresh = due.filter(card => !card.box).length;
   const decks = new Map<string, StudyCard[]>();
   const term = normalizeSearchText(query.trim());
   for (const card of cards) {
@@ -139,46 +140,70 @@ export function FlashcardsScreen({ guided, userId }: { guided: boolean; userId: 
   if (global && classic) return <ReviewLauncher key={classic} minutes={10} cardsOnly userId={userId}
     onExit={exit} onFinished={count => { if (count >= classic) exit(); else setClassic(classic - count); }} />;
 
-  return <section className={styles.library}>
-    <div className={styles.heading}>
-      <h1>Flashcards</h1>
-      <button className={styles.primary} onClick={() => setEditing("new")}><Plus size={18} /> Nueva tarjeta</button>
-    </div>
+  const completed = cards.length - due.length;
+  return <section className={styles.library} id="mazos">
     {error ? <p role="alert">{error} <button className={styles.link} onClick={refresh}>Reintentar</button></p> :
       (!collection || checkingRoutes) && <p role="status">Cargando tarjetas…</p>}
     {routeError && <p role="status">No se cargaron los repasos de rutas. <button className={styles.link} onClick={refresh}>Reintentar</button></p>}
     {collection && !checkingRoutes && (cards.length || routeCount ? <>
       <div className={styles.today}>
         <div>
-          <h2>{total ? `${total} ${total === 1 ? "repaso pendiente" : "repasos pendientes"}` : routeError ? "Mazos al día" : "Estás al día"}</h2>
-          {routeCount ? <p>{due.length} de mazos · {routeCount} de rutas</p> : due.length ? <p>{fresh} {fresh === 1 ? "nueva" : "nuevas"} · {due.length - fresh} para repasar</p> :
-            upcoming && <p>Próximo repaso el {new Date(upcoming.dueAt).toLocaleString("es", { dateStyle: "medium", timeStyle: "short" })}</p>}
+          <h2>{total ? `${total} ${total === 1 ? "tarjeta pendiente" : "tarjetas pendientes"}` : routeError ? "Mazos al día" : "Estás al día"}</h2>
+          {routeCount ? <p>{due.length} de mazos · {routeCount} de rutas</p> :
+            !total && upcoming && <p>Próximo repaso el {new Date(upcoming.dueAt).toLocaleString("es", { dateStyle: "medium", timeStyle: "short" })}</p>}
         </div>
+        {total > 0 && <div className={styles.summary}>
+          <progress aria-label="Tarjetas al día" value={completed} max={cards.length + routeCount} />
+          {completed} / {cards.length + routeCount} al día
+        </div>}
         {total ? <button className={styles.primary} onClick={() => { setGlobal(true); if (due.length) setSession(due); }}>Estudiar ahora <ArrowRight size={18} /></button>
           : <CheckCircle size={36} weight="duotone" aria-hidden />}
       </div>
-      {cards.length > 0 && <>
       <div className={styles.bar}>
         <h2>Mis mazos</h2>
-        <label className={styles.search}><MagnifyingGlass size={18} aria-hidden />
-          <input type="search" placeholder="Buscar mazos o tarjetas" aria-label="Buscar mazos o tarjetas" value={query} onChange={e => setQuery(e.target.value)} />
-        </label>
+        <button className={styles.add} aria-label="Nueva tarjeta" title="Nueva tarjeta" onClick={() => setEditing("new")}><Plus size={19} /></button>
+        {cards.length > 0 && <div className={styles.views}>
+          <button title="Buscar mazos o tarjetas" aria-label="Buscar mazos o tarjetas" aria-expanded={searching} onClick={() => { setSearching(!searching); setQuery(""); }}><MagnifyingGlass size={20} /></button>
+          <button aria-label="Vista de cuadrícula" aria-pressed={!list} onClick={() => setList(false)}><SquaresFour size={22} /></button>
+          <button aria-label="Vista de lista" aria-pressed={list} onClick={() => setList(true)}><ListBullets size={22} /></button>
+        </div>}
       </div>
+      {cards.length > 0 && <>
+        {searching && <label className={styles.search}><MagnifyingGlass size={18} aria-hidden />
+          <input type="search" placeholder="Buscar mazos o tarjetas" aria-label="Buscar mazos o tarjetas" value={query} onChange={e => setQuery(e.target.value)} />
+        </label>}
       {!decks.size && <p role="status">Sin resultados. <button className={styles.link} onClick={() => setQuery("")}>Limpiar búsqueda</button></p>}
-      <div className={styles.decks}>
+      <div className={list ? styles.list : styles.decks}>
         {[...decks].map(([key, items]) => {
           const first = items[0]!;
           const pending = items.filter(card => card.dueAt <= collection.now);
           const expanded = open === key;
-          return <div key={key}>
+          const studied = items.filter(card => card.box > 0).length;
+          return <article key={key} className={styles.pile}>
             <div className={styles.deck}>
-              <button className={styles.toggle} aria-expanded={expanded} onClick={() => setOpen(expanded ? "" : key)}>
-                <CardsThree size={24} weight="duotone" aria-hidden />
-                <span>{first.deck}<small>{first.enrollmentId ? "Ruta" : first.sourceId ? "Koraz" : "Personal"} · {items.length} {items.length === 1 ? "tarjeta" : "tarjetas"}</small></span>
-                <CaretRight aria-hidden size={15} />
-              </button>
-              {pending.length ? <button className={styles.link} onClick={() => setSession(pending)}>Estudiar ({pending.length})</button> :
-                <button className={styles.link} onClick={() => setPreview(items)}>Practicar</button>}
+              <div className={styles.deckTitle}>
+                <button className={styles.toggle} aria-expanded={expanded} onClick={() => setOpen(expanded ? "" : key)}>
+                  <Stack size={26} aria-hidden />
+                  <span>{first.deck}</span>
+                  {!!pending.length && <i aria-hidden />}
+                </button>
+                <span className={styles.count}>{items.length} {items.length === 1 ? "tarjeta" : "tarjetas"}</span>
+                <button className={styles.icon} aria-label={`Opciones de ${first.deck}`} popoverTarget={first.id}><DotsThree size={25} weight="bold" /></button>
+                <div popover="auto" id={first.id} className={styles.options}>
+                  <strong>{first.deck}</strong>
+                  <p>{first.enrollmentId ? "Ruta" : first.sourceId ? "Koraz" : "Personal"} · {studied} de {items.length} estudiadas</p>
+                  <button className={styles.link} onClick={e => { e.currentTarget.parentElement?.hidePopover(); setPreview(items); }}>Practicar todo el mazo</button>
+                </div>
+              </div>
+              <progress aria-label="Tarjetas estudiadas" value={studied} max={items.length} title={`${studied} de ${items.length} estudiadas`} />
+              <div className={styles.deckActions}>
+                <button className={styles.primary} onClick={() => pending.length ? setSession(pending) : setPreview(items)}>
+                  {pending.length ? `Repasar pendientes (${pending.length})` : `Estudiar (${items.length})`} <ArrowRight size={20} />
+                </button>
+                <button className={styles.link} aria-expanded={expanded} onClick={() => setOpen(expanded ? "" : key)}>
+                  <Book size={20} /> {expanded ? "Ocultar mazo" : "Ver mazo"}
+                </button>
+              </div>
             </div>
             {expanded && <div className={styles.rows}>
               {items.map((card, index) => <div className={styles.row} key={card.id}>
@@ -189,7 +214,7 @@ export function FlashcardsScreen({ guided, userId }: { guided: boolean; userId: 
                 <button className={styles.icon} disabled={busy} aria-label="Retirar tarjeta" onClick={() => remove(card)}><Trash size={18} /></button>
               </div>)}
             </div>}
-          </div>;
+          </article>;
         })}
       </div>
       </>}
@@ -197,9 +222,9 @@ export function FlashcardsScreen({ guided, userId }: { guided: boolean; userId: 
       <CardsThree size={54} weight="duotone" aria-hidden />
       <h2>Tu colección está vacía</h2>
       <p>Crea una tarjeta o añade las que encuentres en las guías.</p>
+      <button className={styles.primary} onClick={() => setEditing("new")}><Plus size={18} /> Nueva tarjeta</button>
     </div>)}
     <div className={styles.links}>
-      <Link className={styles.link} href="/asignaturas?tipo=flashcards">Explorar flashcards <ArrowRight size={16} /></Link>
       {guided && <Link className={styles.link} href="/aprendizaje/repaso" prefetch={false}>Repaso de rutas <ArrowRight size={16} /></Link>}
     </div>
     {preview && <GuideCardDialog cards={preview} title={preview[0]!.deck} onClose={() => setPreview(null)} />}

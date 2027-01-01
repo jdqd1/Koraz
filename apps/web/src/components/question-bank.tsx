@@ -2,7 +2,21 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ArrowLeft, ArrowRight, CaretRight, MagnifyingGlass, Shuffle } from "@phosphor-icons/react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  CaretRight,
+  MagnifyingGlass,
+  ArrowCounterClockwise,
+  CheckCircle,
+  MinusCircle,
+  XCircle,
+  Minus,
+  Plus,
+  PencilSimple,
+  Timer,
+  X,
+} from "@phosphor-icons/react";
 import {
   BankExamSchema,
   BankFeedbackSchema,
@@ -14,11 +28,12 @@ import {
 } from "@cediah/contracts";
 import { countEntries, groupBank, type Entry } from "@/lib/question-bank";
 import { useBodyScrollLock } from "@/lib/use-body-scroll-lock";
-import { Difficulty, difficultyLabels } from "./question-bank-difficulty";
+import { difficultyLabels } from "./question-bank-difficulty";
 import { BankPlayer } from "./question-bank-player";
 import { BankDashboard } from "./question-bank-dashboard";
 import { ExamReport } from "./question-bank-report";
-import styles from "./question-bank.module.css";
+import bankStyles from "./question-bank.module.css";
+import styles from "./question-bank-creator.module.css";
 
 type Selection = Map<string, Entry>;
 
@@ -29,6 +44,7 @@ function GroupRow({
   toggle,
   children,
   expanded = false,
+  root,
 }: {
   name: string;
   entries: Selection;
@@ -36,6 +52,7 @@ function GroupRow({
   toggle: (entries: Selection, checked: boolean) => void;
   children?: () => ReactNode;
   expanded?: boolean;
+  root?: boolean;
 }) {
   const [open, setOpen] = useState(expanded);
   const total = countEntries(entries);
@@ -45,11 +62,17 @@ function GroupRow({
   return (
     <>
       <div className={styles.row}>
+        {children && (
+          <button aria-expanded={open} aria-label={name} onClick={() => setOpen(!open)}>
+            <CaretRight size={12} weight="fill" />
+          </button>
+        )}
         <label>
           <input
             type="checkbox"
             aria-label={name}
-            checked={count === total}
+            disabled={!total}
+            checked={total > 0 && count === total}
             ref={(node) => {
               if (node) node.indeterminate = partial;
             }}
@@ -60,12 +83,8 @@ function GroupRow({
         <span>
           {partial ? count + " / " : ""}
           {total}
+          {root && (total === 1 ? " pregunta" : " preguntas")}
         </span>
-        {children && (
-          <button aria-expanded={open} aria-label={name} onClick={() => setOpen(!open)}>
-            <CaretRight size={17} weight="bold" />
-          </button>
-        )}
       </div>
       {open && children && <div className={styles.nested}>{children()}</div>}
     </>
@@ -107,7 +126,7 @@ export function QuestionBankScreen() {
     );
   if (!bank) return <p role="status">Cargando banco…</p>;
   return (
-    <div className={styles.bank}>
+    <div className={bankStyles.bank}>
       {creating ? (
         <Creator
           bank={bank}
@@ -141,14 +160,32 @@ async function send(body: object) {
   return response.json();
 }
 
+const difficulties = [1, 2, 3, 4, 5, 0];
+const statuses = ["Sin responder", "Incorrectas", "Correctas"];
+const icons = [MinusCircle, XCircle, CheckCircle];
+
+function matchesState(q: Entry, state: string, all: boolean) {
+  if (state === "Sin responder") return q.last === null;
+  if (state === "Incorrectas") return all ? q.incorrect : q.last === false;
+  return all ? q.correct : q.last === true;
+}
+
 function Creator({ bank, leave, refresh }: { bank: QuestionBank; leave: () => void; refresh: () => void }) {
+  const [tab, setTab] = useState(0);
+  const [mobile, setMobile] = useState(() => window.matchMedia("(max-width: 800px)").matches);
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 800px)");
+    const update = () => setMobile(media.matches);
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
   const [query, setQuery] = useState("");
   const [chosen, setChosen] = useState<Selection>(new Map());
   const [limit, setLimit] = useState("");
   const [title, setTitle] = useState("");
   const [mode, setMode] = useState<"study" | "exam">("exam");
   const [adaptive, setAdaptive] = useState(false);
-  const [levels, setLevels] = useState<number[]>([]);
+  const [levels, setLevels] = useState(difficulties);
   const [states, setStates] = useState<string[]>([]);
   const [all, setAll] = useState(false);
   const [marked, setMarked] = useState(false);
@@ -161,25 +198,44 @@ function Creator({ bank, leave, refresh }: { bank: QuestionBank; leave: () => vo
     () => new Set(bank.guides.flatMap((g) => g.questions.filter((q) => q.marked).map((q) => q.key))),
   );
   useBodyScrollLock(!!exam && !saved);
+  const unassigned = useMemo(() => bank.guides.some((g) => g.questions.some((q) => !q.difficulty)), [bank]);
   const guides = useMemo(
     () =>
       bank.guides.map((g) => ({
         ...g,
         questions: g.questions.filter(
           (q) =>
-            (!levels.length || levels.includes(q.difficulty ?? 0)) &&
+            levels.includes(q.difficulty ?? 0) &&
             (!marked || q.marked) &&
             (!images || q.hasImage) &&
-            (!states.length ||
-              (states.includes("Sin responder") && q.last === null) ||
-              (states.includes("Incorrectas") && (all ? q.incorrect : q.last === false)) ||
-              (states.includes("Correctas") && (all ? q.correct : q.last === true))),
+            (!states.length || states.some((state) => matchesState(q, state, all))),
         ),
       })),
     [bank, marked, images, states, all, levels],
   );
-  const { matches, subjects } = useMemo(() => groupBank(guides, query), [guides, query]);
-  const eligible = useMemo(() => groupBank(guides, "").matches, [guides]);
+  const pool = useMemo(() => groupBank(bank.guides, "").matches, [bank]);
+  const { counts, totals } = useMemo(() => {
+    const counts = difficulties.map(() => 0);
+    const totals = statuses.map(() => 0);
+    for (const q of (chosen.size ? chosen : pool).values()) {
+      if ((marked && !q.marked) || (images && !q.hasImage)) continue;
+      const level = q.difficulty ?? 0;
+      if (!states.length || states.some((state) => matchesState(q, state, all))) {
+        counts[level] = (counts[level] ?? 0) + q.count;
+      }
+      if (levels.includes(level))
+        statuses.forEach((state, i) => {
+          if (matchesState(q, state, all)) totals[i] = (totals[i] ?? 0) + q.count;
+        });
+    }
+    return { counts, totals };
+  }, [pool, chosen, marked, images, states, all, levels]);
+  const available = useMemo(() => groupBank(guides, ""), [guides]);
+  const { matches: eligible } = available;
+  const { matches, subjects } = useMemo(
+    () => (query.trim() ? groupBank(guides, query) : available),
+    [available, guides, query],
+  );
   const selected = new Map([...chosen].filter(([key]) => eligible.has(key)));
   const searching = !!query.trim();
   function toggle(entries: Selection, checked: boolean) {
@@ -217,6 +273,7 @@ function Creator({ bank, leave, refresh }: { bank: QuestionBank; leave: () => vo
   if (exam)
     return createPortal(
       <BankPlayer
+        mobile={mobile}
         key={exam.id}
         title={name}
         questions={exam.questions}
@@ -242,12 +299,12 @@ function Creator({ bank, leave, refresh }: { bank: QuestionBank; leave: () => vo
       document.body,
     );
   return (
-    <>
-      <div className={styles.heading}>
+    <section className={styles.creator} aria-labelledby="exam-heading">
+      <header className={styles.heading}>
         <button disabled={busy} aria-label="Volver al banco" onClick={leave}>
           <ArrowLeft size={21} />
         </button>
-        <h1>Nuevo examen</h1>
+        <h1 id="exam-heading">Nuevo examen</h1>
         <button
           disabled={busy}
           onClick={() => {
@@ -257,7 +314,7 @@ function Creator({ bank, leave, refresh }: { bank: QuestionBank; leave: () => vo
             setTitle("");
             setMode("exam");
             setStates([]);
-            setLevels([]);
+            setLevels(difficulties);
             setAll(false);
             setAdaptive(false);
             setImages(false);
@@ -265,146 +322,243 @@ function Creator({ bank, leave, refresh }: { bank: QuestionBank; leave: () => vo
             setError("");
           }}
         >
-          Restablecer
+          <ArrowCounterClockwise size={16} /> Restablecer
         </button>
-      </div>
+      </header>
+      {mobile && (
+        <div className={styles.tabs} role="tablist" aria-label="Nuevo examen">
+          {["Banco de preguntas", "Configuración"].map((label, i) => (
+            <button
+              key={label}
+              role="tab"
+              id={"tab-" + i}
+              aria-controls={"panel-" + i}
+              aria-selected={tab === i}
+              tabIndex={tab === i ? 0 : -1}
+              onClick={() => setTab(i)}
+              onKeyDown={(event) => {
+                if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+                  setTab(1 - i);
+                  document.getElementById("tab-" + (1 - i))?.focus();
+                }
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
       <div className={styles.layout} inert={busy}>
-        <div>
-          <section className={styles.list} aria-label="Selección de preguntas">
-            <label className={styles.search}>
-              <MagnifyingGlass size={20} />
-              <input
-                type="search"
-                aria-label="Buscar en el banco"
-                placeholder="Buscar materia, unidad, tema o guía"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
+        <section
+          id="panel-0"
+          role={mobile ? "tabpanel" : undefined}
+          aria-labelledby={mobile ? "tab-0" : "bank-heading"}
+          hidden={mobile && tab !== 0}
+          className={styles.list}
+        >
+          {!mobile && <h2 id="bank-heading">Banco de preguntas</h2>}
+          <div className={styles.search}>
+            <MagnifyingGlass size={16} />
+            <input
+              type="search"
+              aria-label="Buscar en el banco"
+              placeholder="Buscar materia, unidad, tema o guía…"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+            {query && (
+              <button aria-label="Limpiar búsqueda" onClick={() => setQuery("")}>
+                <X size={15} />
+              </button>
+            )}
+          </div>
+          {!matches.size && (
+            <p role="status">No hay coincidencias. Revisa la búsqueda o los filtros.</p>
+          )}
+          {subjects.length > 0 && (
+            <div key={String(searching)}>
+              <GroupRow
+                root
+                name={searching ? "Todos los resultados" : "Todas las preguntas"}
+                entries={matches}
+                selected={selected}
+                toggle={toggle}
               />
-            </label>
-            {!matches.size ? (
-              <p role="status">No hay coincidencias. Prueba con otro término.</p>
-            ) : (
-              <div key={String(searching)}>
-                <GroupRow
-                  name={searching ? "Todos los resultados" : "Todas las preguntas"}
-                  entries={matches}
-                  selected={selected}
-                  toggle={toggle}
-                />
-                {subjects.map((subject) => (
-                  <GroupRow key={subject.name} {...subject} expanded={searching} selected={selected} toggle={toggle}>
-                    {() =>
-                      subject.units.map((unit) => {
-                        const topics = () => unit.topics.map((topic) => (
+              {subjects.map((subject) => (
+                <GroupRow key={subject.name} {...subject} expanded={searching} selected={selected} toggle={toggle}>
+                  {() =>
+                    subject.units.map((unit) => {
+                      const topics = () =>
+                        unit.topics.map((topic) => (
                           <GroupRow key={topic.name} {...topic} selected={selected} toggle={toggle} />
                         ));
-                        if (!unit.name && subject.units.length === 1) return topics();
-                        return (
-                          <GroupRow key={unit.name} name={unit.name || "Sin unidad"} entries={unit.entries}
-                            expanded={searching} selected={selected} toggle={toggle}>
-                            {topics}
-                          </GroupRow>
-                        );
-                      })
-                    }
-                  </GroupRow>
-                ))}
-              </div>
-            )}
-          </section>
-        </div>
-        <section className={styles.form}>
-          <label>
-            Nombre
-            <input maxLength={100} value={title} placeholder={name} onChange={(e) => setTitle(e.target.value)} />
-          </label>
-          <div className={styles.segment}>
-            <button aria-pressed={mode === "study"} onClick={() => setMode("study")}>
-              Estudio
-            </button>
-            <button aria-pressed={mode === "exam"} onClick={() => setMode("exam")}>
-              Examen
-            </button>
-          </div>
-          <small>
-            {mode === "exam" ? "Con cronómetro total y sin volver atrás." : "Corrección después de cada respuesta."}
-          </small>
-          <details>
-            <summary>Dificultad · {levels.length ? levels.map(n => difficultyLabels[n]).join(", ") : "Todas"}</summary>
-            {[1, 2, 3, 4, 5, 0].map(n => (
-              <label key={n}>
-                <input type="checkbox" aria-label={difficultyLabels[n]} checked={levels.includes(n)}
-                  onChange={e => setLevels(e.target.checked ? [...levels, n] : levels.filter(x => x !== n))} />
-                <Difficulty value={n} />
-                {difficultyLabels[n]}
-              </label>
-            ))}
-          </details>
-          <strong>Estado de las preguntas</strong>
-          {["Sin responder", "Incorrectas", "Correctas"].map((state) => (
-            <label key={state}>
-              <input
-                type="checkbox"
-                checked={states.includes(state)}
-                onChange={(e) => setStates(e.target.checked ? [...states, state] : states.filter((x) => x !== state))}
-              />
-              {state}
-            </label>
-          ))}
-          {states.some((x) => x !== "Sin responder") && (
-            <select
-              aria-label="Intentos"
-              value={all ? "all" : "last"}
-              onChange={(e) => setAll(e.target.value === "all")}
-            >
-              <option value="last">Último intento</option>
-              <option value="all">Cualquier intento</option>
-            </select>
+                      if (!unit.name && subject.units.length === 1) return topics();
+                      return (
+                        <GroupRow
+                          key={unit.name}
+                          name={unit.name || "Sin unidad"}
+                          entries={unit.entries}
+                          expanded={searching}
+                          selected={selected}
+                          toggle={toggle}
+                        >
+                          {topics}
+                        </GroupRow>
+                      );
+                    })
+                  }
+                </GroupRow>
+              ))}
+            </div>
           )}
-          <label>
-            <input type="checkbox" checked={adaptive} onChange={(e) => setAdaptive(e.target.checked)} />
-            Selección adaptativa
+        </section>
+        <section
+          id="panel-1"
+          role={mobile ? "tabpanel" : undefined}
+          aria-labelledby={mobile ? "tab-1" : "config-heading"}
+          hidden={mobile && tab !== 1}
+          className={styles.form}
+        >
+          <h2 id="config-heading">Configuración del examen</h2>
+          <label className={styles.name}>
+            Nombre de la evaluación
+            <span>
+              <input maxLength={100} value={title} placeholder={name} onChange={(e) => setTitle(e.target.value)} />
+              <PencilSimple size={16} />
+            </span>
           </label>
-          {adaptive && <small>Primero los errores recientes, luego las nuevas.</small>}
-          <details>
-            <summary>Más filtros{marked || images ? " · activos" : ""}</summary>
+          <div>
+            <strong>Modo de sesión</strong>
+            <div className={styles.segment}>
+              <button aria-pressed={mode === "study"} onClick={() => setMode("study")}>
+                Estudio
+              </button>
+              <button aria-pressed={mode === "exam"} onClick={() => setMode("exam")}>
+                Examen
+              </button>
+            </div>
+            <small>
+              <Timer size={14} />
+              {mode === "exam"
+                ? "Con cronómetro global y navegación estricta (sin retroceso)."
+                : "Corrección después de cada respuesta."}
+            </small>
+          </div>
+          <div>
+            <strong>Dificultad</strong>
+            {difficulties
+              .filter((n) => n || unassigned)
+              .map((n) => (
+                <label key={n} className={styles.level}>
+                  <input
+                    type="checkbox"
+                    aria-label={difficultyLabels[n]}
+                    checked={levels.includes(n)}
+                    onChange={(e) => setLevels(e.target.checked ? [...levels, n] : levels.filter((x) => x !== n))}
+                  />
+                  {difficultyLabels[n]}
+                  {!!n && (
+                    <span className={styles.dots} aria-hidden="true">
+                      {[1, 2, 3, 4, 5].map((i) => (
+                        <i key={i} data-filled={i <= n} />
+                      ))}
+                    </span>
+                  )}
+                  <span className={styles.line} />
+                  <span>{counts[n]}</span>
+                </label>
+              ))}
+          </div>
+          <div className={styles.states}>
+            <strong>Estado de las preguntas</strong>
+            {statuses.map((state, i) => {
+              const Icon = icons[i] ?? MinusCircle;
+              return (
+                <label key={state}>
+                  <input
+                    type="checkbox"
+                    aria-label={state}
+                    checked={states.includes(state)}
+                    onChange={(e) =>
+                      setStates(e.target.checked ? [...states, state] : states.filter((x) => x !== state))
+                    }
+                  />
+                  <Icon size={16} color={["#516079", "#c73531", "#218553"][i]} />
+                  {state}
+                  <span>{totals[i]}</span>
+                </label>
+              );
+            })}
+            {states.some((x) => x !== "Sin responder") && (
+              <select
+                aria-label="Intentos"
+                value={all ? "all" : "last"}
+                onChange={(e) => setAll(e.target.value === "all")}
+              >
+                <option value="last">Último intento</option>
+                <option value="all">Cualquier intento</option>
+              </select>
+            )}
+          </div>
+          <details open>
+            <summary>
+              <CaretRight size={12} weight="fill" />
+              Filtros adicionales{marked || images || adaptive ? " · activos" : ""}
+            </summary>
             <label>
-              <input type="checkbox" checked={marked} onChange={(e) => setMarked(e.target.checked)} />
-              Solo marcadas
-            </label>
-            <label>
+              Solo preguntas con imágenes
               <input type="checkbox" checked={images} onChange={(e) => setImages(e.target.checked)} />
-              Solo con imagen
             </label>
+            {marks.size > 0 && (
+              <label>
+                Solo marcadas
+                <input type="checkbox" checked={marked} onChange={(e) => setMarked(e.target.checked)} />
+              </label>
+            )}
+            <label>
+              Selección adaptativa
+              <input type="checkbox" checked={adaptive} onChange={(e) => setAdaptive(e.target.checked)} />
+            </label>
+            {adaptive && <small>Primero los errores recientes, luego las nuevas.</small>}
           </details>
         </section>
       </div>
-      <div className={styles.footer}>
-        <div>
-          <strong aria-live="polite">{quantity === 1 ? "1 seleccionada" : quantity + " seleccionadas"}</strong>
-          <span>
-            <Shuffle size={17} />
-            {adaptive ? "Adaptativo" : "Orden aleatorio"}
-          </span>
-        </div>
-        <label>
-          Preguntas
+      <footer className={styles.footer}>
+        <label htmlFor="exam-size">Preguntas</label>
+        <div className={styles.stepper}>
+          <button
+            aria-label="Quitar una pregunta"
+            disabled={busy || !max || size <= 1}
+            onClick={() => setLimit(String(Math.min(size - 1, max)))}
+          >
+            <Minus />
+          </button>
           <input
+            id="exam-size"
             type="number"
-            placeholder={quantity > 500 ? "500" : "Todas"}
+            inputMode="numeric"
             min={1}
             max={max || 1}
-            disabled={!quantity}
+            disabled={!quantity || busy}
+            placeholder={String(max)}
             value={limit}
             onChange={(event) => setLimit(event.target.value)}
           />
-        </label>
+          <button
+            aria-label="Añadir una pregunta"
+            disabled={busy || size >= max}
+            onClick={() => setLimit(String(Math.max(1, size + 1)))}
+          >
+            <Plus />
+          </button>
+        </div>
+        <span aria-live="polite">/ {quantity}</span>
         <button disabled={!valid || busy} onClick={start}>
-          {busy ? "Preparando…" : "Iniciar examen"} <ArrowRight size={19} weight="bold" />
+          {busy ? "Preparando…" : "Iniciar examen"} <ArrowRight size={16} />
         </button>
         {error && <span role="alert">{error}</span>}
         {!!quantity && !valid && <span role="alert">Elige entre 1 y {max} preguntas.</span>}
-      </div>
-    </>
+      </footer>
+    </section>
   );
 }
