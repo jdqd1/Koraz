@@ -67,11 +67,15 @@ test("organizar el catálogo y abrir una actividad desde su materia", async ({ p
   await expect(page.getByRole("button", { name:new RegExp(subject) })).toBeVisible();
   await check("materias");
   await page.getByRole("searchbox", { name:"Buscar por ruta o tema" }).fill(subject);
-  await expect(page.getByRole("link", { name:"Abrir ruta Ruta T035 pequeña" })).toBeVisible();
-  await button("Catálogo").click();
-  await page.getByRole("button", { name:new RegExp(subject) }).click();
-  await page.getByRole("button", { name:new RegExp(topic) }).click();
+  const route = page.getByRole("button", { name:/^Ruta T035 pequeña/ });
+  await expect(route).toBeVisible();
+  await button("Todo").click();
+  const group = page.getByRole("button", { name:new RegExp(subject) });
+  if (await group.getAttribute("aria-expanded") === "false") await group.click();
+  const unit = page.getByRole("button", { name:new RegExp(topic) });
+  if (await unit.getAttribute("aria-expanded") === "false") await unit.click();
   await check("tema");
+  await route.click();
   await page.getByRole("link", { name:"Abrir ruta Ruta T035 pequeña" }).click();
   await expect(button("Comenzar ruta")).toBeVisible();
   await check("ruta");
@@ -80,7 +84,8 @@ test("organizar el catálogo y abrir una actividad desde su materia", async ({ p
   await expect(page.getByRole("heading", { name:"Flashcards" })).toBeVisible();
   await page.getByRole("link", { name:"Volver a las actividades" }).click();
   await page.getByRole("link", { name:"Volver a mis rutas" }).click();
-  await expect(page.getByRole("heading", { name:topic })).toBeVisible();
+  await expect(unit).toHaveAttribute("aria-expanded", "true");
+  await route.click();
   await page.getByRole("link", { name:"Abrir ruta Ruta T035 pequeña" }).click();
   await button("Comenzar ruta").click();
   await page.waitForURL(/\/aprendizaje\/sesiones\//);
@@ -91,7 +96,7 @@ test("organizar el catálogo y abrir una actividad desde su materia", async ({ p
   await expect(button("Guardar lectura")).toHaveCount(0);
   await page.goto("/aprendizaje");
   await button("En curso").click();
-  await expect(page.getByRole("link", { name:"Abrir ruta Ruta T035 pequeña" })).toBeVisible();
+  await expect(route).toBeVisible();
   await checkLightTheme("catalogo-sistema-oscuro");
   expect(errors).toEqual([]);
 });

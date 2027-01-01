@@ -246,6 +246,7 @@ test("lista las rutas publicadas y guarda tarjetas propias y de la guía por sep
   await expect(page.getByRole("main")).toHaveCSS("border-radius", "0px");
   const search = page.getByRole("searchbox", { name: "Buscar por ruta o tema" });
   await search.fill("pequena");
+  await page.getByRole("button", { name: /^Ruta T035 pequeña/ }).click();
   await page.getByRole("link", { name: "Abrir ruta Ruta T035 pequeña" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Ruta T035 pequeña" })).toBeVisible({ timeout: 30_000 });
   await page.getByRole("link", { name: "Volver a mis rutas" }).click();
@@ -266,12 +267,12 @@ test("lista las rutas publicadas y guarda tarjetas propias y de la guía por sep
   await expect(page.getByText("Estás al día")).toBeVisible();
 
   await page.goto("/contenido/guia-f06");
-  if (isMobile) await page.getByLabel("Abrir recursos de estudio").click();
+  await page.getByLabel(isMobile ? "Abrir recursos de estudio" : "Expandir recursos de estudio").click();
   await page.getByRole("button", { name: /^Flashcards/ }).click();
   await page.getByRole("button", { name: "Añadir a mis flashcards" }).click();
   await expect(page.getByRole("button", { name: "Añadida" })).toBeDisabled();
   await page.reload();
-  if (isMobile) await page.getByLabel("Abrir recursos de estudio").click();
+  await page.getByLabel(isMobile ? "Abrir recursos de estudio" : "Expandir recursos de estudio").click();
   await page.getByRole("button", { name: /^Flashcards/ }).click();
   await expect(page.getByRole("button", { name: "Añadida" })).toBeDisabled();
   await page.goto("/flashcards");

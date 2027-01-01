@@ -1,335 +1,159 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
-import {
-  ArrowRight,
-  BookOpen,
-  Folder,
-  MagnifyingGlass,
-  X,
-} from "@phosphor-icons/react";
+import { useSearchParams } from "next/navigation";
+import { ArrowRight, BookOpen, CaretRight, File, Folder, LockSimple } from "@phosphor-icons/react";
 import type { StudyCatalogItem, Subject } from "@cediah/contracts";
-import { type MouseEvent, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { applyContentIdOrder } from "@/lib/content-order";
 import { publishedContentHref } from "@/lib/content-navigation";
-import { studyItemSearchText, studyItemTopics } from "@/lib/study-catalog";
+import { studyItemTopics } from "@/lib/study-catalog";
 import { orderTopicGroups, useSubjectContentOrder } from "@/lib/use-subject-content-order";
 import { AppShell } from "./app-shell";
-import { IconBackLink } from "./compact-navigation";
-import { ContentResourceList } from "./content-resource-list";
-
-type GuideItem = StudyCatalogItem;
+import styles from "./guide-dashboard.module.css";
 
 const UNASSIGNED = "sin-asignatura";
 
 function normalize(value: string) {
-  return value
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLocaleLowerCase("es");
+  return value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("es");
 }
 
-function guideTopics(guide: GuideItem) {
-  return studyItemTopics(guide);
+function groupGuides(slug: string, guides: StudyCatalogItem[]) {
+  const topics = new Map<string, { key: string; name: string; guides: StudyCatalogItem[] }>();
+  const ungrouped: StudyCatalogItem[] = [];
+  for (const guide of guides) {
+    const names = studyItemTopics(guide);
+    if (!names.length) ungrouped.push(guide);
+    for (const name of names) {
+      const key = slug + "/" + normalize(name);
+      const current = topics.get(key);
+      if (current) current.guides.push(guide);
+      else topics.set(key, { key, name, guides: [guide] });
+    }
+  }
+  return { topics: [...topics.values()], ungrouped };
 }
 
-function queryHref(pathname: string, subjectSlug = "", topic = "") {
-  const params = new URLSearchParams();
-  if (subjectSlug) params.set("asignatura", subjectSlug);
-  if (topic) params.set("tema", topic);
-  const query = params.toString();
-  return query ? `${pathname}?${query}` : pathname;
-}
-
-function GuideList({ canReadPaid, guides, searchQuery = "", showSubject = false, subjectSlug, subjects, topic }: {
-  canReadPaid?: boolean | undefined;
-  guides: GuideItem[];
-  searchQuery?: string;
-  showSubject?: boolean;
-  subjectSlug: string;
-  subjects: Subject[];
-  topic: string;
+function FolderButton({ name, expanded, onClick }: {
+  name: string;
+  expanded: boolean;
+  onClick: () => void;
 }) {
   return (
-    <ContentResourceList
-      canReadPaid={canReadPaid}
-      ariaLabel="Guías disponibles"
-      className="guide-directory-list"
-      contextForItem={(guide) => [
-        ...(showSubject
-          ? guide.subjectIds.map((subjectId) => subjects.find((subject) => subject.id === subjectId)?.name ?? "")
-          : []),
-      ]}
-      hrefForItem={(guide) => {
-        const fallbackSubject = subjects.find((subject) => guide.subjectIds.includes(subject.id));
-        return publishedContentHref(guide, {
-          origin: "guias",
-          subjectSlug: subjectSlug === UNASSIGNED ? undefined : subjectSlug || fallbackSubject?.slug,
-          topic: topic || guideTopics(guide)[0],
-        });
-      }}
-      items={guides}
-      searchQuery={searchQuery}
-    />
+    <button type="button" className={styles.row} aria-expanded={expanded} onClick={onClick}>
+      <Folder aria-hidden size={22} />
+      <strong>{name}</strong>
+      <CaretRight aria-hidden size={17} />
+    </button>
+  );
+}
+
+function SubjectContents({ id, slug, topics, ungrouped, open, toggle, canReadPaid }: ReturnType<typeof groupGuides> & {
+  id: string;
+  slug: string;
+  open: Set<string>;
+  toggle: (key: string) => void;
+  canReadPaid?: boolean | undefined;
+}) {
+  const order = useSubjectContentOrder(id === UNASSIGNED ? undefined : id);
+
+  function guideLinks(items: StudyCatalogItem[], topic?: string) {
+    return items.map((guide) => (
+      <li key={guide.id}>
+        <Link className={styles.row} href={publishedContentHref(guide, {
+          origin: "guias", subjectSlug: slug === UNASSIGNED ? undefined : slug, topic,
+        })}>
+          <File aria-hidden size={21} />
+          <span>
+            {guide.title}
+            {guide.requiresSubscription && canReadPaid === false && (
+              <small><LockSimple aria-hidden size={15} /> Solo con suscripción</small>
+            )}
+          </span>
+          <ArrowRight aria-hidden size={19} />
+        </Link>
+      </li>
+    ));
+  }
+
+  return (
+    <ul>
+      {orderTopicGroups([...topics], order?.topicOrder).map(({ key, name, guides }) => {
+        const expanded = open.has(key);
+        const ids = order?.topics.find((entry) => normalize(entry.topic) === normalize(name))?.contentIds;
+        return (
+          <li key={key}>
+            <FolderButton name={name} expanded={expanded} onClick={() => toggle(key)} />
+            {expanded && <ul>{guideLinks(applyContentIdOrder(guides, ids ?? []), name)}</ul>}
+          </li>
+        );
+      })}
+      {guideLinks(ungrouped)}
+    </ul>
   );
 }
 
 export function GuideDashboardScreen({
-  available,
-  guides,
-  canReadPaid,
-  isAdministrator = false,
-  subjects,
+  available, guides, canReadPaid, isAdministrator = false, subjects,
 }: {
   available: boolean;
-  guides: GuideItem[];
+  guides: StudyCatalogItem[];
   canReadPaid?: boolean | undefined;
   isAdministrator?: boolean;
   subjects: Subject[];
 }) {
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const [query, setQuery] = useState("");
-  const selectedSlug = searchParams.get("asignatura")?.trim() ?? "";
-  const selectedTopic = searchParams.get("tema")?.trim() ?? "";
-  const selectedSubject = subjects.find((subject) => subject.slug === selectedSlug);
-  const order = useSubjectContentOrder(selectedSubject?.id);
-  const isUnassigned = selectedSlug === UNASSIGNED;
-  const hasSelection = Boolean(selectedSubject || isUnassigned);
+  const params = useSearchParams();
   const buckets = useMemo(() => {
-    const assigned = subjects.map((subject) => ({
-      count: guides.filter((guide) => guide.subjectIds.includes(subject.id)).length,
-      id: subject.id,
-      name: subject.name,
-      slug: subject.slug,
-    })).filter((subject) => subject.count > 0);
-    const unassignedCount = guides.filter((guide) => guide.subjectIds.length === 0).length;
-    if (unassignedCount > 0) {
-      assigned.push({ count: unassignedCount, id: UNASSIGNED, name: "Sin materia", slug: UNASSIGNED });
-    }
-    return assigned;
+    const all = [...subjects, { id: UNASSIGNED, slug: UNASSIGNED, name: "Sin materia" }];
+    return all.flatMap(({ id, slug, name }) => {
+      const items = guides.filter((guide) => id === UNASSIGNED ? !guide.subjectIds.length : guide.subjectIds.includes(id));
+      return items.length ? [{ id, slug, name, ...groupGuides(slug, items) }] : [];
+    });
   }, [guides, subjects]);
-  const selectedGuides = useMemo(() => {
-    if (isUnassigned) return guides.filter((guide) => guide.subjectIds.length === 0);
-    if (selectedSubject) return guides.filter((guide) => guide.subjectIds.includes(selectedSubject.id));
-    return [];
-  }, [guides, isUnassigned, selectedSubject]);
-  const topicGroups = useMemo(() => {
-    const groups = new Map<string, { guides: GuideItem[]; name: string }>();
-    for (const guide of selectedGuides) {
-      for (const name of guideTopics(guide)) {
-        const key = normalize(name);
-        const current = groups.get(key);
-        if (current) current.guides.push(guide);
-        else groups.set(key, { guides: [guide], name });
-      }
-    }
-    return orderTopicGroups([...groups.values()], order?.topicOrder);
-  }, [selectedGuides, order]);
-  const ungroupedGuides = useMemo(
-    () => selectedGuides.filter((guide) => guideTopics(guide).length === 0),
-    [selectedGuides],
-  );
-  const topicGuides = useMemo(() => {
-    if (!selectedTopic) return selectedGuides;
-    const matching = selectedGuides.filter((guide) => (
-      guideTopics(guide).some((topic) => normalize(topic) === normalize(selectedTopic))
-    ));
-    const ids = order?.topics.find((entry) => normalize(entry.topic) === normalize(selectedTopic))?.contentIds;
-    return applyContentIdOrder(matching, ids ?? []);
-  }, [selectedGuides, selectedTopic, order]);
-  const visibleGuides = useMemo(() => {
-    const search = normalize(query.trim());
-    return topicGuides.filter((guide) => {
-      return !search || normalize(studyItemSearchText(guide)).includes(search);
-    });
-  }, [query, topicGuides]);
-  const globalSearchResults = useMemo(() => {
-    const search = normalize(query.trim());
-    if (!search || hasSelection) return [];
-
-    return guides.filter((guide) => {
-      const subjectNames = guide.subjectIds
-        .map((subjectId) => subjects.find((subject) => subject.id === subjectId)?.name ?? "")
-        .join(" ");
-      return normalize(`${studyItemSearchText(guide)} ${subjectNames}`).includes(search);
-    });
-  }, [guides, hasSelection, query, subjects]);
-  function push(nextSubject = "", nextTopic = "") {
-    setQuery("");
-    const href = queryHref(pathname, nextSubject, nextTopic);
-    const currentHref = window.location.pathname + window.location.search;
-    if (currentHref !== href) window.history.pushState(null, "", href);
+  const [open, setOpen] = useState(() => {
+    const slug = params.get("asignatura")?.trim();
+    const topic = params.get("tema")?.trim();
+    return new Set(slug ? [slug, ...(topic ? [slug + "/" + normalize(topic)] : [])] : []);
+  });
+  function toggle(key: string) {
+    const next = new Set(open);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    setOpen(next);
   }
-
-  function navigate(event: MouseEvent<HTMLAnchorElement>, nextSubject = "", nextTopic = "") {
-    if (event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-    event.preventDefault();
-    push(nextSubject, nextTopic);
-  }
-
-  const hasGlobalQuery = !hasSelection && Boolean(query.trim());
-  const hasSelectionQuery = hasSelection && Boolean(query.trim());
+  const expanded = buckets.some(({ slug }) => open.has(slug));
 
   return (
-    <AppShell
-      activeKey="guides"
-      isAdministrator={isAdministrator}
-      headerTitle="Guías"
-      mainClassName="guide-catalog-main"
-    >
-      <section className="guide-directory" aria-label="Guías de estudio">
-        <h2 className="sr-only">Guías de estudio</h2>
-
-        <div className="guide-directory-filters" role="search" aria-label="Buscar guías">
-          {hasSelection && (
-            <nav className="compact-navigation-row guide-directory-context" aria-label="Navegación de guías">
-              <IconBackLink
-                href={selectedTopic ? queryHref(pathname, selectedSlug) : "/guias"}
-                label={selectedTopic ? "Volver a los temas" : "Volver a todas las materias"}
-                onClick={(event) => navigate(event, selectedTopic ? selectedSlug : "")}
-              />
-            </nav>
+    <AppShell activeKey="guides" isAdministrator={isAdministrator} headerTitle="Guías" mainClassName="guide-catalog-main">
+      <nav className={styles.directory} aria-label="Temario de guías">
+        <header>
+          <h2>Temario</h2>
+          {buckets.length > 0 && (
+            <button type="button" onClick={() => setOpen(new Set(expanded ? [] :
+              buckets.flatMap(({ slug, topics }) => [slug, ...topics.map(({ key }) => key)])
+            ))}>
+              {expanded ? "Contraer todo" : "Expandir todo"}
+            </button>
           )}
-          <label className="guide-directory-search">
-            <MagnifyingGlass aria-hidden="true" size={18} />
-            <input
-              aria-label="Buscar guía"
-              autoComplete="off"
-              placeholder="Buscar guía"
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-            />
-            {query && (
-              <button aria-label="Limpiar búsqueda" type="button" onClick={() => setQuery("")}>
-                <X aria-hidden="true" size={16} />
-              </button>
-            )}
-          </label>
-        </div>
-
-        {!hasSelection && !hasGlobalQuery && buckets.length > 0 && (
-          <nav className="guide-subject-browser" aria-label="Guías por materia">
-            <ul>
-              {buckets.map((bucket) => {
-                const href = queryHref(pathname, bucket.slug);
-                return (
-                  <li key={bucket.id}>
-                    <Link href={href} onClick={(event) => navigate(event, bucket.slug)}>
-                      <span className="guide-subject-icon" aria-hidden="true"><Folder size={21} /></span>
-                      <span>
-                        <strong>{bucket.name}</strong>
-                        <small>{bucket.count === 1 ? "1 guía" : `${bucket.count} guías`}</small>
-                      </span>
-                      <ArrowRight aria-hidden="true" size={18} />
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </nav>
-        )}
-
-        {hasGlobalQuery && globalSearchResults.length > 0 && (
-          <div className="subject-search-results guide-search-results" aria-live="polite">
-            <span>
-              {globalSearchResults.length === 1 ? "1 resultado" : `${globalSearchResults.length} resultados`}
-            </span>
-            <GuideList
-              canReadPaid={canReadPaid}
-              guides={globalSearchResults}
-              searchQuery={query}
-              showSubject
-              subjectSlug=""
-              subjects={subjects}
-              topic=""
-            />
-          </div>
-        )}
-
-        {hasSelection && !selectedTopic && !hasSelectionQuery && topicGroups.length > 0 && (
-          <>
-            <nav className="guide-topic-browser" aria-label="Temas con guías">
-              <ul className="subject-topic-list subject-topic-list-guide">
-                {topicGroups.map((group) => {
-                  const href = queryHref(pathname, selectedSlug, group.name);
-                  return (
-                    <li key={normalize(group.name)}>
-                      <Link href={href} onClick={(event) => navigate(event, selectedSlug, group.name)}>
-                        <span className="subject-topic-icon" aria-hidden="true"><Folder size={20} /></span>
-                        <span>
-                          <strong>{group.name}</strong>
-                          <small>{group.guides.length === 1 ? "1 guía" : `${group.guides.length} guías`}</small>
-                        </span>
-                        <ArrowRight aria-hidden="true" size={18} />
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
-            </nav>
-            {ungroupedGuides.length > 0 && (
-              <GuideList
-                canReadPaid={canReadPaid}
-                guides={ungroupedGuides}
-                subjectSlug={selectedSlug}
-                subjects={subjects}
-                topic=""
-              />
-            )}
-          </>
-        )}
-
-        {hasSelection && !selectedTopic && !hasSelectionQuery && topicGroups.length === 0 && selectedGuides.length > 0 && (
-          <GuideList
-            canReadPaid={canReadPaid}
-            guides={selectedGuides}
-            subjectSlug={selectedSlug}
-            subjects={subjects}
-            topic=""
-          />
-        )}
-
-        {hasSelection && (selectedTopic || hasSelectionQuery) && visibleGuides.length > 0 && (
-          <div className="subject-search-results guide-search-results" aria-live="polite">
-            {hasSelectionQuery && (
-              <span>{visibleGuides.length === 1 ? "1 resultado" : `${visibleGuides.length} resultados`}</span>
-            )}
-            <GuideList
-              canReadPaid={canReadPaid}
-              guides={visibleGuides}
-              searchQuery={query}
-              subjectSlug={selectedSlug}
-              subjects={subjects}
-              topic={selectedTopic}
-            />
-          </div>
-        )}
-
-        {((!hasSelection && (hasGlobalQuery ? globalSearchResults.length === 0 : buckets.length === 0)) ||
-          (hasSelection && (selectedTopic || hasSelectionQuery) && visibleGuides.length === 0) ||
-          (hasSelection && !selectedTopic && !hasSelectionQuery && selectedGuides.length === 0)) && (
+        </header>
+        {buckets.length ? (
+          <ul>
+            {buckets.map(({ name, ...bucket }) => (
+              <li key={bucket.id}>
+                <FolderButton name={name} expanded={open.has(bucket.slug)} onClick={() => toggle(bucket.slug)} />
+                {open.has(bucket.slug) && (
+                  <SubjectContents {...bucket} open={open} toggle={toggle} canReadPaid={canReadPaid} />
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : (
           <div className="guide-catalog-empty" role="status">
-            <BookOpen size={34} aria-hidden="true" />
-            <h3>
-              {query
-                ? "No encontramos guías con esa búsqueda."
-                : available
-                  ? selectedTopic
-                    ? "Aún no hay guías en este tema."
-                    : "Aún no hay guías en esta selección."
-                  : "No pudimos cargar las guías."}
-            </h3>
-            {query && (
-              <button type="button" onClick={() => setQuery("")}>
-                Limpiar búsqueda
-              </button>
-            )}
+            <BookOpen size={34} aria-hidden />
+            <h3>{available ? "Aún no hay guías en esta selección." : "No pudimos cargar las guías."}</h3>
           </div>
         )}
-      </section>
+      </nav>
     </AppShell>
   );
 }

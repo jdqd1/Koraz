@@ -1,6 +1,6 @@
 "use client";
 import { useRef, useState } from "react";
-import { ArrowCounterClockwise, Play } from "@phosphor-icons/react";
+import { ArrowCounterClockwise, CaretRight, Play } from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
 import { contextFromQuery, learningRouteHref, learningSessionHref, safeLearningOrigin } from "@/lib/learning-navigation";
 import { actionLocation, resumedActivityLocation } from "./curriculum-model";
@@ -25,7 +25,7 @@ export function authorizedMaintenanceTarget(state: V2State, target: V2LaunchTarg
   return !next || progress.indexOf(item) <= progress.indexOf(next);
 }
 
-export function RouteAction({ path, state, returnTo, target: offeredTarget, diagnostic, label, icon, showReason = true, appearance = "primary" }: { path: V2Path; state: V2State | null; returnTo?: string | null; target?: V2LaunchTarget; diagnostic?: boolean; label?: string; icon?: "repeat" | "play"; showReason?: boolean; appearance?: "primary" | "secondary" }) {
+export function RouteAction({ path, state, returnTo, target: offeredTarget, diagnostic, label, icon, showReason = true, appearance = "primary" }: { path: V2Path; state: V2State | null; returnTo?: string | null; target?: V2LaunchTarget; diagnostic?: boolean; label?: string; icon?: "repeat" | "play" | "next"; showReason?: boolean; appearance?: "primary" | "secondary" }) {
   const router = useRouter();
   const [transport] = useState(() => createV2Launcher());
   const inFlight = useRef(false);
@@ -69,11 +69,11 @@ export function RouteAction({ path, state, returnTo, target: offeredTarget, diag
   }
   const canStart = !maintenance && !offeredTarget && path.access === "available" && !path.enrollmentId;
   const canContinue = !maintenance && path.access === "enrolled" && confirmed && (offeredTarget ? authorizedMaintenanceTarget(confirmed, offeredTarget) : ["activity", "resume"].includes(confirmed.nextAction.kind) && !!confirmed.nextAction.key);
-  const Icon = icon === "repeat" ? ArrowCounterClockwise : icon === "play" ? Play : null;
+  const Icon = icon === "repeat" ? ArrowCounterClockwise : icon === "play" ? Play : icon === "next" ? CaretRight : null;
   const text = busy ? "Preparando…" : label ?? (canStart ? "Comenzar ruta" : actionLabel(confirmed?.nextAction ?? null));
   return <div className={styles.action}>
     {confirmed && showReason ? <p><RouteReason reason={confirmed.nextAction.reason} timeZone={confirmed.maintenance?.timeZone} /></p> : null}
-    {path.access === "revoked" ? <p role="alert">El acceso a esta ruta no está disponible. Tu historial se conserva.</p> : canStart || canContinue ? <button type="button" aria-label={Icon ? text : undefined} title={Icon ? text : undefined} disabled={busy} onClick={() => void open()} className={appearance === "secondary" ? "learning-secondary-button" : "learning-primary-button"}>{Icon ? <Icon aria-hidden size={20} weight={icon === "repeat" ? "bold" : "fill"} /> : text}</button> : path.enrollmentId && !confirmed ? <div role="alert"><p>No pudimos cargar el estado confirmado.</p><a className="learning-secondary-button" href="">Reintentar estado</a></div> : null}
+    {path.access === "revoked" ? <p role="alert">El acceso a esta ruta no está disponible. Tu historial se conserva.</p> : canStart || canContinue ? <button type="button" aria-label={Icon ? text : undefined} title={Icon ? text : undefined} disabled={busy} onClick={() => void open()} className={appearance === "secondary" ? "learning-secondary-button" : "learning-primary-button"}>{Icon ? <Icon aria-hidden size={20} weight={icon === "repeat" ? "bold" : icon === "play" ? "fill" : "regular"} /> : text}</button> : path.enrollmentId && !confirmed ? <div role="alert"><p>No pudimos cargar el estado confirmado.</p><a className="learning-secondary-button" href="">Reintentar estado</a></div> : null}
     {message ? <div role="alert"><p>{message}</p><button type="button" className="learning-secondary-button" onClick={() => router.refresh()}>Actualizar ruta</button></div> : null}
   </div>;
 }

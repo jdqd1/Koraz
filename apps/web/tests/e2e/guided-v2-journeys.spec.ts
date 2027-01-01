@@ -253,6 +253,8 @@ async function completeAttempt(page: Page) {
 test("E06 home, catalog, route, session and review keep the pinned server state",async({page},info)=>{
   await actor(page,student(7,info.project.name==="mobile"));await enroll(page);
   await page.goto("/aprendizaje");
+  await page.getByRole("searchbox", { name: "Buscar por ruta o tema" }).fill("T035 pequeña");
+  await page.getByRole("button", { name: /^Ruta T035 pequeña/ }).click();
   await expect(page.getByRole("link", { name: "Abrir ruta Ruta T035 pequeña" })).toBeVisible();
   for(const [key,kind] of [["study","study"],["constructed","constructed_response"],["choice","single_choice"],["short","short_answer"],["apply","single_choice"]]){const id=await launch(page,`${key}-1`);await answer(page,kind!);await waitForAdvance(page,id);}
   const confirmed=await state(page);expect(confirmed.objectives[0].firstMasteredAt).not.toBeNull();

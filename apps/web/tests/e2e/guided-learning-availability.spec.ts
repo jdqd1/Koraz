@@ -100,7 +100,9 @@ test("F07 keeps the answer, feedback and exit operable across priority sizes", a
   await expect(page.locator("#actividad-short-1")).toBeFocused();
   await expect(page.getByText("4 de 9 actividades obligatorias completadas", { exact: true }).first()).toBeVisible();
   await page.getByRole("link", { name: "Todas las rutas", exact: true }).click();
-  await expect(page.getByRole("link", { name: "Abrir ruta Ruta T035 pequeña", exact: true })).toContainText("4 de 9 actividades obligatorias completadas");
+  await page.getByRole("searchbox", { name: "Buscar por ruta o tema" }).fill("T035 pequeña");
+  await page.getByRole("button", { name: /^Ruta T035 pequeña/ }).click();
+  await expect(page.getByText("4 de 9 actividades", { exact: true })).toBeVisible();
 });
 
 test("F07 preserves resource section, attempt and catalog context across temporary failures", async ({ page }, info) => {
@@ -329,6 +331,8 @@ test("F07 measures cold and warm catalog navigation with request and payload bud
       for (let n = 0; n < (mode === "cold" ? 12 : 30); n++) {
         if (mode === "warm") {
           await page.goto("/aprendizaje");
+          await page.getByRole("searchbox", { name: "Buscar por ruta o tema" }).fill("T035 pequeña");
+          await page.getByRole("button", { name: /^Ruta T035 pequeña/ }).click();
           await waitForClickHandler(page.getByRole("link", { name: "Abrir ruta Ruta T035 pequeña", exact: true }));
         }
         const started = performance.now();

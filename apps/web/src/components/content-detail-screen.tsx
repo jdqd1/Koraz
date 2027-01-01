@@ -8,7 +8,7 @@ import {
   CaretDown,
   CaretLeft,
   CaretRight,
-  CardsThree,
+  Lightning, NotePencil, BookmarkSimple,
   CheckCircle,
   ClipboardText,
   Compass,
@@ -16,9 +16,7 @@ import {
   Highlighter,
   Lightbulb,
   ListBullets,
-  Minus,
-  PlayCircle,
-  Plus,
+  Play,
   Star,
   TextAa,
 } from "@phosphor-icons/react";
@@ -45,6 +43,7 @@ import { GuideCardDialog, GuideCards } from "./flashcards/study";
 import { GuideQuizModal } from "./guide-quiz-modal";
 import { useContentView } from "@/lib/use-content-view";
 import { contentKindLabel } from "@/lib/content-navigation";
+import { GuideNotes } from "./guide-notes";
 import { AppShell, useReaderSidebar } from "./app-shell";
 import { IconBackLink } from "./compact-navigation";
 import { RichTextRenderer } from "./rich-text-renderer";
@@ -80,17 +79,14 @@ export function ContentDetailScreen({
       mainClassName="content-detail-main"
     >
       <article className="published-content">
-        <header className={`published-content-header${isGuideView ? " published-rich-guide-header" : ""}`}>
-          <nav
-            aria-label={backLabel}
-            className={isGuideView ? "published-content-context" : "published-content-flow-navigation"}
-          >
+        {!isGuideView && <header className="published-content-header">
+          <nav aria-label={backLabel} className="published-content-flow-navigation">
             <IconBackLink className="published-content-back" href={backHref} label={backLabel} />
           </nav>
           <div className="published-guide-title-row">
             <h2>{item.title}</h2>
           </div>
-        </header>
+        </header>}
         {guidedActivities.length > 0 ? (
           <aside aria-label="Práctica con seguimiento" className="guided-library-options">
             <div>
@@ -107,20 +103,21 @@ export function ContentDetailScreen({
             </nav>
           </aside>
         ) : null}
-        <ContentBody item={item} />
+        <ContentBody item={item} back={<IconBackLink href={backHref} label={backLabel} />} />
       </article>
     </AppShell>
   );
 }
 
 function ContentBody({
-  item,
+  item, back,
 }: {
+  back: ReactNode;
   item: ContentItem;
 }) {
   useReaderSidebar(item.kind === "guide" ? item.id : null);
   if (item.kind === "guide") {
-    return <PublishedGuideReader sourceId={item.status === "published" ? item.id : undefined} asset={item.asset} content={item.content} title={item.title} />;
+    return <PublishedGuideReader key={item.id} back={back} sourceId={item.status === "published" ? item.id : undefined} asset={item.asset} content={item.content} title={item.title} />;
   }
 
 
@@ -169,11 +166,13 @@ function buildOutlineTree(items: readonly NumberedGuideOutlineItem[]): OutlineNo
 }
 
 export function PublishedGuideReader({
+  back,
   sourceId,
   asset,
   content,
   title,
 }: {
+  back: ReactNode;
   sourceId?: string;
   asset?: GuideItem["asset"];
   content: GuideItem["content"];
@@ -205,15 +204,30 @@ export function PublishedGuideReader({
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
-  const [outlineExpanded, setOutlineExpanded] = useState(true);
+  const [outlineVisible, setOutlineExpanded] = useState(false);
   const [expandedHeadingIds, setExpandedHeadingIds] = useState<Set<string>>(() => new Set());
-  const [supportExpanded, setSupportExpanded] = useState(true);
+  const [supportVisible, setSupportExpanded] = useState(false);
   const [pointsExpanded, setPointsExpanded] = useState(false);
   const [supportWide, setSupportWide] = useState(false);
   const [favorite, setFavorite] = useState(false);
-  const [fontMenuOpen, setFontMenuOpen] = useState(false);
   const [mobileDrawer, setMobileDrawer] = useState<"outline" | "support" | null>(null);
+  useEffect(() => {
+    if (!mobileDrawer) return;
+    const mobile = window.matchMedia("(max-width: 760px)");
+    const close = () => setMobileDrawer(null);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") close();
+    };
+    mobile.addEventListener("change", close);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      mobile.removeEventListener("change", close);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [mobileDrawer]);
   const [studyModal, setStudyModal] = useState<"quiz" | "flashcards" | null>(null);
+  const outlineExpanded = outlineVisible || mobileDrawer === "outline";
+  const supportExpanded = supportVisible || mobileDrawer === "support";
   const outlineLinksRef = useRef<HTMLDivElement | null>(null);
   const mobileSupportButtonRef = useRef<HTMLButtonElement>(null);
   const drawerActionTimerRef = useRef<number | null>(null);
@@ -288,7 +302,6 @@ export function PublishedGuideReader({
 
   function toggleOutlinePanel() {
     if (window.matchMedia("(max-width: 760px)").matches) {
-      if (mobileDrawer !== "outline") setOutlineExpanded(true);
       setMobileDrawer((current) => (current === "outline" ? null : "outline"));
       return;
     }
@@ -323,7 +336,6 @@ export function PublishedGuideReader({
                 goToHeading(item.index);
               }}
             >
-              <span aria-hidden="true">{item.number}</span>
               <span>{item.label}</span>
               {hasChildren && <CaretDown aria-hidden="true" size={16} />}
             </a>
@@ -348,33 +360,31 @@ export function PublishedGuideReader({
       data-header-hidden={headerHidden || undefined}
       style={readerStyle}
     >
-      <section className="published-reader-actionbar" aria-label="Herramientas de lectura">
-        <div className="published-reader-actionbar-group">
-          <button
-            aria-label="Resaltar lo importante"
-            aria-pressed={highlightImportant}
-            className="published-reader-toggle"
-            type="button"
-            onClick={() => setHighlightImportant((current) => !current)}
-          >
-            <Highlighter aria-hidden="true" size={18} />
-            <span>Resaltar lo importante</span>
-            <span aria-hidden="true" className="published-reader-switch" />
-          </button>
-        </div>
-
-        <div className="published-reader-actionbar-group published-reader-tools-group" role="group" aria-label="Herramientas de lectura">
+      <header className="reading-header">
+        <div className="reading-title">{back}<h2>{title}</h2></div>
+        <button
+          aria-label="Resaltar lo importante"
+          aria-pressed={highlightImportant}
+          className="published-reader-toggle"
+          type="button"
+          onClick={() => setHighlightImportant((current) => !current)}
+        >
+          <Highlighter aria-hidden="true" size={18} />
+          <span>Resaltar lo importante</span>
+          <span aria-hidden="true" className="published-reader-switch" />
+        </button>
+        <div className="reading-size" role="group" aria-label="Tamaño de texto">
           <span aria-hidden="true" className="published-reader-tool-title" title="Tamaño de texto">
             <TextAa aria-hidden="true" size={17} />
           </span>
-          <span className="published-reader-text-size">
+          <span className="reading-scale">
             <button
               aria-label="Reducir tamaño de texto"
               disabled={fontScale <= 90}
               type="button"
               onClick={() => setFontScale((current) => Math.max(90, current - 10))}
             >
-              <Minus aria-hidden="true" size={14} />
+              A−
             </button>
             <output aria-live="polite">{fontScale}%</output>
             <button
@@ -383,51 +393,25 @@ export function PublishedGuideReader({
               type="button"
               onClick={() => setFontScale((current) => Math.min(130, current + 10))}
             >
-              <Plus aria-hidden="true" size={14} />
+              A+
             </button>
           </span>
         </div>
 
-        <div className="published-reader-actionbar-group published-reader-actions">
-          <button
-            aria-pressed={favorite}
-            aria-label="Favorito"
-            title="Marcar durante esta lectura"
-            type="button"
-            onClick={toggleFavorite}
-          >
-            <Star aria-hidden="true" size={18} weight={favorite ? "fill" : "regular"} />
-            <span>Favorito</span>
-          </button>
-        </div>
-      </section>
+        <button className="reading-favorite"
+          aria-pressed={favorite}
+          aria-label="Favorito"
+          title="Marcar durante esta lectura"
+          type="button"
+          onClick={toggleFavorite}
+        >
+          <Star aria-hidden="true" size={18} weight={favorite ? "fill" : "regular"} />
+          <span>Favorito</span>
+        </button>
+      </header>
 
       <section className="published-reader-mobile-toolbar" aria-label="Herramientas de lectura móvil">
-        <div
-          aria-hidden={!fontMenuOpen}
-          className={"published-reader-mobile-font-menu" + (fontMenuOpen ? " is-open" : "")}
-          id="published-reader-font-menu"
-        >
-          <button
-            aria-label="Reducir tamaño de texto"
-            disabled={!fontMenuOpen || fontScale <= 90}
-            tabIndex={fontMenuOpen ? 0 : -1}
-            type="button"
-            onClick={() => setFontScale((current) => Math.max(90, current - 10))}
-          >
-            <Minus aria-hidden="true" size={15} />
-          </button>
-          <output aria-live="polite">{fontScale}%</output>
-          <button
-            aria-label="Aumentar tamaño de texto"
-            disabled={!fontMenuOpen || fontScale >= 130}
-            tabIndex={fontMenuOpen ? 0 : -1}
-            type="button"
-            onClick={() => setFontScale((current) => Math.min(130, current + 10))}
-          >
-            <Plus aria-hidden="true" size={15} />
-          </button>
-        </div>
+
         <div className="published-reader-mobile-toolbar-row">
           <button
             aria-controls="published-guide-outline-links"
@@ -435,47 +419,12 @@ export function PublishedGuideReader({
             aria-label="Abrir índice"
             className="published-reader-mobile-side-button"
             type="button"
-            onClick={() => {
-              setOutlineExpanded(true);
-              setMobileDrawer((current) => (current === "outline" ? null : "outline"));
-            }}
+            onClick={toggleOutlinePanel}
           >
             <ListBullets aria-hidden="true" size={19} />
             <span>Índice</span>
           </button>
-          <div className="published-reader-mobile-main-tools">
-            <button
-              aria-label="Resaltar"
-              aria-pressed={highlightImportant}
-              className={"published-reader-mobile-tool" + (highlightImportant ? " is-active" : "")}
-              type="button"
-              onClick={() => setHighlightImportant((current) => !current)}
-            >
-              <Highlighter aria-hidden="true" size={17} />
-              <span>Resaltar</span>
-            </button>
-            <button
-              aria-controls="published-reader-font-menu"
-              aria-expanded={fontMenuOpen}
-              aria-label="Fuente"
-              className={"published-reader-mobile-tool" + (fontMenuOpen ? " is-active" : "")}
-              type="button"
-              onClick={() => setFontMenuOpen((current) => !current)}
-            >
-              <TextAa aria-hidden="true" size={17} />
-              <span>Fuente</span>
-            </button>
-            <button
-              aria-label="Favorito"
-              aria-pressed={favorite}
-              className={"published-reader-mobile-tool" + (favorite ? " is-active" : "")}
-              type="button"
-              onClick={toggleFavorite}
-            >
-              <Star aria-hidden="true" size={17} weight={favorite ? "fill" : "regular"} />
-              <span>Favorito</span>
-            </button>
-          </div>
+
           <button
             aria-controls="published-guide-support-content"
             aria-expanded={mobileDrawer === "support"}
@@ -483,10 +432,7 @@ export function PublishedGuideReader({
             className="published-reader-mobile-side-button"
             ref={mobileSupportButtonRef}
             type="button"
-            onClick={() => {
-              setSupportExpanded(true);
-              setMobileDrawer((current) => (current === "support" ? null : "support"));
-            }}
+            onClick={toggleSupportPanel}
           >
             <BookOpen aria-hidden="true" size={19} />
             <span>Recursos</span>
@@ -526,7 +472,7 @@ export function PublishedGuideReader({
             {outlineExpanded ? (
               <CaretLeft aria-hidden="true" className="published-rich-guide-outline-caret" size={17} />
             ) : (
-              <ListBullets aria-hidden="true" size={19} />
+              <><ListBullets aria-hidden="true" size={17} /><CaretRight aria-hidden="true" size={14} /></>
             )}
             </button>
           </div>
@@ -601,7 +547,7 @@ export function PublishedGuideReader({
             {supportExpanded ? (
               <CaretRight aria-hidden="true" className="published-rich-guide-support-caret" size={17} />
             ) : (
-              <BookOpen aria-hidden="true" size={19} />
+              <><CaretLeft aria-hidden="true" size={14} /><BookOpen aria-hidden="true" size={17} /></>
             )}
             </button>
           </div>
@@ -620,7 +566,7 @@ export function PublishedGuideReader({
                   type="button"
                 >
                   <span className="published-rich-guide-resource-icon"><Lightbulb aria-hidden="true" size={20} /></span>
-                  <strong>Puntos clave <small>{studyKeyPoints.length}</small></strong>
+                  <strong>Puntos clave <small>{studyKeyPoints.length} {studyKeyPoints.length === 1 ? "punto clave" : "puntos clave"}</small></strong>
                   <CaretDown aria-hidden="true" className="published-rich-guide-resource-caret" size={17} />
                 </button>
                 <div hidden={!pointsExpanded} id="published-guide-key-points">
@@ -629,12 +575,13 @@ export function PublishedGuideReader({
                   </ul>
                 </div>
               </section>}
+              <GuideNotes sourceId={sourceId} />
               {(["quiz", "flashcards"] as const).map((mode) => {
                 const isQuiz = mode === "quiz";
                 const count = isQuiz ? content.quiz.questions.length : content.cards?.length ?? 0;
                 if (!count) return null;
-                const Icon = isQuiz ? ClipboardText : CardsThree;
-                const unit = isQuiz ? "pregunta" : "tarjeta";
+                const Icon = isQuiz ? NotePencil : Lightning;
+                const unit = isQuiz ? "pregunta" : "flashcard";
                 return (
                   <button
                     aria-haspopup="dialog"
@@ -645,7 +592,9 @@ export function PublishedGuideReader({
                   >
                     <span className="published-rich-guide-resource-icon"><Icon aria-hidden="true" size={20} /></span>
                     <strong>{isQuiz ? "Cuestionario" : "Flashcards"} <small>{count} {unit}{count === 1 ? "" : "s"}</small></strong>
-                    <PlayCircle aria-hidden="true" size={21} />
+                    <span className="reading-practice">
+                      {isQuiz ? <><Play size={14} /> Iniciar</> : <><BookmarkSimple size={14} /> Guardar</>}
+                    </span>
                   </button>
                 );
               })}

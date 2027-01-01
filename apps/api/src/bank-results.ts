@@ -40,7 +40,7 @@ export async function review(pool: Pool, owner: string, id: string) {
         moreImages: r.question.moreImages,
         explanationImages: r.mode === "study" ? r.question.explanationImages : undefined,
         difficulty: r.question.difficulty,
-        rationales: r.mode === "study" ? r.question.rationales : undefined,
+        rationales: r.question.rationales,
         links: r.question.links,
         options: r.question.options,
         correctOptionIndex: r.question.correctOptionIndex,

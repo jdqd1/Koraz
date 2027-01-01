@@ -14,7 +14,7 @@ const sources = `
 export const flashcardCollectionSql = `
   select f.id, f.version, f.enrollment_id as "enrollmentId", f.unit_key as "unitKey", f.route_card_id as "routeCardId", f.source_id as "sourceId", f.source_card_id as "sourceCardId",
     coalesce(s.title, f.deck) as deck, coalesce(s.front, f.front) as front, coalesce(s.back, f.back) as back,
-    coalesce(s.revision, 1) as revision,
+    f.added_at as "addedAt", coalesce(s.revision, 1) as revision,
     case when f.revision <> coalesce(s.revision,1) then 0 else f.box end as box,
     case when f.revision <> coalesce(s.revision,1) then now() else f.due_at end as "dueAt"
   from study_flashcards f
@@ -125,7 +125,7 @@ export function registerFlashcards(app: FastifyInstance, pool: Pool | undefined,
         const result = await pool.query(`select visible.*, now() as "serverNow" from (${flashcardCollectionSql}
           and ($3::uuid is null or f.source_id=$3) and ($4::uuid is null or f.enrollment_id=$4)) visible order by "dueAt", id`,
         [owner, await canReadPaid(request), filter.data.sourceId ?? null, filter.data.enrollmentId ?? null]);
-        const cards = result.rows.map(row => ({ ...row, dueAt: row.dueAt.toISOString() }));
+        const cards = result.rows.map(row => ({ ...row, addedAt: row.addedAt?.toISOString(), dueAt: row.dueAt.toISOString() }));
         const decks = "sourceId" in filter.data || "enrollmentId" in filter.data ? undefined :
           (await pool.query("select name from study_decks where user_id=$1 order by name", [owner])).rows.map(row => row.name);
         return FlashcardCollectionSchema.parse({ decks, now: (result.rows[0]?.serverNow ?? new Date()).toISOString(), cards });

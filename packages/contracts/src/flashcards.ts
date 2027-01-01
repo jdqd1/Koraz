@@ -34,6 +34,7 @@ export const FlashcardCollectionSchema = z.object({
     enrollmentId: z.uuid().nullish(), unitKey: z.string().nullish(), routeCardId: z.uuid().nullish(),
     sourceId: z.uuid().nullable(), sourceCardId: z.uuid().nullable(),
     revision: z.int().positive(), box: z.int().min(0).max(LeitnerDays.length),
+    addedAt: z.iso.datetime().nullish(),
     dueAt: z.iso.datetime(),
   })),
 });

@@ -394,6 +394,7 @@ export const V2HeartbeatSchema = z.strictObject({ deviceKey: Id, tickKey: Id, vi
 
 // v2 catalog/home shapes are separate from strict v1 DTOs. Consumers dispatch on engineVersion.
 export const V2PathCardSchema = z.strictObject({
+  activityCount: z.int().nonnegative().optional(),
   location: LearningLocationSchema.optional(),
   engineVersion: V2EngineVersionSchema, policyVersion: V2PolicyVersionSchema,
   id: V2PathIdSchema, pathVersionId: V2PathVersionIdSchema, enrollmentId: V2EnrollmentIdSchema.nullable(),

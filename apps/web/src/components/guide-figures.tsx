@@ -3,7 +3,7 @@
 import { flushSync } from "react-dom";
 import { useEffect, useRef, useState } from "react";
 import type { RichTextDocument, RichTextNode } from "@cediah/contracts";
-import { CaretLeft, CaretRight, X } from "@phosphor-icons/react";
+import { CornersOut, CaretLeft, CaretRight, X } from "@phosphor-icons/react";
 
 type Photo = Extract<RichTextNode, { type: "image" }>["attrs"] & { figure: number };
 export type Gallery = { photos: Photo[]; index: number };
@@ -212,6 +212,12 @@ export function FigureStrip({ photos, initial = 0, open }: {
       e.preventDefault();
       go(e.key === "ArrowRight" ? 1 : -1);
     }}>
+    {open && <figcaption className="reading-figure-title">
+      <strong aria-live="polite">{title(current)}</strong>
+      <button type="button" aria-label="Ver pantalla completa" onClick={() => open({ photos, index: active })}>
+        <CornersOut size={16} /><span>Ver pantalla completa</span>
+      </button>
+    </figcaption>}
     <div className="figure-frame">
       <div ref={track} {...swipe} className="figure-track" data-zoomed={zoom > 1}
         style={open ? undefined : { aspectRatio: ratio }} tabIndex={open ? undefined : 0}>
@@ -225,11 +231,15 @@ export function FigureStrip({ photos, initial = 0, open }: {
       </>}
     </div>
     {multiple && <FigureDots count={photos.length} active={active} />}
-    <figcaption aria-live="polite" key={active}>
+    {!open && <figcaption aria-live="polite" key={active}>
       {title(current)}
       {current.caption && <span>{current.caption}</span>}
       {current.source && <span className="figure-source">{current.source}</span>}
-    </figcaption>
+    </figcaption>}
+    {open && (current.caption || current.source) && <div className="reading-caption">
+      {current.caption}
+      {current.source && <small>{current.source}</small>}
+    </div>}
   </figure>;
 }
 

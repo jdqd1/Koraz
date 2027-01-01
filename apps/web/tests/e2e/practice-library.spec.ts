@@ -22,7 +22,7 @@ test("H26 and H27 open and finish the free quiz through its subject", async ({ p
 
 test("F05 published guides open from the global library and match subject discovery", async ({ page }) => {
   await page.goto("/guias");
-  const search = page.getByRole("searchbox", { name: /Buscar guía/ });
+  const search = page.getByRole("combobox", { name: "Buscar guías" });
   await search.fill("Guía con preguntas");
   await page.getByRole("link", { name: /Guía con preguntas/ }).click();
   await expect(page).toHaveURL(/guias\/guia-con-preguntas/);

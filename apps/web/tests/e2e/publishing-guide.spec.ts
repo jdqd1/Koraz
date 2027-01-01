@@ -2,6 +2,27 @@ import { expect, test, type Page } from "@playwright/test";
 
 const fixture = "/visual-fixtures/publicar-local";
 
+test("el temario abre ramas con teclado y conserva el contexto de cada guía", async ({ page }) => {
+  await page.route("**/api/content-order?*", route => route.fulfill({ json: { topics: [] } }));
+  await page.goto(fixture + "?ordering=student&asignatura=anatomia&tema=torax");
+  const tree = page.getByRole("navigation", { name: "Temario de guías" });
+  const topic = tree.getByRole("button", { name: "Tórax" });
+  await expect(topic).toHaveAttribute("aria-expanded", "true");
+  const links = tree.getByRole("link");
+  await expect(links).toHaveCount(3);
+  await expect(links.first()).toHaveAttribute("href", /asignatura=anatomia&tema=T%C3%B3rax.*origen=guias/);
+  await topic.press("Space");
+  await expect(links).toHaveCount(0);
+  await topic.press("Enter");
+  await expect(links).toHaveCount(3);
+  await tree.getByText("Contraer todo").click();
+  await expect(topic).toHaveCount(0);
+  await tree.getByText("Expandir todo").click();
+  await expect(links).toHaveCount(5);
+  await links.first().locator("span").evaluate(node => { node.textContent = "Neuroanatomía".repeat(12); });
+  expect(await tree.evaluate(node => node.scrollWidth <= node.clientWidth && node.clientWidth <= 760)).toBe(true);
+});
+
 async function openEditor(page: Page, imageSrc?: string) {
   await page.goto(fixture);
   const guide = JSON.parse(await page.locator("#mock-data").textContent() || "");
@@ -58,7 +79,7 @@ test("importa flashcards sin modificar el cuestionario", async ({ page, isMobile
 
 test("el cuestionario explica la respuesta y permite continuar con el teclado", async ({ page, isMobile }) => {
   await page.goto(fixture + "?reader=1");
-  if (isMobile) await page.getByLabel("Abrir recursos de estudio").click();
+  await page.getByLabel(isMobile ? "Abrir recursos de estudio" : "Expandir recursos de estudio").click();
   await page.getByRole("button", { name: /^Cuestionario/ }).click();
   const dialog = page.getByRole("dialog");
   const options = dialog.getByRole("group", { name: "Opciones de respuesta" }).getByRole("button");
@@ -89,7 +110,7 @@ test("unifica el índice, muestra tarjetas sin enlaces y abre la práctica en un
   await page.goto(`${fixture}?reader=1`);
   // The Next development indicator overlaps the first control on small screens.
   if (isMobile) await page.addStyleTag({ content: "nextjs-portal { display: none }" });
-  if (isMobile) await page.getByLabel("Abrir índice").click();
+  await page.getByLabel(isMobile ? "Abrir índice" : "Expandir índice de la guía").click();
   const parent = page.getByRole("link", { name: /Organización general/ });
   await expect(parent).toHaveAttribute("aria-expanded", "false");
   await parent.press("Enter");
@@ -97,7 +118,7 @@ test("unifica el índice, muestra tarjetas sin enlaces y abre la práctica en un
   await expect(parent).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByRole("link", { name: "Partes de la vértebra" })).toBeVisible();
   await expect(page.locator(".outline-node-row button")).toHaveCount(0);
-  if (isMobile) await page.getByLabel("Abrir recursos de estudio").click();
+  await page.getByLabel(isMobile ? "Abrir recursos de estudio" : "Expandir recursos de estudio").click();
   await page.getByRole("button", { name: /^Puntos clave/ }).click();
   const cards = page.locator(".published-rich-guide-key-points li");
   await expect(cards).toHaveCount(18);
@@ -165,8 +186,17 @@ test("resalta selecciones sucesivas y alterna una sola desde la barra flotante",
 test("conserva la navegación del lector y centra la hoja con los paneles contraídos", async ({ page, isMobile }) => {
   await page.addInitScript(() => localStorage.setItem("cediah:sidebar-collapsed", "false"));
   await page.goto(`${fixture}?reader=1`);
-  await expect(page.locator(".app-topbar")).toBeVisible();
   const header = page.locator(".app-topbar");
+  await expect(page.getByText("Resaltar lo importante")).toBeVisible();
+  await page.getByLabel("Aumentar tamaño de texto").click();
+  await expect(page.locator(".reading-scale output")).toHaveText("110%");
+  if (isMobile) {
+    await expect(header).toBeHidden();
+    await expect(page.locator(".published-reader-mobile-toolbar")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+    return;
+  }
+  await expect(header).toBeVisible();
   await expect(header.getByRole("combobox")).toBeVisible();
   await expect(header.getByRole("link", { name: "Ir al inicio" })).toBeVisible();
   await expect(header.getByRole("button")).toHaveCount(0);
@@ -175,23 +205,27 @@ test("conserva la navegación del lector y centra la hoja con los paneles contra
   await page.mouse.wheel(0, -80);
   await expect(header).toBeInViewport({ ratio: 0.99 });
   await page.evaluate(() => window.scrollTo(0, 0));
-  if (isMobile) {
-    await expect(page.locator(".published-reader-mobile-toolbar")).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
-    return;
-  }
   await expect(page.locator(".app-sidebar")).toBeVisible();
   await expect(page.locator(".app-shell")).toHaveClass(/sidebar-collapsed/);
   await page.locator(".sidebar-menu-trigger").click();
   await expect(page.locator(".app-shell")).not.toHaveClass(/sidebar-collapsed/);
   await page.locator(".sidebar-menu-trigger").click();
   expect(await page.evaluate(() => localStorage.getItem("cediah:sidebar-collapsed"))).toBe("false");
-  await page.locator(".published-rich-guide-outline-toggle").click();
-  await page.locator(".published-rich-guide-support-toggle").click();
+  for (const side of ["outline", "support"]) {
+    const tab = page.locator(`.published-rich-guide-${side}-toggle`);
+    await expect(tab).toHaveAttribute("aria-expanded", "false");
+    await expect(tab).toHaveCSS("width", "60px");
+    await tab.hover();
+    await expect(tab).toHaveCSS("width", "72px");
+    await expect(tab).toHaveAttribute("aria-expanded", "false");
+    await tab.click();
+    await expect(tab).toHaveAttribute("aria-expanded", "true");
+    await tab.press("Enter");
+  }
   await expect.poll(() => page.locator(".published-rich-guide-article").evaluate((el) => {
     const sheet = el.getBoundingClientRect();
     const layout = el.parentElement!.getBoundingClientRect();
-    return Math.round(sheet.width) === 794 && Math.abs(sheet.x + sheet.width / 2 - layout.x - layout.width / 2) < 1;
+    return Math.round(sheet.width) === 688 && Math.abs(sheet.x + sheet.width / 2 - layout.x - layout.width / 2) < 1;
   })).toBe(true);
 });
 
@@ -214,6 +248,7 @@ for (const view of ["editor", "lector"] as const) {
       ? page.locator(".guide-editor-mobile-sidebar-controls button").first()
       : page.getByLabel("Abrir índice");
     if (isMobile) await toggle.click();
+    else if (!editing) await page.getByLabel("Expandir índice de la guía").click();
     await list.getByText("Referencias", { exact: false }).last().click();
     const heading = page.locator(editing ? ".tiptap h2" : ".published-rich-guide-article h2").last();
     await expect(heading).toBeInViewport();
@@ -551,9 +586,9 @@ test("arrastra temas y guías, guarda y respeta el orden en Guías", async ({ pa
   expect(topicOrder).toEqual(["Tórax", "Cabeza", "Columna"]);
   expect(topics[0]?.contentIds).toHaveLength(3);
   await page.goto(fixture + "?ordering=student&asignatura=anatomia");
-  await expect(page.locator(".guide-topic-browser strong")).toHaveText(topicOrder);
-  await page.locator(".guide-topic-browser").getByText("Tórax").click();
-  await expect(page.locator(".guide-directory-list strong")).toHaveText(titles);
+  await expect(page.locator("nav[aria-label='Temario de guías'] ul ul button strong")).toHaveText(topicOrder);
+  await page.getByRole("button", { name: "Tórax", exact: true }).click();
+  await expect(page.locator("nav[aria-label='Temario de guías'] a span")).toHaveText(titles);
 });
 
 test("edita anotaciones y abre la figura citada dentro del carrusel", async ({ page, isMobile }) => {

@@ -647,3 +647,56 @@ test("estudio muestra la corrección al responder y permite marcar", async ({ pa
   await expect(dialog.getByRole("heading", { name: /Ejemplo de estudio/ })).toBeInViewport();
   await expect(dialog.getByText("Tu respuesta · Incorrecta")).toBeVisible();
 });
+
+test("detalle del examen con una incorrecta y una sin responder", async ({ page, isMobile }) => {
+  const history = [{ id: crypto.randomUUID(), title: "Examen 9", reviewable: true, omitted: 1, mode: "exam",
+    answered: 2, correct: 0, date: new Date(2026, 11, 31, 20, 59).toISOString(), seconds: 203 }];
+  const base = { subjects: [], topics: [], peers: null, explanation: "" };
+  const items = [
+    { ...base, choice: 2, correctOptionIndex: 1, difficulty: 4,
+      rationales: ["", "Explicación de B", "Explicación de C", ""],
+      prompt: "Desde la confluencia de los senos se sigue el relieve mediano que separa las dos fosas cerebelosas. ¿Hacia dónde se avanza y qué pliegue se fija allí?",
+      options: [
+        "Hacia el lambda, por la inserción de la hoz del cerebro",
+        "Hacia el foramen magno, por la inserción de la hoz del cerebelo",
+        "Hacia el temporal, por la inserción de la tienda del cerebelo",
+        "Hacia el foramen magno, por la inserción de la hoz del cerebro",
+      ] },
+    { ...base, choice: null, options: [],
+      prompt: "¿Qué superficies del occipital se apoyan directamente en las carillas articulares superiores del atlas?" },
+  ];
+  await page.route("**/api/question-bank", route => route.fulfill({
+    json: route.request().method() === "GET" ? { history, guides: [] } : { items, cards: 1, average: null },
+  }));
+  await page.goto("/visual-fixtures/aprendizaje?estado=question-bank");
+  await page.getByText("Examen 9", { exact: true }).click();
+  const report = page.getByRole("region", { name: "Examen 9" });
+  await expect(report.getByText("Respuesta correcta")).toBeVisible();
+  await expect(report.getByText("Tu respuesta")).toBeVisible();
+  await expect(report.getByText("102 s")).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  for (const width of isMobile ? [320, 360, 390] : [768, 901, 1024, 1344, 1440]) {
+    await page.setViewportSize({ width, height: width === 1344 ? 756 : 900 });
+    expect(await report.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    expect(await report.getByText("Pregunta 1", { exact: true }).evaluate(el => el.clientHeight)).toBeLessThan(30);
+    if (isMobile) await report.getByText("Pregunta 1", { exact: true }).evaluate(el => el.closest("button")!.scrollIntoView());
+    await page.screenshot({ path: test.info().outputPath("detail-" + width + ".png"), scale: "css" });
+  }
+  const toggle = (letter: string) => report.getByRole("button", { name: new RegExp("explicación de la opción " + letter) });
+  await expect(toggle("A")).toHaveCount(0);
+  await expect(toggle("B")).toHaveAttribute("aria-expanded", "false");
+  await toggle("B").click();
+  await expect(report.getByText("Explicación de B")).toBeVisible();
+  await expect(report.getByText("Explicación de C")).toHaveCount(0);
+  await toggle("C").press("Enter");
+  await toggle("B").click();
+  await expect(report.getByText("Explicación de B")).toHaveCount(0);
+  await expect(report.getByText("Explicación de C")).toBeVisible();
+  await report.getByText("Siguiente").click();
+  await expect(report.getByText("Pregunta 2", { exact: true })).toBeVisible();
+  await expect(report.getByText("Respuesta correcta")).toHaveCount(0);
+  await report.getByText("Anterior").click();
+  await expect(report.getByRole("button", { name: /Pregunta 1/ })).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(report.getByText("Tu respuesta")).toHaveCount(0);
+});

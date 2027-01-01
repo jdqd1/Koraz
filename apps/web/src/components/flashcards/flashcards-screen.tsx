@@ -4,7 +4,7 @@ import { ReviewLauncher } from "../learning/review-launcher";
 import { createV2Reader } from "../learning/v2/client";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, ArrowRight, Book, CardsThree, CheckCircle, DotsThree, FolderSimple, ListBullets, MagnifyingGlass, PencilSimple, Plus, SquaresFour, Stack, Trash } from "@phosphor-icons/react";
+import { ArrowLeft, ArrowRight, Book, CardsThree, CheckCircle, DotsThree, DotsThreeVertical, Play, FolderSimple, ListBullets, MagnifyingGlass, PencilSimple, Plus, SquaresFour, Stack, Trash } from "@phosphor-icons/react";
 import type { FlashcardCollection, StudyCard } from "@cediah/contracts";
 import { normalizeSearchText } from "@/lib/content-search";
 import { useBodyScrollLock } from "@/lib/use-body-scroll-lock";
@@ -47,7 +47,7 @@ function DeckForm({ action, names, close }: {
       } else {
         await changeFlashcard({ action: "createDeck", deck: name });
       }
-      close(action.kind === "create" ? name : "");
+      close(action.kind === "create" || action.kind === "rename" ? name : "");
     } catch {
       setError("No se pudo guardar. Comprueba el nombre o actualiza la colección.");
       setBusy(false);
@@ -127,6 +127,10 @@ export function FlashcardsScreen({ guided, userId }: { guided: boolean; userId: 
   const [query, setQuery] = useState("");
   const [searching, setSearching] = useState(false);
   const [list, setList] = useState(false);
+  const [filter, setFilter] = useState("");
+  const [grid, setGrid] = useState(false);
+  const [order, setOrder] = useState("recent");
+  const [marked, setMarked] = useState<string[]>([]);
   const [open, setOpen] = useState("");
   const [dialog, setDialog] = useState<DeckDialog | null>(null);
   const [editing, setEditing] = useState<StudyCard | "new" | null>(null);
@@ -208,6 +212,11 @@ export function FlashcardsScreen({ guided, userId }: { guided: boolean; userId: 
   if (global && classic) return <ReviewLauncher key={classic} minutes={10} cardsOnly userId={userId}
     onExit={exit} onFinished={count => { if (count >= classic) exit(); else setClassic(classic - count); }} />;
 
+  const search = normalizeSearchText(filter.trim());
+  const results = (current ?? []).filter(card => !search || normalizeSearchText(card.front + " " + card.back).includes(search));
+  if (order === "recent") results.sort((a, b) => (b.addedAt ?? "").localeCompare(a.addedAt ?? ""));
+  if (order === "alpha") results.sort((a, b) => a.front.localeCompare(b.front, "es"));
+  const selected = results.filter(card => marked.includes(card.id));
   const completed = cards.length - due.length;
   return <section className={styles.library} id="mazos">
     {error ? <p role="alert">{error} <button className={styles.link} onClick={refresh}>Reintentar</button></p> :
@@ -216,27 +225,76 @@ export function FlashcardsScreen({ guided, userId }: { guided: boolean; userId: 
     {dialog && <DeckForm action={dialog} names={names} close={created => {
       setDialog(null);
       if (created === undefined) return;
-      if (created) setOpen("personal:" + created);
+      if (created && (dialog.kind === "create" || current)) setOpen("personal:" + created);
+      if (dialog.kind === "delete") setOpen("");
       setQuery("");
       refresh();
     }} />}
     {collection && current ? <div className={styles.detail}>
       <div className={styles.heading}>
-        <button className={styles.icon} aria-label="Volver a mis mazos" onClick={() => setOpen("")}><ArrowLeft size={20} /></button>
+        <button className={styles.icon} aria-label="Volver a mis mazos" onClick={() => { setOpen(""); setFilter(""); setMarked([]); }}><ArrowLeft size={18} /></button>
         <h1>{name}</h1>
-        {personal && <button className={styles.primary} onClick={() => setEditing("new")}><Plus size={18} /> Nueva tarjeta</button>}
+        <span className={styles.count}>{current.length}<span> {current.length === 1 ? "tarjeta" : "tarjetas"}</span></span>
+        {personal && <>
+          <button className={styles.icon} aria-label={`Opciones de ${name}`} popoverTarget="deck-options"><DotsThree size={20} weight="bold" /></button>
+          <div popover="auto" id="deck-options" className={styles.options}>
+            <button className={styles.link} onClick={e => { e.currentTarget.parentElement?.hidePopover(); setDialog({ kind: "rename", deck: name, count: current.length }); }}><PencilSimple size={17} /> Editar nombre</button>
+            <button className={styles.link} data-danger onClick={e => { e.currentTarget.parentElement?.hidePopover(); setDialog({ kind: "delete", deck: name, count: current.length }); }}><Trash size={17} /> Eliminar mazo</button>
+          </div>
+        </>}
+        <button className={styles.practice} disabled={!results.length} onClick={() => setPreview(selected.length ? selected : results)}>
+          <Play size={16} /> Practicar{selected.length ? ` (${selected.length})` : ""}
+        </button>
+        {personal && <button className={styles.primary} aria-label="Nueva tarjeta" onClick={() => setEditing("new")}><Plus size={18} /><span>Nueva tarjeta</span></button>}
       </div>
-      {!current.length && <p>Este mazo aún no tiene tarjetas.</p>}
-            {current.length > 0 && <div className={styles.rows}>
-              {current.map((card, index) => <div className={styles.row} key={card.id}>
-                <button className={styles.prompt} onClick={() => setPreview([card, ...current.slice(index + 1), ...current.slice(0, index)])}>
-                  {card.front}<small>{card.back}</small><small>{card.box ? "Caja " + card.box : "Nueva"} · {card.dueAt <= collection!.now ? "Disponible ahora" : new Date(card.dueAt).toLocaleString("es", { dateStyle: "medium", timeStyle: "short" })}</small>
-                </button>
-                {!card.sourceId && !card.enrollmentId && <button className={styles.icon} aria-label="Editar tarjeta" onClick={() => setEditing(card)}><PencilSimple size={18} /></button>}
-                {personal && <button className={styles.icon} aria-label="Mover tarjeta" title="Mover tarjeta" onClick={() => setDialog({ kind: "move", card })}><FolderSimple size={18} /></button>}
-                <button className={styles.icon} disabled={busy} aria-label="Retirar tarjeta" onClick={() => remove(card)}><Trash size={18} /></button>
-              </div>)}
-            </div>}
+      <div className={styles.tools}>
+        <label className={styles.search}><MagnifyingGlass size={17} />
+          <input type="search" placeholder="Buscar en este mazo..." aria-label="Buscar en este mazo" value={filter} onChange={e => { setFilter(e.target.value); setMarked([]); }} />
+        </label>
+        <div className={styles.views}>
+          <button aria-label="Vista de lista" aria-pressed={!grid} onClick={() => setGrid(false)}><ListBullets size={19} /></button>
+          <button aria-label="Vista de tarjetas" aria-pressed={grid} onClick={() => setGrid(true)}><SquaresFour size={19} /></button>
+        </div>
+        <select aria-label="Ordenar tarjetas" value={order} onChange={e => setOrder(e.target.value)}>
+          <option value="recent">Más recientes</option>
+          <option value="alpha">Anverso A-Z</option>
+          <option value="due">Por repasar</option>
+        </select>
+      </div>
+      {!results.length ? <p role="status">{current.length ? "No hay tarjetas que coincidan con tu búsqueda." : "Este mazo aún no tiene tarjetas."}</p> :
+      <div className={grid ? styles.cardGrid : styles.rows}>
+        {!grid && <div className={styles.columns}>
+          <input type="checkbox" aria-label="Seleccionar todas las tarjetas visibles" checked={selected.length === results.length}
+            ref={el => { if (el) el.indeterminate = !!selected.length && selected.length < results.length; }}
+            onChange={e => setMarked(e.target.checked ? results.map(card => card.id) : [])} />
+          <span>Anverso</span><span>Reverso</span><span>Acciones</span>
+          {personal && <button className={styles.more} aria-label={`Opciones de ${name}`} popoverTarget="deck-options"><DotsThreeVertical size={18} weight="bold" /></button>}
+        </div>}
+        {results.map((card, index) => {
+          const status = (card.box ? "Caja " + card.box : "Nueva") + " · " + (card.dueAt <= collection.now ? "Disponible ahora" : new Date(card.dueAt).toLocaleString("es", { dateStyle: "medium", timeStyle: "short" }));
+          const actions = <>
+            {personal && <>
+              <button className={styles.icon} aria-label="Editar tarjeta" title="Editar tarjeta" onClick={() => setEditing(card)}><PencilSimple size={19} /><span>Editar tarjeta</span></button>
+              <button className={styles.icon} aria-label="Mover tarjeta" title="Mover tarjeta" onClick={() => setDialog({ kind: "move", card })}><FolderSimple size={19} /><span>Mover tarjeta</span></button>
+            </>}
+            <button className={styles.icon} disabled={busy} aria-label="Retirar tarjeta" title="Retirar tarjeta" onClick={() => remove(card)}><Trash size={19} /><span>Retirar tarjeta</span></button>
+          </>;
+          return <div className={styles.row} key={card.id}>
+            <input type="checkbox" aria-label={`Seleccionar tarjeta ${index + 1}`} checked={marked.includes(card.id)}
+              onChange={e => setMarked(e.target.checked ? [...marked, card.id] : marked.filter(id => id !== card.id))} />
+            {grid && <span className={styles.side}>Anverso</span>}
+            <button className={styles.prompt} title={status} onClick={() => setPreview([...results.slice(index), ...results.slice(0, index)])}>
+              <span>{card.front}</span><span>{grid && <span className={styles.side}>Reverso</span>}{card.back}</span>
+            </button>
+            <div className={styles.inline}>{actions}</div>
+            <button className={styles.more} aria-label={`Opciones de tarjeta ${index + 1}`} popoverTarget={card.id}><DotsThreeVertical size={18} weight="bold" /></button>
+            <div className={styles.options} popover="auto" id={card.id} onClick={e => e.currentTarget.hidePopover()}>
+              <p>{status}</p>{actions}
+            </div>
+          </div>;
+        })}
+        {grid && personal && <button className={styles.placeholder} onClick={() => setEditing("new")}><Plus size={17} /> Añadir tarjeta</button>}
+      </div>}
     </div> : collection && !checkingRoutes && (decks.size || routeCount ? <>
       <div className={styles.today}>
         <div>

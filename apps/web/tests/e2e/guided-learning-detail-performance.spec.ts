@@ -15,6 +15,8 @@ test("F07 measures the usable route detail from the browser click", async ({page
   const samples: (BrowserTiming & { requests: { kind: string; prefetch: boolean; headersMs?: number; finishedMs?: number }[] })[] = [];
   for (let index = 0; index < 30; index++) {
     await page.goto("/aprendizaje");
+    await page.getByRole("searchbox", { name: "Buscar por ruta o tema" }).fill("T035 pequeña");
+    await page.getByRole("button", { name: /^Ruta T035 pequeña/ }).click();
     const link = page.getByRole("link", { name: "Abrir ruta Ruta T035 pequeña", exact: true });
     await expect.poll(() => link.evaluate(el => Object.entries(el).some(([key, props]) =>
       key.startsWith("__reactProps") && typeof (props as { onClick?: unknown }).onClick === "function"))).toBe(true);

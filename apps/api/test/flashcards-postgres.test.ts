@@ -39,7 +39,7 @@ describe.skipIf(process.env.KORAZ_TEST_DATABASE !== "true")("personal collection
     expect((await call(undefined, guest)).json().decks).not.toContain(deck);
     await call({ action: "create", deck, id, front: "Pregunta", back: "Respuesta" });
     expect((await call({ action: "renameDeck", deck, name: "Nuevo" })).statusCode).toBe(200);
-    expect(await list()).toContainEqual(expect.objectContaining({ id, deck: "Nuevo", version: 2 }));
+    expect(await list()).toContainEqual(expect.objectContaining({ id, deck: "Nuevo", version: 2, addedAt: expect.any(String) }));
     expect((await call({ action: "deleteDeck", deck: "Nuevo", count: 0 })).statusCode).toBe(409);
     expect((await call({ action: "deleteDeck", deck: "Nuevo", count: 1 })).statusCode).toBe(200);
     expect(await list()).toHaveLength(0);

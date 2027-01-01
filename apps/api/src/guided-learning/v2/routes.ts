@@ -369,7 +369,9 @@ export function createGuidedV2HttpProvider(database: DatabaseClient, options: { 
           if (routeState && row.enrollmentId) { states.set(row.enrollmentId, routeState); dueReviews += routeState.dueReviews; }
           cards.push(V2PathCardSchema.parse({ engineVersion: "guided-v2", policyVersion: "guided-v2.0", id: row.id, pathVersionId: row.versionId,
             enrollmentId: row.enrollmentId, slug: row.slug, title: definition.route.title, summary: definition.route.summary, coverKey: definition.route.coverKey,
-            location: row.location, topicLabel: definition.route.topicLabel, unitCount: definition.units.length, completed: routeState?.completedAt !== null && !!routeState,
+            location: row.location, topicLabel: definition.route.topicLabel, unitCount: definition.units.length,
+            activityCount: routeState?.plannedRequiredActivities ?? routeSequence(toV2PublicUnits(definition)).plan.length,
+            completed: routeState?.completedAt !== null && !!routeState,
             mastered: routeState?.masteredAt !== null && !!routeState, consolidated: routeState?.consolidatedAt !== null && !!routeState }));
         }
         if (rows.length <= limit) break;

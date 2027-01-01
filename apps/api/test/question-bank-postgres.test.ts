@@ -206,6 +206,7 @@ it.skipIf(process.env.KORAZ_TEST_DATABASE !== "true")(
         const hidden = (await call(guest, { action: "review", id: omitted.id })).json();
         expect(hidden.cards).toBe(0);
         expect(hidden.items[0]).not.toHaveProperty("correctOptionIndex");
+        expect(hidden.items[0]).not.toHaveProperty("rationales");
         expect(hidden.items[0]).not.toHaveProperty("card");
         expect((await call(guest, { ...saveCards, id: omitted.id })).json()).toEqual({ added: 0 });
         const added = await Promise.all([call(guest, saveCards), call(guest, saveCards)]);
@@ -222,7 +223,9 @@ it.skipIf(process.env.KORAZ_TEST_DATABASE !== "true")(
         expect(nextGroup.subjects).toEqual([renamed.subject]);
         const repeated = (await call(guest, { ...start, keys: [nextGroup.questions[0].key] })).json();
         expect((await call(guest, { action: "finish", id: repeated.id, answers: [1] })).statusCode).toBe(200);
-        expect((await call(guest, { action: "review", id: repeated.id })).json().decks).toEqual(["Letras"]);
+        const examReview = (await call(guest, { action: "review", id: repeated.id })).json();
+        expect(examReview.decks).toEqual(["Letras"]);
+        expect(examReview.items[0].rationales).toEqual(bank.preguntas[0]!.opciones.map((o) => o.explicacion));
         expect((await call(guest, { ...saveCards, id: repeated.id })).json()).toEqual({ added: 0 });
         const row = (await list()).items.find((r) => r.topic === "Iniciales")!;
         expect((await admin(owner, { action: "delete", id: row.id, version: row.version })).statusCode).toBe(200);

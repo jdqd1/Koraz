@@ -19,6 +19,7 @@ import "./reference-dashboard.css";
 import "./interface-polish.css";
 import "./guide-workspace.css";
 import "./navigation.css";
+import "./guide-reader.css";
 
 const plusJakartaSans = localFont({
   src: [

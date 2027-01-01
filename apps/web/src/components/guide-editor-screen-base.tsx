@@ -695,8 +695,8 @@ function GuideReaderPreview({
 }) {
   return (
     <article className="published-content" aria-label="Vista previa como lector">
-      <header className="published-content-header published-rich-guide-header">
-        <nav aria-label="Volver al editor" className="published-content-context">
+      <PublishedGuideReader
+        back={
           <IconBackLink
             className="published-content-back"
             href="#editor"
@@ -706,12 +706,7 @@ function GuideReaderPreview({
               onReturn();
             }}
           />
-        </nav>
-        <div className="published-guide-title-row">
-          <h2>{title || "Guía sin título"}</h2>
-        </div>
-      </header>
-      <PublishedGuideReader
+        }
         asset={asset}
         title={title || "Guía sin título"}
         content={{

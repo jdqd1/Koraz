@@ -9,7 +9,7 @@ vi.mock("@/lib/server/current-user", () => ({
   getCurrentUser: async () => ({ status: "authenticated", features }),
 }));
 vi.mock("@/lib/server/learning-overview", () => ({ getLearningOverview: overview }));
-vi.mock("next/navigation", () => ({ redirect: (url: string) => { throw new Error(url); } }));
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(), redirect: (url: string) => { throw new Error(url); } }));
 
 describe("guided learning entry", () => {
   it.each(["hoy", "rutas", "progreso"])("normalizes legacy %s returns", tab => {

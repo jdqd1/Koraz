@@ -60,6 +60,8 @@ test("F07 measures V2 create, resume and confirmed answer without duplicate prog
     if (mode === "cold") await page.goto(route);
     else {
       await page.goto("/aprendizaje");
+      await page.getByRole("searchbox", { name: "Buscar por ruta o tema" }).fill("T035 pequeña");
+      await page.getByRole("button", { name: /^Ruta T035 pequeña/ }).click();
       const link = page.getByRole("link", { name: "Abrir ruta Ruta T035 pequeña", exact: true });
       await interactive(link);
       await link.click();

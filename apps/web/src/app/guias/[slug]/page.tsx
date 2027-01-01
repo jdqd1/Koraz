@@ -71,6 +71,7 @@ export default async function GuidePage({ params, searchParams }: GuidePageProps
       const origin = firstSearchValue(query.origen)?.trim();
       const guideParams = new URLSearchParams();
       if (subject) guideParams.set("asignatura", subject.slug);
+      if (origin === "guias" && topic) guideParams.set("tema", topic);
       const returnHref = origin === "asignatura" && subject
         ? subjectContentHref(subject.slug, "guide", topic || undefined)
         : `/guias${guideParams.size > 0 ? `?${guideParams.toString()}` : ""}`;

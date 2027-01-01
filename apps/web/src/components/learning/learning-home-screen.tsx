@@ -1,14 +1,16 @@
 "use client";
 
-import { BookOpen, CaretRight, MagnifyingGlass } from "@phosphor-icons/react";
+import { BookOpen, CaretDown, CaretRight, CaretUp, CheckCircle, Clock, Flask, Heart, MagnifyingGlass, PlayCircle } from "@phosphor-icons/react";
 import { useSearchParams } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { normalizeSearchText } from "@/lib/content-search";
+import Link from "next/link";
 import { LearningPathCard } from "./learning-path-card";
-import { isV2Card, stateMatches, type RouteCard, type V2State } from "./v2/model";
+import { CatalogDetail } from "./catalog-detail";
+import { isV2Card, routeHref, stateMatches, type RouteCard, type V2State } from "./v2/model";
 import styles from "./catalog.module.css";
 
-const views = { catalogo: "Catálogo", iniciadas: "En curso", pendientes: "Pendientes", completadas: "Completadas" };
+const views = { catalogo: "Todo", iniciadas: "En curso", pendientes: "Pendientes", completadas: "Completadas" };
 
 export function LearningCatalog({ paths, unavailable, states = [] }: {
   paths: RouteCard[];
@@ -33,7 +35,10 @@ export function LearningCatalog({ paths, unavailable, states = [] }: {
       const location = path.location;
       const topic = location?.topic ?? (isV2Card(path) ? path.topicLabel : path.topic.title);
       const search = normalizeSearchText([path.title, topic, location?.subject].join(" "));
-      return { path, state, status, location, search, subject: location?.subjectId ?? "otras" };
+      const total = state?.plannedRequiredActivities ?? (isV2Card(path) ? path.activityCount : undefined);
+      const completed = state ? state.completedActivities + state.dispensedActivities : done ? total : enrollment ? undefined : 0;
+      const percent = done ? 100 : !enrollment ? 0 : total && completed !== undefined ? Math.round(completed * 100 / total) : null;
+      return { path, state, status, location, search, topic, unit: location?.topicId ?? topic, total, completed, percent, subject: location?.subjectId ?? "otras" };
     }).sort((a,b) => (a.location?.subjectOrder ?? Infinity) - (b.location?.subjectOrder ?? Infinity)
       || (a.location?.subject ?? "").localeCompare(b.location?.subject ?? "", "es")
       || (a.location?.topicOrder ?? 0) - (b.location?.topicOrder ?? 0)
@@ -41,59 +46,144 @@ export function LearningCatalog({ paths, unavailable, states = [] }: {
       || (a.location?.position ?? 0) - (b.location?.position ?? 0)
       || a.path.title.localeCompare(b.path.title, "es"));
   }, [paths, states]);
-  const catalog = view === "catalogo" && !term;
-  const selected = rows.filter(row => term ? row.search.includes(term) : !catalog ? row.status === view :
-    (!subjectId || row.subject === subjectId) && (!topicId || row.location?.topicId === topicId));
-  const subjects = catalog && !subjectId && rows.some(row => row.location?.subjectId);
-  const topics = catalog && subjectId && !topicId;
-  const groups = new Map<string, { title: string; count: number }>();
-  if (subjects || topics) for (const row of selected) {
-    const id = subjects ? row.subject : row.location?.topicId;
-    if (!id) continue;
-    const title = subjects ? row.location?.subject ?? "Sin materia" : row.location!.topic;
-    const group = groups.get(id) ?? { title, count: 0 };
-    group.count++;
-    groups.set(id, group);
+  const [selection, setSelection] = useState("");
+  const [expanded, setExpanded] = useState<Set<string> | null>(null);
+  const [drawer, setDrawer] = useState(false);
+  const search = useRef<HTMLInputElement>(null);
+  const panel = useRef<HTMLDialogElement>(null);
+  const grid = useRef<HTMLDivElement>(null);
+  const [wide, setWide] = useState(false);
+  const matches = rows.filter(row => row.search.includes(term));
+  const visible = matches.filter(row => view === "catalogo" || row.status === view);
+  const active = visible.find(row => row.path.id === selection)
+    ?? visible.find(row => row.subject === subjectId && (!topicId || row.unit === topicId))
+    ?? visible.find(row => row.state?.nextAction.kind === "resume")
+    ?? visible.find(row => row.status === "iniciadas") ?? visible[0];
+  const subjects = Map.groupBy(visible, row => row.subject);
+  const keys = visible.flatMap(row => [row.subject, row.subject + "/" + row.unit]);
+  const opened = expanded ?? new Set(term ? keys : active ? [active.subject, active.subject + "/" + active.unit] : []);
+  const all = keys.every(key => opened.has(key));
+  function originFor(row: typeof rows[number]) {
+    return view !== "catalogo" ? "/aprendizaje?vista=" + view : row.location
+      ? "/aprendizaje?materia=" + row.subject + "&tema=" + row.unit : undefined;
   }
-  const first = selected[0]?.location;
-  const resume = catalog && !subjectId && (rows.find(row => row.state?.nextAction.kind === "resume") ?? rows.find(row => row.status === "iniciadas"));
-  function choose(search = "") {
+
+  useEffect(() => {
+    const observer = new ResizeObserver(([entry]) => {
+      const desktop = entry!.contentRect.width >= 1040;
+      if (desktop) setDrawer(false);
+      setWide(desktop);
+    });
+    if (grid.current) observer.observe(grid.current);
+    function shortcut(event: KeyboardEvent) {
+      if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey || panel.current?.open ||
+        (event.target instanceof HTMLElement && event.target.closest("input,textarea,select,[contenteditable]"))) return;
+      event.preventDefault();
+      search.current?.focus();
+    }
+    window.addEventListener("keydown", shortcut);
+    return () => { observer.disconnect(); window.removeEventListener("keydown", shortcut); };
+  }, []);
+  useEffect(() => {
+    const dialog = panel.current;
+    if (drawer && !wide) dialog?.showModal();
+    else dialog?.close();
+  }, [drawer, wide]);
+
+  function toggle(key: string) {
+    const next = new Set(opened);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    setExpanded(next);
+  }
+  function choose(key: string) {
+    setSelection("");
+    setExpanded(null);
     setQuery("");
-    window.history.pushState(null, "", window.location.pathname + search);
+    window.history.pushState(null, "", window.location.pathname + (key === "catalogo" ? "" : "?vista=" + key));
   }
-  function card(row: typeof rows[number]) {
-    const origin = term ? "" : !catalog ? "?vista=" + view : subjectId && topicId ? "?materia=" + subjectId + "&tema=" + topicId : "";
-    return <LearningPathCard path={row.path} v2State={row.state} origin={origin ? "/aprendizaje" + origin : undefined} />;
+  function percentage(group: typeof rows) {
+    if (group.some(row => row.percent === null)) return null;
+    if (group.every(row => row.total && row.completed !== undefined)) {
+      return Math.round(100 * group.reduce((sum, row) => sum + row.completed!, 0) / group.reduce((sum, row) => sum + row.total!, 0));
+    }
+    return Math.round(group.reduce((sum, row) => sum + row.percent!, 0) / group.length);
   }
+  function route(row: typeof rows[number]) {
+    const { path, total, percent } = row;
+    const content = <>
+      <span className={styles.dot} />
+      <span className={styles.copy}>{path.title}<small>{total != null ? total + (total === 1 ? " actividad" : " actividades")
+        : path.unitCount + (path.unitCount === 1 ? " unidad" : " unidades")}</small></span>
+      {percent !== null && <b>{percent}%</b>}<CaretRight aria-hidden />
+    </>;
+    if (!isV2Card(path)) return <Link key={path.id} className={styles.route} prefetch={false}
+      href={routeHref(path.slug, undefined, originFor(row))} aria-label={"Abrir ruta " + path.title}>{content}</Link>;
+    return <button key={path.id} className={styles.route} aria-pressed={active === row} data-status={row.status}
+      onClick={() => { setSelection(path.id); setDrawer(!wide); }}>{content}</button>;
+  }
+  const detail = active && (isV2Card(active.path)
+    ? <CatalogDetail key={active.path.id + active.path.pathVersionId + active.path.enrollmentId} card={active.path} state={active.state} origin={originFor(active)} />
+    : <LearningPathCard path={active.path} origin={originFor(active)} />);
 
   return <section className={styles.catalog} id="learning-main" aria-label="Aprendizaje guiado">
     <header>
       <h1>Mis rutas</h1>
       {!!paths.length && <label className={styles.search}>
-        <MagnifyingGlass size={19} aria-hidden />
-        <input type="search" aria-label="Buscar por ruta o tema" placeholder="Buscar materia, tema o ruta"
-          value={query} onChange={event => setQuery(event.target.value)} />
+        <MagnifyingGlass size={18} aria-hidden />
+        <input ref={search} type="search" aria-label="Buscar por ruta o tema" placeholder="Buscar materia, unidad o tema..."
+          value={query} onChange={event => { setQuery(event.target.value); setExpanded(null); }} />
+        <kbd>/</kbd>
       </label>}
     </header>
     {unavailable && <p role="alert">No pudimos cargar todas las rutas. <a href="/aprendizaje">Reintentar</a></p>}
     {!unavailable && !paths.length && <p role="status">Aún no hay rutas publicadas.</p>}
     {!!paths.length && <nav className={styles.views} aria-label="Mostrar rutas">
-      {Object.entries(views).map(([key, label]) => <button key={key} aria-pressed={!term && view === key}
-        onClick={() => choose(key === "catalogo" ? "" : "?vista=" + key)}>{label}</button>)}
+      {Object.entries(views).map(([key, label], index) => {
+        const Icon = [null, PlayCircle, Clock, CheckCircle][index];
+        return <button key={key} aria-pressed={view === key} aria-label={label} data-status={key}
+          onClick={() => choose(key)}>{Icon && <Icon aria-hidden />}{label}<b>{key === "catalogo" ? matches.length : matches.filter(row => row.status === key).length}</b></button>;
+      })}
+      {!!visible.length && <button className={styles.expand} onClick={() => setExpanded(new Set(all ? [] : keys))}>
+        {all ? <CaretUp aria-hidden /> : <CaretDown aria-hidden />}{all ? "Contraer todo" : "Expandir todo"}
+      </button>}
     </nav>}
-    {resume && <div className={styles.resume}><h2>Continúa estudiando</h2>{card(resume)}</div>}
-    {subjects && <h2>Materias</h2>}
-    {catalog && subjectId && <nav className={styles.trail} aria-label="Ubicación">
-      <button onClick={() => choose()}>Materias</button><CaretRight aria-hidden />
-      {topicId && <><button onClick={() => choose("?materia=" + subjectId)}>{first?.subject}</button><CaretRight aria-hidden /></>}
-      <h2>{topicId ? first?.topic : first?.subject}</h2>
-    </nav>}
-    {!!paths.length && !selected.length && <p role="status">{term ? "Sin resultados." : "No hay rutas en esta sección."} <button onClick={() => choose()}>{term ? "Limpiar búsqueda" : "Ver catálogo"}</button></p>}
-    {groups.size ? <ul className={styles.groups}>
-      {[...groups].map(([id, group]) => <li key={id}><button onClick={() => choose(subjects ? "?materia=" + id : "?materia=" + subjectId + "&tema=" + id)}>
-        {subjects && <BookOpen size={24} weight="duotone" aria-hidden />}
-        <strong>{group.title}</strong><span>{group.count} {group.count === 1 ? "ruta" : "rutas"}</span><CaretRight aria-hidden />
-      </button></li>)}
-    </ul> : <ul>{selected.filter(row => row !== resume).map(row => <li key={row.path.id}>{card(row)}</li>)}</ul>}
+    {!!paths.length && !visible.length && <p role="status">{term ? "Sin resultados." : "No hay rutas en esta sección."} <button onClick={() => choose(term ? view : "catalogo")}>{term ? "Limpiar búsqueda" : "Ver catálogo"}</button></p>}
+    <div className={styles.grid} ref={grid} data-wide={wide}>
+      <div>
+        {[...subjects].map(([id, group]) => {
+          const units = Map.groupBy(group, row => row.unit);
+          const title = group[0]!.location?.subject || "Sin materia";
+          const Icon = /fisiolog/i.test(title) ? Heart : /patolog/i.test(title) ? Flask : BookOpen;
+          const percent = percentage(group);
+          return <section className={styles.subject} key={id}>
+            <button className={styles.heading} aria-expanded={opened.has(id)} onClick={() => toggle(id)}>
+              <Icon aria-hidden /><span className={styles.copy}>{title}<small>{units.size} {units.size === 1 ? "unidad" : "unidades"}</small></span>
+              {percent !== null && <><span className={styles.track} data-done={percent === 100}><i style={{width: percent + "%"}} /></span><b>{percent}%</b></>}
+              {opened.has(id) ? <CaretUp aria-hidden /> : <CaretDown aria-hidden />}
+            </button>
+            {opened.has(id) && <div className={styles.units}>
+              {[...units].map(([unit, items]) => {
+                const key = id + "/" + unit;
+                const percent = percentage(items);
+                return <div key={key}>
+                  <button className={styles.unit} aria-expanded={opened.has(key)} onClick={() => toggle(key)}>
+                    {opened.has(key) ? <CaretDown aria-hidden /> : <CaretRight aria-hidden />}
+                    <span className={styles.copy}>{items[0]!.topic}</span>{percent !== null && <b>{percent}%</b>}
+                  </button>
+                  {opened.has(key) && items.map(route)}
+                </div>;
+              })}
+            </div>}
+          </section>;
+        })}
+      </div>
+      {wide ? <aside className={styles.side}>{detail}</aside> :
+        <dialog ref={panel} className={styles.drawer} aria-label="Detalles de la ruta" onClose={() => setDrawer(false)}
+          onClick={event => { if (event.target === event.currentTarget && event.clientX < event.currentTarget.getBoundingClientRect().left) panel.current?.close(); }}>
+          <div><button onClick={() => panel.current?.close()}>← Volver</button>Detalles de la ruta</div>
+          {drawer && detail}
+        </dialog>}
+    </div>
   </section>;
 }

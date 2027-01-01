@@ -30,9 +30,13 @@ La [prueba de Flashcards](tests/e2e/guided-v2-flashcards.spec.ts) comprueba que 
 
 Desde 1240 px, la cuadrícula muestra tres mazos por fila con la barra lateral colapsada y dos al expandirla. La vista de lista conserva una sola columna.
 
+Dentro del mazo, la [prueba del editor](tests/e2e/flashcards-decks.spec.ts) cubre la lista y la cuadrícula de dos columnas. El buscador permanece abierto y las acciones de cada fila pasan a un menú en móvil, según [Open search e Inline actions de Carbon](https://carbondesignsystem.com/components/data-table/usage/). El selector de orden se comparte entre vistas. Practicar usa la selección o, si está vacía, los resultados visibles. Las tarjetas sin fecha de incorporación conservan su orden de repaso detrás de las fechadas.
+
 ## Mis rutas
 
-El [catálogo](src/components/learning/learning-home-screen.tsx) permite buscar en todas las rutas por materia, tema o título. «En curso», «Pendientes» y «Completadas» filtran las rutas sin exigir que el estudiante recuerde su ubicación. Una sesión abierta tiene prioridad en la portada. El nivel actual queda en la URL y los niveles anteriores permiten volver. Se aplican los apartados Overview de [Breadcrumb](https://carbondesignsystem.com/components/breadcrumb/usage/) (2698e69) y [Contained list](https://carbondesignsystem.com/components/contained-list/usage/) (bdbfb3a) de Carbon. Cada nivel muestra una sola lista para evitar árboles expandidos.
+El [catálogo](src/components/learning/learning-home-screen.tsx) muestra materias y unidades desplegables. La selección inicial prioriza la sesión abierta. La búsqueda y los filtros acotan las rutas visibles. El progreso se calcula sobre las actividades previstas y cuenta también las ya cubiertas. A partir de 1040 px útiles, el [detalle](src/components/learning/catalog-detail.tsx) aparece junto a la lista. Con menos espacio se abre un panel con «Volver». El título enlaza a la ruta completa. «Repetir completadas» muestra las actividades que el servidor permite practicar de nuevo.
+
+Para el teclado se siguen los apartados Keyboard Interaction de [Disclosure](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/) y [Dialog (Modal)](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/). Comprobar [búsqueda, progreso, reintento, repetición y retorno del foco](tests/e2e/learning-catalog.spec.ts) en escritorio y móvil.
 
 El [organizador](src/components/learning/editor/directory.tsx) comparte selectores con la creación de rutas e importación. Las altas se hacen en contexto y la administración requiere permisos de taxonomía. Se aplica [Forms, Respect the user](https://carbondesignsystem.com/patterns/forms-pattern/) (6edae6a). Los temas de ruta son contenidos académicos de tipo tema. Los términos editoriales de guías tienen otro ciclo de vida. Reubicar una ruta modifica su ubicación de catálogo y conserva la versión académica.
 
@@ -89,7 +93,9 @@ En la [prueba del editor](tests/e2e/route-editor-v2-usability.spec.ts), comproba
 
 El 27 de diciembre de 2026 se adoptó la interacción de [acordeón de Fluent](https://github.com/microsoft/fluentui/blob/master/packages/react-components/react-accordion/stories/src/Accordion/AccordionDescription.md) para los grupos laterales. En Koraz se permite un solo grupo abierto. Comprobar que al colapsar el panel los iconos conservan su posición horizontal durante toda la transición.
 
-En el [lector](src/components/content-detail-screen.tsx), la cabecera incluye búsqueda e Inicio. Al bajar desaparece y al subir vuelve. El foco en la cabecera la mantiene visible. El control de la barra lateral permanece en la propia barra. Probar ambas direcciones en [escritorio y móvil](tests/e2e/publishing-guide.spec.ts).
+En el [lector](src/components/content-detail-screen.tsx), la cabecera de escritorio incluye búsqueda e Inicio. Al bajar desaparece y al subir vuelve. El foco en la cabecera la mantiene visible. En móvil, el título y Favorito van sobre los controles de lectura. Índice y Recursos permanecen al pie.
+
+Las [pestañas laterales](src/app/guide-reader.css) arrancan cerradas. Con puntero se extienden 12 px hacia el centro sin mover la hoja. Un clic, Intro o Espacio alternan el panel según [W3C Disclosure, Keyboard Interaction y WAI-ARIA](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/). Se omite el movimiento si el sistema lo solicita según [W3C C39, Description](https://www.w3.org/WAI/WCAG22/Techniques/css/C39). Comprobar ambos lados, el centrado de la hoja y la navegación en [escritorio y móvil](tests/e2e/publishing-guide.spec.ts).
 
 ## Administración de rutas
 
@@ -138,3 +144,15 @@ Cada [control de expansión](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure
 El [catálogo](src/components/question-bank-catalog.tsx) agrupa los temas por materia. La búsqueda expande las coincidencias y cada tema abre su propia lista. Se adaptó el apartado «When to use» de [Accordion de Carbon](https://carbondesignsystem.com/components/accordion/usage/) a un único nivel desplegable. Los botones para editar y eliminar están fuera del botón de expansión. El área de [carga por arrastre](https://carbondesignsystem.com/components/file-uploader/usage/#drag-and-drop-file-uploader) admite también selección de archivos y confirma destino y cantidades antes de publicar. Las [pruebas de navegador](tests/e2e/question-bank.spec.ts) cubren el recorrido en escritorio y móvil.
 
 La materia lleva un libro, la unidad una carpeta sobre fondo suave y los temas una guía vertical. El «+» crea una unidad desde la materia o un tema desde la unidad. Se adaptaron [Nesting nodes](https://carbondesignsystem.com/components/tree-view/usage/#nesting-nodes) (8607310) e [Icon only buttons](https://carbondesignsystem.com/components/button/usage/#icon-only-buttons) (b341fcf) de Carbon al acordeón existente. La confirmación de [Danger modal](https://carbondesignsystem.com/components/modal/usage/#danger-modal) (f741d29) debe incluir también los temas ocultos por el filtro. Verificar cancelación, conflicto, foco y conservación de las preguntas en otras ubicaciones con las pruebas del catálogo y [PostgreSQL](../api/test/question-bank-postgres.test.ts).
+
+## Detalle del examen
+
+El [informe](src/components/question-bank-report.tsx) sigue la captura aprobada de «Examen 9». La primera pregunta se abre al entrar. El resumen conserva los totales del examen al filtrar. Hasta 900 px se coloca encima de las preguntas. La cabecera de cada pregunta permite cerrarla o abrirla con teclado según [Disclosure, Keyboard Interaction](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/#keyboardinteraction). Los [botones de filtro](https://www.w3.org/WAI/ARIA/apg/patterns/button/) anuncian la selección con aria-pressed.
+
+En la [prueba de detalle](tests/e2e/question-bank.spec.ts) comprobar el caso de una incorrecta y una omisión a 1344 × 756, el [reflujo](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html) a 320 px y la navegación con teclado. En estudio, Anterior y Siguiente saltan las omisiones para recorrer las soluciones.
+
+## Temario de guías
+
+El [temario](src/components/guide-dashboard-screen.tsx) reproduce la referencia aprobada en una columna centrada de hasta 760 px. El buscador de la cabecera queda como único buscador. Las materias y los temas se despliegan en la misma lista. El lector conserva la materia y el tema en el enlace de regreso.
+
+Comprobar [teclado, enlaces, títulos extensos y orden editorial](tests/e2e/publishing-guide.spec.ts). Las carpetas siguen las secciones de teclado y estado expandido de [Disclosure](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/). Las sangrías se reducen y el texto se ajusta a 320 px según [WCAG 1.4.10](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html).
