@@ -1,7 +1,7 @@
 import { Difficulty } from "./question-bank-difficulty";
 import { useState, useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ArrowLeft, Cards, CaretRight, X, CheckCircle, XCircle, MinusCircle } from "@phosphor-icons/react";
+import { ArrowLeft, ArrowRight, Cards, CaretRight, X, CheckCircle, XCircle, MinusCircle } from "@phosphor-icons/react";
 import Image from "next/image";
 import { BankReviewSchema, type BankReview, type BankResult } from "@cediah/contracts";
 import { useDialogFocus } from "@/lib/use-dialog-focus";
@@ -67,7 +67,7 @@ export const date = (r: BankResult) =>
 const duration = (seconds: number | null) =>
   seconds === null ? "Sin registro" : Math.floor(seconds / 60) + " min " + (seconds % 60) + " s";
 
-export function Score({ correct, answered, omitted }: Pick<BankResult, "correct" | "answered" | "omitted">) {
+export function Score({ correct, answered, omitted, totalLabel = "Preguntas" }: {totalLabel?: string} & Pick<BankResult, "correct" | "answered" | "omitted">) {
   const value = percent({ correct, answered });
   return (
     <div className={s.score}>
@@ -100,7 +100,7 @@ export function Score({ correct, answered, omitted }: Pick<BankResult, "correct"
           <dd>{omitted}</dd>
         </div>
         <div>
-          <dt>Preguntas</dt>
+          <dt>{totalLabel}</dt>
           <dd>{answered}</dd>
         </div>
       </dl>
@@ -111,10 +111,10 @@ export function Score({ correct, answered, omitted }: Pick<BankResult, "correct"
 type Item = BankReview["items"][number];
 const hit = (q: Item) => q.choice === q.correctOptionIndex;
 
-export function QuestionView({ item, onChoose, explain = true }: { item: Item; explain?: boolean; onChoose?: (index: number) => void }) {
+export function QuestionView({ item, onChoose, explain = true, report = false }: { report?: boolean; item: Item; explain?: boolean; onChoose?: (index: number) => void }) {
   return (
     <div className={s.review}>
-      <small>{[...item.subjects, ...item.topics].filter(Boolean).join(" · ")}</small>
+      {!report && <small>{[...item.subjects, ...item.topics].filter(Boolean).join(" · ")}</small>}
       <h3>{item.prompt}</h3>
       {[item.image, ...(item.moreImages ?? [])].map(
         (src, i) =>
@@ -145,7 +145,7 @@ export function QuestionView({ item, onChoose, explain = true }: { item: Item; e
               </span>
             </div>
           ))}
-      <Difficulty value={item.difficulty} />
+      {!report && <Difficulty value={item.difficulty} />}
       {!onChoose &&
         item.links?.map(({ href, title }, i) => (
           <p key={i}>
@@ -169,24 +169,24 @@ export function QuestionView({ item, onChoose, explain = true }: { item: Item; e
 
 function Breakdown({ data, study }: { data: BankReview; study: boolean }) {
   const [filter, setFilter] = useState("Todas");
-  const [index, setIndex] = useState<number>();
+  const [index, setIndex] = useState<number | undefined>(0);
   const ref = useRef<HTMLDivElement>(null);
   const { items } = data;
-  const groups = items.map((item) => (item.correctOptionIndex === undefined ? "Omisiones" : hit(item) ? "Correctas" : "Incorrectas"));
+  const groups = items.map((item) => (item.correctOptionIndex === undefined ? "Sin responder" : hit(item) ? "Correctas" : "Incorrectas"));
   const shown = items.map((_, i) => i).filter((i) => filter === "Todas" || groups[i] === filter);
-  const answered = shown.filter((i) => items[i]!.correctOptionIndex !== undefined);
-  function go(i: number | undefined) {
-    if (i !== undefined) setLast(i);
+  const sequence = study ? shown.filter((i) => items[i]!.correctOptionIndex !== undefined) : shown;
+  function go(i: number) {
+    
     setIndex(i);
     requestAnimationFrame(() => {
       const target = ref.current?.querySelector<HTMLElement>(
-        i === undefined ? '[aria-expanded="false"][data-return]' : '[aria-expanded="true"]',
+        '[aria-expanded="true"]',
       );
       target?.focus({ preventScroll: true });
-      target?.scrollIntoView({ block: i === undefined ? "nearest" : "start" });
+      target?.scrollIntoView({ block: "start" });
     });
   }
-  const [last, setLast] = useState(-1);
+
   return (
     <div ref={ref}>
       {data.average !== null && (
@@ -197,7 +197,7 @@ function Breakdown({ data, study }: { data: BankReview; study: boolean }) {
       <div className={s.questionHeader}>
         <h2>Preguntas</h2>
         <div role="group" aria-label="Filtrar preguntas" className={s.outcomes}>
-          {["Todas", "Correctas", "Incorrectas", "Omisiones"].map((label) => {
+          {["Todas", "Correctas", "Incorrectas", "Sin responder"].map((label) => {
             const count = label === "Todas" ? items.length : groups.filter((g) => g === label).length;
             return (
               <button
@@ -215,59 +215,43 @@ function Breakdown({ data, study }: { data: BankReview; study: boolean }) {
           })}
         </div>
       </div>
-      {shown.some((i) => items[i]!.peers !== null) && (
-        <div className={s.legend}>
-          <span>Tu respuesta</span>
-          <span>Aciertos de otros</span>
-        </div>
-      )}
       {shown.map((i) => {
         const item = items[i]!,
-          open = index === i && item.correctOptionIndex !== undefined;
-        const pos = open ? answered.indexOf(i) : -1;
+          open = index === i;
+        const pos = open ? sequence.indexOf(i) : -1;
         const state = hit(item) ? "Correcta" : item.correctOptionIndex === undefined ? "Sin responder" : item.choice === null ? "Incorrecta · Respuesta consultada" : "Incorrecta";
         const Icon = hit(item) ? CheckCircle : item.correctOptionIndex === undefined ? MinusCircle : XCircle;
-        const row = (
-          <>
-            <Icon
-              size={22}
-              weight="fill"
-              color={hit(item) ? "#087d70" : item.correctOptionIndex === undefined ? "#657792" : "#bc354b"}
-            />
-            <span>
-              <b>
-                {i + 1}. {item.prompt}
-              </b>
-              <small>{state}</small>
-            </span>
-            <strong>{item.peers !== null && item.peers + "%"}</strong>
-          </>
-        );
+        const tone = hit(item) ? "good" : item.correctOptionIndex === undefined ? "" : "bad";
         return (
           <div className={s.breakdown} key={i}>
-            {item.correctOptionIndex === undefined ? (
-              <div className={s.questionRow}>{row}</div>
-            ) : (
-              <button
-                className={s.questionRow}
-                aria-expanded={open}
-                data-return={last === i || undefined}
-                onClick={() => go(open ? undefined : i)}
-              >
-                {row}
-                <CaretRight />
-              </button>
-            )}
+            <button
+              className={s.questionRow}
+              aria-expanded={open}
+              onClick={() => open ? setIndex(undefined) : go(i)}
+            >
+              <Icon size={20} weight="fill" data-tone={tone} />
+              <b>{open ? "Pregunta " + (i + 1) : (i + 1) + ". " + item.prompt}</b>
+              <small data-tone={tone}>{state}</small>
+              {open && !!item.difficulty && (
+                <span className={s.level}>
+                  Dificultad:
+                  <span role="img" aria-label={item.difficulty + " de 5"}>
+                    {[1,2,3,4,5].map(n => <i key={n} data-active={n <= item.difficulty!} />)}
+                  </span>
+                </span>
+              )}
+              {item.peers !== null && <span className={s.peers}>Aciertos de otros <strong>{item.peers}%</strong></span>}
+              <CaretRight />
+            </button>
             {open && (
               <>
-                <QuestionView item={item} explain={study} />
+                <QuestionView item={item} explain={study} report />
                 <div className={s.controls}>
-                  <button disabled={!pos} onClick={() => go(answered[pos - 1])}>
-                    Anterior
+                  <button disabled={pos <= 0} onClick={() => go(sequence[pos - 1])}>
+                    <ArrowLeft /> Anterior
                   </button>
-                  <button onClick={() => go(undefined)}>Volver a la lista</button>
-                  <button disabled={pos === answered.length - 1} onClick={() => go(answered[pos + 1])}>
-                    Siguiente
+                  <button disabled={pos < 0 || pos === sequence.length - 1} onClick={() => go(sequence[pos + 1])}>
+                    Siguiente <ArrowRight />
                   </button>
                 </div>
               </>
@@ -398,7 +382,7 @@ export function ExamReport({
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     heading.current?.focus({ preventScroll: true });
-    heading.current?.scrollIntoView({ block: "start" });
+    heading.current?.closest("section")?.scrollTo(0, 0);
   }, []);
   const [data, setData] = useState<BankReview>();
   const [failed, setFailed] = useState(false);
@@ -440,8 +424,10 @@ export function ExamReport({
       <small>
         {date(r)} · {r.mode === "study" ? "Estudio" : "Examen"}
       </small>
+      <div className={s.reportGrid}>
+      <aside>
       <div className={s.reportSummary}>
-        <Score {...r} />
+        <Score {...r} totalLabel="Total" />
         <dl className={s.times}>
           <div>
             <dt>Tiempo total</dt>
@@ -455,6 +441,7 @@ export function ExamReport({
       </div>
       {!!data?.cards && <SaveCards id={r.id} count={data.cards} decks={data.decks} />}
       {error && <p role="alert">{error}</p>}
+      </aside>
       {!r.reviewable ? (
         <small>Este examen solo conserva el resumen.</small>
       ) : data ? (
@@ -474,6 +461,7 @@ export function ExamReport({
       ) : (
         <p role="status">Cargando revisión…</p>
       )}
+      </div>
     </section>
   );
 }

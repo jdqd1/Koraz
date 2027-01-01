@@ -236,7 +236,8 @@ test("combina materias y temas, conserva la selección y reintenta el resultado"
   await report.getByText("1. Pregunta del examen 1").click();
   await expect(report.getByText("Siguiente")).toBeEnabled();
   await expect(report.getByText("Explicación de la pregunta 1")).toHaveCount(0);
-  await report.getByText("Volver a la lista").click();
+  await report.getByText("Pregunta 1", { exact: true }).click();
+  await expect(report.getByText("1. Pregunta del examen 1")).toBeVisible();
   await report.getByRole("button", { name: "Volver al banco" }).click();
   await expect(page.getByText("Simulacro")).toBeVisible();
   await expect(page.getByText("74%")).toBeVisible();
