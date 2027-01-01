@@ -15,8 +15,8 @@ test("combina mazos y rutas sin dejar repasos duplicados", async ({ page, baseUR
   await click("Vista de lista");
   await click("Ver mazo");
   await expect(page.getByRole("button", { name: /^Frente/ })).toBeVisible();
+  await click("Volver a mis mazos");
   await click("Vista de cuadrícula");
-  await click("Ocultar mazo");
   await click("Estudiar ahora");
   await click("Mostrar respuesta");
   await page.getByRole("button", { name: /^La recordé/ }).click();

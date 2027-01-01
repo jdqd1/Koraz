@@ -1,14 +1,11 @@
 "use client";
 
-import "@/app/flashcards-nav.css";
 
 import {
-  ArrowRight,
   Bell,
   BookOpen,
   CardsThree,
   ClipboardText,
-  Compass,
   House,
   GraduationCap,
   Path,
@@ -267,7 +264,6 @@ function ShellChrome({
   const sidebarRef = useRef<HTMLElement>(null);
   const notificationsRef = useRef<HTMLDivElement>(null);
   const profileMenuRef = useRef<HTMLDivElement>(null);
-  const profileTabRef = useRef<HTMLButtonElement>(null);
   const mobileMaterialsRef = useRef<HTMLDivElement>(null);
   useNavigationIntent(!profilePending);
   const prefetch = profilePending ? false : undefined;
@@ -300,7 +296,6 @@ function ShellChrome({
     accessRoles.includes("coordinator") ||
     accessRoles.includes("content_creator");
   const showRoleManagement = effectiveIsAdministrator;
-  const flashcardsPage = pathname === "/flashcards";
   const mobileSelection = mobileMaterialsOpen || ["subjects", "quiz", "bank"].includes(activeKey)
     ? "materials"
     : activeKey;
@@ -389,7 +384,7 @@ function ShellChrome({
       setNotificationsOpen(false);
     };
     const closeOutsideMenu = (event: PointerEvent) => {
-      if (event.target instanceof Node && !menu.current?.contains(event.target) && !profileTabRef.current?.contains(event.target)) {
+      if (event.target instanceof Node && !menu.current?.contains(event.target)) {
         close();
       }
     };
@@ -548,17 +543,13 @@ function ShellChrome({
             </button>
           </div>
           <GlobalContentSearch />
-          {flashcardsPage ? <div className="flashcards-nav">
-            <h1>Flashcards</h1>
-            <Link href="/asignaturas?tipo=flashcards">Explorar <ArrowRight size={17} /></Link>
-            <Link href="/banco-de-preguntas">Mis exámenes</Link>
-          </div> : <div className="topbar-page-context sr-only">
+          <div className="topbar-page-context sr-only">
             {pathname.startsWith("/aprendizaje/rutas/") || pathname.startsWith("/aprendizaje/sesiones/")
               ? <p>{headerTitle || "Koraz"}</p>
               : <h1>{headerTitle || "Koraz"}</h1>}
             {headerSubtitle && <p>{headerSubtitle}</p>}
             {showBreadcrumbs && <p>Ruta actual: {breadcrumbs?.join(" / ")}</p>}
-          </div>}
+          </div>
           <div className="topbar-actions">
             <Link className="topbar-guide-home" href="/dashboard" prefetch={prefetch} aria-label="Ir al inicio" title="Ir al inicio">
               <House aria-hidden="true" size={22} />
@@ -597,7 +588,6 @@ function ShellChrome({
                     }}
                   >
                     <span className="profile-avatar">{getProfileInitials(viewer.email)}</span>
-                    {flashcardsPage && profileRole && <span className="flashcards-role">{profileRoleLabels[profileRole]}</span>}
                     <CaretDown size={17} weight="bold" />
                   </button>
                   {profileOpen && (
@@ -614,11 +604,6 @@ function ShellChrome({
                           )}
                         </span>
                       </div>
-                      {flashcardsPage && <>
-                        <Link href="/dashboard" onClick={() => setProfileOpen(false)}>Inicio</Link>
-                        <Link href="/guias" onClick={() => setProfileOpen(false)}>Guías</Link>
-                        {guidedLearningEnabled && <Link href="/aprendizaje" onClick={() => setProfileOpen(false)}>Rutas</Link>}
-                      </>}
                       {showContentManagement && <Link href="/panel/contenido" prefetch={prefetch} onClick={() => setProfileOpen(false)}>Administrar contenido</Link>}
                       {showRoleManagement && <Link href="/panel/banco-de-preguntas" prefetch={prefetch} onClick={() => setProfileOpen(false)}>Administrar banco de preguntas</Link>}
                       {showRoleManagement && <Link href="/panel/administracion/roles" prefetch={prefetch} onClick={() => setProfileOpen(false)}>Administrar roles</Link>}
@@ -649,13 +634,6 @@ function ShellChrome({
           </div>
         </header>
         <SidebarOverride.Provider value={setReaderCollapsed}>{children}</SidebarOverride.Provider>
-        {flashcardsPage && <nav className="flashcards-tabs" aria-label="Flashcards">
-          <Link href="#mazos" aria-current="page"><CardsThree size={22} weight="fill" />Mazos</Link>
-          <Link href="/asignaturas?tipo=flashcards"><Compass size={22} />Explorar</Link>
-          <Link href="/banco-de-preguntas"><ClipboardText size={22} />Exámenes</Link>
-          {viewer ? <button ref={profileTabRef} aria-expanded={profileOpen} onClick={() => { setNotificationsOpen(false); setProfileOpen(!profileOpen); }}><UserCircle size={22} />Perfil</button>
-            : <Link href="/acceder"><UserCircle size={22} />Acceder</Link>}
-        </nav>}
         <nav className="mobile-primary-nav" aria-label="Navegación móvil">
           <Link className={mobileSelection === "dashboard" ? "is-active" : ""} href="/dashboard" prefetch={prefetch} aria-current={activeKey === "dashboard" ? "page" : undefined} onClick={() => setMobileMaterialsOpen(false)}>
             <House aria-hidden="true" size={24} weight={mobileSelection === "dashboard" ? "fill" : "regular"} /><span>Inicio</span>

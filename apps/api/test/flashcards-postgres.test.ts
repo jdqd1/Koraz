@@ -31,6 +31,20 @@ describe.skipIf(process.env.KORAZ_TEST_DATABASE !== "true")("personal collection
   }, 120_000);
   afterAll(async () => { await app.close(); await db?.close(); });
 
+  it("keeps empty personal decks and scopes bulk changes to the owner", async () => {
+    const deck = "Prueba";
+    const id = randomUUID();
+    expect((await call({ action: "createDeck", deck })).statusCode).toBe(200);
+    expect((await call()).json().decks).toContain(deck);
+    expect((await call(undefined, guest)).json().decks).not.toContain(deck);
+    await call({ action: "create", deck, id, front: "Pregunta", back: "Respuesta" });
+    expect((await call({ action: "renameDeck", deck, name: "Nuevo" })).statusCode).toBe(200);
+    expect(await list()).toContainEqual(expect.objectContaining({ id, deck: "Nuevo", version: 2 }));
+    expect((await call({ action: "deleteDeck", deck: "Nuevo", count: 0 })).statusCode).toBe(409);
+    expect((await call({ action: "deleteDeck", deck: "Nuevo", count: 1 })).statusCode).toBe(200);
+    expect(await list()).toHaveLength(0);
+  });
+
   it("limits collection access to the backend role", async () => {
     const result = await db.pool.query(`select rolname, has_table_privilege(rolname, 'study_flashcards', 'select') as readable,
       has_table_privilege(rolname, 'study_flashcards', 'insert,update,delete') as writable

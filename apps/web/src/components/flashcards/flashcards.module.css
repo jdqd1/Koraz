@@ -170,3 +170,23 @@
   .decks { grid-template-columns: minmax(0,1fr); }
   .deckActions { flex-wrap: nowrap; }
 }
+
+.detail { max-width: 900px; margin: auto; }
+.detail .rows { background: white; border: 1px solid var(--line); border-radius: 12px; }
+.detail .prompt { white-space: pre-wrap; overflow-wrap: anywhere; }
+.detail .icon { flex-shrink: 0; }
+.options:popover-open, .modal form, .modal label { display: grid; }
+.options:popover-open { justify-items: start; }
+.options .link[data-danger] { color: #b42318; }
+.modal { margin: auto; width: min(400px, 92vw); padding: 24px; border: 0; border-radius: 16px; color: var(--ink); }
+.modal::backdrop { background: #10214355; }
+.modal form { gap: 20px; }
+.modal label { gap: 8px; font-weight: 500; }
+.modal :is(input,select) { width: 100%; min-width: 0; font: inherit; padding: 10px; border: 1px solid var(--line); border-radius: 8px; }
+.modal .primary[data-danger=true] { background: #b42318; }
+@media (max-width: 520px) {
+  .detail .heading { flex-wrap: wrap; }
+  .detail .heading h1 { flex-basis: 70%; }
+  .detail .row { flex-wrap: wrap; justify-content: flex-end; }
+  .detail .prompt { flex-basis: 100%; padding-bottom: 0; }
+}

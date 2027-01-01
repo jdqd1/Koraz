@@ -28,6 +28,38 @@ export const flashcardCollectionSql = `
 `;
 
 export async function changeFlashcard(pool: Pool, owner: string, paid: boolean, input: FlashcardChange) {
+  if (input.action === "createDeck") {
+    const result = await pool.query("insert into study_decks(user_id,name) values ($1,$2) on conflict do nothing", [owner, input.deck]);
+    return result.rowCount ? { affected: 1 } : null;
+  }
+  if (input.action === "renameDeck" || input.action === "deleteDeck") {
+    const rename = input.action === "renameDeck";
+    const client = await pool.connect();
+    try {
+      await client.query("begin");
+      const deck = await client.query(rename
+        ? "update study_decks set name=$3 where user_id=$1 and name=$2"
+        : "delete from study_decks where user_id=$1 and name=$2",
+        rename ? [owner, input.deck, input.name] : [owner, input.deck]);
+      const personal = "where user_id=$1 and deck=$2 and source_id is null and enrollment_id is null";
+      const cards = await client.query(rename
+        ? "update study_flashcards set deck=$3, version=version+1 " + personal
+        : "delete from study_flashcards " + personal,
+        rename ? [owner, input.deck, input.name] : [owner, input.deck]);
+      if (!deck.rowCount || (!rename && cards.rowCount !== input.count)) {
+        await client.query("rollback");
+        return null;
+      }
+      await client.query("commit");
+      return { affected: cards.rowCount ?? 0 };
+    } catch (error) {
+      await client.query("rollback");
+      if ((error as { code?: string }).code === "23505") return null;
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
   if (input.action === "add") {
     const result = await pool.query(`
       with available as (select * from (${sources}) s where id=$3 and ($4::text is null or card_id=$4)),
@@ -94,7 +126,9 @@ export function registerFlashcards(app: FastifyInstance, pool: Pool | undefined,
           and ($3::uuid is null or f.source_id=$3) and ($4::uuid is null or f.enrollment_id=$4)) visible order by "dueAt", id`,
         [owner, await canReadPaid(request), filter.data.sourceId ?? null, filter.data.enrollmentId ?? null]);
         const cards = result.rows.map(row => ({ ...row, dueAt: row.dueAt.toISOString() }));
-        return FlashcardCollectionSchema.parse({ now: (result.rows[0]?.serverNow ?? new Date()).toISOString(), cards });
+        const decks = "sourceId" in filter.data || "enrollmentId" in filter.data ? undefined :
+          (await pool.query("select name from study_decks where user_id=$1 order by name", [owner])).rows.map(row => row.name);
+        return FlashcardCollectionSchema.parse({ decks, now: (result.rows[0]?.serverNow ?? new Date()).toISOString(), cards });
       }
       const parsed = FlashcardChangeSchema.safeParse(request.body);
       if (!parsed.success) return reply.code(400).send({ error: "invalid_request" });

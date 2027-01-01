@@ -1,3 +1,4 @@
+import { FlashcardsScreen } from "@/components/flashcards/flashcards-screen";
 import { notFound } from "next/navigation";
 import { heldLearningOptionIds } from "@cediah/contracts";
 import type { ContentItem, RichTextDocument, Subject } from "@cediah/contracts";
@@ -139,6 +140,7 @@ export default async function LearningVisualFixturePage({ searchParams }: {
   if (process.env.NODE_ENV !== "development") notFound();
 
   const requested = (await searchParams).estado ?? "today";
+  if (requested === "flashcards") return <AppShell activeKey="flashcards" mainClassName="study-main" headerTitle="Flashcards"><FlashcardsScreen guided={false} userId="fixture" /></AppShell>;
   if (requested === "bank-admin") return <AppShell activeKey="bank-admin" isAdministrator mainClassName="study-main" headerTitle="Banco de preguntas"><BankManager /></AppShell>;
   if (requested === "question-bank") return <AppShell activeKey="bank" mainClassName="study-main" headerTitle="Banco de preguntas"><QuestionBankScreen /></AppShell>;
   const mode = supportedModes.has(requested) ? requested : "today";

@@ -124,6 +124,8 @@ export function BankPlayer({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [image, setImage] = useState("");
+  const [questionsOpen, setQuestionsOpen] = useState(true);
+  const [referenceOpen, setReferenceOpen] = useState(false);
   const [panel, setPanel] = useState("labs");
   const [reading, setReading] = useState("question");
   const [showLabs, setShowLabs] = useState(false);
@@ -140,12 +142,13 @@ export function BankPlayer({
   const [summary, points] = solution?.explanation
     .replace(/^\s*síntesis conceptual[ \t]*:?[ \t]*\r?\n/i, "")
     .split(/^[ \t]*puntos clave[ \t]*:?[ \t]*\r?\n(?=[\s\S]*\S)/im) ?? [];
-  const count = steps.filter((t) => t.solution).length;
-  const pending = steps.flatMap((t, i) => t.solution ? [] : [i]);
+  const answered = (t: Step) => study ? !!t.solution : t.answer !== null;
+  const count = steps.filter(answered).length;
+  const pending = steps.flatMap((t, i) => answered(t) ? [] : [i]);
   const next = pending.find(i => i > index) ?? pending.find(i => i < index);
   const forwardLabel = next === undefined
-    ? solution ? "Ver resultado" : "Saltar y terminar"
-    : next < index ? "Ir a pendiente" : solution ? "Siguiente" : "Saltar pregunta";
+    ? answered(step) ? "Ver resultado" : "Saltar y terminar"
+    : next < index ? "Ir a pendiente" : answered(step) ? "Siguiente" : "Saltar pregunta";
   const locked = busy || !!retry;
   useEffect(() => {
     const siblings = Array.from(document.body.children).filter(
@@ -188,7 +191,7 @@ export function BankPlayer({
     if (i === index) return;
     reveal.current = null;
     const now = new Date().getTime();
-    update({ elapsed: step.elapsed + now - since, skipped: !step.solution });
+    update({ elapsed: step.elapsed + now - since, skipped: !answered(step) });
     setSince(now);
     setIndex(i);
     setPanel(study && steps[i]?.solution ? "why" : "labs");
@@ -210,10 +213,12 @@ export function BankPlayer({
   }
   function choose(value: number | null) {
     if (busy || solution) return;
-    update({ answer: value });
+    update({ answer: value, skipped: false });
+    if (!study) return;
     void run(async () => {
       const result = await check(q.key, value);
-      if (study) setPanel("why");
+      setPanel("why");
+      if (!mobile) setReferenceOpen(true);
       reveal.current = value ?? result.correctOptionIndex;
       const expanded = study
         ? q.options.flatMap((_, i) => result.rationales?.[i] && result.rationales[i] !== result.explanation ? [i] : [])
@@ -238,9 +243,9 @@ export function BankPlayer({
     <nav className={s.list} aria-label="Preguntas">
       {questions.map((item, i) => {
         const t = steps[i]!;
-        const answered = !!t.solution;
-        const ok = answered && t.answer === t.solution?.correctOptionIndex;
-        const label = t.solution
+        const reviewed = !!t.solution;
+        const ok = reviewed && t.answer === t.solution?.correctOptionIndex;
+        const label = answered(t)
           ? t.answer === null ? "Respuesta consultada" : item.prompt
           : t.skipped ? "Saltada" : i === index ? "En curso" : "";
         return (
@@ -255,7 +260,7 @@ export function BankPlayer({
             <b>{i + 1}</b>
             {label && <span>{label}</span>}
             <Level value={item.difficulty} />
-            {answered && (
+            {reviewed && (
               <>
                 {ok ? (
                   <CheckCircle aria-label="Correcta" weight="fill" color="#087354" />
@@ -272,11 +277,19 @@ export function BankPlayer({
   const clocks = <Clocks mobile={mobile} start={start} since={since} elapsed={step.elapsed} />;
   const progress = <progress value={count} max={questions.length} aria-label="Respondidas" />;
   return (
-    <main ref={main} aria-label={title} className={s.player}>
+    <main ref={main} aria-label={title} className={s.player} data-questions={questionsOpen} data-reference={referenceOpen}>
       <header className={s.head}>
-        <BookBookmark size={24} aria-hidden />
+        {mobile ? <BookBookmark size={24} aria-hidden /> :
+          <button className={s.end} aria-expanded={questionsOpen} onClick={() => setQuestionsOpen(!questionsOpen)}>
+            <List size={18} /> Preguntas
+          </button>}
         <h1>{title}</h1>
-        {!mobile && clocks}
+        {!mobile && <>
+          {clocks}
+          <button className={s.end} aria-expanded={referenceOpen} onClick={() => setReferenceOpen(!referenceOpen)}>
+            <Flask size={18} /> {study && solution ? "Consulta" : "Valores de laboratorio"}
+          </button>
+        </>}
         <button className={s.end} disabled={locked} onClick={end}>
           {mobile && <Flag size={16} />} Terminar examen
         </button>
@@ -289,7 +302,7 @@ export function BankPlayer({
           </>
         )}
       </header>
-      <aside>
+      {!mobile && questionsOpen && <aside>
         <strong>
           Preguntas{" "}
           <span>
@@ -298,7 +311,7 @@ export function BankPlayer({
         </strong>
         {progress}
         {!menu && list}
-      </aside>
+      </aside>}
       <Tabs.Root className={s.workspace} value={mobile ? reading : panel} onValueChange={mobile ? setReading : setPanel}>
         {mobile && (
           <div className={s.mobileBar}>
@@ -381,7 +394,7 @@ export function BankPlayer({
                         aria-label={"Tachar respuesta " + letter}
                         aria-describedby={"tip-" + i}
                         aria-pressed={struck}
-                        disabled={locked}
+                        disabled={locked || answer === i}
                         onClick={() => update({ crossed: struck ? crossed.filter((n) => n !== i) : [...crossed, i] })}
                       >
                         <TextStrikethrough size={20} />
@@ -403,7 +416,7 @@ export function BankPlayer({
               })}
             </div>
             <div className={s.tools}>
-              {!solution && (
+              {study && !solution && (
                 <button disabled={locked} onClick={() => choose(null)}>
                   <Eye size={18} />
                   <span>Mostrar respuesta<small>Cuenta como incorrecta</small></span>
@@ -425,7 +438,7 @@ export function BankPlayer({
             </div>
           </article>
         </Tabs.Content>
-        <div className={s.reference} hidden={mobile && reading === "question"}>
+        <div className={s.reference} hidden={mobile ? reading === "question" : !referenceOpen}>
           {!mobile && <Tabs.List aria-label="Consulta">
             {study && <Tabs.Trigger value="why" disabled={!solution}>Explicación</Tabs.Trigger>}
             <Tabs.Trigger value="labs">Valores de laboratorio</Tabs.Trigger>

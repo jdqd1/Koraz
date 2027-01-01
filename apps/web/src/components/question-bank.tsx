@@ -171,7 +171,12 @@ function matchesState(q: Entry, state: string, all: boolean) {
 }
 
 function Creator({ bank, leave, refresh }: { bank: QuestionBank; leave: () => void; refresh: () => void }) {
-  const [tab, setTab] = useState(0);
+  const [tab, selectTab] = useState(0);
+  const [configured, setConfigured] = useState(false);
+  function setTab(value: number) {
+    if (value === 1) setConfigured(true);
+    selectTab(value);
+  }
   const [mobile, setMobile] = useState(() => window.matchMedia("(max-width: 800px)").matches);
   useEffect(() => {
     const media = window.matchMedia("(max-width: 800px)");
@@ -184,7 +189,7 @@ function Creator({ bank, leave, refresh }: { bank: QuestionBank; leave: () => vo
   const [limit, setLimit] = useState("");
   const [title, setTitle] = useState("");
   const [mode, setMode] = useState<"study" | "exam">("exam");
-  const [adaptive, setAdaptive] = useState(false);
+  const configure = mobile && !configured;
   const [levels, setLevels] = useState(difficulties);
   const [states, setStates] = useState<string[]>([]);
   const [all, setAll] = useState(false);
@@ -233,8 +238,8 @@ function Creator({ bank, leave, refresh }: { bank: QuestionBank; leave: () => vo
   const available = useMemo(() => groupBank(guides, ""), [guides]);
   const { matches: eligible } = available;
   const { matches, subjects } = useMemo(
-    () => (query.trim() ? groupBank(guides, query) : available),
-    [available, guides, query],
+    () => groupBank(bank.guides, query),
+    [bank, query],
   );
   const selected = new Map([...chosen].filter(([key]) => eligible.has(key)));
   const searching = !!query.trim();
@@ -258,7 +263,7 @@ function Creator({ bank, leave, refresh }: { bank: QuestionBank; leave: () => vo
     try {
       const keys = exam?.questions.map((q) => q.key) ?? [...selected.keys()];
       const opened = BankExamSchema.parse(
-        await send({ action: "start", title: name, mode, keys, count: size, adaptive, repeat: !!exam }),
+        await send({ action: "start", title: name, mode, keys, count: size, adaptive: false, repeat: !!exam }),
       );
       setMarks(new Set(opened.questions.filter((q) => q.marked).map((q) => q.key)));
       setExam(opened);
@@ -316,7 +321,6 @@ function Creator({ bank, leave, refresh }: { bank: QuestionBank; leave: () => vo
             setStates([]);
             setLevels(difficulties);
             setAll(false);
-            setAdaptive(false);
             setImages(false);
             setMarked(false);
             setError("");
@@ -373,7 +377,7 @@ function Creator({ bank, leave, refresh }: { bank: QuestionBank; leave: () => vo
             )}
           </div>
           {!matches.size && (
-            <p role="status">No hay coincidencias. Revisa la búsqueda o los filtros.</p>
+            <p role="status">No hay coincidencias. Revisa la búsqueda.</p>
           )}
           {subjects.length > 0 && (
             <div key={String(searching)}>
@@ -381,16 +385,16 @@ function Creator({ bank, leave, refresh }: { bank: QuestionBank; leave: () => vo
                 root
                 name={searching ? "Todos los resultados" : "Todas las preguntas"}
                 entries={matches}
-                selected={selected}
+                selected={chosen}
                 toggle={toggle}
               />
               {subjects.map((subject) => (
-                <GroupRow key={subject.name} {...subject} expanded={searching} selected={selected} toggle={toggle}>
+                <GroupRow key={subject.name} {...subject} expanded={searching} selected={chosen} toggle={toggle}>
                   {() =>
                     subject.units.map((unit) => {
                       const topics = () =>
                         unit.topics.map((topic) => (
-                          <GroupRow key={topic.name} {...topic} selected={selected} toggle={toggle} />
+                          <GroupRow key={topic.name} {...topic} selected={chosen} toggle={toggle} />
                         ));
                       if (!unit.name && subject.units.length === 1) return topics();
                       return (
@@ -399,7 +403,7 @@ function Creator({ bank, leave, refresh }: { bank: QuestionBank; leave: () => vo
                           name={unit.name || "Sin unidad"}
                           entries={unit.entries}
                           expanded={searching}
-                          selected={selected}
+                          selected={chosen}
                           toggle={toggle}
                         >
                           {topics}
@@ -440,7 +444,7 @@ function Creator({ bank, leave, refresh }: { bank: QuestionBank; leave: () => vo
             <small>
               <Timer size={14} />
               {mode === "exam"
-                ? "Con cronómetro global y navegación estricta (sin retroceso)."
+                ? "Con cronómetro global y corrección al finalizar."
                 : "Corrección después de cada respuesta."}
             </small>
           </div>
@@ -500,10 +504,10 @@ function Creator({ bank, leave, refresh }: { bank: QuestionBank; leave: () => vo
               </select>
             )}
           </div>
-          <details open>
+          <details>
             <summary>
               <CaretRight size={12} weight="fill" />
-              Filtros adicionales{marked || images || adaptive ? " · activos" : ""}
+              Filtros adicionales{marked || images ? " · activos" : ""}
             </summary>
             <label>
               Solo preguntas con imágenes
@@ -515,15 +519,11 @@ function Creator({ bank, leave, refresh }: { bank: QuestionBank; leave: () => vo
                 <input type="checkbox" checked={marked} onChange={(e) => setMarked(e.target.checked)} />
               </label>
             )}
-            <label>
-              Selección adaptativa
-              <input type="checkbox" checked={adaptive} onChange={(e) => setAdaptive(e.target.checked)} />
-            </label>
-            {adaptive && <small>Primero los errores recientes, luego las nuevas.</small>}
+
           </details>
         </section>
       </div>
-      <footer className={styles.footer}>
+      {chosen.size > 0 && <footer className={styles.footer}>
         <label htmlFor="exam-size">Preguntas</label>
         <div className={styles.stepper}>
           <button
@@ -553,12 +553,12 @@ function Creator({ bank, leave, refresh }: { bank: QuestionBank; leave: () => vo
           </button>
         </div>
         <span aria-live="polite">/ {quantity}</span>
-        <button disabled={!valid || busy} onClick={start}>
-          {busy ? "Preparando…" : "Iniciar examen"} <ArrowRight size={16} />
+        <button disabled={busy || (!configure && !valid)} onClick={configure ? () => setTab(1) : start}>
+          {busy ? "Preparando…" : configure ? "Configurar" : "Iniciar examen"} <ArrowRight size={16} />
         </button>
         {error && <span role="alert">{error}</span>}
         {!!quantity && !valid && <span role="alert">Elige entre 1 y {max} preguntas.</span>}
-      </footer>
+      </footer>}
     </section>
   );
 }

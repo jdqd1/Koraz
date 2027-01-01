@@ -70,7 +70,7 @@ test("combina materias y temas, conserva la selección y reintenta el resultado"
       expect(body).not.toHaveProperty("indices");
       return route.fulfill({ json: { added: 1 } });
     }
-    expect(body.answers).toEqual([0, null]);
+    expect(body.answers).toEqual([0, 1]);
     if (!previous) {
       previous = body.id;
       return route.fulfill({ status: 503 });
@@ -108,7 +108,7 @@ test("combina materias y temas, conserva la selección y reintenta el resultado"
   const config = page.getByRole("tab", { name: "Configuración" });
   await expect(page.locator(".app-topbar")).toBeInViewport();
   await expect(page.locator(isMobile ? ".mobile-primary-nav" : ".app-sidebar")).toBeInViewport();
-  await expect(page.getByRole("button", { name: "Iniciar examen" })).toBeInViewport();
+  await expect(page.getByRole("spinbutton", { name: "Preguntas" })).toHaveCount(0);
   const bankTab = page.getByRole("tab", { name: "Banco de preguntas" });
   const quantity = page.getByRole("spinbutton", { name: "Preguntas" });
   if (isMobile) {
@@ -118,8 +118,7 @@ test("combina materias y temas, conserva la selección y reintenta el resultado"
   await page.getByLabel("Nombre de la evaluación").fill("Simulacro");
   await check("Incorrectas").check();
   if (isMobile) await bankTab.click();
-  await expect(page.getByText(/No hay coincidencias/)).toBeVisible();
-  await expect(check("Anatomía")).toBeDisabled();
+  await expect(check("Anatomía")).toBeEnabled();
   await expect(check("Anatomía")).not.toBeChecked();
   if (isMobile) await config.click();
   await check("Incorrectas").uncheck();
@@ -167,11 +166,18 @@ test("combina materias y temas, conserva la selección y reintenta el resultado"
     await page.screenshot({ scale: "css", path: test.info().outputPath("player-" + width + ".png") });
   }
   await expect(player.getByRole("tab", { name: "Explicación" })).toHaveCount(0);
-  if (isMobile) await player.getByRole("button", { name: "Valores de laboratorio" }).click();
+  await expect(player.getByRole("tab", { name: "Bioquímica" })).toHaveCount(0);
+  if (!isMobile) {
+    const toggle = player.getByRole("button", { name: "Preguntas", exact: true });
+    await toggle.click();
+    await expect(player.locator("aside")).toHaveCount(0);
+    await toggle.click();
+  }
+  await player.getByRole("button", { name: "Valores de laboratorio" }).click();
   const lab = isMobile ? page.getByRole("dialog") : player;
   await lab.getByRole("tab", { name: "Bioquímica" }).press("ArrowRight");
   await expect(lab.getByText("Eritrocitos", { exact: true }).first()).toBeVisible();
-  await lab.getByRole("tab", { name: "LCR y orina" }).click();
+  await lab.getByRole("tab", { name: "LCR" }).click();
   await expect(lab.getByText("Líquido cefalorraquídeo")).toBeVisible();
   if (isMobile) await page.keyboard.press("Escape");
   const cross = player.getByLabel("Tachar respuesta B");
@@ -188,14 +194,19 @@ test("combina materias y temas, conserva la selección y reintenta el resultado"
   await player.getByText("Saltar pregunta").click();
   if (isMobile) await player.getByRole("button", { name: "Preguntas", exact: true }).click();
   await page.getByText("Volver", { exact: true }).click();
-  await player.getByText("Saltar pregunta").click();
-  await player.getByText("Mostrar respuesta").click();
-  await player.getByText("Ir a pendiente").click();
+  await player.getByRole("button", { name: /Segunda/ }).click();
+  await expect(player.getByRole("button", { name: /Segunda/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(player.getByText("Mostrar respuesta")).toHaveCount(0);
+  await player.getByText("Siguiente").click();
+  await player.getByRole("button", { name: /Segunda/ }).click();
+  if (isMobile) await player.getByRole("button", { name: "Preguntas", exact: true }).click();
+  await page.getByText("Volver", { exact: true }).click();
   await expect(player.getByRole("heading", { name: "Pregunta del examen" })).toBeInViewport();
   await player.getByRole("button", { name: /Primera/ }).click();
-  await expect(player.getByText("Respuesta correcta")).toBeVisible();
+  await expect(player.getByText("Respuesta correcta")).toHaveCount(0);
+  await expect(player.getByRole("button", { name: /Primera/ })).toHaveAttribute("aria-pressed", "true");
   await expect(player.getByText("Explicación de prueba")).toHaveCount(0);
-  await expect(player.getByRole("button", { name: /Segunda.*Incorrecta/ })).toBeDisabled();
+  await expect(player.getByText("Incorrecta")).toHaveCount(0);
   await player.getByText("Ver resultado").click();
   await player.getByText("Reintentar", { exact: true }).click();
   const report = page.getByRole("region", { name: "Simulacro" });
@@ -569,7 +580,7 @@ test("estudio muestra la corrección al responder y permite marcar", async ({ pa
   await expect(page.getByText("Aún no has terminado un examen")).toBeVisible();
   await page.getByText("Crear examen").click();
   await page.getByRole("checkbox", { name: "Anatomía" }).check();
-  if (isMobile) await page.getByRole("tab", { name: "Configuración" }).click();
+  if (isMobile) await page.getByRole("button", { name: "Configurar" }).click();
   await page.getByRole("button", { name: "Estudio", exact: true }).click();
   await page.getByRole("button", { name: "Iniciar examen" }).click();
   const dialog = page.getByRole("main");
