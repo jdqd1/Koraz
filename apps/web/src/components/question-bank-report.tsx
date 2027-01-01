@@ -111,7 +111,7 @@ export function Score({ correct, answered, omitted }: Pick<BankResult, "correct"
 type Item = BankReview["items"][number];
 const hit = (q: Item) => q.choice === q.correctOptionIndex;
 
-export function QuestionView({ item, onChoose }: { item: Item; onChoose?: (index: number) => void }) {
+export function QuestionView({ item, onChoose, explain = true }: { item: Item; explain?: boolean; onChoose?: (index: number) => void }) {
   return (
     <div className={s.review}>
       <small>{[...item.subjects, ...item.topics].filter(Boolean).join(" · ")}</small>
@@ -141,7 +141,7 @@ export function QuestionView({ item, onChoose }: { item: Item; onChoose?: (index
 
                 {i === item.choice && <strong>Tu respuesta</strong>}
                 {i === item.correctOptionIndex && <strong>Respuesta correcta</strong>}
-                {item.rationales?.[i] && <span className={s.reason}>{item.rationales[i]}</span>}
+                {explain && item.rationales?.[i] && <span className={s.reason}>{item.rationales[i]}</span>}
               </span>
             </div>
           ))}
@@ -154,24 +154,27 @@ export function QuestionView({ item, onChoose }: { item: Item; onChoose?: (index
             </a>
           </p>
         ))}
-      {!onChoose && item.explanation && (
+      {explain && !onChoose && (item.explanation || !!item.explanationImages?.length) && (
         <div className={s.explain}>
           <strong>Explicación</strong>
-          <p>{item.explanation}</p>
+          {item.explanation && <p>{item.explanation}</p>}
+          {item.explanationImages?.map((src, i) => (
+            <Image key={i} unoptimized width={640} height={400} src={src} alt={"Imagen de la explicación " + (i + 1)} />
+          ))}
         </div>
       )}
     </div>
   );
 }
 
-function Breakdown({ data }: { data: BankReview }) {
+function Breakdown({ data, study }: { data: BankReview; study: boolean }) {
   const [filter, setFilter] = useState("Todas");
   const [index, setIndex] = useState<number>();
   const ref = useRef<HTMLDivElement>(null);
   const { items } = data;
-  const groups = items.map((item) => (item.choice === null ? "Omisiones" : hit(item) ? "Correctas" : "Incorrectas"));
+  const groups = items.map((item) => (item.correctOptionIndex === undefined ? "Omisiones" : hit(item) ? "Correctas" : "Incorrectas"));
   const shown = items.map((_, i) => i).filter((i) => filter === "Todas" || groups[i] === filter);
-  const answered = shown.filter((i) => items[i]!.choice !== null);
+  const answered = shown.filter((i) => items[i]!.correctOptionIndex !== undefined);
   function go(i: number | undefined) {
     if (i !== undefined) setLast(i);
     setIndex(i);
@@ -220,16 +223,16 @@ function Breakdown({ data }: { data: BankReview }) {
       )}
       {shown.map((i) => {
         const item = items[i]!,
-          open = index === i && item.choice !== null;
+          open = index === i && item.correctOptionIndex !== undefined;
         const pos = open ? answered.indexOf(i) : -1;
-        const state = hit(item) ? "Correcta" : item.choice === null ? "Sin responder" : "Incorrecta";
-        const Icon = hit(item) ? CheckCircle : item.choice === null ? MinusCircle : XCircle;
+        const state = hit(item) ? "Correcta" : item.correctOptionIndex === undefined ? "Sin responder" : item.choice === null ? "Incorrecta · Respuesta consultada" : "Incorrecta";
+        const Icon = hit(item) ? CheckCircle : item.correctOptionIndex === undefined ? MinusCircle : XCircle;
         const row = (
           <>
             <Icon
               size={22}
               weight="fill"
-              color={hit(item) ? "#087d70" : item.choice === null ? "#657792" : "#bc354b"}
+              color={hit(item) ? "#087d70" : item.correctOptionIndex === undefined ? "#657792" : "#bc354b"}
             />
             <span>
               <b>
@@ -242,7 +245,7 @@ function Breakdown({ data }: { data: BankReview }) {
         );
         return (
           <div className={s.breakdown} key={i}>
-            {item.choice === null ? (
+            {item.correctOptionIndex === undefined ? (
               <div className={s.questionRow}>{row}</div>
             ) : (
               <button
@@ -257,7 +260,7 @@ function Breakdown({ data }: { data: BankReview }) {
             )}
             {open && (
               <>
-                <QuestionView item={item} />
+                <QuestionView item={item} explain={study} />
                 <div className={s.controls}>
                   <button disabled={!pos} onClick={() => go(answered[pos - 1])}>
                     Anterior
@@ -455,7 +458,7 @@ export function ExamReport({
       {!r.reviewable ? (
         <small>Este examen solo conserva el resumen.</small>
       ) : data ? (
-        <Breakdown data={data} />
+        <Breakdown data={data} study={r.mode === "study"} />
       ) : failed ? (
         <p role="alert">
           No se pudo cargar la revisión.{" "}

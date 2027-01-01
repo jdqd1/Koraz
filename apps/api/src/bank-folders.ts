@@ -28,7 +28,7 @@ export async function removeBranch(db: DatabaseClient, input: typeof BankRemoveB
     const topics = current.rows.map(t => t.topic);
     // A legacy question covers every combination of its subjects and topics.
     // Only a partial cut across both axes needs a separate copy for this subject.
-    const removed = await sql<{ image: string | null; question: { moreImages?: string[] } }>`
+    const removed = await sql<{ image: string | null; question: { moreImages?: string[]; explanationImages?: string[] } }>`
       with affected as (
         select b.*, cardinality(source_subjects)>1 as shared,
           array(select t from unnest(source_topics) t where t<>all(${topics}::text[])) as remaining
@@ -48,7 +48,7 @@ export async function removeBranch(db: DatabaseClient, input: typeof BankRemoveB
           topic=case when a.shared then a.topic else a.remaining[1] end
         from affected a where b.id=a.id and (a.shared or cardinality(a.remaining)>0)
       )
-      update bank_items b set removed=true,archived=true,image=null,question=b.question-'moreImages',version=b.version+1
+      update bank_items b set removed=true,archived=true,image=null,question=b.question-'moreImages'-'explanationImages',version=b.version+1
       from affected a where b.id=a.id and not a.shared and cardinality(a.remaining)=0
       returning a.image,a.question`.execute(tx);
     await sql`delete from bank_folders where subject=${subject} and topic=any(${topics}::text[])`.execute(tx);
@@ -95,7 +95,7 @@ export async function manageBank(db: DatabaseClient, body: unknown) {
     if (reviewed.success) {
       const { items } = reviewed.data;
       const images = items.flatMap(({ image, question }) =>
-        image ? [image, ...(question.moreImages ?? [])].map(src => ({ type: "image", attrs: { src } })) : []);
+        [image, ...(question.moreImages ?? []), ...(question.explanationImages ?? [])].filter(Boolean).map(src => ({ type: "image", attrs: { src } })));
       const root = process.env.GUIDE_IMAGE_DIR;
       if (images.length && (!root || !(await retainImages(tx, root, images)))) return false;
       const result = await sql`with incoming as (

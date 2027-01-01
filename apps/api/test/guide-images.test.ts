@@ -89,6 +89,9 @@ it("converts only permitted images, protects drafts and serves published variant
     await pg.query("insert into bank_items values ($1)", [draftUrl.replace("/v1/","/api/")]);
     expect((await app.inject({ method: "DELETE", url: draftUrl, headers: { authorization: "owner" } })).statusCode).toBe(204);
     expect((await app.inject({ url: draftUrl, headers: { authorization: "owner" } })).statusCode).toBe(200);
+    await pg.query("update bank_items set image=null, question=$1", [JSON.stringify({explanationImages:[draftUrl.replace("/v1/","/api/")]})]);
+    expect((await app.inject({ method: "DELETE", url: draftUrl, headers: { authorization: "owner" } })).statusCode).toBe(204);
+    expect((await app.inject({ url: draftUrl, headers: { authorization: "owner" } })).statusCode).toBe(200);
     await pg.exec("delete from bank_items");
     await pg.query("insert into bank_revisions(question) values ($1)", [JSON.stringify({moreImages:[draftUrl.replace("/v1/","/api/")]})]);
     expect((await app.inject({ method: "DELETE", url: draftUrl, headers: { authorization: "owner" } })).statusCode).toBe(204);

@@ -9,8 +9,8 @@ import { manageBank, removeBranch } from "./bank-folders.js";
 import { bankPage } from "./bank-page.js";
 import { addCards, summary, finish, review } from "./bank-results.js";
 
-function images(src?: string | null, more: string[] = []) {
-  return [src, ...more].map((src) => ({ type: "image", attrs: { src } }));
+function images(src: string | null | undefined, { moreImages = [], explanationImages = [] }: { moreImages?: string[]; explanationImages?: string[] }) {
+  return [src, ...moreImages, ...explanationImages].filter(Boolean).map((src) => ({ type: "image", attrs: { src } }));
 }
 
 // Only identifiers for distinct selectable groups cross the wire. A multi-subject item belongs to one group.
@@ -52,13 +52,13 @@ export function registerQuestionBank(
         let rows;
         if (deletion.success) {
           const items = "items" in deletion.data ? deletion.data.items : [deletion.data];
-          const removed = await pool.query<{ image: string | null; question: { moreImages?: string[] } }>(
+          const removed = await pool.query<{ image: string | null; question: { moreImages?: string[]; explanationImages?: string[] } }>(
             `with old as (
               select b.id,b.image,b.question from bank_items b
               join jsonb_to_recordset($1::jsonb) as picked(id uuid,version int) using(id,version)
               where not b.removed order by b.id for update of b
             )
-            update bank_items b set removed=true,archived=true,image=null,question=b.question-'moreImages',version=version+1
+            update bank_items b set removed=true,archived=true,image=null,question=b.question-'moreImages'-'explanationImages',version=version+1
             from old where old.id=b.id and (select count(distinct id) from old)=$2
             returning old.image,old.question`,
             [JSON.stringify(items), items.length],
@@ -70,7 +70,7 @@ export function registerQuestionBank(
         if (!rows) return reply.code(409).send({ error: "question_changed" });
         const root = process.env.GUIDE_IMAGE_DIR;
         if (root) {
-          const previous = rows.flatMap((row) => images(row.image, row.question.moreImages));
+          const previous = rows.flatMap((row) => images(row.image, row.question));
           await deleteRemovedImages(database, root, previous, null).catch(
             (error) => request.log.warn({ error }, "Bank image cleanup failed"),
           );
@@ -113,9 +113,9 @@ export function registerQuestionBank(
         const names = subject ? [subject] : [];
         const label = topic || "Sin tema";
         const root = process.env.GUIDE_IMAGE_DIR;
-        const currentImages = images(image, question.moreImages);
+        const currentImages = images(image, question);
         const saved = await database.transaction().execute(async (tx) => {
-          if (image && (!root || !(await retainImages(tx, root, currentImages)))) return null;
+          if (currentImages.length && (!root || !(await retainImages(tx, root, currentImages)))) return null;
           if (!id) {
             await sql`insert into bank_items(source_subjects,topic,question,archived,image)
             values(${names}::text[],${label},${JSON.stringify(question)},${archived},${image ?? null})`.execute(tx);
@@ -124,7 +124,7 @@ export function registerQuestionBank(
           const old = (
             await sql<{
               image: string | null;
-              question: { moreImages?: string[] };
+              question: { moreImages?: string[]; explanationImages?: string[] };
             }>`select image,question from bank_items
           where id=${id} and version=${version} and not removed for update`.execute(tx)
           ).rows[0];
@@ -133,7 +133,7 @@ export function registerQuestionBank(
           source_topics=case when topic=${topic} then source_topics else '{}' end,
           subject_id=null,topic=${label},question=${JSON.stringify(question)},
           reported=false,archived=${archived},image=${image ?? null},version=version+1 where id=${id}`.execute(tx);
-          return { previous: images(old.image, old.question.moreImages) };
+          return { previous: images(old.image, old.question) };
         });
         if (!saved) return reply.code(409).send({ error: "question_changed" });
         if (root && saved.previous) {
@@ -225,14 +225,16 @@ export function registerQuestionBank(
           `update bank_sessions s set checked=checked || jsonb_build_object($3::text,$4::int)
         from bank_items b where user_id=$1 and s.id=$2 and $3=any(keys) and b.revision=$3
         and (not checked ? $3 or (checked->>$3)::int is not distinct from $4) and ($4 is null or $4 < jsonb_array_length(question->'options'))
-        and not archived and not source_hidden and (not source_paid or $5) returning b.question`,
+        and not archived and not source_hidden and (not source_paid or $5) returning b.question,s.mode`,
           [owner, data.id, data.key, data.answer, paid],
         );
         const q = rows[0]?.question;
+        if (q && rows[0].mode !== "study") return { correctOptionIndex: q.correctOptionIndex, explanation: "" };
         return q
           ? {
               correctOptionIndex: q.correctOptionIndex,
               explanation: q.explanation,
+              explanationImages: q.explanationImages,
               rationales: q.rationales,
             }
           : conflict();

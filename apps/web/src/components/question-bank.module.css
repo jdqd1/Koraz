@@ -1520,3 +1520,15 @@ body:has(.workspace) :global(.app-shell) { display: none; }
   .flames { font-size: 15px; }
   .nested .nested { padding-left: 14px; }
 }
+
+.library {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  max-height: 300px;
+  overflow: auto;
+  margin-block: 10px;
+}
+.library button { border: 1px solid var(--line); border-radius: 8px; padding: 3px; }
+.library button:hover { border-color: var(--accent); }
+.library img { width: 100%; object-fit: contain; }

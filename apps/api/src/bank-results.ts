@@ -10,7 +10,7 @@ export async function review(pool: Pool, owner: string, id: string) {
   const { rows } = await pool.query(
     `
  with exam as (select * from question_bank_exams where user_id=$1 and id=$2 and question_keys is not null)
- select k.ord,r.question,r.image,r.topics,r.subjects,e.choices[k.ord] as choice,
+ select k.ord,e.mode,r.question,r.image,r.topics,r.subjects,e.choices[k.ord] as choice, e.outcomes ? k.key as graded,
  case when t.participants-(v.key is not null)::int >= 10 then
    round(100*(t.points-coalesce(v.score,0))/(t.participants-(v.key is not null)::int))::int end as peers
  from exam e cross join lateral unnest(array_append(e.question_keys,e.cohort)) with ordinality k(key,ord)
@@ -21,7 +21,7 @@ export async function review(pool: Pool, owner: string, id: string) {
   );
   if (!rows.length) return null;
   const average = rows.pop()!.peers;
-  const cards = rows.filter((r) => r.choice !== null && r.question.bankItemId && r.question.card).length;
+  const cards = rows.filter((r) => r.graded && r.question.bankItemId && r.question.card).length;
   const decks = cards
     ? (
         await pool.query<{ deck: string }>(
@@ -36,14 +36,15 @@ export async function review(pool: Pool, owner: string, id: string) {
     decks,
     items: rows.map((r) => ({
       prompt: r.question.prompt,
-      ...(r.choice === null ? { options: [], explanation: "" } : {
+      ...(!r.graded ? { options: [], explanation: "" } : {
         moreImages: r.question.moreImages,
+        explanationImages: r.mode === "study" ? r.question.explanationImages : undefined,
         difficulty: r.question.difficulty,
-        rationales: r.question.rationales,
+        rationales: r.mode === "study" ? r.question.rationales : undefined,
         links: r.question.links,
         options: r.question.options,
         correctOptionIndex: r.question.correctOptionIndex,
-        explanation: r.question.explanation ?? "",
+        explanation: r.mode === "study" ? r.question.explanation ?? "" : "",
         image: r.image ?? undefined,
       }),
       subjects: r.subjects,
@@ -90,11 +91,11 @@ export async function finish(pool: Pool, owner: string, id: string, answers: (nu
       const q = available.get(key);
       const answer = answers[i]!;
       if (!q || ((mode === "study" || key in checked) && (checked[key] ?? null) !== answer)) return await invalid();
-      if (answer === null) {
+      if (answer === null && !(key in checked)) {
         omitted++;
         continue;
       }
-      if (answer >= q.options.length) return await invalid();
+      if (answer !== null && answer >= q.options.length) return await invalid();
       outcomes[key] = answer === q.correctOptionIndex;
       if (outcomes[key]) correct++;
     }
@@ -152,14 +153,14 @@ export async function finish(pool: Pool, owner: string, id: string, answers: (nu
 export async function addCards(pool: Pool, owner: string, id: string, deck: string, paid: boolean) {
   const result = await pool.query(
     `with exam as (
- select question_keys, choices from question_bank_exams where user_id=$1 and id=$4 and question_keys is not null
+ select question_keys, outcomes from question_bank_exams where user_id=$1 and id=$4 and question_keys is not null
  ), candidates as (
  select distinct on (lower(question#>>'{card,front}'),lower(question#>>'{card,back}'))
    (question->>'bankItemId')::uuid as id,
    question#>>'{card,front}' as front,question#>>'{card,back}' as back
  from exam cross join lateral unnest(question_keys) with ordinality k(item_key,ord)
  join bank_revisions on key=k.item_key
- where choices[k.ord] is not null and question ? 'card' and question ? 'bankItemId'
+ where outcomes ? k.item_key and question ? 'card' and question ? 'bankItemId'
  order by lower(question#>>'{card,front}'),lower(question#>>'{card,back}'),key
  ), inserted as (
  insert into study_flashcards(user_id,bank_item_id,deck,front,back)

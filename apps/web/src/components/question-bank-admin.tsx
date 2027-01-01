@@ -421,7 +421,49 @@ function Editor({
   function setPictures([image, ...moreImages]: string[]) {
     set({ ...draft, image, question: { ...q, moreImages: moreImages.length ? moreImages : undefined } });
   }
-  async function upload(file: File) {
+  const explanationImages = q.explanationImages ?? [];
+  function setExplanationImages(images: string[]) {
+    change({ explanationImages: images.length ? images : undefined });
+  }
+  function attachments(pictures: string[], setPictures: (images: string[]) => void, label: string) {
+    return <>
+      {pictures.map((src, i) => (
+        <div key={i}>
+          <Image
+            unoptimized
+            src={src}
+            alt={label + " · Vista previa " + (i + 1)}
+            width={240}
+            height={150}
+            style={{ objectFit: "contain" }}
+          />
+          <button
+            disabled={busy}
+            type="button"
+            onClick={() => setPictures(pictures.filter((_, j) => i !== j))}
+          >
+            Quitar imagen
+          </button>
+        </div>
+      ))}
+      {pictures.length < 8 && (
+        <label className={s.attach}>
+          <ImageSquare size={18} /> {label}
+          <input
+            type="file"
+            disabled={busy}
+            accept="image/jpeg,image/png,image/webp"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) void upload(file, src => setPictures([...pictures, src]));
+              e.target.value = "";
+            }}
+          />
+        </label>
+      )}
+    </>;
+  }
+  async function upload(file: File, add: (src: string) => void) {
     if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 8 * 1024 ** 2)
       return setError("Usa JPG, PNG o WebP de hasta 8 MB.");
     setBusy(true);
@@ -435,7 +477,7 @@ function Editor({
       });
       if (!r.ok) throw new Error();
       const { src } = await r.json();
-      setPictures([...pictures, src]);
+      add(src);
     } catch {
       setError("No se pudo subir la imagen. Vuelve a intentarlo.");
     } finally {
@@ -605,40 +647,7 @@ function Editor({
                     onChange={(e) => change({ prompt: e.target.value })}
                   />
                 </label>
-                {pictures.map((src, i) => (
-                  <div key={i}>
-                    <Image
-                      unoptimized
-                      src={src}
-                      alt="Vista previa"
-                      width={240}
-                      height={150}
-                      style={{ objectFit: "contain" }}
-                    />
-                    <button
-                      disabled={busy}
-                      type="button"
-                      onClick={() => setPictures(pictures.filter((_, j) => i !== j))}
-                    >
-                      Quitar imagen
-                    </button>
-                  </div>
-                ))}
-                {pictures.length < 8 && (
-                  <label className={s.attach}>
-                    <ImageSquare size={18} /> {pictures.length ? "Añadir otra imagen" : "Añadir imagen"}
-                    <input
-                      type="file"
-                      disabled={busy}
-                      accept="image/jpeg,image/png,image/webp"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (file) void upload(file);
-                        e.target.value = "";
-                      }}
-                    />
-                  </label>
-                )}
+                {attachments(pictures, setPictures, "Añadir imagen")}
                 <strong>Respuestas · marca la correcta</strong>
                 {q.options.map((text, i) => (
                   <div key={i} className={s.alternative} data-correct={q.correctOptionIndex === i}>
@@ -704,6 +713,10 @@ function Editor({
                     onChange={(e) => change({ explanation: e.target.value })}
                   />
                 </label>
+                {attachments(explanationImages, setExplanationImages, "Subir imagen a la explicación")}
+                {explanationImages.length < 8 && (
+                  <ImageLibrary key={index} selected={explanationImages} add={src => setExplanationImages([...explanationImages, src])} />
+                )}
                 <div className={s.writing}>
                   <strong>Flashcard</strong>
                   {q.card ? (
@@ -837,5 +850,44 @@ function Editor({
         </div>
       </form>
     </section>, document.body
+  );
+}
+
+function ImageLibrary({ selected, add }: { selected: string[]; add: (src: string) => void }) {
+  const [images, setImages] = useState<{ src: string; guides: string[] }[]>();
+  const [error, setError] = useState(false);
+  const [query, setQuery] = useState("");
+  const [limit, setLimit] = useState(24);
+  async function open() {
+    setError(false);
+    try {
+      const response = await fetch("/api/guide-images/storage", { cache: "no-store" });
+      if (!response.ok) throw new Error();
+      setImages((await response.json()).images);
+    } catch {
+      setError(true);
+    }
+  }
+  const matches = images?.filter(row => !selected.includes(row.src) &&
+    row.guides.join(" ").toLowerCase().includes(query.trim().toLowerCase()));
+  return (
+    <details onToggle={e => { if (e.currentTarget.open && !images) void open(); }}>
+      <summary>Imágenes de la plataforma</summary>
+      {error ? <p role="alert">No se pudo cargar la biblioteca. <button type="button" onClick={open}>Reintentar</button></p>
+        : !matches ? <p role="status">Cargando imágenes…</p> : <>
+          <input type="search" aria-label="Buscar por guía" placeholder="Buscar por guía" value={query}
+            onChange={e => { setQuery(e.target.value); setLimit(24); }} />
+          {!matches.length && <p>Sin imágenes disponibles.</p>}
+          <div className={s.library}>
+            {matches.slice(0, limit).map(({ src, guides }, i) => (
+              <button key={src} type="button" onClick={() => add(src)} title={guides.join(" · ")}>
+                <Image unoptimized src={src + "?size=small"} width={110} height={88}
+                  alt={"Añadir imagen " + (i + 1) + " a la explicación · " + (guides[0] ?? "Sin referencia")} />
+              </button>
+            ))}
+          </div>
+          {matches.length > limit && <button type="button" onClick={() => setLimit(limit + 24)}>Ver más</button>}
+        </>}
+    </details>
   );
 }

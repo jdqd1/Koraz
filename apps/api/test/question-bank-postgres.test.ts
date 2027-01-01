@@ -103,7 +103,7 @@ it.skipIf(process.env.KORAZ_TEST_DATABASE !== "true")(
         const opened = (await call(user, start)).json();
         if (choice === null) {
           const reveal = { action: "check", id: opened.id, key, answer: null };
-          expect((await call(user, reveal)).json().correctOptionIndex).toBe(0);
+          expect((await call(user, reveal)).json()).toEqual({ correctOptionIndex: 0, explanation: "" });
           expect((await call(user, reveal)).statusCode).toBe(200);
           expect((await call(user, { ...reveal, answer: 0 })).statusCode).toBe(409);
           expect((await call(user, { action: "finish", id: opened.id, answers: [0] })).statusCode).toBe(409);
@@ -115,10 +115,15 @@ it.skipIf(process.env.KORAZ_TEST_DATABASE !== "true")(
         return first.json();
       }
       await Promise.all(actors.slice(0, 9).map((actor, i) => submit(actor, i < 6 ? 0 : 1)));
-      const skipped = await submit(actors[9]!, null);
+      const untouched = (await call(actors[9]!, start)).json();
+      const skipped = (await call(actors[9]!, { action: "finish", id: untouched.id, answers: [null] })).json();
       expect(skipped.omitted).toBe(1);
       expect((await read()).items[0]?.peers).toBeNull();
-      await submit(actors[10]!, 1);
+      const revealed = await submit(actors[10]!, null);
+      expect(revealed).toMatchObject({ correct: 0, omitted: 0 });
+      const revealedReview = (await call(actors[10]!, { action: "review", id: revealed.id })).json();
+      expect(revealedReview.items[0]).toMatchObject({ choice: null, correctOptionIndex: 0 });
+      expect((await call(actors[10]!)).json().guides[0].questions[0].incorrect).toBe(true);
       await Promise.all([submit(owner, 1), submit(actors[1]!, 1), submit(actors[1]!, 1)]);
       expect((await read()).items[0]?.peers).toBe(60);
       expect((await read()).average).toBe(55);
@@ -180,7 +185,7 @@ it.skipIf(process.env.KORAZ_TEST_DATABASE !== "true")(
         expect(catalog.json().folders).toContainEqual({ ...location, topic: "Iniciales", unit: "Letras", count: 1 });
         const group = (await call(guest)).json().guides[0];
         expect(group.questions[0].difficulty).toBe(2);
-        const exam = (await call(guest, { ...start, keys: [group.questions[0].key] })).json();
+        const exam = (await call(guest, { ...start, mode: "study", keys: [group.questions[0].key] })).json();
         expect(exam.questions[0]).not.toHaveProperty("card");
         expect(exam.questions[0]).not.toHaveProperty("rationales");
         const feedback = await call(guest, { action: "check", id: exam.id, key: group.questions[0].key, answer: 0 });

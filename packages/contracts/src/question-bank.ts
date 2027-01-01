@@ -13,6 +13,7 @@ const answer = z.int().min(0).max(7);
 const text = (max: number) => z.string().trim().min(1).max(max);
 const moreImages = z.array(image.unwrap()).max(7).optional();
 const extras = {
+  explanationImages: z.array(image.unwrap()).max(8).optional(),
   moreImages,
   difficulty: z.int().min(1).max(5).optional(),
   rationales: z.array(z.string().trim().max(4000)).max(8).optional(),
@@ -120,6 +121,7 @@ export const BankExamSchema = z.object({
 });
 export type BankExam = z.infer<typeof BankExamSchema>;
 export const BankFeedbackSchema = z.object({
+  explanationImages: extras.explanationImages,
   correctOptionIndex: answer,
   explanation: z.string(),
   rationales: z.array(z.string()).optional(),
