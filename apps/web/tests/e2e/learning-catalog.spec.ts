@@ -17,6 +17,8 @@ test("Mis rutas permite elegir actividades y volver a la selección", async ({ p
   const catalog = page.locator("#learning-main");
   const select = catalog.getByRole("button", { name: /^Neurocráneo/ });
   const mobile = info.project.name === "mobile";
+  await expect(select).toBeHidden();
+  await catalog.getByRole("button", { name: "Expandir todo" }).click();
   await expect(select).toBeVisible();
   await expect(catalog.getByRole("button", {name:"Todo", exact:true})).toContainText("7");
   await expect(catalog.getByRole("button", {name:/^Anatomía/})).toContainText("45%");
@@ -29,19 +31,20 @@ test("Mis rutas permite elegir actividades y volver a la selección", async ({ p
   await page.mouse.move(0, 0);
   const repeat = catalog.getByRole("button", { name: "Repetir completadas" });
   await expect(repeat).toBeVisible();
-  await expect(catalog.locator("header")).toHaveCSS("display","flex");
+  await expect(catalog.locator(":scope > header")).toHaveCSS("display", mobile ? "none" : "flex");
   if (!mobile) await page.setViewportSize({width:1800, height:940});
   await page.screenshot({ scale:"css", path: info.outputPath("catalog.png") });
   await repeat.click();
   await expect(catalog.getByRole("button", {name:/Repetir/})).toHaveCount(7);
   await catalog.getByRole("button", { name:"Ver todas" }).click();
-  await catalog.locator("summary").nth(1).click();
+  const currentUnit = catalog.locator('details:has([aria-current="step"])');
+  if (!(await currentUnit.evaluate(el => el.hasAttribute("open")))) await currentUnit.locator("summary").click();
   await expect(catalog.locator('[aria-current="step"]')).toBeVisible();
   for (const width of mobile ? [320,360,390,768,1024] : [1440,1800]) {
     await page.setViewportSize({width, height:900});
     await expect(catalog.locator('[aria-current="step"]')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-    await expect(catalog.getByText("Progreso", { exact: false }).last()).toHaveCSS("white-space", "nowrap");
+    await expect(catalog.getByText(/%\s*Progreso$/)).toHaveCSS("white-space", "nowrap");
     await page.screenshot({ scale:"css", path: info.outputPath("activities"+width+".png") });
   }
   if (mobile) {
@@ -63,8 +66,10 @@ test("Mis rutas permite elegir actividades y volver a la selección", async ({ p
   await catalog.getByRole("button", { name:"Pendientes" }).click();
   await expect(select).toBeHidden();
   await catalog.getByRole("button", { name:"En curso" }).click();
+  await catalog.getByRole("button", {name:"Expandir todo"}).click();
   await expect(select).toBeVisible();
   await catalog.getByRole("button", { name:"Todo", exact:true }).click();
+  await catalog.getByRole("button", {name:"Expandir todo"}).click();
   await catalog.getByRole("button", {name:/^Viscerocráneo/}).click();
   await expect(catalog.getByRole("heading", {name:/Viscerocráneo/})).toBeVisible();
 });

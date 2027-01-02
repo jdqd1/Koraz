@@ -77,6 +77,23 @@
   margin-right: auto;
   letter-spacing: -0.025em;
 }
+.player[data-questions="false"] aside strong { margin: 0 auto; }
+.head .end.finish { color: #a33139; background: #fff2f2; border-color: #f4cdd0; }
+.head .finish:enabled:hover { background: #ffe4e6; }
+.identity { display: flex; align-items: center; min-width: 0; gap: 10px; margin-right: auto; }
+.identity h1 { margin: 0; }
+.identity span {
+  background: #edf3ff;
+  color: #315396;
+  font-size: .78rem;
+  font-weight: 600;
+  border-radius: 7px;
+  padding: 4px 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 50%;
+}
 .tools button:last-child {
   color: var(--muted);
 }
@@ -109,11 +126,12 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-  padding: 24px 0 0;
+  padding: 10px 0 0;
 }
 .player aside strong {
   justify-content: space-between;
-  margin: 0 23px;
+  margin: 0 6px 0 14px;
+  gap: 3px;
   font-size: .95rem;
 }
 .player aside strong span {
@@ -183,13 +201,10 @@
 .level i { width: 4px; border-radius: 2px; }
 .level[data-level="3"] { color: #f5ac16; }
 .level:is([data-level="4"], [data-level="5"]) { color: #ee4854; }
-.level[data-level="5"] i { width: 2px; transform: scaleY(.7); transform-origin: bottom; }
-.level svg { position: absolute; left: 50%; bottom: -9px; transform: translateX(-50%); }
-.level[data-level="5"] { padding-inline: 5px; }
+.level[data-level="5"] { width: 28px; justify-content: center; }
 .list .level { margin-left: auto; }
 .list button > svg {
-  order: -1;
-  font-size: 20px;
+  font-size: 17px;
 }
 .list b,
 .option b {
@@ -453,7 +468,9 @@
     gap: 6px;
     font-weight: 550;
   }
-  .head .end:first-of-type { grid-area: 1 / 1; }
+  .identity { flex-direction: column; align-items: start; gap: 3px; max-width: 100%; }
+  .identity h1, .identity span { max-width: 100%; }
+  .identity span { font-size: .68rem; padding: 2px 5px; }
   .head > svg { margin-left: clamp(0px, 1vw, 6px); }
   .head h1 { font-size: clamp(.94rem, 3.6vw, 1.125rem); }
   .head progress { grid-column: 1/-1; width: 100%; margin: 0; }
@@ -658,7 +675,7 @@
   .player[data-questions] {
     grid-template-columns: var(--questions-width, clamp(220px, 21.58vw, 320px)) minmax(0, 1fr) var(--reference-width, clamp(350px, 30.2vw, 500px));
   }
-  .player[data-questions="false"] { --questions-width: 0px; }
+  .player[data-questions="false"] { --questions-width: 52px; }
   .player[data-reference="false"] { --reference-width: 0px; }
   .workspace > .scroll { grid-column: 2; }
 }

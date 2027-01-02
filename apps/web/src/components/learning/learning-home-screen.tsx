@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpen, CaretDown, CaretRight, CaretUp, CheckCircle, Clock, Flask, Heart, MagnifyingGlass, PlayCircle } from "@phosphor-icons/react";
+import { BookOpen, SquaresFour, CaretDown, CaretRight, CaretUp, CheckCircle, Clock, Flask, Heart, MagnifyingGlass, PlayCircle } from "@phosphor-icons/react";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { LearningRouteContext } from "@/lib/learning-navigation";
@@ -56,7 +56,8 @@ export function LearningCatalog({ paths, unavailable, states = [], initialPath, 
   const [expanded, setExpanded] = useState<Set<string> | null>(null);
   const [drawer, setDrawer] = useState(!!initial);
   const search = useRef<HTMLInputElement>(null);
-  const panel = useRef<HTMLDialogElement>(null);
+  const panel = useRef<HTMLButtonElement>(null);
+  const trigger = useRef<HTMLButtonElement | null>(null);
   const grid = useRef<HTMLDivElement>(null);
   const [wide, setWide] = useState<boolean | null>(null);
   const matches = rows.filter(row => row.search.includes(term));
@@ -65,9 +66,10 @@ export function LearningCatalog({ paths, unavailable, states = [], initialPath, 
     ?? visible.find(row => row.subject === subjectId && (!topicId || row.unit === topicId))
     ?? visible.find(row => row.state?.nextAction.kind === "resume")
     ?? visible.find(row => row.status === "iniciadas") ?? visible[0];
+  const showingDetail = drawer && wide === false && !!active;
   const subjects = Map.groupBy(visible, row => row.subject);
   const keys = visible.flatMap(row => [row.subject, row.subject + "/" + row.unit]);
-  const opened = expanded ?? new Set(term ? keys : active ? [active.subject, active.subject + "/" + active.unit] : []);
+  const opened = expanded ?? new Set(term ? keys : active && (initial || subjectId) ? [active.subject, active.subject + "/" + active.unit] : []);
   const all = keys.every(key => opened.has(key));
   function originFor(row: typeof rows[number]) {
     return view !== "catalogo" ? "/aprendizaje?vista=" + view : row.location
@@ -82,7 +84,7 @@ export function LearningCatalog({ paths, unavailable, states = [], initialPath, 
     });
     if (grid.current) observer.observe(grid.current);
     function shortcut(event: KeyboardEvent) {
-      if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey || panel.current?.open ||
+      if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey || panel.current ||
         (event.target instanceof HTMLElement && event.target.closest("input,textarea,select,[contenteditable]"))) return;
       event.preventDefault();
       search.current?.focus();
@@ -91,10 +93,19 @@ export function LearningCatalog({ paths, unavailable, states = [], initialPath, 
     return () => { observer.disconnect(); window.removeEventListener("keydown", shortcut); };
   }, []);
   useEffect(() => {
-    const dialog = panel.current;
-    if (drawer && wide === false) dialog?.showModal();
-    else dialog?.close();
-  }, [drawer, wide]);
+    if (!showingDetail) {
+      trigger.current?.focus();
+      trigger.current = null;
+      return;
+    }
+    panel.current?.focus({ preventScroll: true });
+    panel.current?.scrollIntoView({ block: "start" });
+    function close(event: KeyboardEvent) {
+      if (event.key === "Escape" && !event.defaultPrevented && !document.querySelector("dialog[open]")) setDrawer(false);
+    }
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [showingDetail]);
 
   function toggle(key: string) {
     const next = new Set(opened);
@@ -128,14 +139,14 @@ export function LearningCatalog({ paths, unavailable, states = [], initialPath, 
     if (!isV2Card(path)) return <Link key={path.id} className={styles.route} prefetch={false}
       href={routeHref(path.slug, undefined, originFor(row))} aria-label={"Abrir ruta " + path.title}>{content}</Link>;
     return <button key={path.id} className={styles.route} aria-pressed={active === row} data-status={row.status}
-      onClick={() => { setSelection(path.id); setDrawer(!wide); }}>{content}</button>;
+      onClick={event => { if (!wide) trigger.current = event.currentTarget; setSelection(path.id); setDrawer(!wide); }}>{content}</button>;
   }
   const detail = active && (isV2Card(active.path)
     ? <CatalogDetail key={active.path.id + active.path.pathVersionId + active.path.enrollmentId} card={active.path} state={active.state} origin={originFor(active)}
         initialPath={active === initial ? initialPath : undefined} focusUnit={active === initial ? context?.unit : undefined} />
     : <LearningPathCard path={active.path} origin={originFor(active)} />);
 
-  return <section className={styles.catalog} id="learning-main" aria-label="Aprendizaje guiado">
+  return <section className={styles.catalog} id="learning-main" data-detail={showingDetail} aria-label="Aprendizaje guiado">
     <header>
       <h1>Mis rutas</h1>
       {!!paths.length && <label className={styles.search}>
@@ -150,7 +161,7 @@ export function LearningCatalog({ paths, unavailable, states = [], initialPath, 
     {!unavailable && !paths.length && <p role="status">Aún no hay rutas publicadas.</p>}
     {!!paths.length && <nav className={styles.views} aria-label="Mostrar rutas">
       {Object.entries(views).map(([key, label], index) => {
-        const Icon = [null, PlayCircle, Clock, CheckCircle][index];
+        const Icon = [SquaresFour, PlayCircle, Clock, CheckCircle][index];
         return <button key={key} aria-pressed={view === key} aria-label={label} data-status={key}
           onClick={() => choose(key)}>{Icon && <Icon aria-hidden />}{label}<b>{key === "catalogo" ? matches.length : matches.filter(row => row.status === key).length}</b></button>;
       })}
@@ -189,11 +200,10 @@ export function LearningCatalog({ paths, unavailable, states = [], initialPath, 
         })}
       </div>
       {wide ? <aside className={styles.side}>{detail}</aside> :
-        <dialog ref={panel} className={styles.drawer} aria-label="Detalles de la ruta" onClose={() => setDrawer(false)}
-          onClick={event => { if (event.target === event.currentTarget && event.clientX < event.currentTarget.getBoundingClientRect().left) panel.current?.close(); }}>
-          <div><button onClick={() => panel.current?.close()}>← Volver</button>Detalles de la ruta</div>
-          {drawer && wide === false && detail}
-        </dialog>}
+        showingDetail && <section className={styles.drawer} aria-label="Detalles de la ruta">
+          <button ref={panel} onClick={() => setDrawer(false)}>← Volver</button>
+          {detail}
+        </section>}
     </div>
   </section>;
 }

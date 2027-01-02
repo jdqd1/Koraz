@@ -110,6 +110,7 @@ export const BankExamSchema = z.object({
       z.object({
         key,
         marked: z.boolean().default(false),
+        topics: z.array(z.string()).optional(),
         prompt: z.string(),
         options: z.array(z.string()),
         image,

@@ -253,7 +253,9 @@ export function registerQuestionBank(
       }
       if (keys.length !== size) return conflict();
       const { rows } = await pool.query(
-        `select b.revision as key,b.question,b.image,m.key is not null as marked
+        `select b.revision as key,b.question,b.image,
+       case when cardinality(b.source_topics)>0 then b.source_topics else array[coalesce(nullif(b.topic,''),'Sin tema')] end as topics,
+       m.key is not null as marked
      from unnest($1::text[]) with ordinality a(key,pos) join bank_items b on b.revision=a.key
      left join bank_marks m on m.key=a.key and m.user_id=$3
      where not b.archived and not b.source_hidden and (not b.source_paid or $2) order by a.pos`,
@@ -268,7 +270,8 @@ export function registerQuestionBank(
       );
       return {
         id: session.rows[0].id,
-        questions: rows.map(({ key, question, image, marked }) => ({
+        questions: rows.map(({ key, question, image, marked, topics }) => ({
+          topics,
           key,
           marked,
           difficulty: question.difficulty,

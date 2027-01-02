@@ -1,7 +1,7 @@
 import { Difficulty } from "./question-bank-difficulty";
 import { useState, useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ArrowLeft, ArrowRight, Cards, CaretRight, X, CheckCircle, XCircle, MinusCircle } from "@phosphor-icons/react";
+import { ArrowLeft, ArrowRight, Cards, FireSimple, ListBullets, CaretRight, X, CheckCircle, XCircle, MinusCircle } from "@phosphor-icons/react";
 import Image from "next/image";
 import { BankReviewSchema, type BankReview, type BankResult } from "@cediah/contracts";
 import { useDialogFocus } from "@/lib/use-dialog-focus";
@@ -131,7 +131,7 @@ function OptionExplanation({ letter, text }: { letter: string; text: string }) {
       >
         <CaretRight size={17} aria-hidden />
       </button>
-      {open && <span className={s.reason}>{text}</span>}
+      {open && <span className={s.reason}><span>Explicación</span>{text}</span>}
     </>
   );
 }
@@ -235,7 +235,8 @@ function Breakdown({ data, study }: { data: BankReview; study: boolean }) {
       <div className={s.questionHeader}>
         <h2>Preguntas</h2>
         <div role="group" aria-label="Filtrar preguntas" className={s.outcomes}>
-          {["Todas", "Correctas", "Incorrectas", "Sin responder"].map((label) => {
+          {["Todas", "Correctas", "Incorrectas", "Sin responder"].map((label, index) => {
+            const Icon = [ListBullets, CheckCircle, XCircle, MinusCircle][index]!;
             const count = label === "Todas" ? items.length : groups.filter((g) => g === label).length;
             return (
               <button
@@ -247,7 +248,7 @@ function Breakdown({ data, study }: { data: BankReview; study: boolean }) {
                   setIndex(undefined);
                 }}
               >
-                {label} <span>{count}</span>
+                <Icon size={16} weight="bold" aria-hidden /> {label} <span>{count}</span>
               </button>
             );
           })}
@@ -282,7 +283,7 @@ function Breakdown({ data, study }: { data: BankReview; study: boolean }) {
                 <span className={s.level}>
                   Dificultad:
                   <span role="img" aria-label={difficulty + " de 5"}>
-                    {[1, 2, 3, 4, 5].map((n) => (
+                    {difficulty === 5 ? <FireSimple size={20} weight="fill" /> : [1, 2, 3, 4, 5].map((n) => (
                       <i key={n} data-active={n <= difficulty} />
                     ))}
                   </span>
@@ -434,6 +435,7 @@ export function ExamReport({
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     heading.current?.focus({ preventScroll: true });
+    heading.current?.closest("section")?.scrollIntoView({ block: "start" });
   }, []);
   const [data, setData] = useState<BankReview>();
   const [failed, setFailed] = useState(false);
@@ -473,7 +475,7 @@ export function ExamReport({
         {r.title}
       </h1>
       <small>
-        {date(r)} · {r.mode === "study" ? "Estudio" : "Examen"}
+        {date(r)} · Modo: <span className={s.mode}>{r.mode === "study" ? "Estudio" : "Examen"}</span>
       </small>
       <div className={s.reportGrid}>
         <aside>

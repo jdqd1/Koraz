@@ -69,6 +69,7 @@ it.skipIf(process.env.KORAZ_TEST_DATABASE !== "true")(
       const start = { action: "start", mode: "exam", title: "Prueba", keys: [key] };
       expect((await call(guest, start)).statusCode).toBe(409);
       const opened = (await call(owner, start)).json();
+      expect(opened.questions[0].topics).toEqual(["Tema"]);
       expect(opened.questions[0].prompt).toBe(question.prompt);
       expect(opened.questions[0]).not.toHaveProperty("correctOptionIndex");
       const { id } = opened;

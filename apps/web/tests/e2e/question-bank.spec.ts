@@ -39,6 +39,7 @@ test("combina materias y temas, conserva la selección y reintenta el resultado"
             key,
             prompt: "Pregunta del examen",
             difficulty: 5,
+            topics: ["Neuroanatomía"],
             options: ["Primera", "Segunda"],
           })),
         },
@@ -166,12 +167,15 @@ test("combina materias y temas, conserva la selección y reintenta el resultado"
   await expect(player.getByRole("tab", { name: "Explicación" })).toHaveCount(0);
   await expect(player.getByRole("tab", { name: "Bioquímica" })).toHaveCount(0);
   if (!isMobile) {
-    const toggle = player.getByRole("button", { name: "Preguntas", exact: true });
+    const toggle = player.locator("aside").getByRole("button", { name: /^(Colapsar|Desplegar) preguntas$/ });
     await toggle.click();
-    await expect(player.locator("aside")).toHaveCount(0);
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(player.locator("aside nav")).toHaveCount(0);
     await toggle.click();
   }
   await player.getByRole("button", { name: "Valores de laboratorio" }).click();
+  await expect(player.locator("header").getByText("Neuroanatomía")).toBeVisible();
+  await expect(player.locator("article").getByLabel("Dificultad 5 de 5").locator("i")).toHaveCount(0);
   const lab = isMobile ? page.getByRole("dialog") : player;
   await lab.getByRole("tab", { name: "Bioquímica" }).press("ArrowRight");
   await expect(lab.getByText("Eritrocitos", { exact: true }).first()).toBeVisible();
@@ -672,6 +676,9 @@ test("detalle del examen con una incorrecta y una sin responder", async ({ page,
   await expect(report.getByText("Respuesta correcta")).toBeVisible();
   await expect(report.getByText("Tu respuesta")).toBeVisible();
   await expect(report.getByText("102 s")).toBeVisible();
+  await expect(report.getByText(/Modo:/)).toContainText("Examen");
+  await expect(page.locator(".app-topbar")).toBeVisible();
+  await expect(page.locator(isMobile ? ".mobile-primary-nav" : ".app-sidebar")).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   for (const width of isMobile ? [320, 360, 390] : [768, 901, 1024, 1344, 1440]) {
     await page.setViewportSize({ width, height: width === 1344 ? 756 : 900 });
@@ -684,7 +691,9 @@ test("detalle del examen con una incorrecta y una sin responder", async ({ page,
   await expect(toggle("A")).toHaveCount(0);
   await expect(toggle("B")).toHaveAttribute("aria-expanded", "false");
   await toggle("B").click();
-  await expect(report.getByText("Explicación de B")).toBeVisible();
+  const reason = report.getByText("Explicación de B");
+  await expect(reason).toBeVisible();
+  expect((await reason.boundingBox())!.y).toBeGreaterThan((await toggle("B").boundingBox())!.y);
   await expect(report.getByText("Explicación de C")).toHaveCount(0);
   await toggle("C").press("Enter");
   await toggle("B").click();

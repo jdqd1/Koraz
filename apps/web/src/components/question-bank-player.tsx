@@ -16,6 +16,7 @@ import {
   Flag,
   Flask,
   List,
+  SidebarSimple,
   MagnifyingGlassPlus,
   TextStrikethrough,
   Timer,
@@ -68,8 +69,7 @@ function Level({ value = 0 }: { value?: number }) {
   const label = value ? "Dificultad " + value + " de 5" : "Dificultad sin asignar";
   return (
     <span className={s.level} data-level={value} role="img" aria-label={label} title={label}>
-      {value === 5 && <FireSimple size={34} />}
-      {[1, 2, 3, 4, 5].map(n => (
+      {value === 5 ? <FireSimple size={22} weight="fill" /> : [1, 2, 3, 4, 5].map(n => (
         <i key={n} style={{ height: 6 + 2 * n, background: n <= value ? "currentColor" : "#dce1ea" }} />
       ))}
     </span>
@@ -137,6 +137,7 @@ export function BankPlayer({
   const reveal = useRef<number | null>(null);
   const current = useRef<HTMLButtonElement>(null);
   const q = questions[index]!;
+  const topic = q.topics?.filter(Boolean).join(" · ") || "Sin tema";
   const step = steps[index]!;
   const { answer, solution, crossed, expanded = [] } = step;
   const [summary, points] = solution?.explanation
@@ -164,7 +165,7 @@ export function BankPlayer({
   }, [index]);
   useEffect(() => {
     current.current?.scrollIntoView({ block: "nearest" });
-  }, [index, menu]);
+  }, [index, menu, questionsOpen]);
   useEffect(() => {
     if (reveal.current === null) return;
     const el = scroll.current?.querySelector<HTMLElement>("#explanation-" + reveal.current + ", #verdict-" + reveal.current),
@@ -258,17 +259,13 @@ export function BankPlayer({
             onClick={() => go(i)}
           >
             <b>{i + 1}</b>
+            {reviewed && (ok ? (
+              <CheckCircle aria-label="Correcta" weight="fill" color="#087354" />
+            ) : (
+              <XCircle aria-label="Incorrecta" weight="fill" color="#ec505b" />
+            ))}
             {label && <span>{label}</span>}
             <Level value={item.difficulty} />
-            {reviewed && (
-              <>
-                {ok ? (
-                  <CheckCircle aria-label="Correcta" weight="fill" color="#087354" />
-                ) : (
-                  <XCircle aria-label="Incorrecta" weight="fill" color="#ec505b" />
-                )}
-              </>
-            )}
           </button>
         );
       })}
@@ -279,20 +276,20 @@ export function BankPlayer({
   return (
     <main ref={main} aria-label={title} className={s.player} data-questions={questionsOpen} data-reference={referenceOpen}>
       <header className={s.head}>
-        {mobile ? <BookBookmark size={24} aria-hidden /> :
-          <button className={s.end} aria-expanded={questionsOpen} onClick={() => setQuestionsOpen(!questionsOpen)}>
-            <List size={18} /> Preguntas
-          </button>}
-        <h1>{title}</h1>
+        <button className={s.end + " " + s.finish} disabled={locked} onClick={end}>
+          <Flag size={16} /> Terminar examen
+        </button>
+        {mobile && <BookBookmark size={24} aria-hidden />}
+        <div className={s.identity}>
+          <h1 title={title}>{title}</h1>
+          <span title={topic}>{topic}</span>
+        </div>
         {!mobile && <>
           {clocks}
           <button className={s.end} aria-expanded={referenceOpen} onClick={() => setReferenceOpen(!referenceOpen)}>
             <Flask size={18} /> {study && solution ? "Consulta" : "Valores de laboratorio"}
           </button>
         </>}
-        <button className={s.end} disabled={locked} onClick={end}>
-          {mobile && <Flag size={16} />} Terminar examen
-        </button>
         {mobile && (
           <>
             <button className={s.end} aria-label="Valores de laboratorio" onClick={() => setShowLabs(true)}>
@@ -302,15 +299,15 @@ export function BankPlayer({
           </>
         )}
       </header>
-      {!mobile && questionsOpen && <aside>
+      {!mobile && <aside>
         <strong>
-          Preguntas{" "}
-          <span>
-            {count} / {questions.length}
-          </span>
+          {questionsOpen && <>Preguntas <span>{count} / {questions.length}</span></>}
+          <button aria-expanded={questionsOpen} onClick={() => setQuestionsOpen(!questionsOpen)}
+            aria-label={questionsOpen ? "Colapsar preguntas" : "Desplegar preguntas"}>
+            <SidebarSimple size={22} weight={questionsOpen ? "fill" : "regular"} />
+          </button>
         </strong>
-        {progress}
-        {!menu && list}
+        {questionsOpen && <>{progress}{!menu && list}</>}
       </aside>}
       <Tabs.Root className={s.workspace} value={mobile ? reading : panel} onValueChange={mobile ? setReading : setPanel}>
         {mobile && (

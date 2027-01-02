@@ -8,7 +8,7 @@
 .catalog button, .unit { cursor:pointer; text-align:left; }
 .catalog svg { flex:none; }
 .catalog :is(button,a,summary):focus-visible, .search:focus-within { outline:2px solid var(--accent); outline-offset:-2px; }
-.catalog header, .search, .views, .views button, .heading, .unit, .route, .activity, .actions > button, .meta, .tags, .drawer > div:first-child {
+.catalog header, .search, .views, .views button, .heading, .unit, .route, .activity, .actions > button, .meta, .tags {
   display:flex; align-items:center; gap:10px;
 }
 .catalog header { justify-content:space-between; margin-bottom:28px; flex-wrap:wrap; }
@@ -17,13 +17,14 @@
 .search input { font:inherit; width:100%; min-width:0; height:50px; background:none; color:var(--ink); border:none; outline:none; }
 .search input::placeholder { color:var(--muted); opacity:1; }
 .search kbd, .tags span { border:1px solid var(--line); background:var(--paper); padding:3px 9px; font-size:.78rem; border-radius:6px; }
-.views { border-bottom:1px solid var(--line); margin-bottom:30px; flex-wrap:wrap; gap:0 12px; }
+.views { border-bottom:1px solid var(--line); margin-bottom:30px; overflow-x:auto; scrollbar-width:thin; gap:0 12px; }
 .views button > svg { font-size:1.15rem; }
-.views button { padding:12px 15px; border-bottom:2px solid transparent; margin-bottom:-1px; color:var(--muted); min-height:56px; font-weight:500; }
+.views button { flex:none; white-space:nowrap; padding:12px 15px; border-bottom:2px solid transparent; margin-bottom:-1px; color:var(--muted); min-height:56px; font-weight:500; }
 .views button[aria-pressed=true] { color:var(--ink); border-color:currentColor; }
 .views b,.unit b[data-done] { padding:5px 8px; font-size:.82rem; border-radius:7px; background:#f1f5f9; font-weight:600; }
 .views button[aria-pressed=true] b { color:white; background:var(--ink); }
 .views .expand { margin-left:auto; padding-right:0; font-size:.9rem; }
+.views [data-status=catalogo] svg { color:#587198; }
 .views [data-status=iniciadas] > svg:first-child { color:#2563ff; }
 .views [data-status=pendientes] svg { color:#d96000; }
 .views [data-status=completadas] svg,.unit b[data-done=true] { color:var(--green); }
@@ -55,11 +56,8 @@
 .route[aria-pressed=true] { box-shadow:inset 3px 0 var(--accent); color:#1649ed; background:var(--soft); padding-left:23px; gap:12px; }
 .route[aria-pressed=true] svg { color:inherit; }
 :is(.heading,.unit,.route,.views button):hover { background:var(--soft); }
-.drawer { margin:0 0 0 auto; width:min(100%,714px); max-width:none; max-height:none; height:100dvh; padding:0 20px 30px; background:var(--paper); color:inherit; border:0; overscroll-behavior:contain; }
-.drawer::backdrop { background:rgb(15 23 42 / 38%); }
-:global(body):has(.drawer[open]) { overflow:hidden; }
-.drawer > div:first-child { background:white; position:sticky; top:0; z-index:1; justify-content:space-between; height:62px; color:var(--muted); padding:0 20px 0 32px; margin:0 -20px 20px; border-bottom:1px solid var(--line); font-size:.875rem; }
-.drawer > div button { color:var(--ink); min-height:44px; font-size:1rem; }
+.catalog[data-detail=true] > :not(.grid), .grid:has(.drawer) > div { display:none; }
+.drawer > button { color:var(--ink); min-height:44px; font-weight:600; margin-bottom:10px; scroll-margin-top:82px; }
 .summary { padding:25px; display:grid; gap:20px; }
 .info { display:flex; justify-content:space-between; align-items:center; gap:10px; }
 .meta,.summary p { color:var(--muted); font-size:.92rem; flex-wrap:wrap; }
@@ -108,17 +106,14 @@
   .search { width:100%; padding:0 10px; }
   .search input { height:44px; }
   .search kbd { display:none; }
-  .views { display:grid; grid-template-columns:1fr 1fr; }
-  .views button { justify-content:center; padding-inline:2px; }
-  .views .expand { grid-column:1/-1; }
+  .views button { font-size:.79rem; gap:4px; padding-inline:6px; }
+  .views b { padding:3px 5px; }
   .heading,.unit,.route,.activity { gap:9px; padding:12px; font-size:.96rem; min-height:50px; }
   .heading > svg:first-child { width:36px; height:36px; padding:9px; }
   .heading .track { width:42px; }
   .route[aria-pressed=true] { padding-left:12px; gap:9px; }
   .units,.detail .units { padding:10px; gap:9px; }
   .copy small,.heading b,.route b,.unit b { font-size:.8rem; }
-  .drawer { padding-inline:10px; }
-  .drawer > div:first-child { margin:0 -10px 12px; padding:0 15px; }
   .summary { padding:16px; gap:15px; }
   .info h2 { font-size:1.18rem; }
   .score strong { font-size:1.5rem; }
