@@ -250,6 +250,15 @@ test("explora guías y agrega una selección o el mazo completo", async ({ page 
   });
   await page.goto("/visual-fixtures/aprendizaje?estado=flashcards");
   const click = (name: string) => page.getByRole("button", { name, exact: true }).click();
+  const explore = page.getByRole("button", { name: "Explorar", exact: true });
+  await expect(explore).toBeVisible();
+  await expect(explore.locator("span")).toBeVisible();
+  expect(await explore.evaluate(button => {
+    const label = button.querySelector("span")!.getBoundingClientRect();
+    const bounds = button.getBoundingClientRect();
+    return label.width > label.height && label.right <= bounds.right && label.bottom <= bounds.bottom;
+  })).toBe(true);
+  await page.screenshot({ path: info.outputPath("explore.png"), scale: "css" });
   await click("Explorar");
   await page.getByLabel("Buscar por guía o tema").fill("anatomia");
   await page.getByRole("button", { name: /Anatomía de la base/ }).click();
