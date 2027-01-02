@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { FlashcardCollectionSchema, FlashcardResultSchema, FlashcardSelectionSchema } from "@cediah/contracts";
+import { FlashcardCatalogSchema, FlashcardCollectionSchema, FlashcardResultSchema, FlashcardSelectionSchema } from "@cediah/contracts";
 import { forwardGuidedLearningRequest } from "@/lib/server/guided-learning-route";
 
 const apiPath = "/v1/me/flashcards";
@@ -18,6 +18,14 @@ export function GET(request: Request) {
     });
   }
   const sourceId = params.get("sourceId");
+  if (params.get("view") === "catalog") {
+    if (!sourceId) return forwardGuidedLearningRequest({
+      apiPath: apiPath + "?view=catalog", method: "GET", request, responseSchema: FlashcardCatalogSchema,
+    });
+    return forwardGuidedLearningRequest({
+      apiPath: apiPath + "?view=catalog&sourceId=" + encodeURIComponent(sourceId), method: "GET", request, responseSchema: FlashcardCollectionSchema,
+    });
+  }
   const enrollment = params.get("enrollmentId");
   const path = enrollment ? apiPath + "?enrollmentId=" + encodeURIComponent(enrollment) : sourceId === null ? apiPath : apiPath + "?sourceId=" + encodeURIComponent(sourceId);
   return forwardGuidedLearningRequest({ apiPath: path, method: "GET", request, responseSchema: FlashcardCollectionSchema });

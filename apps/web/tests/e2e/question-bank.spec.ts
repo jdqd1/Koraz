@@ -97,6 +97,12 @@ test("combina materias y temas, conserva la selección y reintenta el resultado"
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await page.screenshot({ scale: "css", path: test.info().outputPath("bank-" + width + ".png") });
   }
+  if (isMobile) {
+    const nav = page.getByRole("navigation", { name: "Navegación móvil" });
+    await expect(nav.getByRole("link").first()).toHaveAccessibleName("Inicio");
+    await expect(nav.getByRole("link").first()).toHaveAttribute("href", "/dashboard");
+    await expect(page.locator(".app-topbar .topbar-guide-home")).toBeHidden();
+  }
   const bankLink = page.getByRole("link", { name: isMobile ? "QBank" : "Banco de preguntas" });
   await expect(bankLink).toHaveAttribute("href", "/banco-de-preguntas");
   await page.getByText("Repaso 0", { exact: true }).click();

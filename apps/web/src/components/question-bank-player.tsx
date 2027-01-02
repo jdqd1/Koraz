@@ -276,8 +276,8 @@ export function BankPlayer({
   return (
     <main ref={main} aria-label={title} className={s.player} data-questions={questionsOpen} data-reference={referenceOpen}>
       <header className={s.head}>
-        <button className={s.end + " " + s.finish} disabled={locked} onClick={end}>
-          <Flag size={16} /> Terminar examen
+        <button className={s.end + " " + s.finish} aria-label="Terminar examen" disabled={locked} onClick={end}>
+          <Flag size={16} />{!mobile && "Terminar examen"}
         </button>
         {mobile && <BookBookmark size={24} aria-hidden />}
         <div className={s.identity}>

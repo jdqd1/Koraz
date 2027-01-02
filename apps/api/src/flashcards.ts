@@ -12,8 +12,8 @@ const sources = `
     and (not i.requires_subscription or $2) and c->>'id' is not null
 `;
 export const flashcardCollectionSql = `
-  select f.id, f.version, f.enrollment_id as "enrollmentId", f.unit_key as "unitKey", f.route_card_id as "routeCardId", f.source_id as "sourceId", f.source_card_id as "sourceCardId",
-    coalesce(s.title, f.deck) as deck, coalesce(s.front, f.front) as front, coalesce(s.back, f.back) as back,
+  select f.id, f.version, f.enrollment_id as "enrollmentId", f.unit_key as "unitKey", f.route_card_id as "routeCardId", f.source_id as "sourceId", f.catalog_card_id is not null as catalog, coalesce(f.source_card_id, f.catalog_card_id) as "sourceCardId",
+    coalesce(f.deck, s.title) as deck, coalesce(s.front, f.front) as front, coalesce(s.back, f.back) as back,
     f.added_at as "addedAt", coalesce(s.revision, 1) as revision,
     case when f.revision <> coalesce(s.revision,1) then 0 else f.box end as box,
     case when f.revision <> coalesce(s.revision,1) then now() else f.due_at end as "dueAt"
@@ -21,7 +21,7 @@ export const flashcardCollectionSql = `
   left join (
     ${sources}
       and i.id in (select source_id from study_flashcards where user_id=$1 and source_id is not null)
-  ) s on s.id=f.source_id and s.card_id=f.source_card_id::text
+  ) s on s.id=f.source_id and s.card_id=coalesce(f.source_card_id,f.catalog_card_id)::text
   where f.user_id=$1 and (f.enrollment_id is null or exists (
     select 1 from learning_enrollments e where e.id=f.enrollment_id and e.user_id=$1 and e.status='active'
   )) and (f.source_id is null or s.id is not null)
@@ -66,7 +66,7 @@ export async function changeFlashcard(pool: Pool, owner: string, paid: boolean, 
         ? "update study_decks set name=$3 where user_id=$1 and name=$2"
         : "delete from study_decks where user_id=$1 and name=$2",
         rename ? [owner, input.deck, input.name] : [owner, input.deck]);
-      const personal = "where user_id=$1 and deck=$2 and source_id is null and enrollment_id is null";
+      const personal = "where user_id=$1 and deck=$2 and enrollment_id is null";
       const cards = await client.query(rename || transfer
         ? "update study_flashcards set deck=$3, version=version+1 " + personal
         : "delete from study_flashcards " + personal,
@@ -89,6 +89,25 @@ export async function changeFlashcard(pool: Pool, owner: string, paid: boolean, 
     } finally {
       client.release();
     }
+  }
+  if (input.action === "importGuide") {
+    const ids = [...new Set(input.cardIds)];
+    const result = await pool.query(`
+      with available as (
+        ${sources} and i.kind='guide' and i.id=$3 and c->>'id'=any($4::text[])
+      ), destination as (
+        ${input.create
+          ? "insert into study_decks(user_id,name) select $1,$5 where (select count(*) from available)=cardinality($4::text[]) on conflict do nothing returning name"
+          : "select name from study_decks where user_id=$1 and name=$5 for update"}
+      ), added as (
+        insert into study_flashcards(user_id,source_id,catalog_card_id,revision,deck)
+        select $1,id,card_id::uuid,revision,name from available cross join destination
+        where (select count(*) from available)=cardinality($4::text[])
+        on conflict do nothing returning id
+      ) select count(*)::int as affected from added having exists(select from destination)
+        and (select count(*) from available)=cardinality($4::text[])
+    `, [owner, paid, input.sourceId, ids, input.deck]);
+    return result.rows[0] ?? null;
   }
   if (input.action === "add") {
     const result = await pool.query(`
@@ -133,7 +152,7 @@ export async function changeFlashcard(pool: Pool, owner: string, paid: boolean, 
   return result.rows[0] ? { affected: 1, review: result.rows[0] } : null;
 }
 
-const collectionQuery = z.union([z.strictObject({ sourceId: z.uuid().optional(), enrollmentId: z.uuid().optional() }), z.strictObject({ view: z.enum(["status", "selection"]) })]);
+const collectionQuery = z.union([z.strictObject({ view: z.literal("catalog"), sourceId: z.uuid().optional() }), z.strictObject({ sourceId: z.uuid().optional(), enrollmentId: z.uuid().optional() }), z.strictObject({ view: z.enum(["status", "selection"]) })]);
 
 export function registerFlashcards(app: FastifyInstance, pool: Pool | undefined,
   authenticate: (request: FastifyRequest) => Promise<string | 401 | 503>,
@@ -148,10 +167,25 @@ export function registerFlashcards(app: FastifyInstance, pool: Pool | undefined,
         const filter = collectionQuery.safeParse(request.query);
         if (!filter.success) return reply.code(400).send({ error: "invalid_request" });
         if ("view" in filter.data) {
+          if (filter.data.view === "catalog") {
+            const paid = await canReadPaid(request);
+            if (!filter.data.sourceId) {
+              return (await pool.query(`select i.id,i.title,i.topic,count(*)::int as count
+                from content_items i cross join lateral jsonb_array_elements(i.content->'cards') c
+                where i.kind='guide' and i.status='published' and i.catalog_visibility='catalog'
+                  and (not i.requires_subscription or $1) and c->>'id' is not null
+                group by i.id order by i.title,i.id`, [paid])).rows;
+            }
+            const result = await pool.query(`select card_id as id, front, back, title as deck, revision,
+                id as "sourceId", card_id as "sourceCardId", 1 as version, 0 as box, now() as "dueAt"
+              from (${sources} and i.kind='guide' and i.id=$1) guide`, [filter.data.sourceId, paid]);
+            if (!result.rowCount) return reply.code(404).send({ error: "card_unavailable" });
+            return { now: new Date(), cards: result.rows };
+          }
           if (filter.data.view === "selection") return readSelection(pool, owner);
           const result = await pool.query(`select now() as "serverNow",min("dueAt") as "nextDueAt" from (${flashcardCollectionSql}) visible
             where not exists (select 1 from flashcard_review_preferences p where p.user_id=$1
-              and coalesce("enrollmentId"::text || ':' || "unitKey", "sourceId"::text, 'personal:' || deck) = any(p.excluded))`,
+              and coalesce("enrollmentId"::text || ':' || "unitKey", case when not catalog then "sourceId"::text end, 'personal:' || deck) = any(p.excluded))`,
             [owner, await canReadPaid(request)]);
           return { now: result.rows[0].serverNow.toISOString(), nextDueAt: result.rows[0].nextDueAt?.toISOString() ?? null };
         }
@@ -167,7 +201,7 @@ export function registerFlashcards(app: FastifyInstance, pool: Pool | undefined,
       const parsed = FlashcardChangeSchema.safeParse(request.body);
       if (!parsed.success) return reply.code(400).send({ error: "invalid_request" });
       const { action } = parsed.data;
-      const paid = (action === "add" || action === "review") && await canReadPaid(request);
+      const paid = (action === "importGuide" || action === "add" || action === "review") && await canReadPaid(request);
       const result = await changeFlashcard(pool, owner, paid, parsed.data);
       if (!result && action === "selectDecks") return reply.code(409).send({ error: "selection_changed" });
       if (!result) return reply.code(action === "add" ? 404 : 409).send({ error: "card_unavailable" });

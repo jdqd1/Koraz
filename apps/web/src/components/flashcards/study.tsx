@@ -102,8 +102,14 @@ export function GuideCardDialog({ title, cards, sourceId, onClose }: {
   </div>;
 }
 
+const reviewRatings = [
+  ["again", "No lo recordé"], ["partial", "En parte"], ["hard", "Con esfuerzo"], ["remembered", "Lo recordé"],
+] as const;
+const practiceRatings = [["again", "Otra vez"], ["remembered", "La recordé"]] as const;
+
 function interval(box: number, recall: Recall) {
   const { minutes } = nextReview(box, recall);
+  if (minutes < 1440 && minutes >= 60) return `${minutes / 60} h`;
   return minutes < 1440 ? `${minutes} min` : minutes === 1440 ? "1 día" : `${minutes / 1440} días`;
 }
 
@@ -146,11 +152,13 @@ export function ReviewSession({ queue: initial, onExit, onFinished, practice = f
       <div className={styles.bar}><span>Tarjeta {index + 1} de {queue.length}</span>
         {practice && <span>Práctica libre</span>}</div>
       <progress aria-label="Progreso" value={index + 1} max={queue.length} />
-      <Face value={revealed ? card.back : card.front} revealed={revealed} busy={busy} flip={() => setRevealed(!revealed)} />
-      <div className={styles.ratings}>{revealed && <>
-        <button type="button" disabled={busy} onClick={() => rate("again")}>Otra vez {!practice && <small>{interval(card.box, "again")}</small>}</button>
-        <button type="button" disabled={busy} onClick={() => rate("remembered")}>La recordé {!practice && <small>{interval(card.box, "remembered")}</small>}</button>
-      </>}</div>
+      <Face key={index} value={revealed ? card.back : card.front} revealed={revealed} busy={busy} flip={() => setRevealed(!revealed)} />
+      <div className={styles.ratings} data-review={!practice}>
+        {revealed && (practice ? practiceRatings : reviewRatings).map(([recall, label]) =>
+          <button key={recall} type="button" disabled={busy} onClick={() => rate(recall)}>
+            {label}{!practice && <small>{interval(card.box, recall)}</small>}
+          </button>)}
+      </div>
       {practice && <div className={styles.controls}>
         <button className={styles.icon} disabled={!index} aria-label="Tarjeta anterior" onClick={() => { setIndex(index - 1); setRevealed(false); }}><ArrowLeft size={20} /></button>
         <button className={styles.icon} disabled={index === queue.length - 1} aria-label="Tarjeta siguiente" onClick={() => { setIndex(index + 1); setRevealed(false); }}><ArrowRight size={20} /></button>
@@ -159,7 +167,7 @@ export function ReviewSession({ queue: initial, onExit, onFinished, practice = f
     </> : <div className={styles.empty}>
       <CheckCircle size={40} weight="duotone" aria-hidden />
       {!practice && <p>Recordaste {queue.length - misses.length} de {queue.length} tarjetas.</p>}
-      {!practice && !!misses.length && <p>Las que marcaste «Otra vez» vuelven en 10 minutos.</p>}
+      {!practice && !!misses.length && <p>Las que marcaste «No lo recordé» vuelven en 10 minutos.</p>}
       {practice && !!misses.length && <button className={styles.primary} onClick={() => {
         setQueue(misses); setMisses([]); setIndex(0);
       }}>Repetir pendientes ({misses.length})</button>}

@@ -81,7 +81,7 @@
     border: 0;
     background: transparent;
     padding-inline: 18px;
-    grid-template-columns: 44px minmax(0, 1fr) 44px 44px;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
     gap: 6px;
   }
 
@@ -97,15 +97,6 @@
     pointer-events: none;
   }
 
-  .app-shell .app-topbar-simplified .topbar-guide-home {
-    display: grid;
-    grid-column: 4;
-    grid-row: 1;
-    place-items: center;
-    height: 44px;
-    color: #0c2fa4;
-  }
-  .app-shell .app-topbar-simplified .notification-popover { right: -50px; }
 
   .app-shell .app-topbar.app-topbar-simplified::before { inset: 7px 12px; }
   .app-shell .app-topbar.app-topbar-simplified .global-content-search-form {
@@ -170,6 +161,7 @@
   .mobile-primary-nav > a:nth-child(2).is-active ~ .mobile-nav-indicator { transform: translateX(100%); }
   .mobile-primary-nav > a:nth-child(3).is-active ~ .mobile-nav-indicator { transform: translateX(200%); }
   .mobile-primary-nav > a:nth-child(4).is-active ~ .mobile-nav-indicator { transform: translateX(300%); }
+  .mobile-primary-nav > a:nth-child(5).is-active ~ .mobile-nav-indicator { transform: translateX(400%); }
 
   .mobile-primary-nav .is-active {
     color: #084cbf;

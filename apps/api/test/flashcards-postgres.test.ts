@@ -1,13 +1,25 @@
 import { randomUUID } from "node:crypto";
 import Fastify from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { FlashcardCollectionSchema, nextReview } from "@cediah/contracts";
+import { FlashcardChangeSchema, FlashcardCollectionSchema, nextReview } from "@cediah/contracts";
 import { registerFlashcards } from "../src/flashcards.js";
 import { createGuidedV2Postgres } from "./helpers/guided-v2-postgres.js";
 
 it("graduates from one day to sixteen and resets after a miss", () => {
   expect([0,1,2,3,4,5].map(box => nextReview(box, "remembered").minutes / 1440)).toEqual([1,2,4,8,16,16]);
   expect(nextReview(5, "again")).toEqual({ box: 1, minutes: 10 });
+});
+
+it("accepts graded recall and shortens intervals without promoting difficult cards", () => {
+  for (const box of [0, 1, 2, 3, 4, 5]) {
+    const minutes = nextReview(box, "remembered").minutes;
+    expect(nextReview(box, "partial")).toEqual({ box: Math.max(1, box - 1), minutes: minutes / 4 });
+    expect(nextReview(box, "hard")).toEqual({ box: Math.max(1, box), minutes: minutes / 2 });
+  }
+  const review = { action: "review", id: randomUUID(), version: 1, revision: 1 };
+  for (const recall of ["again", "partial", "hard", "remembered"])
+    expect(FlashcardChangeSchema.parse({ ...review, recall })).toEqual({ ...review, recall });
+  expect(FlashcardChangeSchema.safeParse({ ...review, recall: "unknown" }).success).toBe(false);
 });
 
 describe.skipIf(process.env.KORAZ_TEST_DATABASE !== "true")("personal collection", () => {
@@ -129,6 +141,27 @@ describe.skipIf(process.env.KORAZ_TEST_DATABASE !== "true")("personal collection
     await db.pool.query(`insert into content_items(id,kind,slug,title,summary,topic,content,author_user_id,status,catalog_visibility,published_at,published_by,requires_subscription)
       values($1,'guide','mi-guia','Mi guía','Resumen','Tema',$2,$3,'published','catalog',now(),$3,true)`,
     [sourceId, { cards, quiz: { questions: [{ prompt: "No mostrar" }] } }, owner]);
+    const catalog = (suffix = "") => app.inject({ method: "GET", headers: { actor: owner },
+      url: "/v1/me/flashcards?view=catalog" + suffix });
+    const deck = "Catálogo";
+    const save = { action: "importGuide", sourceId, deck, create: true, cardIds: [cardId] };
+    expect((await catalog()).json()).toEqual([]);
+    expect((await call(save)).statusCode).toBe(409);
+    paid = true;
+    expect((await catalog()).json()).toMatchObject([{ id: sourceId, count: 2 }]);
+    expect((await catalog("&sourceId=" + sourceId)).json().cards).toHaveLength(2);
+    expect((await call({ ...save, cardIds: [cardId, randomUUID()] })).statusCode).toBe(409);
+    expect((await call(save)).json()).toEqual({ affected: 1 });
+    const all = { ...save, create: false, cardIds: cards.map(c => c.id) };
+    expect((await call(all, guest)).statusCode).toBe(409);
+    expect((await call(all)).json()).toEqual({ affected: 1 });
+    expect((await call(all)).json()).toEqual({ affected: 0 });
+    expect(await list()).toMatchObject([{ deck, catalog: true }, { deck, catalog: true }]);
+    paid = false;
+    expect(await list()).toHaveLength(0);
+    paid = true;
+    expect((await call({ action: "deleteDeck", deck, count: 2 })).statusCode).toBe(200);
+    paid = false;
     const add = { action: "add", sourceId };
     expect((await call(add)).statusCode).toBe(404);
     paid = true;

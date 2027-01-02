@@ -610,6 +610,9 @@ function ShellChrome({
         </header>
         <SidebarOverride.Provider value={setReaderCollapsed}>{children}</SidebarOverride.Provider>
         <nav className="mobile-primary-nav" aria-label="Navegación móvil">
+          <Link className={activeKey === "dashboard" ? "is-active" : ""} href="/dashboard" prefetch={prefetch} aria-current={activeKey === "dashboard" ? "page" : undefined}>
+            <House aria-hidden="true" size={24} weight={activeKey === "dashboard" ? "fill" : "regular"} /><span>Inicio</span>
+          </Link>
           <Link className={activeKey === "guides" ? "is-active" : ""} href="/guias" prefetch={prefetch} aria-current={activeKey === "guides" ? "page" : undefined}>
             <BookOpen aria-hidden="true" size={24} weight={activeKey === "guides" ? "fill" : "regular"} /><span>Guías</span>
           </Link>

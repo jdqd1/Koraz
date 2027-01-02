@@ -19,7 +19,7 @@ test("combina mazos y rutas sin dejar repasos duplicados", async ({ page, baseUR
   await click("Vista de cuadrícula");
   await click("Estudiar ahora");
   await click("Girar tarjeta");
-  await page.getByRole("button", { name: /^La recordé/ }).click();
+  await page.getByRole("button", { name: /^Lo recordé/ }).click();
   await page.getByRole("combobox", { name: "Origen" }).selectOption("c");
   await click("Enviar respuesta");
   await click("Continuar");

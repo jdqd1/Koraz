@@ -48,6 +48,7 @@ test("crea, abre, edita y organiza mazos personales", async ({ page }, info) => 
   await expect(face.locator("big")).toHaveText("Pregunta editada");
   await face.click();
   await expect(face).toContainText("Respuesta");
+  await page.screenshot({ path: info.outputPath("practice.png"), scale: "css" });
   await click("Otra vez");
   await click("Repetir pendientes (1)");
   await expect(face).toContainText("Pregunta editada");
@@ -155,14 +156,20 @@ test("filtra el repaso, gira con teclado y permite unir o mover mazos", async ({
   const face = page.getByRole("button", { name: "Girar tarjeta" });
   await expect(face).toContainText("Frente 1");
   await expect(page.getByRole("progressbar", { name: "Progreso" })).toHaveAttribute("max", "1");
+  const front = await face.boundingBox();
   await face.press("Space");
   await expect(face).toContainText("Respuesta 1");
+  await expect(face).toBeInViewport();
+  expect(await face.boundingBox()).toEqual(front);
+  expect(front!.y).toBeLessThan(150);
   await face.evaluate(el => Promise.all(el.getAnimations({ subtree: true }).map(anim => anim.finished)).then(() => undefined));
   await page.screenshot({ path: info.outputPath("session.png"), scale: "css" });
   await face.click();
   await expect(face).toContainText("Frente 1");
   await face.click();
-  await page.getByRole("button", { name: /La recordé/ }).click();
+  for (const name of ["No lo recordé 10 min", "En parte 12 h", "Con esfuerzo 1 día", "Lo recordé 2 días"])
+    await expect(page.getByRole("button", { name, exact: true })).toBeInViewport();
+  await click(info.project.name === "mobile" ? "En parte 12 h" : "Con esfuerzo 1 día");
   await click("Ver mis mazos");
   await click("Opciones de Anatomía");
   await page.screenshot({ path: info.outputPath("options.png"), scale: "css" });
@@ -176,7 +183,7 @@ test("filtra el repaso, gira con teclado y permite unir o mover mazos", async ({
   await expect(page.getByText("2 tarjetas", { exact: true })).toBeVisible();
   expect(changes).toEqual([
     { action: "selectDecks", version: 0, excluded: ["personal:Anatomía"] },
-    expect.objectContaining({ action: "review", id: cards[1]!.id }),
+    expect.objectContaining({ action: "review", id: cards[1]!.id, recall: info.project.name === "mobile" ? "partial" : "hard" }),
     { action: "transferDeck", name: "Histología", deck: "Anatomía", merge: false, count: 1 },
     { action: "transferDeck", name: "Anatomía", deck: "Histología", merge: true, count: 2 },
   ]);
@@ -220,4 +227,63 @@ test("importa ajustes locales una vez y sincroniza dos dispositivos sin pisar ca
   await page.getByRole("button", { name: "Configurar repaso" }).click();
   await expect(page.getByRole("checkbox", { name: "Dos" })).not.toBeChecked();
   await second.close();
+});
+test("explora guías y agrega una selección o el mazo completo", async ({ page }, info) => {
+  const sourceId = randomUUID();
+  const title = "Anatomía de la base del cráneo y sus principales relaciones";
+  const now = new Date().toISOString();
+  const cards = ["Primera", "Segunda"].map(front => {
+    const id = randomUUID();
+    return { id, front, back: "Respuesta de la guía", deck: title, sourceId, sourceCardId: id,
+      version: 1, box: 0, revision: 1, dueAt: now };
+  });
+  const changes: unknown[] = [];
+  await page.route("**/api/flashcards**", route => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.get("view") === "catalog") return route.fulfill({ json: url.searchParams.has("sourceId")
+      ? { now, cards } : [{ id: sourceId, title, topic: "Anatomía", count: cards.length }] });
+    if (route.request().method() === "POST") {
+      changes.push(route.request().postDataJSON());
+      return route.fulfill({ json: { affected: changes.length } });
+    }
+    return route.fulfill({ json: { now, decks: ["Destino"], cards: [] } });
+  });
+  await page.goto("/visual-fixtures/aprendizaje?estado=flashcards");
+  const click = (name: string) => page.getByRole("button", { name, exact: true }).click();
+  await click("Explorar");
+  await page.getByLabel("Buscar por guía o tema").fill("anatomia");
+  await page.getByRole("button", { name: /Anatomía de la base/ }).click();
+  await expect(page.getByText("Primera")).toBeVisible();
+  await expect(page.getByLabel("Retirar tarjeta")).toHaveCount(0);
+  await page.getByLabel("Seleccionar tarjeta 1", { exact: true }).check();
+  for (const width of [360,390,760,761,768,1024,1440]) {
+    await page.setViewportSize({ width, height: 850 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({ path: info.outputPath("catalog-" + width + ".png"), scale: "css" });
+  }
+  await page.setViewportSize(info.project.use.viewport!);
+  await page.getByLabel("Buscar en este mazo").fill("Segunda");
+  await page.getByLabel("Seleccionar todas las tarjetas visibles").check();
+  await expect(page.getByText("Agregar seleccionadas (2)")).toBeVisible();
+  await page.getByLabel("Seleccionar todas las tarjetas visibles").uncheck();
+  await page.getByLabel("Buscar en este mazo").clear();
+  await click("Agregar seleccionadas (1)");
+  await page.keyboard.press("Escape");
+  await click("Agregar seleccionadas (1)");
+  await page.getByLabel("Mazo de destino").selectOption("Destino");
+  await click("Agregar");
+  await expect(page.getByText(/Se agregó 1 tarjeta/)).toBeVisible();
+  await click("Agregar mazo completo");
+  await click("Crear un mazo");
+  await page.getByLabel("Nombre del nuevo mazo").fill("Nuevo");
+  await click("Agregar");
+  await expect(page.getByText(/Se agregaron 2 tarjetas/)).toBeVisible();
+  expect(changes).toEqual([
+    { action: "importGuide", sourceId, cardIds: [cards[0]!.id], deck: "Destino", create: false },
+    { action: "importGuide", sourceId, cardIds: cards.map(c => c.id), deck: "Nuevo", create: true },
+  ]);
+  await click("Volver al catálogo");
+  await expect(page.getByLabel("Buscar por guía o tema")).toHaveValue("anatomia");
+  await click("Volver a mis mazos");
+  await expect(page.getByLabel("Explorar")).toBeVisible();
 });

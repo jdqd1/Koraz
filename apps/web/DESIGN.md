@@ -18,7 +18,7 @@ El 30 de diciembre de 2026 se agruparon título, descripción y vista en una sol
 
 ## Estudio
 
-Hasta 960 px, la [navegación móvil](src/components/app-shell.tsx) muestra de izquierda a derecha Guías, Flashcards, QBank y Rutas cuando está habilitada. Arriba quedan perfil, buscador, notificaciones e Inicio. Materias se abre desde el perfil. El lector conserva su cabecera reducida. Comprobar el [reflujo a 320 px](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html) y el acceso directo al banco en la [prueba de QBank](tests/e2e/question-bank.spec.ts).
+Hasta 960 px, la [navegación móvil](src/components/app-shell.tsx) muestra de izquierda a derecha Inicio, Guías, Flashcards, QBank y Rutas cuando está habilitada. Arriba quedan perfil, buscador y notificaciones. Materias se abre desde el perfil. El lector conserva Inicio en su cabecera reducida porque oculta la navegación inferior. Comprobar el [reflujo a 320 px](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html) y el acceso directo al banco en la [prueba de QBank](tests/e2e/question-bank.spec.ts).
 
 En [Inicio](src/components/dashboard-screen.tsx), el estudiante puede retomar la última guía en un clic. Si no hay lectura, el mismo espacio permite explorar las guías. La materia se muestra junto a la acción y cada fila de la lista conserva título y materia.
 
@@ -34,7 +34,7 @@ Desde 1240 px, la cuadrícula muestra tres mazos por fila con la barra lateral c
 
 Dentro del mazo, la [prueba del editor](tests/e2e/flashcards-decks.spec.ts) cubre la lista y la cuadrícula de dos columnas. El buscador permanece abierto y las acciones de cada fila pasan a un menú en móvil, según [Open search e Inline actions de Carbon](https://carbondesignsystem.com/components/data-table/usage/). El selector de orden se comparte entre vistas. Practicar usa la selección o, si está vacía, los resultados visibles. Las tarjetas sin fecha de incorporación conservan su orden de repaso detrás de las fechadas.
 
-La práctica libre y el repaso comparten la vista de estudio a pantalla completa. Solo el repaso actualiza el calendario. La tarjeta es un [botón de dos estados](https://www.w3.org/WAI/ARIA/apg/patterns/button/) con nombre estable. Los ajustes usan [casillas independientes](https://www.w3.org/WAI/ARIA/apg/patterns/checkbox/) y un [diálogo modal](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) con salida por Escape según «About This Pattern» de WAI-ARIA APG. El editor agrupa los controles por cara. La [prueba de mazos](tests/e2e/flashcards-decks.spec.ts) verifica formato, selección, giro por teclado, práctica y transferencias.
+La práctica libre y el repaso comparten la vista de estudio a pantalla completa. El título y el progreso quedan arriba. La tarjeta ocupa el alto restante y permite desplazar contenido largo. Solo el repaso actualiza el calendario. Sus cuatro respuestas muestran el plazo calculado por el contrato compartido. En pantallas de hasta 550 px se distribuyen en dos filas. Verificar el orden y la activación con teclado según [WAI, Button, Keyboard Interaction](https://www.w3.org/WAI/ARIA/apg/patterns/button/#keyboardinteraction) y el espacio táctil de Inicio según [WAI, Styling Menus](https://www.w3.org/WAI/tutorials/menus/styling/). La tarjeta es un [botón de dos estados](https://www.w3.org/WAI/ARIA/apg/patterns/button/) con nombre estable. Los ajustes usan [casillas independientes](https://www.w3.org/WAI/ARIA/apg/patterns/checkbox/) y un [diálogo modal](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) con salida por Escape según «About This Pattern» de WAI-ARIA APG. El editor agrupa los controles por cara. La [prueba de mazos](tests/e2e/flashcards-decks.spec.ts) verifica formato, selección, giro por teclado, práctica y transferencias.
 
 ## Mis rutas
 
@@ -51,6 +51,8 @@ En la [prueba de catálogo](tests/e2e/guided-v2-directory.spec.ts) comprobar cre
 ## Flashcards y cuestionarios
 
 [Flashcards](src/components/flashcards/flashcards-screen.tsx) tiene acceso propio en la barra lateral. El estudiante puede crear tarjetas, estudiar las pendientes o abrir un mazo. El estudiante gira la tarjeta antes de calificarla. Estudiar ahora reúne los mazos y repasos de rutas seleccionados. La selección se guarda en la cuenta y se actualiza al recuperar el foco y cada 30 segundos en la biblioteca visible. Si otro dispositivo guardó cambios mientras el diálogo estaba abierto, se muestran los ajustes vigentes para revisarlos. Las tarjetas que se añaden desde una ruta conservan su unidad de origen y comparten el mismo calendario en ambas vistas.
+
+En «Explorar» se busca por guía o tema. El detalle reutiliza «Ver mazo». La [casilla de grupo](https://www.w3.org/WAI/ARIA/apg/patterns/checkbox/#aboutthispattern) refleja solo las filas visibles y conserva las selecciones al filtrar. El [diálogo de destino](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/#keyboardinteraction) admite Escape y permite elegir o crear un mazo. Comprobar ambas opciones en la [prueba de catálogo](tests/e2e/flashcards-decks.spec.ts).
 
 En una guía, el [visor de tarjetas](src/components/flashcards/study.tsx) permite guardar una o todas. Cada recurso aparece solo si contiene material propio. El cuestionario presenta una pregunta con sus opciones alineadas, la explicación tras responder y una acción para avanzar.
 

@@ -261,7 +261,7 @@ test("lista las rutas publicadas y guarda tarjetas propias y de la guía por sep
   await expect(page.getByText("La A", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Girar tarjeta" }).click();
   await expect(page.getByText("La A", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: /La recordé/ }).click();
+  await page.getByRole("button", { name: /^Lo recordé/ }).click();
   await page.getByRole("button", { name: "Ver mis mazos" }).click();
   await expect(page.getByText("Estás al día")).toBeVisible();
 
