@@ -252,15 +252,14 @@ test("lista las rutas publicadas y guarda tarjetas propias y de la guía por sep
   await page.getByRole("link", { name: "Volver a mis rutas" }).click();
   await expect(page.getByRole("heading", { name: "Mis rutas" })).toBeVisible();
 
-  if (isMobile) await page.getByRole("button", { name: "Materiales" }).click();
-  await page.getByRole("link", { name: "Flashcards", exact: true }).click();
+  await page.getByRole("link", { name: /^Flashcards/ }).click();
   await page.getByRole("button", { name: "Nueva tarjeta" }).click();
   await page.getByLabel("Frente", { exact: true }).fill("¿Cuál es la primera letra?");
   await page.getByLabel("Reverso", { exact: true }).fill("La A");
   await page.getByRole("button", { name: "Guardar tarjeta" }).click();
   await page.getByRole("button", { name: "Estudiar ahora" }).click();
   await expect(page.getByText("La A", { exact: true })).toHaveCount(0);
-  await page.getByRole("button", { name: "Mostrar respuesta" }).click();
+  await page.getByRole("button", { name: "Girar tarjeta" }).click();
   await expect(page.getByText("La A", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: /La recordé/ }).click();
   await page.getByRole("button", { name: "Ver mis mazos" }).click();

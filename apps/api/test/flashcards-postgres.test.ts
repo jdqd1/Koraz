@@ -45,6 +45,49 @@ describe.skipIf(process.env.KORAZ_TEST_DATABASE !== "true")("personal collection
     expect(await list()).toHaveLength(0);
   });
 
+  it("moves or merges owned decks atomically without resetting reviews", async () => {
+    const id = randomUUID(), deck = "A", name = "B";
+    await call({ action: "create", deck, id, front: "A", back: "B" });
+    await call({ action: "review", id, version: 1, revision: 1, recall: "remembered" });
+    const [before] = await list();
+    const move = { action: "transferDeck", deck, name, count: 1, merge: false };
+    await call({ action: "createDeck", deck: name }, guest);
+    expect((await call(move)).statusCode).toBe(409);
+    await call({ action: "createDeck", deck: name });
+    expect((await call({ ...move, name: deck })).statusCode).toBe(400);
+    expect((await call({ ...move, count: 2, merge: true })).statusCode).toBe(409);
+    expect((await call(move)).statusCode).toBe(200);
+    expect((await call()).json().decks).toContain(deck);
+    expect((await call({ ...move, deck: name, name: deck, merge: true })).statusCode).toBe(200);
+    expect((await call()).json().decks).not.toContain(name);
+    expect(await list()).toEqual([{ ...before, version: 4 }]);
+    await call({ action: "deleteDeck", deck, count: 1 });
+  });
+
+  it("synchronizes review settings by owner and rejects stale writes", async () => {
+    const selection = async (actor = owner) => (await app.inject({
+      method: "GET", url: "/v1/me/flashcards?view=selection", headers: { actor },
+    })).json();
+    const initial = { version: 0, excluded: [] };
+    expect(await selection()).toEqual(initial);
+    const id = randomUUID(), deck = "Anatomía";
+    await call({ action: "create", id, deck, front: "Pregunta", back: "Respuesta" });
+    const change = { action: "selectDecks", version: 0, excluded: ["personal:" + deck, "routes"] };
+    expect((await call({ ...change, userId: guest })).statusCode).toBe(400);
+    expect((await call(change, "")).statusCode).toBe(401);
+    expect((await Promise.all([call(change), call(change)])).map(r => r.statusCode).sort()).toEqual([200, 409]);
+    expect((await call()).json().selection).toEqual({ version: 1, excluded: change.excluded });
+    expect(await selection(guest)).toEqual(initial);
+    expect((await status()).nextDueAt).toBeNull();
+    await call({ action: "renameDeck", deck, name: "Otro" });
+    expect(await selection()).toEqual({ version: 2, excluded: ["personal:Otro", "routes"] });
+    expect((await call({ ...change, version: 1 })).statusCode).toBe(409);
+    await call({ action: "deleteDeck", deck: "Otro", count: 1 });
+    expect(await selection()).toEqual({ version: 3, excluded: ["routes"] });
+    expect((await call({ ...change, version: 3, excluded: [] })).json().selection).toEqual({ version: 4, excluded: [] });
+    expect((await call(change)).statusCode).toBe(409);
+  });
+
   it("limits collection access to the backend role", async () => {
     const result = await db.pool.query(`select rolname, has_table_privilege(rolname, 'study_flashcards', 'select') as readable,
       has_table_privilege(rolname, 'study_flashcards', 'insert,update,delete') as writable

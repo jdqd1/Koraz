@@ -18,6 +18,8 @@ El 30 de diciembre de 2026 se agruparon título, descripción y vista en una sol
 
 ## Estudio
 
+Hasta 960 px, la [navegación móvil](src/components/app-shell.tsx) muestra de izquierda a derecha Guías, Flashcards, QBank y Rutas cuando está habilitada. Arriba quedan perfil, buscador, notificaciones e Inicio. Materias se abre desde el perfil. El lector conserva su cabecera reducida. Comprobar el [reflujo a 320 px](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html) y el acceso directo al banco en la [prueba de QBank](tests/e2e/question-bank.spec.ts).
+
 En [Inicio](src/components/dashboard-screen.tsx), el estudiante puede retomar la última guía en un clic. Si no hay lectura, el mismo espacio permite explorar las guías. La materia se muestra junto a la acción y cada fila de la lista conserva título y materia.
 
 [Mis rutas](src/components/learning/learning-dashboard-routes.tsx) conserva los destinos, actividades y progreso del servidor. Las secciones de aprendizaje dependen de la función habilitada para la sesión.
@@ -32,6 +34,8 @@ Desde 1240 px, la cuadrícula muestra tres mazos por fila con la barra lateral c
 
 Dentro del mazo, la [prueba del editor](tests/e2e/flashcards-decks.spec.ts) cubre la lista y la cuadrícula de dos columnas. El buscador permanece abierto y las acciones de cada fila pasan a un menú en móvil, según [Open search e Inline actions de Carbon](https://carbondesignsystem.com/components/data-table/usage/). El selector de orden se comparte entre vistas. Practicar usa la selección o, si está vacía, los resultados visibles. Las tarjetas sin fecha de incorporación conservan su orden de repaso detrás de las fechadas.
 
+La práctica libre y el repaso comparten la vista de estudio a pantalla completa. Solo el repaso actualiza el calendario. La tarjeta es un [botón de dos estados](https://www.w3.org/WAI/ARIA/apg/patterns/button/) con nombre estable. Los ajustes usan [casillas independientes](https://www.w3.org/WAI/ARIA/apg/patterns/checkbox/) y un [diálogo modal](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) con salida por Escape según «About This Pattern» de WAI-ARIA APG. El editor agrupa los controles por cara. La [prueba de mazos](tests/e2e/flashcards-decks.spec.ts) verifica formato, selección, giro por teclado, práctica y transferencias.
+
 ## Mis rutas
 
 El [catálogo](src/components/learning/learning-home-screen.tsx) muestra materias y unidades desplegables. La selección inicial prioriza la sesión abierta. La búsqueda y los filtros acotan las rutas visibles. El progreso se calcula sobre las actividades previstas y cuenta también las ya cubiertas. A partir de 1040 px útiles, el [detalle](src/components/learning/catalog-detail.tsx) aparece junto a la lista. Con menos espacio se abre un panel con «Volver». El título enlaza a la ruta completa. «Repetir completadas» muestra las actividades que el servidor permite practicar de nuevo.
@@ -40,13 +44,13 @@ Para el teclado se siguen los apartados Keyboard Interaction de [Disclosure](htt
 
 El [organizador](src/components/learning/editor/directory.tsx) comparte selectores con la creación de rutas e importación. Las altas se hacen en contexto y la administración requiere permisos de taxonomía. Se aplica [Forms, Respect the user](https://carbondesignsystem.com/patterns/forms-pattern/) (6edae6a). Los temas de ruta son contenidos académicos de tipo tema. Los términos editoriales de guías tienen otro ciclo de vida. Reubicar una ruta modifica su ubicación de catálogo y conserva la versión académica.
 
-En la [ruta](src/components/learning/v2/path-screen.tsx) se destaca comenzar o continuar. Diagnóstico y recursos se agrupan como acciones secundarias según [Button, When to use](https://carbondesignsystem.com/components/button/usage/) de Carbon. La lista lateral de unidades se sustituye en móvil por un selector con flechas. Las flashcards de la unidad enlazan directamente con su mazo.
+En la [ruta](src/components/learning/catalog-detail.tsx) se destaca comenzar o continuar. Diagnóstico y recursos se agrupan como acciones secundarias según [Button, When to use](https://carbondesignsystem.com/components/button/usage/) de Carbon. «Volver a la unidad» abre la ruta en Mis rutas y despliega la unidad de la actividad. En móvil se abre el panel de detalles. Las flashcards de la unidad enlazan directamente con su mazo.
 
 En la [prueba de catálogo](tests/e2e/guided-v2-directory.spec.ts) comprobar creación, cambio de ubicación, búsqueda, regreso desde los recursos, sesión y estado en curso. Probar el [reflujo de W3C, criterio 1.4.10](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html) desde 320 px hasta 1440 px. Revisar los dos esquemas de color y los nombres largos.
 
 ## Flashcards y cuestionarios
 
-[Flashcards](src/components/flashcards/flashcards-screen.tsx) tiene acceso propio en la barra lateral. El estudiante puede crear tarjetas, estudiar las pendientes o abrir un mazo. La colección personal usa cinco cajas. La respuesta se revela antes de elegir cómo se recordó. Estudiar ahora reúne mazos y rutas. Las tarjetas que se añaden desde una ruta conservan su unidad de origen y comparten el mismo calendario en ambas vistas.
+[Flashcards](src/components/flashcards/flashcards-screen.tsx) tiene acceso propio en la barra lateral. El estudiante puede crear tarjetas, estudiar las pendientes o abrir un mazo. El estudiante gira la tarjeta antes de calificarla. Estudiar ahora reúne los mazos y repasos de rutas seleccionados. La selección se guarda en la cuenta y se actualiza al recuperar el foco y cada 30 segundos en la biblioteca visible. Si otro dispositivo guardó cambios mientras el diálogo estaba abierto, se muestran los ajustes vigentes para revisarlos. Las tarjetas que se añaden desde una ruta conservan su unidad de origen y comparten el mismo calendario en ambas vistas.
 
 En una guía, el [visor de tarjetas](src/components/flashcards/study.tsx) permite guardar una o todas. Cada recurso aparece solo si contiene material propio. El cuestionario presenta una pregunta con sus opciones alineadas, la explicación tras responder y una acción para avanzar.
 
@@ -123,7 +127,7 @@ La [prueba de navegador](tests/e2e/question-bank.spec.ts) usa datos simulados. R
 
 ## Rutas de estudio · 29 de diciembre de 2026
 
-En la [ruta](src/components/learning/v2/path-screen.tsx), el avance de las actividades precede al próximo contenido y a un único botón principal. En móvil el botón ocupa el ancho disponible. Repasar y hacer el diagnóstico son acciones secundarias. Recursos conserva las referencias de la unidad y de sus respuestas. En una sesión se muestra el contenido y se conserva la salida, el feedback y el reintento de guardado.
+En la [ruta](src/components/learning/catalog-detail.tsx), el avance de las actividades precede al próximo contenido y a un único botón principal. En móvil el botón ocupa el ancho disponible. Repasar y hacer el diagnóstico son acciones secundarias. Recursos conserva las referencias de la unidad y de sus respuestas. En una sesión se muestra el contenido y se conserva la salida, el feedback y el reintento de guardado.
 
 Se adoptó la jerarquía de [GOV.UK, Default buttons](https://design-system.service.gov.uk/components/button/) y el estado en fila de [Task list](https://design-system.service.gov.uk/components/task-list/). El servidor habilita la siguiente actividad del itinerario y permite repetir las completadas. En la lista, el check indica finalización y los botones de reproducción y repetición conservan nombres accesibles según [WAI-ARIA](https://www.w3.org/WAI/ARIA/apg/patterns/button/). Verificar el [reflujo](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html) desde 320 px, la reanudación y el repaso con una actividad abierta. Una respuesta de repaso no completa una actividad pendiente.
 

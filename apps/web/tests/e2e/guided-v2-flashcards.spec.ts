@@ -18,13 +18,13 @@ test("combina mazos y rutas sin dejar repasos duplicados", async ({ page, baseUR
   await click("Volver a mis mazos");
   await click("Vista de cuadrícula");
   await click("Estudiar ahora");
-  await click("Mostrar respuesta");
+  await click("Girar tarjeta");
   await page.getByRole("button", { name: /^La recordé/ }).click();
   await page.getByRole("combobox", { name: "Origen" }).selectOption("c");
   await click("Enviar respuesta");
   await click("Continuar");
   for (const next of ["Siguiente", "Ver resumen"]) {
-    await click("Mostrar respuesta");
+    await click("Girar tarjeta");
     await click("La recordé");
     await click(next);
   }

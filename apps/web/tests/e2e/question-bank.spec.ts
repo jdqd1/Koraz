@@ -96,10 +96,8 @@ test("combina materias y temas, conserva la selección y reintenta el resultado"
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await page.screenshot({ scale: "css", path: test.info().outputPath("bank-" + width + ".png") });
   }
-  if (isMobile) await page.getByRole("button", { name: "Materiales" }).click();
-  const bankLink = page.getByRole("link", { name: "Banco de preguntas" });
+  const bankLink = page.getByRole("link", { name: isMobile ? "QBank" : "Banco de preguntas" });
   await expect(bankLink).toHaveAttribute("href", "/banco-de-preguntas");
-  if (isMobile) await page.keyboard.press("Escape");
   await page.getByText("Repaso 0", { exact: true }).click();
   await expect(page.getByText("2 min 8 s")).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("detail.png"), scale: "css" });

@@ -1,11 +1,16 @@
 import { z } from "zod";
-import { FlashcardCollectionSchema, FlashcardResultSchema } from "@cediah/contracts";
+import { FlashcardCollectionSchema, FlashcardResultSchema, FlashcardSelectionSchema } from "@cediah/contracts";
 import { forwardGuidedLearningRequest } from "@/lib/server/guided-learning-route";
 
 const apiPath = "/v1/me/flashcards";
 
 export function GET(request: Request) {
   const params = new URL(request.url).searchParams;
+  if (params.get("view") === "selection") {
+    return forwardGuidedLearningRequest({
+      apiPath: apiPath + "?view=selection", method: "GET", request, responseSchema: FlashcardSelectionSchema,
+    });
+  }
   if (params.get("view") === "status") {
     return forwardGuidedLearningRequest({
       apiPath: apiPath + "?view=status", method: "GET", request,

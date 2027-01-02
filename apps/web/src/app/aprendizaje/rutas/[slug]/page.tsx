@@ -4,7 +4,10 @@ import { AutomaticPageRetry } from "@/components/automatic-page-retry";
 import { LearningPathScreen } from "@/components/learning/learning-path-screen";
 import { getLearningProgress, getLearningUpgradePreview, getLearningV2State } from "@/lib/server/guided-learning-api";
 import { getPathForEngine } from "@/components/learning/v2/server";
-import { V2PathScreen } from "@/components/learning/v2/path-screen";
+import { LearningCatalog } from "@/components/learning/learning-home-screen";
+import { getLearningOverview } from "@/lib/server/learning-overview";
+import { isV2Card } from "@/components/learning/v2/model";
+import { PathResources } from "@/components/learning/v2/path-screen";
 import { resolveLearningContext, type LearningRouteQuery } from "@/lib/learning-navigation";
 
 export const dynamic = "force-dynamic";
@@ -25,9 +28,21 @@ export default async function LearningPathPage({ params, searchParams }: { param
     </section></main>;
   }
   if (result.engineVersion === "guided-v2") {
-    const state = result.path.enrollmentId ? await getLearningV2State(result.path.enrollmentId) : null;
     const { context, notice } = resolveLearningContext(query, result.path.units.map(unit => ({ key: unit.key, objectives: unit.objectives.map(objective => objective.key), activities: unit.activities?.map(activity => ({ key: activity.key, objective: activity.objectiveKey })) ?? [] })));
-    return <V2PathScreen path={result.path} state={state?.status === "ready" ? state.value.state : null} focusUnit={context.unit} returnTo={context.origin} context={context} notice={notice} />;
+    const path = result.path;
+    if (context.tab === "resources") return <PathResources path={path} context={context} />;
+    const overview = await getLearningOverview();
+    const states = overview.v2Routes.flatMap(route => route.state ? [route.state] : []);
+    const paths = overview.paths.slice();
+    if (!paths.some(card => isV2Card(card) && card.id === path.pathId)) {
+      const state = path.enrollmentId ? await getLearningV2State(path.enrollmentId) : null;
+      if (state?.status === "ready") states.push(state.value.state);
+      paths.push({ ...path, id: path.pathId, unitCount: path.units.length, completed: false, mastered: false, consolidated: false });
+    }
+    return <main className="app-main study-main">
+      <LearningCatalog paths={paths} states={states} unavailable={overview.v1Unavailable || overview.v2Unavailable}
+        initialPath={path} context={context} notice={notice} />
+    </main>;
   }
   const [progress, upgrade] = result.path.enrollment
     ? await Promise.all([

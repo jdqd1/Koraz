@@ -1,20 +1,29 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, ArrowRight, Check, CheckCircle, Plus, X } from "@phosphor-icons/react";
+import { ArrowLeft, ArrowRight, ArrowsClockwise, Check, CheckCircle, Plus, X } from "@phosphor-icons/react";
 import { nextReview, type Recall, type StudyCard } from "@cediah/contracts";
 import { useDialogFocus } from "@/lib/use-dialog-focus";
 import { changeFlashcard, readFlashcards } from "./client";
+import { CardContent } from "./card-content";
 import styles from "./flashcards.module.css";
 
 type Card = { id?: string; front: string; back: string };
 
-function Face({ card, revealed, children }: { card: Card; revealed: boolean; children: ReactNode }) {
-  return <div className={styles.face}>
-    <h3>{card.front}</h3>
-    {revealed && <p aria-live="polite">{card.back}</p>}
-    {children}
-  </div>;
+export function Face({ value, revealed, flip, busy }: { value: string; revealed: boolean; flip: () => void; busy?: boolean }) {
+  return <button type="button" className={styles.face} onClick={event => { event.currentTarget.scrollTop = 0; flip(); }} disabled={busy}
+    aria-label="Girar tarjeta" aria-describedby="flashcard-content" aria-pressed={revealed}>
+    <span className={styles.side}>{revealed ? "Reverso" : "Anverso"}</span>
+    <span key={String(revealed)} id="flashcard-content" aria-live="polite"><CardContent value={value} /></span>
+    <ArrowsClockwise size={22} aria-hidden />
+  </button>;
+}
+
+export function StudyDialog({ children, onExit }: { children: ReactNode; onExit: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => { ref.current?.showModal(); }, []);
+  return <dialog ref={ref} aria-label="Estudio de flashcards" className={styles.study}
+    onCancel={event => { event.preventDefault(); onExit(); }}>{children}</dialog>;
 }
 
 export function GuideCards({ cards, sourceId }: { cards: Card[]; sourceId?: string }) {
@@ -64,10 +73,8 @@ export function GuideCards({ cards, sourceId }: { cards: Card[]; sourceId?: stri
         {all ? <><Check size={17} /> Mazo añadido</> : <><Plus size={17} /> Añadir todas</>}
       </button>}
     </div>
-    <Face card={card} revealed={revealed}>
-      <button type="button" className={revealed ? styles.link : styles.primary} aria-expanded={revealed}
-        onClick={() => setRevealed(!revealed)}>{revealed ? "Ocultar respuesta" : "Mostrar respuesta"}</button>
-    </Face>
+    <progress aria-label="Progreso" value={index + 1} max={cards.length} />
+    <Face value={revealed ? card.back : card.front} revealed={revealed} flip={() => setRevealed(!revealed)} />
     <div className={styles.controls}>
       <button type="button" className={styles.icon} disabled={!index} aria-label="Tarjeta anterior" onClick={() => go(index - 1)}><ArrowLeft size={20} /></button>
       {sourceId && card.id && <button type="button" className={styles.link} disabled={busy || saved.includes(card.id)} onClick={() => save(card.id)}>
@@ -100,11 +107,12 @@ function interval(box: number, recall: Recall) {
   return minutes < 1440 ? `${minutes} min` : minutes === 1440 ? "1 día" : `${minutes / 1440} días`;
 }
 
-export function ReviewSession({ queue, onExit, onFinished }: { onFinished?: () => void; queue: StudyCard[]; onExit: () => void }) {
+export function ReviewSession({ queue: initial, onExit, onFinished, practice = false }: { practice?: boolean; onFinished?: () => void; queue: StudyCard[]; onExit: () => void }) {
   const [index, setIndex] = useState(0);
   const [revealed, setRevealed] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [misses, setMisses] = useState(0);
+  const [queue, setQueue] = useState(initial);
+  const [misses, setMisses] = useState<StudyCard[]>([]);
   const [error, setError] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
   const card = queue[index];
@@ -116,8 +124,11 @@ export function ReviewSession({ queue, onExit, onFinished }: { onFinished?: () =
     setBusy(true);
     setError("");
     try {
-      await changeFlashcard({ action: "review", id: card.id, version: card.version, revision: card.revision, recall });
-      if (recall === "again") setMisses(n => n + 1);
+      if (!practice) await changeFlashcard({ action: "review", id: card.id, version: card.version, revision: card.revision, recall });
+      setMisses(previous => {
+        const others = previous.filter(item => item.id !== card.id);
+        return recall === "again" ? [...others, card] : others;
+      });
       if (index + 1 === queue.length && onFinished) return onFinished();
       setIndex(i => i + 1);
       setRevealed(false);
@@ -126,26 +137,33 @@ export function ReviewSession({ queue, onExit, onFinished }: { onFinished?: () =
     } finally { setBusy(false); }
   }
 
-  return <section className={styles.session}>
+  return <StudyDialog onExit={() => { if (!busy) onExit(); }}><section className={styles.session}>
     <div className={styles.heading}>
       <button type="button" className={styles.icon} aria-label="Volver a Flashcards" onClick={onExit} disabled={busy}><ArrowLeft size={20} /></button>
       <h1 ref={heading} tabIndex={-1}>{card?.deck ?? "Sesión completada"}</h1>
     </div>
     {card ? <>
       <div className={styles.bar}><span>Tarjeta {index + 1} de {queue.length}</span>
-        <span>{card.box ? `Caja ${card.box} de 5` : "Nueva"}</span></div>
-      <Face card={card} revealed={revealed}>
-        {revealed ? <div className={styles.ratings}>
-          <button type="button" disabled={busy} onClick={() => rate("again")}>Otra vez <small>{interval(card.box, "again")}</small></button>
-          <button type="button" disabled={busy} onClick={() => rate("remembered")}>La recordé <small>{interval(card.box, "remembered")}</small></button>
-        </div> : <button type="button" className={styles.primary} onClick={() => setRevealed(true)}>Mostrar respuesta</button>}
-      </Face>
+        {practice && <span>Práctica libre</span>}</div>
+      <progress aria-label="Progreso" value={index + 1} max={queue.length} />
+      <Face value={revealed ? card.back : card.front} revealed={revealed} busy={busy} flip={() => setRevealed(!revealed)} />
+      <div className={styles.ratings}>{revealed && <>
+        <button type="button" disabled={busy} onClick={() => rate("again")}>Otra vez {!practice && <small>{interval(card.box, "again")}</small>}</button>
+        <button type="button" disabled={busy} onClick={() => rate("remembered")}>La recordé {!practice && <small>{interval(card.box, "remembered")}</small>}</button>
+      </>}</div>
+      {practice && <div className={styles.controls}>
+        <button className={styles.icon} disabled={!index} aria-label="Tarjeta anterior" onClick={() => { setIndex(index - 1); setRevealed(false); }}><ArrowLeft size={20} /></button>
+        <button className={styles.icon} disabled={index === queue.length - 1} aria-label="Tarjeta siguiente" onClick={() => { setIndex(index + 1); setRevealed(false); }}><ArrowRight size={20} /></button>
+      </div>}
       {error && <p role="alert">{error}</p>}
     </> : <div className={styles.empty}>
       <CheckCircle size={40} weight="duotone" aria-hidden />
-      <p>Recordaste {queue.length - misses} de {queue.length} tarjetas.</p>
-      {!!misses && <p>Las que marcaste «Otra vez» vuelven en 10 minutos.</p>}
-      <button type="button" className={styles.primary} onClick={onExit}>Ver mis mazos</button>
+      {!practice && <p>Recordaste {queue.length - misses.length} de {queue.length} tarjetas.</p>}
+      {!practice && !!misses.length && <p>Las que marcaste «Otra vez» vuelven en 10 minutos.</p>}
+      {practice && !!misses.length && <button className={styles.primary} onClick={() => {
+        setQueue(misses); setMisses([]); setIndex(0);
+      }}>Repetir pendientes ({misses.length})</button>}
+      <button type="button" className={practice && misses.length ? styles.link : styles.primary} onClick={onExit}>Ver mis mazos</button>
     </div>}
-  </section>;
+  </section></StudyDialog>;
 }

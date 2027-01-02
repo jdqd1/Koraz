@@ -28,14 +28,30 @@ test("crea, abre, edita y organiza mazos personales", async ({ page }, info) => 
   await page.getByLabel("Nombre del mazo").fill("Anatomía");
   await click("Crear mazo");
   await click("Nueva tarjeta");
-  await page.getByLabel("Frente").fill("Pregunta");
-  await page.getByLabel("Reverso").fill("Respuesta");
+  await page.getByLabel("Frente", { exact: true }).fill("Pregunta");
+  await page.getByLabel("Reverso", { exact: true }).fill("Respuesta");
   await click("Guardar tarjeta");
   await cardAction("Editar tarjeta");
-  await page.getByLabel("Frente").fill("Pregunta editada");
+  await page.getByLabel("Frente", { exact: true }).fill("Pregunta editada");
+  await page.getByRole("textbox", { name: "Frente", exact: true }).selectText();
+  const format = page.getByRole("group", { name: "Formato de Frente" });
+  await format.getByLabel("Negrita").click();
+  await expect(page.getByRole("textbox", { name: "Frente", exact: true }).locator("strong")).toHaveText("Pregunta editada");
+  await format.getByLabel("Tamaño de letra").selectOption("big");
+  await format.getByLabel("Viñetas").click();
   await click("Guardar tarjeta");
   await expect(page.getByText("Pregunta editada")).toBeVisible();
   await page.screenshot({ path: info.outputPath("detail.png"), scale: "css" });
+  await click("Practicar");
+  const face = page.getByRole("button", { name: "Girar tarjeta" });
+  await expect(face.locator("ul li strong")).toHaveText("Pregunta editada");
+  await expect(face.locator("big")).toHaveText("Pregunta editada");
+  await face.click();
+  await expect(face).toContainText("Respuesta");
+  await click("Otra vez");
+  await click("Repetir pendientes (1)");
+  await expect(face).toContainText("Pregunta editada");
+  await page.keyboard.press("Escape");
   await cardAction("Mover tarjeta");
   await page.getByLabel("Mazo de destino").selectOption("Destino");
   await click("Mover");
@@ -72,6 +88,7 @@ test("busca, ordena y practica la selección en ambas vistas", async ({ page }, 
   await click("Ver mazo");
   const rows = page.getByRole("button", { name: /^¿/ });
   await expect(rows.first()).toContainText("cavidad");
+  await expect(page.getByRole("heading", { name: "Mazo del QBank" }).locator("..").getByRole("button", { name: "Opciones de Mazo del QBank" })).toBeVisible();
   const checkWidth = async () => {
     for (const width of [320, 360, 390, 760, 768, 1024, 1440]) {
       await page.setViewportSize({ width, height: 900 });
@@ -97,4 +114,110 @@ test("busca, ordena y practica la selección en ambas vistas", async ({ page }, 
   await expect(rows).toHaveCount(1);
   await search.fill("xyz");
   await expect(page.getByText(/No hay tarjetas/)).toBeVisible();
+});
+
+test("filtra el repaso, gira con teclado y permite unir o mover mazos", async ({ page }, info) => {
+  const now = new Date().toISOString();
+  const decks = ["Anatomía", "Histología"];
+  const cards = decks.map((deck, index) => ({ id: randomUUID(), deck, front: "Frente " + index, back: "Respuesta " + index,
+    version: 1, revision: 1, box: index, dueAt: now, sourceId: null, sourceCardId: null }));
+  const changes: unknown[] = [];
+  let selection = { version: 0, excluded: [] as string[] };
+  await page.route("**/api/flashcards?view=selection", route => route.fulfill({ json: selection }));
+  await page.route("**/api/flashcards", route => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { decks, cards, now, selection } });
+    const change = route.request().postDataJSON();
+    changes.push(change);
+    if (change.action === "selectDecks") {
+      selection = { version: selection.version + 1, excluded: change.excluded };
+      return route.fulfill({ json: { affected: 1, selection } });
+    }
+    if (change.action === "transferDeck") {
+      for (const card of cards) if (card.deck === change.deck) card.deck = change.name;
+      if (change.merge) decks.splice(decks.indexOf(change.deck), 1);
+    }
+    return route.fulfill({ json: { affected: 1 } });
+  });
+  await page.goto("/visual-fixtures/aprendizaje?estado=flashcards");
+  const click = (name: string) => page.getByRole("button", { name, exact: true }).click();
+  await expect(page.getByText("2 tarjetas pendientes")).toBeVisible();
+  await page.screenshot({ path: info.outputPath("library.png"), scale: "css" });
+  await click("Configurar repaso");
+  await page.getByRole("checkbox", { name: "Anatomía" }).uncheck();
+  await click("Guardar");
+  await click("Configurar repaso");
+  await expect(page.getByRole("checkbox", { name: "Anatomía" })).not.toBeChecked();
+  await page.getByRole("checkbox", { name: "Anatomía" }).check();
+  await click("Cancelar");
+  await expect(page.getByText("1 tarjeta pendiente", { exact: true })).toBeVisible();
+  await page.reload();
+  await click("Estudiar ahora");
+  const face = page.getByRole("button", { name: "Girar tarjeta" });
+  await expect(face).toContainText("Frente 1");
+  await expect(page.getByRole("progressbar", { name: "Progreso" })).toHaveAttribute("max", "1");
+  await face.press("Space");
+  await expect(face).toContainText("Respuesta 1");
+  await face.evaluate(el => Promise.all(el.getAnimations({ subtree: true }).map(anim => anim.finished)).then(() => undefined));
+  await page.screenshot({ path: info.outputPath("session.png"), scale: "css" });
+  await face.click();
+  await expect(face).toContainText("Frente 1");
+  await face.click();
+  await page.getByRole("button", { name: /La recordé/ }).click();
+  await click("Ver mis mazos");
+  await click("Opciones de Anatomía");
+  await page.screenshot({ path: info.outputPath("options.png"), scale: "css" });
+  await click("Mover tarjetas");
+  await page.getByLabel("Mazo de destino").selectOption("Histología");
+  await click("Mover todas");
+  await click("Opciones de Histología");
+  await click("Unir mazos");
+  await page.getByLabel("Mazo de destino").selectOption("Anatomía");
+  await click("Unir");
+  await expect(page.getByText("2 tarjetas", { exact: true })).toBeVisible();
+  expect(changes).toEqual([
+    { action: "selectDecks", version: 0, excluded: ["personal:Anatomía"] },
+    expect.objectContaining({ action: "review", id: cards[1]!.id }),
+    { action: "transferDeck", name: "Histología", deck: "Anatomía", merge: false, count: 1 },
+    { action: "transferDeck", name: "Anatomía", deck: "Histología", merge: true, count: 2 },
+  ]);
+});
+
+test("importa ajustes locales una vez y sincroniza dos dispositivos sin pisar cambios", async ({ browser, baseURL, page }) => {
+  const second = await browser.newPage({ baseURL });
+  const decks = ["Uno", "Dos"];
+  let selection = { version: 0, excluded: [] as string[] };
+  const storage = "flashcards:excluded:fixture";
+  for (const [index, device] of [page, second].entries()) {
+    await device.addInitScript(([key, deck]) => localStorage.setItem(key!, JSON.stringify(["personal:" + deck])), [storage, decks[index]!]);
+    await device.route("**/api/flashcards?view=selection", route => route.fulfill({ json: selection }));
+    await device.route("**/api/flashcards", route => {
+      if (route.request().method() === "GET") return route.fulfill({ json: { decks, cards: [], selection, now: new Date().toISOString() } });
+      const change = route.request().postDataJSON();
+      if (change.version !== selection.version) return route.fulfill({ status: 409 });
+      selection = { version: change.version + 1, excluded: change.excluded };
+      return route.fulfill({ json: { affected: 1, selection } });
+    });
+    await device.goto("/visual-fixtures/aprendizaje?estado=flashcards");
+    await device.getByRole("button", { name: "Configurar repaso" }).click();
+    await expect(device.getByRole("checkbox", { name: "Uno" })).not.toBeChecked();
+    await expect(device.getByRole("checkbox", { name: "Dos" })).toBeChecked();
+    expect(await device.evaluate(key => localStorage.getItem(key), storage)).toBeNull();
+  }
+  expect(selection.version).toBe(1);
+  await page.getByRole("checkbox", { name: "Uno" }).check();
+  await page.getByRole("button", { name: "Guardar" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await second.getByRole("button", { name: "Guardar" }).click();
+  await expect(second.getByRole("dialog").getByRole("alert")).toContainText("otro dispositivo");
+  await expect(second.getByRole("checkbox", { name: "Uno" })).toBeChecked();
+  await second.getByRole("checkbox", { name: "Dos" }).uncheck();
+  await second.getByRole("button", { name: "Guardar" }).click();
+  await expect(second.getByRole("dialog")).toHaveCount(0);
+  const sync = page.waitForResponse(response => response.url().endsWith("flashcards?view=selection"));
+  await page.bringToFront();
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await sync;
+  await page.getByRole("button", { name: "Configurar repaso" }).click();
+  await expect(page.getByRole("checkbox", { name: "Dos" })).not.toBeChecked();
+  await second.close();
 });

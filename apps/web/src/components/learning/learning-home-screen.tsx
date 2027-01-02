@@ -3,16 +3,20 @@
 import { BookOpen, CaretDown, CaretRight, CaretUp, CheckCircle, Clock, Flask, Heart, MagnifyingGlass, PlayCircle } from "@phosphor-icons/react";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { LearningRouteContext } from "@/lib/learning-navigation";
 import { normalizeSearchText } from "@/lib/content-search";
 import Link from "next/link";
 import { LearningPathCard } from "./learning-path-card";
 import { CatalogDetail } from "./catalog-detail";
-import { isV2Card, routeHref, stateMatches, type RouteCard, type V2State } from "./v2/model";
+import { isV2Card, routeHref, stateMatches, type RouteCard, type V2Path, type V2State } from "./v2/model";
 import styles from "./catalog.module.css";
 
 const views = { catalogo: "Todo", iniciadas: "En curso", pendientes: "Pendientes", completadas: "Completadas" };
 
-export function LearningCatalog({ paths, unavailable, states = [] }: {
+export function LearningCatalog({ paths, unavailable, states = [], initialPath, context, notice }: {
+  initialPath?: V2Path;
+  context?: LearningRouteContext;
+  notice?: string | null;
   paths: RouteCard[];
   unavailable: boolean;
   states?: V2State[];
@@ -20,8 +24,8 @@ export function LearningCatalog({ paths, unavailable, states = [] }: {
   const params = useSearchParams();
   const [query, setQuery] = useState("");
   const term = normalizeSearchText(query.trim());
-  const requested = params?.get("vista") ?? "";
-  const view = Object.hasOwn(views, requested) ? requested : "catalogo";
+  const origin = context?.origin ? new URL(context.origin, "https://learning.local") : null;
+  const requested = params?.get("vista") ?? origin?.searchParams.get("vista") ?? "";
   const subjectId = params?.get("materia");
   const topicId = params?.get("tema");
   const rows = useMemo(() => {
@@ -46,13 +50,15 @@ export function LearningCatalog({ paths, unavailable, states = [] }: {
       || (a.location?.position ?? 0) - (b.location?.position ?? 0)
       || a.path.title.localeCompare(b.path.title, "es"));
   }, [paths, states]);
-  const [selection, setSelection] = useState("");
+  const initial = initialPath && rows.find(row => isV2Card(row.path) && row.path.id === initialPath.pathId);
+  const view = Object.hasOwn(views, requested) && (!initial || initial.status === requested) ? requested : "catalogo";
+  const [selection, setSelection] = useState(initial?.path.id ?? "");
   const [expanded, setExpanded] = useState<Set<string> | null>(null);
-  const [drawer, setDrawer] = useState(false);
+  const [drawer, setDrawer] = useState(!!initial);
   const search = useRef<HTMLInputElement>(null);
   const panel = useRef<HTMLDialogElement>(null);
   const grid = useRef<HTMLDivElement>(null);
-  const [wide, setWide] = useState(false);
+  const [wide, setWide] = useState<boolean | null>(null);
   const matches = rows.filter(row => row.search.includes(term));
   const visible = matches.filter(row => view === "catalogo" || row.status === view);
   const active = visible.find(row => row.path.id === selection)
@@ -86,7 +92,7 @@ export function LearningCatalog({ paths, unavailable, states = [] }: {
   }, []);
   useEffect(() => {
     const dialog = panel.current;
-    if (drawer && !wide) dialog?.showModal();
+    if (drawer && wide === false) dialog?.showModal();
     else dialog?.close();
   }, [drawer, wide]);
 
@@ -100,7 +106,9 @@ export function LearningCatalog({ paths, unavailable, states = [] }: {
     setSelection("");
     setExpanded(null);
     setQuery("");
-    window.history.pushState(null, "", window.location.pathname + (key === "catalogo" ? "" : "?vista=" + key));
+    const filter = key === "catalogo" ? "" : "?vista=" + key;
+    if (initialPath) window.location.assign("/aprendizaje" + filter);
+    else window.history.pushState(null, "", window.location.pathname + filter);
   }
   function percentage(group: typeof rows) {
     if (group.some(row => row.percent === null)) return null;
@@ -123,7 +131,8 @@ export function LearningCatalog({ paths, unavailable, states = [] }: {
       onClick={() => { setSelection(path.id); setDrawer(!wide); }}>{content}</button>;
   }
   const detail = active && (isV2Card(active.path)
-    ? <CatalogDetail key={active.path.id + active.path.pathVersionId + active.path.enrollmentId} card={active.path} state={active.state} origin={originFor(active)} />
+    ? <CatalogDetail key={active.path.id + active.path.pathVersionId + active.path.enrollmentId} card={active.path} state={active.state} origin={originFor(active)}
+        initialPath={active === initial ? initialPath : undefined} focusUnit={active === initial ? context?.unit : undefined} />
     : <LearningPathCard path={active.path} origin={originFor(active)} />);
 
   return <section className={styles.catalog} id="learning-main" aria-label="Aprendizaje guiado">
@@ -136,6 +145,7 @@ export function LearningCatalog({ paths, unavailable, states = [] }: {
         <kbd>/</kbd>
       </label>}
     </header>
+    {notice && <p role="status">{notice}</p>}
     {unavailable && <p role="alert">No pudimos cargar todas las rutas. <a href="/aprendizaje">Reintentar</a></p>}
     {!unavailable && !paths.length && <p role="status">Aún no hay rutas publicadas.</p>}
     {!!paths.length && <nav className={styles.views} aria-label="Mostrar rutas">
@@ -149,7 +159,7 @@ export function LearningCatalog({ paths, unavailable, states = [] }: {
       </button>}
     </nav>}
     {!!paths.length && !visible.length && <p role="status">{term ? "Sin resultados." : "No hay rutas en esta sección."} <button onClick={() => choose(term ? view : "catalogo")}>{term ? "Limpiar búsqueda" : "Ver catálogo"}</button></p>}
-    <div className={styles.grid} ref={grid} data-wide={wide}>
+    <div className={styles.grid} ref={grid} data-wide={!!wide}>
       <div>
         {[...subjects].map(([id, group]) => {
           const units = Map.groupBy(group, row => row.unit);
@@ -182,7 +192,7 @@ export function LearningCatalog({ paths, unavailable, states = [] }: {
         <dialog ref={panel} className={styles.drawer} aria-label="Detalles de la ruta" onClose={() => setDrawer(false)}
           onClick={event => { if (event.target === event.currentTarget && event.clientX < event.currentTarget.getBoundingClientRect().left) panel.current?.close(); }}>
           <div><button onClick={() => panel.current?.close()}>← Volver</button>Detalles de la ruta</div>
-          {drawer && detail}
+          {drawer && wide === false && detail}
         </dialog>}
     </div>
   </section>;

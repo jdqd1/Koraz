@@ -164,7 +164,7 @@ export function ActivityShell({
         attempt.manifest.projection === "quiz" ? <QuizActivity attempt={attempt as LearningAttempt & { manifest: Extract<LearningAttempt["manifest"], { projection: "quiz" }> }} feedback={feedback} mutate={mutate} onFeedback={setFeedback} />
           : attempt.manifest.projection === "flashcards" ? <FlashcardActivity attempt={attempt as LearningAttempt & { manifest: Extract<LearningAttempt["manifest"], { projection: "flashcards" }> }} mutate={mutate} />
             : attempt.manifest.projection === "guide" ? <GuideActivity attempt={attempt as LearningAttempt & { manifest: Extract<LearningAttempt["manifest"], { projection: "guide" }> }} mutate={mutate} />
-              : <ReviewActivity attempt={attempt as LearningAttempt & { manifest: Extract<LearningAttempt["manifest"], { projection: "review" }> }} feedback={feedback} mutate={mutate}
+              : <ReviewActivity immersive={!!onReviewed} attempt={attempt as LearningAttempt & { manifest: Extract<LearningAttempt["manifest"], { projection: "review" }> }} feedback={feedback} mutate={mutate}
                 onFeedback={value => {
                   if (!value && attempt.status === "completed" && onReviewed) onReviewed();
                   else setFeedback(value);

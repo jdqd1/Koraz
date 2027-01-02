@@ -16,9 +16,17 @@ const personal = {
   back: FlashcardSchema.shape.back,
   deck: z.string().trim().min(1).max(100),
 };
+export const FlashcardSelectionSchema = z.object({
+  version: z.int().nonnegative(),
+  excluded: z.array(z.string().min(1).max(512).refine(key => !key.includes("\0"))).max(5000),
+});
+
 export const FlashcardChangeSchema = z.discriminatedUnion("action", [
+  z.strictObject({ action: z.literal("selectDecks"), ...FlashcardSelectionSchema.shape }),
   z.strictObject({ action: z.literal("createDeck"), deck: personal.deck }),
   z.strictObject({ action: z.literal("renameDeck"), deck: personal.deck, name: personal.deck }),
+  z.strictObject({ action: z.literal("transferDeck"), deck: personal.deck, name: personal.deck,
+    count: z.int().positive(), merge: z.boolean() }).refine(input => input.deck !== input.name),
   z.strictObject({ action: z.literal("deleteDeck"), deck: personal.deck, count: z.int().nonnegative() }),
   z.strictObject({ action: z.literal("create"), id: z.uuid(), ...personal }),
   z.strictObject({ action: z.literal("edit"), ...identity, ...personal }),
@@ -29,6 +37,7 @@ export const FlashcardChangeSchema = z.discriminatedUnion("action", [
 export const FlashcardCollectionSchema = z.object({
   now: z.iso.datetime(),
   decks: z.array(personal.deck).optional(),
+  selection: FlashcardSelectionSchema.optional(),
   cards: z.array(z.object({
     ...identity, ...personal, deck: z.string().min(1),
     enrollmentId: z.uuid().nullish(), unitKey: z.string().nullish(), routeCardId: z.uuid().nullish(),
@@ -40,6 +49,7 @@ export const FlashcardCollectionSchema = z.object({
 });
 export const FlashcardResultSchema = z.object({
   affected: z.int().nonnegative(),
+  selection: FlashcardSelectionSchema.optional(),
   review: z.object({ box: z.int().positive(), dueAt: z.iso.datetime(), version: z.int().positive() }).optional(),
 });
 export type FlashcardChange = z.infer<typeof FlashcardChangeSchema>;

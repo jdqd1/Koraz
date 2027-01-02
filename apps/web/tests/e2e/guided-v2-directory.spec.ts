@@ -76,17 +76,15 @@ test("organizar el catálogo y abrir una actividad desde su materia", async ({ p
   if (await unit.getAttribute("aria-expanded") === "false") await unit.click();
   await check("tema");
   await route.click();
-  await page.getByRole("link", { name:"Abrir ruta Ruta T035 pequeña" }).click();
   await expect(button("Comenzar ruta")).toBeVisible();
   await check("ruta");
   await checkLightTheme("ruta-sistema-oscuro");
   await page.getByRole("link", { name:"Recursos" }).click();
   await expect(page.getByRole("heading", { name:"Flashcards" })).toBeVisible();
   await page.getByRole("link", { name:"Volver a las actividades" }).click();
-  await page.getByRole("link", { name:"Volver a mis rutas" }).click();
+  if (info.project.name === "mobile") await page.getByRole("button", { name: /Volver/ }).click();
   await expect(unit).toHaveAttribute("aria-expanded", "true");
   await route.click();
-  await page.getByRole("link", { name:"Abrir ruta Ruta T035 pequeña" }).click();
   await button("Comenzar ruta").click();
   await page.waitForURL(/\/aprendizaje\/sesiones\//);
   await expect(button("Guardar lectura")).toBeVisible();

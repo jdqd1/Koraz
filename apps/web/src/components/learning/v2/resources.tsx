@@ -17,8 +17,8 @@ function useResourcesHref(slug: string, origin?: string | null) {
   return learningRouteHref(slug, { ...context, tab: "resources", origin });
 }
 
-export function ResourceLink({ slug, returnTo, cards }: { cards?: boolean; slug: string; returnTo?: string | null }) {
-  const href = useResourcesHref(slug, returnTo);
+export function ResourceLink({ slug, returnTo, cards, unit }: { unit?: string; cards?: boolean; slug: string; returnTo?: string | null }) {
+  const href = learningRouteHref(slug, { unit, tab: "resources", origin: returnTo });
   return <Link className="learning-secondary-button" href={href}><Books size={18} aria-hidden /> {cards ? "Flashcards y recursos" : "Recursos"}</Link>;
 }
 

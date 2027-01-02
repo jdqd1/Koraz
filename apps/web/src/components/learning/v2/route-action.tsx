@@ -44,7 +44,10 @@ export function RouteAction({ path, state, returnTo, target: offeredTarget, diag
           : actionTarget(state.nextAction);
         if (!first || state.pathVersionId !== path.pathVersionId) { router.refresh(); return; }
         const { attempt } = await transport.start(state, first);
-        router.push(learningSessionHref(attempt.attemptId, learningRouteHref(path.slug, { origin: safeLearningOrigin(returnTo) })));
+        const location = actionLocation(path, state, first.key);
+        router.push(learningSessionHref(attempt.attemptId, learningRouteHref(path.slug, {
+          unit: location.unit?.key, objective: location.objective?.key, activity: location.activity?.key, origin: safeLearningOrigin(returnTo),
+        })));
         return;
       }
       if (!confirmed) return;

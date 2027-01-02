@@ -27,28 +27,58 @@ export const flashcardCollectionSql = `
   )) and (f.source_id is null or s.id is not null)
 `;
 
+async function readSelection(pool: Pool, owner: string) {
+  const result = await pool.query("select version, excluded from flashcard_review_preferences where user_id=$1", [owner]);
+  return result.rows[0] ?? { version: 0, excluded: [] };
+}
+
 export async function changeFlashcard(pool: Pool, owner: string, paid: boolean, input: FlashcardChange) {
+  if (input.action === "selectDecks") {
+    const values = [owner, [...new Set(input.excluded)]];
+    const result = input.version === 0
+      ? await pool.query(`insert into flashcard_review_preferences(user_id, excluded) values ($1,$2)
+          on conflict do nothing returning version, excluded`, values)
+      : await pool.query(`update flashcard_review_preferences set excluded=$2, version=version+1
+          where user_id=$1 and version=$3 returning version, excluded`, [...values, input.version]);
+    return result.rowCount ? { affected: 1, selection: result.rows[0] } : null;
+  }
   if (input.action === "createDeck") {
     const result = await pool.query("insert into study_decks(user_id,name) values ($1,$2) on conflict do nothing", [owner, input.deck]);
     return result.rowCount ? { affected: 1 } : null;
   }
-  if (input.action === "renameDeck" || input.action === "deleteDeck") {
+  if (input.action === "transferDeck" || input.action === "renameDeck" || input.action === "deleteDeck") {
     const rename = input.action === "renameDeck";
     const client = await pool.connect();
     try {
       await client.query("begin");
-      const deck = await client.query(rename
+      const transfer = input.action === "transferDeck";
+      if (transfer) {
+        const locked = await client.query(
+          "select name from study_decks where user_id=$1 and name in ($2,$3) order by name for update",
+          [owner, input.deck, input.name]);
+        if (locked.rowCount !== 2) {
+          await client.query("rollback");
+          return null;
+        }
+      }
+      const keepSource = transfer && !input.merge;
+      const deck = keepSource ? null : await client.query(rename
         ? "update study_decks set name=$3 where user_id=$1 and name=$2"
         : "delete from study_decks where user_id=$1 and name=$2",
         rename ? [owner, input.deck, input.name] : [owner, input.deck]);
       const personal = "where user_id=$1 and deck=$2 and source_id is null and enrollment_id is null";
-      const cards = await client.query(rename
+      const cards = await client.query(rename || transfer
         ? "update study_flashcards set deck=$3, version=version+1 " + personal
         : "delete from study_flashcards " + personal,
-        rename ? [owner, input.deck, input.name] : [owner, input.deck]);
-      if (!deck.rowCount || (!rename && cards.rowCount !== input.count)) {
+        rename || transfer ? [owner, input.deck, input.name] : [owner, input.deck]);
+      if ((deck && !deck.rowCount) || (!rename && cards.rowCount !== input.count)) {
         await client.query("rollback");
         return null;
+      }
+      if (!keepSource) {
+        await client.query(`update flashcard_review_preferences set version=version+1,
+          excluded=case when $3::text is null then array_remove(excluded,$2) else array_replace(excluded,$2,$3) end
+          where user_id=$1`, [owner, "personal:" + input.deck, rename ? "personal:" + input.name : null]);
       }
       await client.query("commit");
       return { affected: cards.rowCount ?? 0 };
@@ -103,7 +133,7 @@ export async function changeFlashcard(pool: Pool, owner: string, paid: boolean, 
   return result.rows[0] ? { affected: 1, review: result.rows[0] } : null;
 }
 
-const collectionQuery = z.union([z.strictObject({ sourceId: z.uuid().optional(), enrollmentId: z.uuid().optional() }), z.strictObject({ view: z.literal("status") })]);
+const collectionQuery = z.union([z.strictObject({ sourceId: z.uuid().optional(), enrollmentId: z.uuid().optional() }), z.strictObject({ view: z.enum(["status", "selection"]) })]);
 
 export function registerFlashcards(app: FastifyInstance, pool: Pool | undefined,
   authenticate: (request: FastifyRequest) => Promise<string | 401 | 503>,
@@ -118,7 +148,10 @@ export function registerFlashcards(app: FastifyInstance, pool: Pool | undefined,
         const filter = collectionQuery.safeParse(request.query);
         if (!filter.success) return reply.code(400).send({ error: "invalid_request" });
         if ("view" in filter.data) {
-          const result = await pool.query(`select now() as "serverNow",min("dueAt") as "nextDueAt" from (${flashcardCollectionSql}) visible`,
+          if (filter.data.view === "selection") return readSelection(pool, owner);
+          const result = await pool.query(`select now() as "serverNow",min("dueAt") as "nextDueAt" from (${flashcardCollectionSql}) visible
+            where not exists (select 1 from flashcard_review_preferences p where p.user_id=$1
+              and coalesce("enrollmentId"::text || ':' || "unitKey", "sourceId"::text, 'personal:' || deck) = any(p.excluded))`,
             [owner, await canReadPaid(request)]);
           return { now: result.rows[0].serverNow.toISOString(), nextDueAt: result.rows[0].nextDueAt?.toISOString() ?? null };
         }
@@ -128,13 +161,15 @@ export function registerFlashcards(app: FastifyInstance, pool: Pool | undefined,
         const cards = result.rows.map(row => ({ ...row, addedAt: row.addedAt?.toISOString(), dueAt: row.dueAt.toISOString() }));
         const decks = "sourceId" in filter.data || "enrollmentId" in filter.data ? undefined :
           (await pool.query("select name from study_decks where user_id=$1 order by name", [owner])).rows.map(row => row.name);
-        return FlashcardCollectionSchema.parse({ decks, now: (result.rows[0]?.serverNow ?? new Date()).toISOString(), cards });
+        const selection = decks ? await readSelection(pool, owner) : undefined;
+        return FlashcardCollectionSchema.parse({ decks, selection, now: (result.rows[0]?.serverNow ?? new Date()).toISOString(), cards });
       }
       const parsed = FlashcardChangeSchema.safeParse(request.body);
       if (!parsed.success) return reply.code(400).send({ error: "invalid_request" });
       const { action } = parsed.data;
       const paid = (action === "add" || action === "review") && await canReadPaid(request);
       const result = await changeFlashcard(pool, owner, paid, parsed.data);
+      if (!result && action === "selectDecks") return reply.code(409).send({ error: "selection_changed" });
       if (!result) return reply.code(action === "add" ? 404 : 409).send({ error: "card_unavailable" });
       return result;
     } catch {

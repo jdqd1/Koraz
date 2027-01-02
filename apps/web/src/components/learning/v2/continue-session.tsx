@@ -53,7 +53,7 @@ export function ContinueSession({ automatic = false, state, returnTo, onNext }: 
   return <div ref={container}>
     {automatic && !error ? <p role="status">Preparando la siguiente actividad…</p>
       : canContinue ? <button type="button" className="learning-primary-button" disabled={busy} onClick={() => { setBusy(true); setError(""); void open(); }}>{busy ? "Preparando…" : error ? "Reintentar" : "Siguiente actividad"}<ArrowRight aria-hidden size={19} /></button>
-      : <Link className="learning-primary-button" href={returnHref}>{learningReturnLabel(returnHref)}<ArrowRight aria-hidden size={19} /></Link>}
+      : <Link className="learning-primary-button" prefetch={false} href={returnHref}>{learningReturnLabel(returnHref)}<ArrowRight aria-hidden size={19} /></Link>}
     {error ? <div role="alert"><p>{error}</p><button type="button" className="learning-secondary-button" onClick={() => window.location.reload()}>Actualizar sesión</button></div> : null}
   </div>;
 }

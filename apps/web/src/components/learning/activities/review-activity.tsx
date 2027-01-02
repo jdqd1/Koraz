@@ -6,6 +6,7 @@ import { hasDuplicateOptionText } from "@cediah/contracts";
 import { ArrowRight, CheckCircle, XCircle } from "@phosphor-icons/react";
 import type { LearningAttempt, LearningAttemptResponseRecord } from "@cediah/contracts";
 import type { ActivityMutation } from "./types";
+import { Face } from "../../flashcards/study";
 import { MaintenanceDate } from "../v2/maintenance";
 
 const grades = [
@@ -19,13 +20,15 @@ type ReviewAttempt = LearningAttempt & {
   manifest: Extract<LearningAttempt["manifest"], { projection: "review" }>;
 };
 
-export function ReviewActivity({ attempt, feedback, mutate, onFeedback }: {
+export function ReviewActivity({ immersive, attempt, feedback, mutate, onFeedback }: {
   attempt: ReviewAttempt;
+  immersive?: boolean;
   feedback: LearningAttemptResponseRecord | null;
   mutate: ActivityMutation;
   onFeedback: (feedback: LearningAttemptResponseRecord | null) => void;
 }) {
   const item = attempt.manifest.items[attempt.resume.currentIndex];
+  const [hidden, setHidden] = useState("");
   const [selected, setSelected] = useState("");
   const [busy, setBusy] = useState(false);
   const itemResponses = attempt.responses.filter((response) => response.itemId === item?.itemId);
@@ -127,11 +130,18 @@ export function ReviewActivity({ attempt, feedback, mutate, onFeedback }: {
   return (
     <section className="learning-flashcard" key={`${item.itemId}:${round}`}>
       <div className="learning-activity-counter">Tarjeta {attempt.resume.currentIndex + 1} de {attempt.manifest.items.length}{round > 1 ? ` · reaparición ${round - 1} de 2` : ""}</div>
-      <article>
+      {immersive ? <>
+        <progress aria-label="Progreso" value={attempt.resume.currentIndex + 1} max={attempt.manifest.items.length} />
+        <Face value={revealed && hidden !== item.itemId ? revealed.back : item.front} busy={busy}
+          revealed={!!revealed && hidden !== item.itemId} flip={() => {
+            if (!revealed) { setHidden(""); void reveal(); }
+            else setHidden(hidden === item.itemId ? "" : item.itemId);
+          }} />
+      </> : <article>
         <h2>{item.front}</h2>
         {revealed ? <div className="learning-flashcard-back"><span>Respuesta</span><p>{revealed.back}</p></div> : null}
-      </article>
-      {!revealed ? (
+      </article>}
+      {immersive && (!revealed || hidden === item.itemId) ? null : !revealed ? (
         <button className="learning-primary-button" disabled={busy} onClick={() => void reveal()} type="button">
           {busy ? "Guardando…" : "Mostrar respuesta"}
         </button>

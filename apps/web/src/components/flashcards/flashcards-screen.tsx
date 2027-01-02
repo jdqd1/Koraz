@@ -4,20 +4,24 @@ import { ReviewLauncher } from "../learning/review-launcher";
 import { createV2Reader } from "../learning/v2/client";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, ArrowRight, Book, CardsThree, CheckCircle, DotsThree, DotsThreeVertical, Play, FolderSimple, ListBullets, MagnifyingGlass, PencilSimple, Plus, SquaresFour, Stack, Trash } from "@phosphor-icons/react";
+import { ArrowLeft, ArrowRight, Compass, GearSix, StackPlus, Book, CardsThree, CheckCircle, DotsThree, DotsThreeVertical, Play, FolderSimple, ListBullets, MagnifyingGlass, PencilSimple, Plus, SquaresFour, Stack, Trash } from "@phosphor-icons/react";
 import type { FlashcardCollection, StudyCard } from "@cediah/contracts";
 import { normalizeSearchText } from "@/lib/content-search";
 import { useBodyScrollLock } from "@/lib/use-body-scroll-lock";
-import { changeFlashcard, readFlashcards } from "./client";
-import { GuideCardDialog, ReviewSession } from "./study";
+import { changeFlashcard, importSelection, readFlashcards, readSelection } from "./client";
+import dynamic from "next/dynamic";
+import { CardContent, cardText } from "./card-content";
+import { StudyDialog, ReviewSession } from "./study";
 import styles from "./flashcards.module.css";
 
+
+const CardField = dynamic(() => import("./card-field"), { ssr: false });
 
 function deckKey(card: StudyCard) {
   return card.enrollmentId ? card.enrollmentId + ":" + card.unitKey : card.sourceId ?? "personal:" + card.deck;
 }
 
-type DeckDialog = { kind: "create" } | { kind: "rename" | "delete"; deck: string; count: number } | { kind: "move"; card: StudyCard };
+type DeckDialog = { kind: "create" } | { kind: "rename" | "delete" | "transfer" | "merge"; deck: string; count: number } | { kind: "move"; card: StudyCard };
 
 function DeckForm({ action, names, close }: {
   action: DeckDialog; names: string[]; close: (created?: string) => void;
@@ -25,7 +29,8 @@ function DeckForm({ action, names, close }: {
   const dialog = useRef<HTMLDialogElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const title = { create: "Nuevo mazo", rename: "Editar nombre", delete: "Eliminar mazo", move: "Mover tarjeta" }[action.kind];
+  const bulk = action.kind === "transfer" || action.kind === "merge";
+  const title = { transfer: "Mover tarjetas", merge: "Unir mazos", create: "Nuevo mazo", rename: "Editar nombre", delete: "Eliminar mazo", move: "Mover tarjeta" }[action.kind];
   useEffect(() => { dialog.current?.showModal(); }, []);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -37,7 +42,9 @@ function DeckForm({ action, names, close }: {
     if ((action.kind === "create" || action.kind === "rename") && names.includes(name)) return setError("Ya tienes un mazo con ese nombre.");
     setBusy(true);
     try {
-      if (action.kind === "move") {
+      if (bulk) {
+        await changeFlashcard({ action: "transferDeck", deck: action.deck, name, merge: action.kind === "merge", count: action.count });
+      } else if (action.kind === "move") {
         const { id, version, front, back } = action.card;
         await changeFlashcard({ action: "edit", id, version, front, back, deck: name });
       } else if (action.kind === "delete") {
@@ -47,7 +54,7 @@ function DeckForm({ action, names, close }: {
       } else {
         await changeFlashcard({ action: "createDeck", deck: name });
       }
-      close(action.kind === "create" || action.kind === "rename" ? name : "");
+      close(action.kind === "merge" || action.kind === "create" || action.kind === "rename" ? name : "");
     } catch {
       setError("No se pudo guardar. Comprueba el nombre o actualiza la colección.");
       setBusy(false);
@@ -57,11 +64,13 @@ function DeckForm({ action, names, close }: {
     onCancel={event => { event.preventDefault(); if (!busy) close(); }}>
     <form onSubmit={submit}>
       <h2 id="deck-title">{title}</h2>
+      {bulk && <p>Se moverán todas las tarjetas de «{action.deck}» ({action.count}) con su progreso.
+        {action.kind === "merge" ? " Se eliminará el mazo de origen." : " El mazo de origen quedará vacío."}</p>}
       {action.kind === "delete" ? <p>Se eliminará «{action.deck}» junto con sus tarjetas ({action.count}) y su historial de repaso. Esta acción es irreversible.</p>
-        : action.kind === "move" && names.length > 1 ? <label>Mazo de destino
+        : bulk || (action.kind === "move" && names.length > 1) ? <label>Mazo de destino
           <select required name="name" defaultValue="">
             <option disabled value="">Selecciona un mazo</option>
-            {names.filter(n => n !== action.card.deck).map(n => <option key={n}>{n}</option>)}
+            {names.filter(n => n !== (action.kind === "move" ? action.card.deck : action.deck)).map(n => <option key={n}>{n}</option>)}
           </select>
         </label> : <label>{action.kind === "move" ? "Nombre del nuevo mazo" : "Nombre del mazo"}
           <input required name="name" maxLength={100} defaultValue={action.kind === "rename" ? action.deck : ""} />
@@ -70,7 +79,7 @@ function DeckForm({ action, names, close }: {
       <div className={styles.actions}>
         <button type="button" className={styles.link} disabled={busy} onClick={() => close()}>Cancelar</button>
         <button className={styles.primary} data-danger={action.kind === "delete"} disabled={busy}>
-          {busy ? "Guardando…" : { create: "Crear mazo", rename: "Guardar", delete: "Eliminar", move: "Mover" }[action.kind]}
+          {busy ? "Guardando…" : { transfer: "Mover todas", merge: "Unir", create: "Crear mazo", rename: "Guardar", delete: "Eliminar", move: "Mover" }[action.kind]}
         </button>
       </div>
     </form>
@@ -86,8 +95,9 @@ function CardEditor({ card, decks, onDone }: { card?: StudyCard; decks: string[]
     event.preventDefault();
     if (busy) return;
     const fields = new FormData(event.currentTarget);
-    const [deck, front, back] = ["deck", "front", "back"].map(name => String(fields.get(name)).trim());
-    if (!deck || !front || !back) return setError("Completa el mazo, el frente y el reverso.");
+    const [deck = "", front = "", back = ""] = ["deck", "front", "back"].map(name => String(fields.get(name) ?? "").trim());
+    if (front.length > 2000 || back.length > 4000) return setError("El límite con formato es de 2000 caracteres en el frente y 4000 en el reverso.");
+    if (!deck || !cardText(front) || !cardText(back)) return setError("Completa el mazo, el frente y el reverso.");
     setBusy(true);
     try {
       id.current ??= crypto.randomUUID();
@@ -108,8 +118,8 @@ function CardEditor({ card, decks, onDone }: { card?: StudyCard; decks: string[]
     <fieldset disabled={busy}>
       <label>Mazo<input name="deck" list="personal-decks" maxLength={100} required defaultValue={card?.deck ?? decks[0] ?? "Mis tarjetas"} /></label>
       <datalist id="personal-decks">{decks.map(deck => <option key={deck} value={deck} />)}</datalist>
-      <label>Frente<textarea name="front" rows={3} maxLength={2000} placeholder="Escribe una pregunta" required defaultValue={card?.front} /></label>
-      <label>Reverso<textarea name="back" rows={4} maxLength={4000} placeholder="Escribe la respuesta" required defaultValue={card?.back} /></label>
+      <CardField name="front" label="Frente" value={card?.front} disabled={busy} />
+      <CardField name="back" label="Reverso" value={card?.back} disabled={busy} />
       {error && <p role="alert">{error}</p>}
       <div className={styles.actions}>
         <button className={styles.link} type="button" onClick={() => onDone(false)}>Cancelar</button>
@@ -141,7 +151,13 @@ export function FlashcardsScreen({ guided, userId }: { guided: boolean; userId: 
   const [session, setSession] = useState<StudyCard[] | null>(null);
   const [preview, setPreview] = useState<StudyCard[] | null>(null);
 
-  useBodyScrollLock(!!preview || !!dialog);
+  const settings = useRef<HTMLDialogElement>(null);
+  const [savingSelection, setSavingSelection] = useState(false);
+  const [selectionError, setSelectionError] = useState("");
+  const excluded = collection?.selection?.excluded ?? [];
+  const selectionVersion = collection?.selection?.version ?? 0;
+
+  useBodyScrollLock(!!preview || !!session || global || !!dialog);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -150,7 +166,14 @@ export function FlashcardsScreen({ guided, userId }: { guided: boolean; userId: 
       try {
         const data = await readFlashcards(controller.signal);
         if (controller.signal.aborted) return;
-        setCollection(data);
+        await importSelection(userId, data, controller.signal);
+        if (controller.signal.aborted) return;
+        if (settings.current?.open) {
+          timer = setTimeout(load, 30000);
+          return;
+        }
+        setCollection(previous => (previous?.selection?.version ?? 0) > (data.selection?.version ?? 0)
+          ? { ...data, selection: previous?.selection } : data);
         setError("");
         const next = data.cards.find(card => card.dueAt > data.now);
         if (next) timer = setTimeout(load, Math.max(1000, Date.parse(next.dueAt) - Date.parse(data.now) + 100));
@@ -163,7 +186,31 @@ export function FlashcardsScreen({ guided, userId }: { guided: boolean; userId: 
     }).catch(() => { if (!controller.signal.aborted) setRouteError(true); }).finally(() => { if (!controller.signal.aborted) setCheckingRoutes(false); });
     void load();
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [guided, reload]);
+  }, [guided, reload, userId]);
+
+  const syncEnabled = !!collection?.selection && !open && !editing && !session && !preview && !global;
+  useEffect(() => {
+    if (!syncEnabled) return;
+    const controller = new AbortController();
+    async function sync() {
+      if (document.hidden || settings.current?.open) return;
+      try {
+        const selection = await readSelection(controller.signal);
+        if (controller.signal.aborted || settings.current?.open) return;
+        setCollection(current => current && selection.version > (current.selection?.version ?? 0)
+          ? { ...current, selection } : current);
+      } catch { /* Keep the confirmed selection and retry on the next sync. */ }
+    }
+    const interval = setInterval(sync, 30000);
+    window.addEventListener("focus", sync);
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      controller.abort();
+      clearInterval(interval);
+      window.removeEventListener("focus", sync);
+      document.removeEventListener("visibilitychange", sync);
+    };
+  }, [syncEnabled]);
 
   function refresh() {
     setCheckingRoutes(guided);
@@ -184,8 +231,10 @@ export function FlashcardsScreen({ guided, userId }: { guided: boolean; userId: 
   }
 
   const cards = collection?.cards ?? [];
-  const due = cards.filter(card => card.dueAt <= collection!.now);
-  const upcoming = cards[due.length];
+  const omitted = new Set(excluded);
+  const included = cards.filter(card => !omitted.has(deckKey(card)));
+  const due = included.filter(card => card.dueAt <= collection!.now);
+  const upcoming = included[due.length];
   const decks = new Map<string, StudyCard[]>();
   const names = [...new Set([...(collection?.decks ?? []), ...cards.flatMap(card => card.sourceId || card.enrollmentId ? [] : [card.deck])])];
   for (const card of cards) {
@@ -197,27 +246,51 @@ export function FlashcardsScreen({ guided, userId }: { guided: boolean; userId: 
   const term = normalizeSearchText(query.trim());
   const visible = [...decks].filter(([key, items]) => !term ||
     normalizeSearchText(items[0]?.deck ?? key.slice(9)).includes(term) ||
-    items.some(card => normalizeSearchText(card.front + " " + card.back).includes(term)));
+    items.some(card => normalizeSearchText(cardText(card.front) + " " + cardText(card.back)).includes(term)));
   const current = decks.get(open);
   const personal = open.startsWith("personal:");
   const name = current?.[0]?.deck ?? open.slice(9);
   if (editing) return <CardEditor card={editing === "new" ? undefined : editing}
     decks={personal ? [name, ...names.filter(n => n !== name)] : names}
     onDone={saved => { setEditing(null); if (saved) { setQuery(""); refresh(); } }} />;
-  const routeCount = classic;
+  const routeCount = omitted.has("routes") ? 0 : classic;
   const total = due.length + routeCount;
   function exit() { setSession(null); setGlobal(false); refresh(); }
+  if (preview) return <ReviewSession queue={preview} practice onExit={() => setPreview(null)} />;
   if (session) return <ReviewSession queue={session} onExit={exit}
     onFinished={global && routeCount ? () => setSession(null) : undefined} />;
-  if (global && classic) return <ReviewLauncher key={classic} minutes={10} cardsOnly userId={userId}
-    onExit={exit} onFinished={count => { if (count >= classic) exit(); else setClassic(classic - count); }} />;
+  if (global && routeCount) return <StudyDialog onExit={exit}><ReviewLauncher key={classic} minutes={10} cardsOnly userId={userId}
+    onExit={exit} onFinished={count => { if (count >= classic) exit(); else setClassic(classic - count); }} /></StudyDialog>;
 
   const search = normalizeSearchText(filter.trim());
-  const results = (current ?? []).filter(card => !search || normalizeSearchText(card.front + " " + card.back).includes(search));
+  const results = (current ?? []).filter(card => !search || normalizeSearchText(cardText(card.front) + " " + cardText(card.back)).includes(search));
   if (order === "recent") results.sort((a, b) => (b.addedAt ?? "").localeCompare(a.addedAt ?? ""));
-  if (order === "alpha") results.sort((a, b) => a.front.localeCompare(b.front, "es"));
+  if (order === "alpha") results.sort((a, b) => cardText(a.front).localeCompare(cardText(b.front), "es"));
   const selected = results.filter(card => marked.includes(card.id));
-  const completed = cards.length - due.length;
+  const completed = included.length - due.length;
+  const explore = <Link className={styles.explore} href="/asignaturas?tipo=flashcards" aria-label="Explorar"><Compass size={20} /><span>Explorar</span></Link>;
+  function options(menu: string, title: string, items: StudyCard[], editable: boolean) {
+    const deck = { deck: title, count: items.length };
+    return <>
+      <button className={styles.icon} aria-label={`Opciones de ${title}`} popoverTarget={menu}><DotsThree size={24} weight="bold" /></button>
+      <div popover="auto" id={menu} className={styles.options} onClick={e => e.currentTarget.hidePopover()}>
+        <strong>{title}</strong>
+        <p>{items.filter(card => card.box > 0).length} de {items.length} estudiadas</p>
+        {!!items.length && <button className={styles.link} onClick={() => setPreview(items)}><Play size={18} /> Practicar todo el mazo</button>}
+        {editable && <>
+          <button className={styles.link} onClick={() => setDialog({ kind: "rename", ...deck })}><PencilSimple size={18} /> Editar nombre</button>
+          {!!items.length && <>
+            <button className={styles.link} disabled={names.length < 2} onClick={() => setDialog({ kind: "transfer", ...deck })}><FolderSimple size={18} /> Mover tarjetas</button>
+            <button className={styles.link} disabled={names.length < 2} onClick={() => setDialog({ kind: "merge", ...deck })}><StackPlus size={18} /> Unir mazos</button>
+            {names.length < 2 && <p>Crea otro mazo para mover o unir tarjetas.</p>}
+          </>}
+          <button className={styles.link} data-danger onClick={() => setDialog({ kind: "delete", ...deck })}><Trash size={18} /> Eliminar mazo</button>
+        </>}
+      </div>
+    </>;
+  }
+  const choices = [...decks].map(([key, items]) => ({ key, title: items[0]?.deck ?? key.slice(9) }));
+  if (classic) choices.push({ key: "routes", title: "Repasos de rutas" });
   return <section className={styles.library} id="mazos">
     {error ? <p role="alert">{error} <button className={styles.link} onClick={refresh}>Reintentar</button></p> :
       (!collection || checkingRoutes) && <p role="status">Cargando tarjetas…</p>}
@@ -227,6 +300,7 @@ export function FlashcardsScreen({ guided, userId }: { guided: boolean; userId: 
       if (created === undefined) return;
       if (created && (dialog.kind === "create" || current)) setOpen("personal:" + created);
       if (dialog.kind === "delete") setOpen("");
+      setMarked([]);
       setQuery("");
       refresh();
     }} />}
@@ -235,17 +309,11 @@ export function FlashcardsScreen({ guided, userId }: { guided: boolean; userId: 
         <button className={styles.icon} aria-label="Volver a mis mazos" onClick={() => { setOpen(""); setFilter(""); setMarked([]); }}><ArrowLeft size={18} /></button>
         <h1>{name}</h1>
         <span className={styles.count}>{current.length}<span> {current.length === 1 ? "tarjeta" : "tarjetas"}</span></span>
-        {personal && <>
-          <button className={styles.icon} aria-label={`Opciones de ${name}`} popoverTarget="deck-options"><DotsThree size={20} weight="bold" /></button>
-          <div popover="auto" id="deck-options" className={styles.options}>
-            <button className={styles.link} onClick={e => { e.currentTarget.parentElement?.hidePopover(); setDialog({ kind: "rename", deck: name, count: current.length }); }}><PencilSimple size={17} /> Editar nombre</button>
-            <button className={styles.link} data-danger onClick={e => { e.currentTarget.parentElement?.hidePopover(); setDialog({ kind: "delete", deck: name, count: current.length }); }}><Trash size={17} /> Eliminar mazo</button>
-          </div>
-        </>}
+        {options("deck-options", name, current, personal)}
         <button className={styles.practice} disabled={!results.length} onClick={() => setPreview(selected.length ? selected : results)}>
           <Play size={16} /> Practicar{selected.length ? ` (${selected.length})` : ""}
         </button>
-        {personal && <button className={styles.primary} aria-label="Nueva tarjeta" onClick={() => setEditing("new")}><Plus size={18} /><span>Nueva tarjeta</span></button>}
+        {personal && <button className={styles.primary} aria-label="Nueva tarjeta" onClick={() => setEditing("new")}><Plus size={24} /><span>Nueva tarjeta</span></button>}
       </div>
       <div className={styles.tools}>
         <label className={styles.search}><MagnifyingGlass size={17} />
@@ -268,10 +336,9 @@ export function FlashcardsScreen({ guided, userId }: { guided: boolean; userId: 
             ref={el => { if (el) el.indeterminate = !!selected.length && selected.length < results.length; }}
             onChange={e => setMarked(e.target.checked ? results.map(card => card.id) : [])} />
           <span>Anverso</span><span>Reverso</span><span>Acciones</span>
-          {personal && <button className={styles.more} aria-label={`Opciones de ${name}`} popoverTarget="deck-options"><DotsThreeVertical size={18} weight="bold" /></button>}
         </div>}
         {results.map((card, index) => {
-          const status = (card.box ? "Caja " + card.box : "Nueva") + " · " + (card.dueAt <= collection.now ? "Disponible ahora" : new Date(card.dueAt).toLocaleString("es", { dateStyle: "medium", timeStyle: "short" }));
+          const status = (card.dueAt <= collection.now ? "Disponible ahora" : new Date(card.dueAt).toLocaleString("es", { dateStyle: "medium", timeStyle: "short" }));
           const actions = <>
             {personal && <>
               <button className={styles.icon} aria-label="Editar tarjeta" title="Editar tarjeta" onClick={() => setEditing(card)}><PencilSimple size={19} /><span>Editar tarjeta</span></button>
@@ -284,7 +351,7 @@ export function FlashcardsScreen({ guided, userId }: { guided: boolean; userId: 
               onChange={e => setMarked(e.target.checked ? [...marked, card.id] : marked.filter(id => id !== card.id))} />
             {grid && <span className={styles.side}>Anverso</span>}
             <button className={styles.prompt} title={status} onClick={() => setPreview([...results.slice(index), ...results.slice(0, index)])}>
-              <span>{card.front}</span><span>{grid && <span className={styles.side}>Reverso</span>}{card.back}</span>
+              <CardContent value={card.front} /><span>{grid && <span className={styles.side}>Reverso</span>}<CardContent value={card.back} /></span>
             </button>
             <div className={styles.inline}>{actions}</div>
             <button className={styles.more} aria-label={`Opciones de tarjeta ${index + 1}`} popoverTarget={card.id}><DotsThreeVertical size={18} weight="bold" /></button>
@@ -295,28 +362,69 @@ export function FlashcardsScreen({ guided, userId }: { guided: boolean; userId: 
         })}
         {grid && personal && <button className={styles.placeholder} onClick={() => setEditing("new")}><Plus size={17} /> Añadir tarjeta</button>}
       </div>}
-    </div> : collection && !checkingRoutes && (decks.size || routeCount ? <>
+    </div> : collection && !checkingRoutes && (decks.size || classic ? <>
+      <dialog className={styles.modal} ref={settings} aria-label="Mazos para repasar"
+        onCancel={event => { if (savingSelection) event.preventDefault(); }}>
+        <form key={selectionVersion} onSubmit={async event => {
+          event.preventDefault();
+          const data = new FormData(event.currentTarget);
+          const next = new Set(excluded);
+          for (const { key } of choices) {
+            if (data.has(key)) next.delete(key);
+            else next.add(key);
+          }
+          if (savingSelection) return;
+          setSavingSelection(true);
+          setSelectionError("");
+          try {
+            const result = await changeFlashcard({ action: "selectDecks", version: selectionVersion, excluded: [...next] });
+            const selection = result?.selection ?? await readSelection();
+            setCollection(current => current && { ...current, selection });
+            if (!result) setSelectionError("La selección cambió en otro dispositivo. Revisa los ajustes actualizados antes de guardar.");
+            else settings.current?.close();
+          } catch {
+            setSelectionError("No pudimos guardar tu selección. Vuelve a intentarlo.");
+          } finally {
+            setSavingSelection(false);
+          }
+        }}>
+          <h2>Mazos para repasar</h2>
+          <div className={styles.choices}>
+            {choices.map(({ key, title }) => <label key={key}><input type="checkbox" disabled={savingSelection} name={key} defaultChecked={!omitted.has(key)} />{title}</label>)}
+          </div>
+          {selectionError && <p role="alert">{selectionError}</p>}
+          <div className={styles.actions}>
+            <button type="button" disabled={savingSelection} className={styles.link} onClick={() => settings.current?.close()}>Cancelar</button>
+            <button className={styles.primary} disabled={savingSelection}>{savingSelection ? "Guardando…" : "Guardar"}</button>
+          </div>
+        </form>
+      </dialog>
       <div className={styles.today}>
         <div>
-          <h2>{total ? `${total} ${total === 1 ? "tarjeta pendiente" : "tarjetas pendientes"}` : routeError ? "Mazos al día" : "Estás al día"}</h2>
+          <h2>{choices.every(({ key }) => omitted.has(key)) ? "Sin mazos seleccionados" : total ? `${total} ${total === 1 ? "tarjeta pendiente" : "tarjetas pendientes"}` : routeError ? "Mazos al día" : "Estás al día"}</h2>
           {routeCount ? <p>{due.length} de mazos · {routeCount} de rutas</p> :
             !total && upcoming && <p>Próximo repaso el {new Date(upcoming.dueAt).toLocaleString("es", { dateStyle: "medium", timeStyle: "short" })}</p>}
         </div>
+        <button className={styles.settings} aria-label="Configurar repaso" onClick={() => {
+          setSelectionError("");
+          settings.current?.querySelector("form")?.reset();
+          settings.current?.showModal();
+        }}><GearSix size={22} /></button>
         {total > 0 && <div className={styles.summary}>
-          <progress aria-label="Tarjetas al día" value={completed} max={cards.length + routeCount} />
-          {completed} / {cards.length + routeCount} al día
+          <progress aria-label="Tarjetas al día" value={completed} max={included.length + routeCount} />
+          {completed} / {included.length + routeCount} al día
         </div>}
         {total ? <button className={styles.primary} onClick={() => { setGlobal(true); if (due.length) setSession(due); }}>Estudiar ahora <ArrowRight size={18} /></button>
-          : <CheckCircle size={36} weight="duotone" aria-hidden />}
+          : choices.some(({ key }) => !omitted.has(key)) && <CheckCircle size={36} weight="duotone" aria-hidden />}
       </div>
       <div className={styles.bar}>
         <h2>Mis mazos</h2>
         <button className={styles.add} aria-label="Nuevo mazo" title="Nuevo mazo" onClick={() => setDialog({ kind: "create" })}><Plus size={19} /></button>
-        {decks.size > 0 && <div className={styles.views}>
+        <div className={styles.views}>{explore}
           <button title="Buscar mazos o tarjetas" aria-label="Buscar mazos o tarjetas" aria-expanded={searching} onClick={() => { setSearching(!searching); setQuery(""); }}><MagnifyingGlass size={20} /></button>
           <button aria-label="Vista de cuadrícula" aria-pressed={!list} onClick={() => setList(false)}><SquaresFour size={22} /></button>
           <button aria-label="Vista de lista" aria-pressed={list} onClick={() => setList(true)}><ListBullets size={22} /></button>
-        </div>}
+        </div>
       </div>
       {decks.size > 0 && <>
         {searching && <label className={styles.search}><MagnifyingGlass size={18} aria-hidden />
@@ -339,16 +447,7 @@ export function FlashcardsScreen({ guided, userId }: { guided: boolean; userId: 
                   {!!pending.length && <i aria-hidden />}
                 </button>
                 <span className={styles.count}>{items.length} {items.length === 1 ? "tarjeta" : "tarjetas"}</span>
-                <button className={styles.icon} aria-label={`Opciones de ${title}`} popoverTarget={menu}><DotsThree size={25} weight="bold" /></button>
-                <div popover="auto" id={menu} className={styles.options}>
-                  <strong>{title}</strong>
-                  <p>{first?.enrollmentId ? "Ruta" : first?.sourceId ? "Koraz" : "Personal"} · {studied} de {items.length} estudiadas</p>
-                  {key.startsWith("personal:") && <>
-                    <button className={styles.link} onClick={e => { e.currentTarget.parentElement?.hidePopover(); setDialog({ kind: "rename", deck: title, count: items.length }); }}><PencilSimple size={17} /> Editar nombre</button>
-                    <button className={styles.link} data-danger onClick={e => { e.currentTarget.parentElement?.hidePopover(); setDialog({ kind: "delete", deck: title, count: items.length }); }}><Trash size={17} /> Eliminar mazo</button>
-                  </>}
-                  {!!items.length && <button className={styles.link} onClick={e => { e.currentTarget.parentElement?.hidePopover(); setPreview(items); }}>Practicar todo el mazo</button>}
-                </div>
+                {options(menu, title, items, key.startsWith("personal:"))}
               </div>
               {!!items.length && <progress aria-label="Tarjetas estudiadas" value={studied} max={items.length} title={`${studied} de ${items.length} estudiadas`} />}
               <div className={styles.deckActions}>
@@ -370,11 +469,7 @@ export function FlashcardsScreen({ guided, userId }: { guided: boolean; userId: 
       <h2>Tu colección está vacía</h2>
       <p>Crea tu primer mazo o añade tarjetas desde las guías.</p>
       <button className={styles.primary} onClick={() => setDialog({ kind: "create" })}><Plus size={18} /> Nuevo mazo</button>
+      {explore}
     </div>)}
-    {!current && <div className={styles.links}>
-      <Link className={styles.link} href="/asignaturas?tipo=flashcards">Explorar <ArrowRight size={16} /></Link>
-      {guided && <Link className={styles.link} href="/aprendizaje/repaso" prefetch={false}>Repaso de rutas <ArrowRight size={16} /></Link>}
-    </div>}
-    {preview && <GuideCardDialog cards={preview} title={preview[0]!.deck} onClose={() => setPreview(null)} />}
   </section>;
 }

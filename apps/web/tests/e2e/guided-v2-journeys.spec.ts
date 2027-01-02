@@ -47,8 +47,12 @@ async function launch(page:Page,key?:string){
   if(key){const current=await state(page);const branchIndex=current.maintenance.activities.findIndex((activity:{key:string})=>activity.key===key);expect(branchIndex).toBeGreaterThanOrEqual(0);
     const row = page.locator(`[id="actividad-${key}"]`);
     if (current.nextAction.kind === "resume") {
-      await page.getByRole("button", { name: "Continuar estudiando", exact: true }).click();
-    } else await row.getByRole("button", { name: "Abrir actividad", exact: true }).click();
+      await page.getByRole("button", { name: "Retomar sesión", exact: true }).click();
+    } else {
+      const unit = page.locator("details").filter({ has: row });
+      if (!(await row.isVisible())) await unit.locator("summary").click();
+      await row.getByRole("button", { name: /^Abrir |^Repetir$/ }).click();
+    }
   }else await page.getByRole("button",{name:"Continuar",exact:true}).first().click();
   await expect(page).toHaveURL(/\/aprendizaje\/sesiones\//);
   await expect(page.getByRole("heading",{name:/^(Lectura|Práctica|Comprobación|Repaso)$/,exact:true})).toBeVisible();
@@ -255,7 +259,7 @@ test("E06 home, catalog, route, session and review keep the pinned server state"
   await page.goto("/aprendizaje");
   await page.getByRole("searchbox", { name: "Buscar por ruta o tema" }).fill("T035 pequeña");
   await page.getByRole("button", { name: /^Ruta T035 pequeña/ }).click();
-  await expect(page.getByRole("link", { name: "Abrir ruta Ruta T035 pequeña" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Ruta T035 pequeña", exact: true })).toBeVisible();
   for(const [key,kind] of [["study","study"],["constructed","constructed_response"],["choice","single_choice"],["short","short_answer"],["apply","single_choice"]]){const id=await launch(page,`${key}-1`);await answer(page,kind!);await waitForAdvance(page,id);}
   const confirmed=await state(page);expect(confirmed.objectives[0].firstMasteredAt).not.toBeNull();
   // Finish the current study sequence before advancing the test clock.

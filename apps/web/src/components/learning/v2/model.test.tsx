@@ -3,7 +3,7 @@ import { renderToString } from "react-dom/server";
 import { studentFixture, fixtureId } from "./fixtures";
 import { V2PublicPathSchema, V2RouteStateSchema } from "@cediah/contracts";
 import { actionLabel, actionTarget, mergeCards, routeHref, stateMatches } from "./model";
-import { V2PathScreen } from "./path-screen";
+import { CatalogDetail } from "../catalog-detail";
 import { LearningPathCard } from "../learning-path-card";
 import { V2SessionEntry } from "./session-entry";
 import { learningVisualPaths } from "../learning-visual-fixtures";
@@ -17,7 +17,7 @@ describe("T028 shared learner state", () => {
   it("renders progress and resources without historic gates, XP or due reviews", () => {
     for (const mode of ["completed", "critical", "review"]) {
       const f = studentFixture(mode);
-      const html = renderToString(<V2PathScreen path={f.path} state={f.state} />);
+      const html = renderToString(<CatalogDetail card={f.card} initialPath={f.path} state={f.state} />);
       expect(html).toContain("Recursos");
       expect(html).not.toMatch(/Repasar|XP|Aprendizaje comprobado|repasos pendientes/);
       expect(renderToString(<LearningPathCard path={f.card} />)).not.toContain("Repaso a largo plazo");
@@ -28,7 +28,7 @@ describe("T028 shared learner state", () => {
     expect(stateMatches(f.path, V2RouteStateSchema.parse({ ...f.state, enrollmentId: fixtureId(66) }))).toBe(false);
     const otherPath = V2PublicPathSchema.parse({ ...f.path, pathVersionId: fixtureId(67) });
     expect(stateMatches(otherPath, f.state)).toBe(false);
-    const html = renderToString(<V2PathScreen path={otherPath} state={f.state} />);
+    const html = renderToString(<CatalogDetail card={f.card} initialPath={otherPath} state={f.state} />);
     expect(html).toContain("No pudimos cargar el estado confirmado"); expect(html).not.toContain("Continuar</button>");
   });
   it("preserves pinned v1 enrollment and gives v2 priority only when enrolled or unenrolled", () => {
@@ -39,12 +39,12 @@ describe("T028 shared learner state", () => {
   });
   it("keeps v1 card markup and distinguishes missing/revoked state from zeros", () => {
     expect(renderToString(<LearningPathCard path={learningVisualPaths[0]!} />)).toContain("min aprox.");
-    const f = studentFixture("revoked"); expect(renderToString(<V2PathScreen path={f.path} state={null} />)).toContain("Tu historial se conserva");
-    expect(renderToString(<V2PathScreen path={studentFixture().path} state={null} />)).not.toContain("0 repasos");
+    const f = studentFixture("revoked"); expect(renderToString(<CatalogDetail card={f.card} initialPath={f.path} state={null} />)).toContain("Tu historial se conserva");
+    expect(renderToString(<CatalogDetail card={studentFixture().card} initialPath={studentFixture().path} state={null} />)).not.toContain("0 repasos");
   });
   it("renders empty units and does not make a none action launchable", () => {
-    const f = studentFixture("empty"); expect(renderToString(<V2PathScreen path={f.path} state={null} />)).toContain("no tiene unidades disponibles");
-    const none = studentFixture("none"); const html = renderToString(<V2PathScreen path={none.path} state={none.state} />); expect(html).not.toContain(none.state.nextAction.reason); expect(html).not.toContain("Continuar</button>");
+    const f = studentFixture("empty"); expect(renderToString(<CatalogDetail card={f.card} initialPath={f.path} state={null} />)).toContain("no tiene unidades disponibles");
+    const none = studentFixture("none"); const html = renderToString(<CatalogDetail card={none.card} initialPath={none.path} state={none.state} />); expect(html).not.toContain(none.state.nextAction.reason); expect(html).not.toContain("Continuar</button>");
   });
   it("maps server-selected action kinds and encodes only safe catalog return URLs", () => {
     const f = studentFixture(); expect(actionTarget(f.state.nextAction)).toEqual({ kind: "activity", key: "practice-a" });
