@@ -8,6 +8,8 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   const session = await getApiRequestCookie();
   const url = new URL("/v1/guide-images/" + id, getServerEnvironment().API_BASE_URL);
   if (new URL(request.url).searchParams.get("size") === "small") url.searchParams.set("size", "small");
+  const attempt = new URL(request.url).searchParams.get("attempt");
+  if (z.uuid().safeParse(attempt).success) url.searchParams.set("attempt", attempt!);
   const result = await fetch(url, {
     headers: session.status === "ready" ? { Cookie: session.cookie } : {},
     cache: "no-store",

@@ -1,3 +1,6 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { retainImages } from "../guide-image-cleanup.js";
 import { randomUUID } from "node:crypto";
 import { matchesGuideRevisionV2, readEditorSourceSectionsV2 } from "../guided-learning/v2/source-sections.js";
 import { learningEventTime } from "../guided-learning/time-zone.js";
@@ -298,6 +301,21 @@ async function insertBindings(transaction: Tx, pathVersionId: string, prepared: 
   await transaction.insertInto("learning_v2_bindings").values(rows).execute();
 }
 
+function routeFigures(activity: RouteActivity) {
+  if (activity.kind === "image_target" && activity.payload.figure) return [activity.payload.figure];
+  return activity.kind === "study" ? activity.payload.blocks?.flatMap(block => block.type === "image" ? [block.attrs] : []) ?? [] : [];
+}
+
+export async function canReadRouteFigure(database: DatabaseClient, userId: string, attemptId: string, src: string) {
+  return database.transaction().execute(async tx => {
+    const result = await v2AuthorizedAttempt(tx, userId, attemptId, false);
+    if (result.status !== "success" || result.row.status !== "in_progress") return false;
+    const key = activeGuidedV2ActivityKey(result.snapshot, result.resume);
+    const active = result.snapshot.activities.find(item => item.key === key);
+    return !!active && routeFigures(active).some(figure => figure.src === src);
+  });
+}
+
 async function validateImportCatalog(
   transaction: Tx, definition: RoutePackage, bindings: GuidedV2Bindings,
   actorUserId: string, canEditAll: boolean,
@@ -305,6 +323,17 @@ async function validateImportCatalog(
   requirePublished = false,
 ): Promise<RouteValidationIssue[]> {
   const blockers: RouteValidationIssue[] = [];
+  const root = process.env.GUIDE_IMAGE_DIR;
+  const figures = new Set(definition.activities.flatMap(routeFigures).map(figure => figure.src));
+  for (const src of figures) {
+    const retained = root && await retainImages(transaction, root, { type: "image", attrs: { src } });
+    const authorized = retained && (canEditAll || await readFile(join(root, src.split("/").at(-1)!, "meta.json"), "utf8")
+      .then(raw => JSON.parse(raw).owner === actorUserId).catch(() => false));
+    if (!authorized) {
+      blockers.push(importIssue("ASSET_REQUIRED", "/activities", "Una imagen ya no está disponible.", "Vuelve a seleccionar la imagen."));
+      break;
+    }
+  }
   const references = definition.concepts?.flatMap(item => item.resources) ?? [];
   const resolved = new Set((await academicResources(transaction, references)).map(referenceKey));
   for (const [index, concept] of (definition.concepts ?? []).entries()) {

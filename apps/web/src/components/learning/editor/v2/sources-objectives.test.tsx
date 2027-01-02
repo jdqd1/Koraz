@@ -65,23 +65,23 @@ describe("T024 objective forms and shared DAG rules", () => {
   });
   it("renders named accessible controls, immutable CORE requirement and no UUID tasks", () => {
     const draft = draftFromRouteV2(editorV2FixtureRoute());
-    const html = renderToStaticMarkup(<Studio unit={draft.package.units[0]} draft={draft} disabled={false} onChange={() => {}} selectUnit={() => {}} select={() => {}} active="" onLocate={() => {}} folded={[]} fold={() => {}} lastPreset="study" setLastPreset={() => {}} />);
+    const html = renderToStaticMarkup(<Studio unit={draft.package.units[0]} draft={draft} disabled={false} onChange={() => {}} selectUnit={() => {}} select={() => {}} active="" lastPreset="study" setLastPreset={() => {}} />);
     expect(html).toContain("Añadir flashcard");
     expect(html).not.toContain("Objetivo previo");
     expect(html).not.toContain(fixtureV2Id(1)); expect(html).not.toContain('type="hidden"');
     expect(RoutePackageSchema.safeParse({ ...draft.package, objectives: [{ ...draft.package.objectives[0]!, required: false }] }).success).toBe(false);
   });
-  it("lists all units but mounts only the selected unit’s objective fields", () => {
+  it("lists units without exposing internal objectives", () => {
     const draft = draftFromRouteV2(editorV2FixtureRoute());
     draft.package.units.push({ ...draft.package.units[0]!, key: "other", title: "Otra unidad", objectiveKeys: ["second"], activityKeys: [] });
     draft.package.objectives.push({ ...draft.package.objectives[0]!, key: "second", title: "Explicar otro tema", unitKey: "other", prerequisiteKeys: ["objective"] });
     const before = JSON.stringify(draft);
-    const html = renderToStaticMarkup(<Studio unit={draft.package.units[0]} draft={draft} disabled={false} onChange={() => {}} selectUnit={() => {}} select={() => {}} active="" onLocate={() => {}} folded={[]} fold={() => {}} lastPreset="study" setLastPreset={() => {}} />);
+    const html = renderToStaticMarkup(<Studio unit={draft.package.units[0]} draft={draft} disabled={false} onChange={() => {}} selectUnit={() => {}} select={() => {}} active="" lastPreset="study" setLastPreset={() => {}} />);
     expect(html).toContain("Otra unidad");
-    expect(html).toContain('data-field-path="package.objectives.0.title"');
+    expect(html).not.toContain('data-field-path="package.objectives.0.title"');
     expect(html).not.toContain('data-field-path="package.objectives.0.prerequisiteKeys"');
     expect(html).not.toContain('data-field-path="package.objectives.1.title"');
-    expect(html).toContain("Explicar otro tema");
+    expect(html).not.toContain("Explicar otro tema");
     expect(JSON.stringify(draft)).toBe(before);
   });
 });

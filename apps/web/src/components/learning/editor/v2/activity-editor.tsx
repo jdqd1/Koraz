@@ -7,7 +7,6 @@ import { activityDeletionBlockV2, activityLabelV2, activityValidationV2, addActi
 import { ActivityDetailV2 } from "./activity-content";
 import { ActivityPickerV2, activityIconsV2 } from "./activity-picker";
 import { RemoveButton, UnitGroup, UnitNavigator, type UnitNavigation } from "./unit-navigator";
-import { EditorDisclosureV2 } from "./editor-disclosure";
 import styles from "../route-editor.module.css";
 import local from "./styles.module.css";
 
@@ -39,14 +38,13 @@ export function ActivityEditorV2({ draft, disabled, onChange, issues = [], selec
   }, [activity?.key]);
   const path = `package.activities.${selectedIndex}`;
   const block = activity ? activityDeletionBlockV2(pkg, activity.key) : null;
-  const fields = activity ? { activity, pkg, path, issues: formIssues, onChange: (next: typeof activity) => change(replaceActivityV2(pkg, next)) } : null;
+  const fields = activity ? { activity, pkg, path, onPackage: change, issues: formIssues, onChange: (next: typeof activity) => change(replaceActivityV2(pkg, next)) } : null;
   function change(next: typeof pkg) { if (!disabled) onChange({ ...draft, package: next }); }
   function select(key: string) {
     const owner = pkg.units.find(item => item.activityKeys.includes(key));
     if (owner) selectUnit?.(owner.key);
     setSelectedKey(key); setMode("edit");
   }
-  function locate(issuePath: string) { setMode("edit"); pendingFocus.current = issuePath; requestAnimationFrame(() => focusFieldIssueV2(surfaceRef.current, issuePath)); }
   function create(preset: ActivityPresetV2, objectiveKey: string) {
     const next = addActivityV2(pkg, preset, objectiveKey);
     if (next === pkg) return;
@@ -89,8 +87,8 @@ export function ActivityEditorV2({ draft, disabled, onChange, issues = [], selec
       </UnitNavigator>
       {activity && fields ? <ActivityDetailV2 key={activity.key} fields={fields} disabled={disabled} mode={mode} setMode={setMode}>
         <div className={local.inspectorDelete}><button className={styles.dangerButton} type="button" disabled={disabled || Boolean(block)} title={block ?? undefined} onClick={() => onRemove?.({ kind: "actividad", key: activity.key })}><Trash size={16} aria-hidden /> Eliminar actividad</button>{block ? <p className={styles.fieldHint}>{block}</p> : null}</div>
-      </ActivityDetailV2> : <div className={local.activityWelcome}><BookOpen size={40} weight="light" aria-hidden /><h3>{defaultObjective ? "Crea tu primera actividad" : "Añade un objetivo para comenzar"}</h3><p>{defaultObjective ? "Explora los tipos y prueba un ejemplo antes de elegir." : "En Objetivos, añade un objetivo a esta unidad."}</p>{defaultObjective ? <button className={styles.primaryAction} type="button" disabled={disabled} onClick={() => setPickerOpen(true)}>Elegir actividad</button> : null}</div>}
+      </ActivityDetailV2> : <div className={local.activityWelcome}><BookOpen size={40} weight="light" aria-hidden /><h3>{defaultObjective ? "Crea tu primera actividad" : "Crea una unidad para comenzar"}</h3><p>{defaultObjective ? "Explora los tipos y prueba un ejemplo antes de elegir." : "Abre Unidades para añadir la primera."}</p>{defaultObjective ? <button className={styles.primaryAction} type="button" disabled={disabled} onClick={() => setPickerOpen(true)}>Elegir actividad</button> : null}</div>}
     </div>
-    {validation.objectives.some(group => group.issues.length) ? <EditorDisclosureV2 title="Pendientes para publicar" description={`${validation.objectives.filter(group => group.issues.length).length} objetivos por completar`}><section className={styles.card} aria-label="Validación por objetivo"><h2>Validación por objetivo</h2><p className={styles.fieldHint}>{validation.valid ? "Puedes seguir editando y guardar el borrador. Resuelve estos pendientes antes de publicar." : "Completa los campos marcados antes de guardar."}</p>{validation.objectives.filter(group => group.issues.length).map(group => <details key={group.objective.key} className={styles.disclosure}><summary>{group.objective.title || "Objetivo sin título"} · {group.issues.length} pendientes</summary><ul className={local.disclosureBody}>{group.issues.map((issue, index) => <li key={`${issue.path}:${index}`}>{issue.message} {issue.suggestedFix} {issue.path.startsWith("/activities/") ? <button className={styles.textButton} type="button" onClick={() => locate(issue.path)}>Ir a la actividad</button> : null}</li>)}</ul></details>)}</section></EditorDisclosureV2> : null}
+
   </div>;
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { Trash } from "@phosphor-icons/react";
 import type { RouteActivity } from "@cediah/contracts";
 import type { ActivityFieldsPropsV2 } from "./activity-fields";
 import { FieldV2 } from "./sources-fields";
@@ -11,6 +12,35 @@ type Match = Extract<RouteActivity, {kind: "match"}>;
 export function RelationFieldsV2({ activity, path, issues, onChange, solution = false }: ActivityFieldsPropsV2<Match> & {solution?: boolean}) {
   const p = activity.payload;
   const patch = (values: Partial<Match["payload"]>) => onChange({ ...activity, payload: { ...p, ...values } });
+  const paired = !p.allowReuse && !p.edges.length && p.prompts.length === p.choices.length &&
+    new Set(Object.values(p.correctByPrompt)).size === p.prompts.length &&
+    p.prompts.every(item=>p.choices.some(choice=>choice.key===p.correctByPrompt[item.key]));
+  if (paired) {
+    if (solution) return null;
+    function add() {
+      const keys=[...p.prompts,...p.choices].map(item=>item.key);
+      const left=nextLocalKeyV2("enunciado",keys),right=nextLocalKeyV2("opcion",keys);
+      patch({prompts:[...p.prompts,{key:left,text:""}],choices:[{key:right,text:""},...p.choices],correctByPrompt:{...p.correctByPrompt,[left]:right}});
+    }
+    return <div className={local.stack}><h4>Pares correctos</h4>
+      {p.prompts.map((prompt,i)=>{
+        const index=p.choices.findIndex(item=>item.key===p.correctByPrompt[prompt.key]);
+        const option=p.choices[index]!;
+        return <div key={prompt.key} className={local.answerOption}>
+          <button type="button" className={styles.dangerButton} aria-label={"Retirar enunciado "+(i+1)} disabled={p.prompts.length===1} onClick={()=>{
+            const correctByPrompt={...p.correctByPrompt}; delete correctByPrompt[prompt.key];
+            patch({prompts:p.prompts.filter(row=>row!==prompt),choices:p.choices.filter(row=>row!==option),correctByPrompt});
+          }}><Trash size={17}/></button>
+          <strong>Par {i+1}</strong>
+          <FieldV2 label={"Enunciado "+(i+1)} path={path+".payload.prompts."+i+".text"} issues={issues}>{input=>
+            <textarea {...input} rows={2} maxLength={2000} value={prompt.text} onChange={e=>patch({prompts:p.prompts.map(row=>row===prompt?{...row,text:e.target.value}:row)})}/>}</FieldV2>
+          <FieldV2 label={"Correspondencia "+(i+1)} path={path+".payload.choices."+index+".text"} issues={issues}>{input=>
+            <textarea {...input} rows={2} maxLength={2000} value={option.text} onChange={e=>patch({choices:p.choices.map(row=>row===option?{...row,text:e.target.value}:row)})}/>}</FieldV2>
+        </div>;
+      })}
+      <button type="button" className={styles.secondaryButton} onClick={add}>Añadir par</button>
+    </div>;
+  }
   if (solution) return <div className={local.stack}>
     <h4>Correspondencias correctas</h4><p className={styles.fieldHint}>Cada fila relaciona un enunciado con una opción. Se puede editar íntegramente con teclado.</p>
     <div className={local.relationTable} role="table" aria-label="Tabla de correspondencias" data-field-path={`${path}.payload.correctByPrompt`} tabIndex={-1}><div role="row" className={local.relationRow}><span role="columnheader">Enunciado</span><span role="columnheader">Opción correcta</span></div>
@@ -22,8 +52,8 @@ export function RelationFieldsV2({ activity, path, issues, onChange, solution = 
       {p.edges.length ? <ul aria-label="Vista editorial de relaciones">{p.edges.map((edge, i) => <li key={i}>{[...p.prompts, ...p.choices].find((item) => item.key === edge.from)?.text || "Origen pendiente"} → {edge.label || "Relación pendiente"} → {[...p.prompts, ...p.choices].find((item) => item.key === edge.to)?.text || "Destino pendiente"}</li>)}</ul> : null}
     </div> : null}
   </div>;
-  return <div className={local.stack}><FieldV2 label="Presentación de relaciones" path={`${path}.payload.presentation`} issues={issues}>{(input) => <select {...input} value={p.presentation} onChange={(e) => patch({ presentation: e.target.value as Match["payload"]["presentation"] })}><option value="pairs">Pares</option><option value="comparison_table">Tabla de comparación</option><option value="causal_map">Micro-mapa causal</option></select>}</FieldV2>
+  return <div className={local.stack}>
     {p.presentation !== "causal_map" && p.edges.length ? <p role="alert">Hay relaciones del mapa guardadas. <button type="button" className={styles.textButton} onClick={() => patch({ edges: [] })}>Retirar relaciones para usar esta presentación</button></p> : null}
-    {(["prompts", "choices"] as const).map((collection) => <div key={collection} className={local.stack}><h4>{collection === "prompts" ? "Enunciados" : "Opciones"}</h4>{p[collection].map((item, i) => <div key={item.key} className={local.activityOption}><FieldV2 label={`${collection === "prompts" ? "Enunciado" : "Opción relacional"} ${i + 1}`} path={`${path}.payload.${collection}.${i}.text`} issues={issues}>{(input) => <textarea {...input} rows={2} maxLength={2000} value={item.text} onChange={(e) => patch({ [collection]: p[collection].map((entry, j) => j === i ? { ...entry, text: e.target.value } : entry) })} />}</FieldV2><button type="button" className={styles.textButton} disabled={p[collection].length <= 1} onClick={() => patch({ [collection]: p[collection].filter((_, j) => j !== i), correctByPrompt: Object.fromEntries(Object.entries(p.correctByPrompt).filter(([key, value]) => collection === "prompts" ? key !== item.key : value !== item.key)), edges: p.edges.filter((edge) => edge.from !== item.key && edge.to !== item.key) })}>Retirar {collection === "prompts" ? "enunciado" : "opción"} {i + 1}</button></div>)}<button type="button" className={styles.secondaryButton} onClick={() => patch({ [collection]: [...p[collection], { key: nextLocalKeyV2(collection === "prompts" ? "enunciado" : "opcion", [...p.prompts, ...p.choices].map((item) => item.key)), text: "" }] })}>Añadir {collection === "prompts" ? "enunciado" : "opción relacional"}</button></div>)}
+    {(["prompts", "choices"] as const).map((collection) => <div key={collection} className={local.stack}><h4>{collection === "prompts" ? "Enunciados" : "Opciones"}</h4>{p[collection].map((item, i) => <div key={item.key} className={local.activityOption}><FieldV2 label={`${collection === "prompts" ? "Enunciado" : "Opción relacional"} ${i + 1}`} path={`${path}.payload.${collection}.${i}.text`} issues={issues}>{(input) => <textarea {...input} rows={2} maxLength={2000} value={item.text} onChange={(e) => patch({ [collection]: p[collection].map((entry, j) => j === i ? { ...entry, text: e.target.value } : entry) })} />}</FieldV2><button type="button" aria-label={(collection==="prompts"?"Retirar enunciado ":"Retirar opción ")+(i+1)} className={styles.dangerButton} disabled={p[collection].length <= 1} onClick={() => patch({ [collection]: p[collection].filter((_, j) => j !== i), correctByPrompt: Object.fromEntries(Object.entries(p.correctByPrompt).filter(([key, value]) => collection === "prompts" ? key !== item.key : value !== item.key)), edges: p.edges.filter((edge) => edge.from !== item.key && edge.to !== item.key) })}><Trash size={17}/></button></div>)}<button type="button" className={styles.secondaryButton} onClick={() => patch({ [collection]: [...p[collection], { key: nextLocalKeyV2(collection === "prompts" ? "enunciado" : "opcion", [...p.prompts, ...p.choices].map((item) => item.key)), text: "" }] })}>Añadir {collection === "prompts" ? "enunciado" : "opción relacional"}</button></div>)}
   </div>;
 }

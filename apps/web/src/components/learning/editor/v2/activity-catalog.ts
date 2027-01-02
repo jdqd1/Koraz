@@ -30,7 +30,6 @@ export const activityPresetGroupsV2: { label: string; presets: RouteActivity["ki
 export const activityModesV2: Partial<Record<ActivityPresetV2, ActivityPresetV2[]>> = {
   study: ["study", "guided"],
   short_answer: ["short_answer", "constructed_response", "card"],
-  match: ["match", "comparison", "causal_map"],
   sequence: ["sequence", "mechanism"],
   case: ["case", "reasoning", "prediction", "error"],
 };

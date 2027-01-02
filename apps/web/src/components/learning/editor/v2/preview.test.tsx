@@ -12,7 +12,7 @@ describe("T033 shared preview UI and closed editorial transport", () => {
   it("provides Spanish profiles/banner and blocks unconfirmed route opening", () => {
     const route = editorV2FixtureRoute(), state = createEditorV2State({ route });
     const html = renderToStaticMarkup(<PreviewV2 state={state} />);
-    expect(html).toContain("Vista previa · no guarda progreso");
+    expect(html).toContain("Practica como estudiante sin guardar progreso.");
     expect(html).not.toContain("Error CORE");
     const newRoute = renderToStaticMarkup(<PreviewV2 state={createEditorV2State({ draft: draftFromRouteV2(route) })} />);
     expect(newRoute).toMatch(/disabled=""[^>]*>Abrir vista previa/);

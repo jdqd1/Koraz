@@ -40,6 +40,29 @@ it("converts only permitted images, protects drafts and serves published variant
     const attrs = response.json();
     expect(attrs).toMatchObject({ width: 900, height: 1200 });
     RichTextDocumentSchema.parse({ type: "doc", content: [{ type: "image", attrs }] });
+    await pg.exec(`alter table content_items add column id int, add column title text, add column topic text,
+        add column kind text, add column status text, add column author_user_id text;
+      create table content_subjects(content_item_id int, subject_id int, catalog_unit_id int);
+      create table subjects(id int,name text);
+      create table learning_catalog_units(id int,name text);
+      create table learning_paths(id int,title text,catalog_subject_id int,topic_content_id int,trashed_at timestamptz,created_by text);
+      alter table learning_path_versions add column path_id int;
+      alter table bank_items add column id int, add column archived boolean;
+      create table bank_locations(id int,subject text,topic text);
+      create table bank_folders(subject text,topic text,unit text);
+      insert into subjects values(1,'Anatomía');
+      insert into learning_catalog_units values(1,'Tronco');
+      insert into content_items(id,title,kind) values(1,'Tórax','topic');
+      insert into content_subjects values(1,1,1),(2,1,null)`);
+    await pg.query("insert into content_items values ($1,2,'Figura','Tórax','guide','draft','owner')",
+      [JSON.stringify({document:{content:[{type:"image",attrs}]}})]);
+    const library = "/v1/guide-images/library";
+    expect((await app.inject({url:library})).statusCode).toBe(403);
+    expect((await app.inject({url:library,headers:{authorization:"other"}})).json()).toEqual([]);
+    expect((await app.inject({url:library,headers})).json()).toEqual([
+      {subject:"Anatomía",unit:"Tronco",topic:"Tórax",title:"Figura",src:attrs.src},
+    ]);
+    await pg.exec("delete from content_items");
     const url = attrs.src.replace("/api/", "/v1/");
     expect((await app.inject({ url })).statusCode).toBe(404);
     expect((await app.inject({ url, headers: { authorization: "other" } })).statusCode).toBe(404);

@@ -25,5 +25,5 @@ export function ExportPackageV2({ pathId, api, disabled }: { pathId: string; api
       setNotice(report ? "Reporte de cobertura descargado." : "Paquete portable descargado. No contiene progreso ni aprobaciones.");
     } finally { setBusy(false); }
   }
-  return <section className={styles.card}><h3>Exportar</h3><p>Descarga el contenido confirmado. Guarda primero los cambios pendientes.</p><div className={styles.inlineActions}><button className={styles.secondaryButton} disabled={disabled || busy} type="button" onClick={() => void download(false)}>Exportar paquete</button><button className={styles.textButton} disabled={disabled || busy} type="button" onClick={() => void download(true)}>Descargar cobertura</button></div><p role="status">{busy ? "Preparando descarga…" : notice}</p></section>;
+  return <section className={styles.card}><div className={styles.inlineActions}><button className={styles.secondaryButton} disabled={disabled || busy} type="button" onClick={() => void download(false)}>Descargar ruta</button><button className={styles.textButton} disabled={disabled || busy} type="button" onClick={() => void download(true)}>Descargar cobertura</button></div><p role="status">{busy ? "Preparando descarga…" : notice}</p></section>;
 }

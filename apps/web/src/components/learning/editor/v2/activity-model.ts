@@ -45,7 +45,10 @@ export function replaceActivityV2(pkg: RoutePackage, activity: RouteActivity): R
 }
 export function choiceCorrectV2(activity: Extract<RouteActivity, { kind: "single_choice" }>, correctKey: string) {
   if (!activity.payload.options.some((option) => option.key === correctKey)) return activity;
-  return { ...activity, payload: { ...activity.payload, correctKey, distractorFeedback: Object.fromEntries(activity.payload.options.filter((option) => option.key !== correctKey).map((option) => [option.key, activity.payload.distractorFeedback[option.key] ?? ""])) } };
+  const { payload, feedback } = activity;
+  const explanation = (key: string) => key === payload.correctKey ? feedback.explanation : payload.distractorFeedback[key] ?? "";
+  return { ...activity, feedback: {...feedback, explanation: explanation(correctKey)}, payload: { ...payload, correctKey,
+    distractorFeedback: Object.fromEntries(payload.options.filter(option => option.key !== correctKey).map(option => [option.key, explanation(option.key)])) } };
 }
 export function activityDeletionBlockV2(pkg: RoutePackage, key: string) {
   if (pkg.assessments.some((item) => item.candidateActivityKeys.includes(key))) return "Esta actividad está reservada en una evaluación. Retírala de ella antes de eliminarla.";

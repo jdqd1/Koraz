@@ -3,6 +3,7 @@ import { z } from "zod";
 import { TimeZoneSchema } from "./time-zone.js";
 import { LearningPathStatusSchema, LearningRewardSchema } from "./guided-learning.js";
 import {
+  ReadingBlocksSchema, RouteFigureSchema,
   RouteActivitySchema,
   RouteKeySchema,
   RoutePackageSchema,
@@ -116,12 +117,12 @@ const PublicBase = z.strictObject({
   representation: RouteActivitySchema.options[0].shape.representation,
   prompt: z.string().min(1),
 });
-const PublicStudy = PublicBase.extend({ kind: z.literal("study"), payload: z.strictObject({ body: z.string(), focusSpans: z.array(z.strictObject({ start: z.number().int(), end: z.number().int() })), assetKey: RouteKeySchema.nullable(), scaffold: z.enum(["explanation", "worked_example", "partial_example"]) }) }).strict();
+const PublicStudy = PublicBase.extend({ kind: z.literal("study"), payload: z.strictObject({ body: z.string(), blocks: ReadingBlocksSchema.optional(), focusSpans: z.array(z.strictObject({ start: z.number().int(), end: z.number().int() })), assetKey: RouteKeySchema.nullable(), scaffold: z.enum(["explanation", "worked_example", "partial_example"]) }) }).strict();
 const PublicChoice = PublicBase.extend({ kind: z.literal("single_choice"), payload: z.strictObject({ options: z.array(z.strictObject({ key: RouteKeySchema, text: z.string() })) }) }).strict();
 const PublicShort = PublicBase.extend({ kind: z.literal("short_answer"), payload: z.strictObject({ maxChars: z.number().int().positive() }) }).strict();
 const PublicConstructed = PublicBase.extend({ kind: z.literal("constructed_response"), payload: z.strictObject({ maxChars: z.literal(4000) }) }).strict();
 const PublicMatch = PublicBase.extend({ kind: z.literal("match"), payload: z.strictObject({ presentation: z.enum(["pairs", "comparison_table", "causal_map"]), prompts: z.array(z.strictObject({ key: RouteKeySchema, text: z.string() })), choices: z.array(z.strictObject({ key: RouteKeySchema, text: z.string() })), allowReuse: z.boolean() }) }).strict();
-const PublicImage = PublicBase.extend({ kind: z.literal("image_target"), payload: z.strictObject({ assetKey: RouteKeySchema, mode: z.enum(["hotspot", "labeling"]), targets: z.array(z.strictObject({ key: RouteKeySchema, prompt: z.string(), marker: z.strictObject({ x: z.number(), y: z.number() }).nullable() })), labels: z.array(z.strictObject({ key: RouteKeySchema, text: z.string() })), masking: z.enum(["all_labels", "partial_labels", "no_labels"]), accessibleAlternativeKey: RouteKeySchema.nullable().optional() }) }).strict();
+const PublicImage = PublicBase.extend({ kind: z.literal("image_target"), payload: z.strictObject({ figure: RouteFigureSchema.optional(), assetKey: RouteKeySchema, mode: z.enum(["hotspot", "labeling"]), targets: z.array(z.strictObject({ key: RouteKeySchema, prompt: z.string(), marker: z.strictObject({ x: z.number(), y: z.number() }).nullable() })), labels: z.array(z.strictObject({ key: RouteKeySchema, text: z.string() })), masking: z.enum(["all_labels", "partial_labels", "no_labels"]), accessibleAlternativeKey: RouteKeySchema.nullable().optional() }) }).strict();
 const PublicSequence = PublicBase.extend({ kind: z.literal("sequence"), payload: z.strictObject({ items: z.array(z.strictObject({ key: RouteKeySchema, text: z.string() })) }) }).strict();
 const PublicCase = PublicBase.extend({ kind: z.literal("case"), payload: z.strictObject({ activeStage: z.strictObject({ key: RouteKeySchema, narrative: z.string(), childActivityKey: RouteKeySchema }) }) }).strict();
 export const V2PublicActivitySchema = z.discriminatedUnion("kind", [PublicStudy, PublicChoice, PublicShort, PublicConstructed, PublicMatch, PublicImage, PublicSequence, PublicCase]);
@@ -155,7 +156,7 @@ export function toV2PublicActivity(activity: RouteActivity, activeStageIndex = 0
   switch (activity.kind) {
     case "study": {
       const { body, focusSpans, assetKey, scaffold } = activity.payload;
-      return { ...base, kind: "study", payload: { body, focusSpans: focusSpans.map(({ start, end }) => ({ start, end })), assetKey, scaffold } };
+      return { ...base, kind: "study", payload: { body, ...(activity.payload.blocks && { blocks: activity.payload.blocks }), focusSpans: focusSpans.map(({ start, end }) => ({ start, end })), assetKey, scaffold } };
     }
     case "single_choice": return { ...base, kind: "single_choice", payload: { options: activity.payload.options.map(({ key, text }) => ({ key, text })) } };
     case "short_answer": return { ...base, kind: "short_answer", payload: { maxChars: activity.payload.maxChars } };
@@ -167,7 +168,7 @@ export function toV2PublicActivity(activity: RouteActivity, activeStageIndex = 0
     case "image_target": {
       const { assetKey, mode, targets, labels, masking } = activity.payload;
       return { ...base, kind: "image_target", payload: {
-        assetKey, mode,
+        assetKey, mode, ...(activity.payload.figure && { figure: activity.payload.figure }),
         targets: targets.map(({ key, prompt, polygon }) => ({ key, prompt: mode === "labeling" ? prompt : activity.prompt, marker: mode === "labeling" ? {
           x: polygon.reduce((sum, point) => sum + point.x, 0) / polygon.length,
           y: polygon.reduce((sum, point) => sum + point.y, 0) / polygon.length,

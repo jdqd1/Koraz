@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { canReadRouteFigure } from "../src/providers/postgres-guided-learning-v2.js";
+import { afterAll, onTestFinished, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { V2HttpContracts, V2ImageResourceSchema } from "@cediah/contracts";
 import { createImageHarness } from "./helpers/guided-v2-images.js";
 import { v2Id } from "./helpers/guided-v2-db.js";
@@ -13,6 +14,12 @@ describe("T030 authorized active images and accessible detours",()=>{
     await h.pg.query("update content_assets set status='ready',finalized_at=now() where id=$1",[v2Id(10)]);
     await h.pg.query("update learning_enrollments set status='active' where id=$1",[v2Id(8)]);h.signed.length=0;
   });
+  // HTTP reads require the tested activity to be unlocked in the current route.
+  async function startWith(first: "labeling" | "match") {
+    const original = h;
+    h = await createImageHarness({ now: () => clock, first });
+    onTestFinished(async () => { const current = h; h = original; await current.close(); });
+  }
   const post=(path:string,body:unknown,key=v2Id(serial++),actor="learner")=>h.app.inject({method:"POST",url:`/v2/guided-learning/${path}`,payload:JSON.stringify(body),headers:{cookie:`t030=${actor}`,"idempotency-key":key,"content-type":"application/json"}});
   const get=(path:string,actor="learner")=>h.app.inject({url:`/v2/guided-learning/${path}`,headers:{cookie:`t030=${actor}`}});
   async function launch(key="hotspot") {
@@ -31,6 +38,10 @@ describe("T030 authorized active images and accessible detours",()=>{
     try {
       const created = await study.service.create({ userId: v2Id(1), enrollmentId: v2Id(8), clientAttemptId: v2Id(serial++), idempotencyKey: v2Id(serial++), target: { kind: "activity", key: "study-image" }, expectedEnrollmentVersion: 1 });
       expect(created.status).toBe("success"); if (created.status !== "success") return;
+      const figure = "/api/guide-images/"+v2Id(30);
+      expect(await canReadRouteFigure(study.database,v2Id(1),created.value.attemptId,figure)).toBe(true);
+      expect(await canReadRouteFigure(study.database,v2Id(2),created.value.attemptId,figure)).toBe(false);
+      expect(await canReadRouteFigure(study.database,v2Id(1),created.value.attemptId,"/api/guide-images/"+v2Id(31))).toBe(false);
       const path = `/v2/guided-learning/attempts/${created.value.attemptId}/image?activityKey=study-image&expectedVersion=1`;
       const read = (url = path, actor = "learner") => study.app.inject({ url, headers: { cookie: `t030=${actor}` } });
       const response = await read(); expect(response.statusCode).toBe(200);
@@ -95,6 +106,7 @@ describe("T030 authorized active images and accessible detours",()=>{
     expect((await h.pg.query("select count(*)::int n from learning_events where semantic_key like 'v2-alternative:%'")).rows).toEqual([{n:0}]);
   });
   it("labels only public markers and grades partial correctness in server",async()=>{
+    await startWith("labeling");
     const created=await h.service.create({userId:v2Id(1),idempotencyKey:v2Id(serial++),clientAttemptId:v2Id(serial++),enrollmentId:v2Id(8),target:{kind:'activity',key:'labeling'},expectedEnrollmentVersion:1});expect(created.status).toBe('success');if(created.status!=='success')return;
     const attempt=created.value;expect(JSON.stringify(attempt)).not.toMatch(/polygon|correctLabelByTarget|PRIVATE/);
     expect(attempt.activeActivity).toMatchObject({payload:{targets:[{key:'zone',marker:{x:.5,y:.5}}]}});
@@ -108,6 +120,7 @@ describe("T030 authorized active images and accessible detours",()=>{
     } finally {await h.pg.exec('reset role');}
   });
   it("returns persisted partial feedback without replacing the binary score",async()=>{
+    await startWith("match");
     const created=await h.service.create({userId:v2Id(1),idempotencyKey:v2Id(serial++),clientAttemptId:v2Id(serial++),enrollmentId:v2Id(8),target:{kind:'activity',key:'match'},expectedEnrollmentVersion:1});
     expect(created.status).toBe('success');if(created.status!=='success')return;
     const attempt=created.value,key=v2Id(serial++),body={activityKey:'match',expectedVersion:1,answer:{kind:'match',pairs:{p1:'c1',p2:'c2',p3:'c3',p4:'c3'}},confidence:null};
@@ -119,6 +132,7 @@ describe("T030 authorized active images and accessible detours",()=>{
     expect(result.json().state.masteredAt).toBeNull();
   });
   it("refreshes server-time recommendations on retry while preserving the receipt and one response",async()=>{
+    await startWith("match");
     const created=await h.service.create({userId:v2Id(1),idempotencyKey:v2Id(serial++),clientAttemptId:v2Id(serial++),enrollmentId:v2Id(8),target:{kind:'activity',key:'match'},expectedEnrollmentVersion:1});
     expect(created.status).toBe('success');if(created.status!=='success')return;
     const attempt=created.value,key=v2Id(serial++);

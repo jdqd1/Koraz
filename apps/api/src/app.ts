@@ -70,7 +70,7 @@ import { registerLearningResourceRoutes } from "./guided-learning/resource-reade
 import { registerGuidedV2Routes, createGuidedV2HttpProvider, type GuidedV2HttpProvider } from "./guided-learning/v2/routes.js";
 import { registerGuidedV2MetricsRoutes } from "./guided-learning/v2/metrics.js";
 import { registerGuidedV2EditorImportRoutes, type GuidedV2EditorProvider } from "./guided-learning/v2/editor-routes.js";
-import { createPostgresGuidedLearningV2Provider, createPostgresGuidedV2MetricsService } from "./providers/postgres-guided-learning-v2.js";
+import { canReadRouteFigure, createPostgresGuidedLearningV2Provider, createPostgresGuidedV2MetricsService } from "./providers/postgres-guided-learning-v2.js";
 import {
   registerGuidedLearningObservability,
   type GuidedLearningObserver,
@@ -397,6 +397,18 @@ export async function buildApp(
       const owner = await studyOwner(request);
       if (typeof owner !== "string") return false;
       const paid = await canReadPaid(request);
+      const attempt = new URL(request.url, "http://localhost").searchParams.get("attempt");
+      if (attempt && database && environment.guidedLearningEnabled && environment.guidedLearningV2Enabled
+        && (!environment.guidedLearningV2Allowlist?.size || environment.guidedLearningV2Allowlist.has(owner))
+        && /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(attempt)
+        && await canReadRouteFigure(database, owner, attempt, src)) {
+        if (!paymentRequired || paid) return true;
+        const restricted = await pool.query(`select 1 from learning_v2_attempts a
+          join learning_v2_bindings b on b.path_version_id=a.path_version_id
+          join content_items c on c.id=b.source_content_id
+          where a.id=$1 and c.requires_subscription limit 1`, [attempt]);
+        return !restricted.rowCount;
+      }
       if (paymentRequired && paid && await publishedImage(pool, src)) return true;
       const match = await pool.query(`select 1 from bank_items where not archived and not source_hidden
         and (not source_paid or $2) and (image=$1 or (question->'moreImages') ? $1 or

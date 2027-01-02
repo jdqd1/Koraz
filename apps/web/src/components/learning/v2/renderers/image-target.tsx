@@ -97,14 +97,17 @@ export function AuthorizedImageTargetRenderer({ activity, attemptId, rowVersion,
 }) {
   const [image, setImage] = useState<AuthorizedImage | null>(null), [error, setError] = useState(false), [retry, setRetry] = useState(0);
   useEffect(() => {
+    if (activity.payload.figure) return;
     const controller = new AbortController();
     readImage(attemptId, activity.key, activity.payload.assetKey, rowVersion, controller.signal)
       .then(value => { if (!controller.signal.aborted) setImage({ assetKey: value.assetKey, src: value.url, alt: value.alt }); })
       .catch(() => { if (!controller.signal.aborted) setError(true); });
     return () => controller.abort();
-  }, [attemptId, activity.key, activity.payload.assetKey, rowVersion, retry, readImage]);
-  return <>{!image ? <div role={error ? "alert" : "status"}><p>{error ? "No pudimos cargar la imagen. Tu respuesta no se ha enviado." : "Cargando imagen…"}</p>{error ? <button type="button" disabled={disabled} onClick={() => { setImage(null); setError(false); setRetry(value => value + 1); }}>Reintentar imagen</button> : null}</div> : null}
-    {image ? <ImageTargetRenderer activity={activity} image={image} disabled={disabled} onSubmit={onSubmit}
+  }, [attemptId, activity.key, activity.payload.assetKey, activity.payload.figure, rowVersion, retry, readImage]);
+  const figure = activity.payload.figure;
+  const displayed = figure ? {assetKey:activity.payload.assetKey,src:figure.src+"?attempt="+encodeURIComponent(attemptId),alt:figure.alt} : image;
+  return <>{!displayed ? <div role={error ? "alert" : "status"}><p>{error ? "No pudimos cargar la imagen. Tu respuesta no se ha enviado." : "Cargando imagen…"}</p>{error ? <button type="button" disabled={disabled} onClick={() => { setImage(null); setError(false); setRetry(value => value + 1); }}>Reintentar imagen</button> : null}</div> : null}
+    {displayed ? <ImageTargetRenderer activity={activity} image={displayed} disabled={disabled} onSubmit={onSubmit}
       onRetryImage={() => { setImage(null); setError(false); setRetry(value => value + 1); }}
       alternative={activity.payload.accessibleAlternativeKey ? { label: "Practicar sin imagen", onSelect: onAlternative } : null} />
       : error && activity.payload.accessibleAlternativeKey ? <button type="button" className="learning-secondary-button" disabled={disabled} onClick={onAlternative}>Practicar sin imagen</button> : null}

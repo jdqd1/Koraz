@@ -15,7 +15,7 @@ describe("friendly review tasks", () => {
     expect(task.detail).toContain("2 de memoria");
     expect(task.detail).toContain("aplicación");
     expect(task.detail).toContain("variantes");
-    expect(task.context).toBe("Objetivo: Relacionar los ejemplos");
+    expect(task.context).toBe("Unidad: Unidad de ejemplo");
     expect(task.path).toBe("activity.new");
   });
   it("preserves the exclusive final, seven-day and thirty-day reservations", () => {
@@ -36,7 +36,7 @@ describe("friendly review tasks", () => {
     const pkg = editorV2FixturePackage();
     const task = reviewTaskV2(issue("RESERVE_LEAK", "/assessments", "La evaluación retention7 no cubre objective."), pkg);
     expect(task.title).toContain("control a 7 días");
-    expect(task.context).toBe("Objetivo: Relacionar los ejemplos");
+    expect(task.context).toBe("Unidad: Unidad de ejemplo");
     expect(task.title).not.toContain("retention7");
   });
   it("keeps exact field navigation for incomplete answers and case stages", () => {

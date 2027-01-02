@@ -1,6 +1,7 @@
 import { deleteRemovedImages, retainImages } from "./guide-image-cleanup.js";
 import { imageInventory } from "./guide-image-inventory.js";
 import { composition, editedImage } from "./guide-composition.js";
+import { sql } from "kysely";
 import { randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { mkdir, readFile, rm, statfs, writeFile } from "node:fs/promises";
@@ -58,6 +59,42 @@ export async function guideImages(app: FastifyInstance, options: Options) {
   const owners = new WeakMap<FastifyRequest, string>();
   app.addContentTypeParser(formats, { parseAs: "buffer", bodyLimit: limit },
     (_request, body, done) => done(null, body));
+
+  app.get("/v1/guide-images/library", async (request, reply) => {
+    reply.header("Cache-Control", "private, no-store");
+    const actor = await options.editor(request);
+    if (!actor) return reply.code(403).send();
+    if (!options.database || !root) return reply.code(503).send();
+    const { rows } = await sql`with pictures as (
+      select c.title, c.topic, cs.subject_id, i.src #>> '{}' as src
+        from content_items c left join content_subjects cs on cs.content_item_id=c.id
+        cross join lateral jsonb_path_query(c.content, '$.document.** ? (@.type == "image").attrs.src') i(src)
+        where c.kind='guide' and c.status<>'archived' and (${actor.all} or c.author_user_id=${actor.id})
+      union all
+      select p.title, t.title, p.catalog_subject_id, i.src #>> '{}'
+        from learning_paths p join content_items t on t.id=p.topic_content_id
+        join learning_path_versions v on v.path_id=p.id
+        cross join lateral jsonb_path_query(v.definition_v2_json, '$.activities[*].payload.**.src') i(src)
+        where p.trashed_at is null and (${actor.all} or p.created_by=${actor.id})
+    )
+    select distinct p.src,p.title,coalesce(s.name,'Sin materia') as subject,
+      coalesce(u.name,'Sin unidad') as unit,coalesce(nullif(p.topic,''),'Sin tema') as topic
+    from pictures p left join subjects s on s.id=p.subject_id
+    left join content_items t on t.kind='topic' and lower(t.title)=lower(p.topic)
+    left join content_subjects cs on cs.content_item_id=t.id and cs.subject_id=s.id
+    left join learning_catalog_units u on u.id=cs.catalog_unit_id
+    where p.src like '/api/guide-images/%'
+      union
+      select img.src, 'Banco de preguntas', l.subject, coalesce(f.unit,'Sin unidad'), l.topic
+        from bank_items b join bank_locations l on l.id=b.id
+        left join bank_folders f on f.subject=l.subject and f.topic=l.topic
+        cross join lateral (select b.image as src union all
+          select jsonb_array_elements_text(b.question->'moreImages') union all
+          select jsonb_array_elements_text(b.question->'explanationImages')) img
+        where ${actor.all} and not b.archived and img.src like '/api/guide-images/%'
+    order by subject,unit,topic,title`.execute(options.database);
+    return rows;
+  });
 
   let pending: ReturnType<typeof imageInventory> | undefined;
   app.get("/v1/guide-images/storage", async (request, reply) => {

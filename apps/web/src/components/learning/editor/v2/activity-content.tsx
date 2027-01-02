@@ -5,8 +5,8 @@ import { Eye, PencilSimple } from "@phosphor-icons/react";
 import { activityLabelV2 } from "./activity-model";
 import { ActivityStudentPreviewV2 } from "./activity-student-preview";
 import styles from "../route-editor.module.css";
-import { ActivityTitleV2, ActivityPromptV2, ActivitySettingsV2, ActivityFeedbackV2, type ActivityFieldsPropsV2 } from "./activity-fields";
-import { ActivityStudyV2, ActivityChoiceOptionsV2, ActivityChoiceSolutionV2, ActivityShortSolutionV2, ActivityConstructedSolutionV2 } from "./activity-payloads";
+import { ActivityTitleV2, ActivityPromptV2, ActivityFeedbackV2, type ActivityFieldsPropsV2 } from "./activity-fields";
+import { ActivityStudyV2, ActivityChoiceOptionsV2, ActivityShortSolutionV2, ActivityConstructedSolutionV2 } from "./activity-payloads";
 import { VisualActivityV2 } from "./visual-activity";
 import local from "./styles.module.css";
 
@@ -27,8 +27,7 @@ export function ActivityDetailV2({ fields, disabled, mode, setMode, back, childr
     <div className={local.activityColumns} data-preview={mode === "preview"}>
       {mode === "edit" && <aside className={local.activityInspector} aria-label={back ? "Configuración de la pregunta" : "Configuración de la actividad"}>
         <fieldset disabled={disabled} className={styles.fieldset}>
-          <ActivityContentV2 {...fields} question={!!back} />
-          {!back && <ActivitySettingsV2 {...fields} />}
+          <ActivityContentV2 {...fields} disabled={disabled} question={!!back} />
         </fieldset>
         {children}
       </aside>}
@@ -39,19 +38,18 @@ export function ActivityDetailV2({ fields, disabled, mode, setMode, back, childr
   </div>;
 }
 
-function ActivityContentV2(props: ActivityFieldsPropsV2 & { question: boolean }) {
+export function ActivityContentV2(props: ActivityFieldsPropsV2 & { question: boolean; disabled: boolean }) {
   const { activity } = props;
   return <><section className={local.configurationSection} aria-label="Contenido de la actividad"><div className={local.stack}>
     {!props.question && <ActivityTitleV2 {...props} />}
     <ActivityPromptV2 {...props} />
     {activity.kind === "study" ? <ActivityStudyV2 {...props} activity={activity} /> : null}
     {activity.kind === "single_choice" ? <ActivityChoiceOptionsV2 {...props} activity={activity} /> : null}
-    <VisualActivityV2 {...props} />
-  </div></section><section className={local.configurationSection} aria-label="Respuesta y explicación">{activity.kind !== "study" && <h4>Respuesta y explicación</h4>}<div className={local.stack}>
-    {activity.kind === "single_choice" && !props.question ? <ActivityChoiceSolutionV2 {...props} activity={activity} /> : null}
+    <VisualActivityV2 {...props} renderChild={fields => <ActivityContentV2 key={fields.activity.key} {...fields} disabled={props.disabled} question />} />
+  </div></section><section className={local.configurationSection} aria-label="Respuesta y explicación"><div className={local.stack}>
     {activity.kind === "short_answer" ? <ActivityShortSolutionV2 {...props} activity={activity} /> : null}
     {activity.kind === "constructed_response" ? <ActivityConstructedSolutionV2 {...props} activity={activity} /> : null}
     <VisualActivityV2 {...props} solution />
-    <ActivityFeedbackV2 {...props} />
+    {activity.kind !== "single_choice" && <ActivityFeedbackV2 {...props} />}
   </div></section></>;
 }

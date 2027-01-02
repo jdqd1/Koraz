@@ -36,7 +36,7 @@ export function addVisualPresetV2(pkg: RoutePackage, preset: VisualPresetV2, obj
       equivalenceKey, hints: [], use: "learning" as const, prompt: "", feedback: { explanation: "", commonError: "", sourceKeys: [...objective!.sourceKeys] }, misconceptionMappings: [], alternativeActivityKey: null };
   }
   const relation = (presentation: "pairs" | "comparison_table" | "causal_map"): RouteActivity => ({ ...base("elaborate", presentation === "causal_map" ? "diagram" : "table"), kind: "match", payload: {
-    presentation, prompts: [{ key: "enunciado-1", text: "" }], choices: [{ key: "opcion-1", text: "" }], correctByPrompt: {}, allowReuse: false, edges: [],
+    presentation, prompts: [{ key: "enunciado-1", text: "" }], choices: [{ key: "opcion-1", text: "" }], correctByPrompt: presentation === "pairs" ? { "enunciado-1": "opcion-1" } : {}, allowReuse: false, edges: [],
   } });
   const sequence = (): RouteActivity => ({ ...base("apply", "diagram"), kind: "sequence", payload: { items: [1, 2, 3].map((i) => ({ key: `paso-${i}`, text: "" })), acceptedOrders: [["paso-1", "paso-2", "paso-3"]], whyActivityKey: null } });
   const constructed = (): Extract<RouteActivity, {kind: "constructed_response"}> => ({ ...base("elaborate", "text"), kind: "constructed_response", payload: { modelAnswer: "", rubric: [{ key: "criterio-1", criterion: "", example: "" }], verificationActivityKey: null } });
@@ -50,7 +50,7 @@ export function addVisualPresetV2(pkg: RoutePackage, preset: VisualPresetV2, obj
     case "causal_map": created = [relation("causal_map")]; break;
     case "image_target": created = [{ ...base("apply", "image"), kind: "image_target", payload: { assetKey: "", mode: "hotspot", targets: [{ key: "zona-1", prompt: "", polygon: [], label: "" }], labels: [], correctLabelByTarget: {}, accessibleAlternativeKey: "", masking: "no_labels" } }]; break;
     case "sequence": created = [sequence()]; break;
-    case "case": created = [{ ...base("apply", "case"), kind: "case", payload: { stages: [1, 2].map((i) => ({ key: `etapa-${i}`, narrative: "", childActivityKey: "" })) } }]; break;
+    case "case": created = [{ ...base("apply", "case"), kind: "case", payload: { stages: [1].map((i) => ({ key: `etapa-${i}`, narrative: "", childActivityKey: "" })) } }]; break;
     case "mechanism": {
       const first = sequence(), why = constructed(), verify = choice("apply");
       if (first.kind === "sequence") first.payload.whyActivityKey = why.key;

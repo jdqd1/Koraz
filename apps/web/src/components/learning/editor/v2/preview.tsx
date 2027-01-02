@@ -2,7 +2,7 @@
 
 import { useRef, useState, useSyncExternalStore } from "react";
 import type { EditorV2State } from "./editor-model";
-import { openPreviewV2, type PreviewConnection, type PreviewSnapshot } from "./preview-transport";
+import { openPreviewV2, type PreviewConnection } from "./preview-transport";
 import { V2Player } from "../../v2/player";
 import { RouteSignals } from "../../v2/signals";
 import styles from "../route-editor.module.css";
@@ -60,8 +60,8 @@ export function PreviewV2({ state, disabled = false }: { state: EditorV2State; d
   }
   function close() { setConnection(null); requestAnimationFrame(() => trigger.current?.focus()); }
   return <section className={styles.card} aria-label="Vista previa editorial" data-editor-preview>
-    <h2>Vista previa de la ruta</h2><p role="status"><strong>Vista previa · no guarda progreso</strong></p>
-    <p>Comparte las actividades y la corrección del alumno. Los resultados y fechas de esta simulación se mantienen aislados.</p>
+    <h2>Probar recorrido</h2>
+    <p>Practica como estudiante sin guardar progreso.</p>
     {connection ? <PreviewSession connection={connection} onClose={close} /> : <>
       <button ref={trigger} className={styles.secondaryButton} type="button" disabled={disabled || busy || !state.confirmed} onClick={() => void open()}>{busy ? "Abriendo vista previa…" : "Abrir vista previa"}</button>
       <p role="status" aria-live="polite">{notice}</p>

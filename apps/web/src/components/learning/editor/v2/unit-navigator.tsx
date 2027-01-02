@@ -10,7 +10,7 @@ export function UnitNavigator({ title, count, action, onSwitch, children }: {
   return <aside className={local.activityNavigator} aria-label={title === "Actividades" ? "Actividades por unidad" : title}>
     {!onSwitch && <div className={local.activitiesHeading}><h2>{title} <span>{count}</span></h2>{action}</div>}
     {onSwitch && <div className={local.modeSwitch} role="group" aria-label="Vista de la unidad" data-unit-view>
-      <button type="button" aria-pressed={title === "Unidades"} onClick={title === "Unidades" ? undefined : onSwitch}>Objetivos</button>
+      <button type="button" aria-pressed={title === "Unidades"} onClick={title === "Unidades" ? undefined : onSwitch}>Unidades</button>
       <button type="button" aria-pressed={title === "Actividades"} onClick={title === "Actividades" ? undefined : onSwitch}>Actividades</button>
     </div>}
     <div className={local.activityList}>{children}</div>

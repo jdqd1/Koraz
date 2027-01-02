@@ -94,8 +94,26 @@ const BaseActivity = z.strictObject({
   alternativeActivityKey: RouteKeySchema.nullable(),
 });
 
+export const RouteFigureSchema = z.strictObject({
+  src: z.string().regex(/^\/api\/guide-images\/[a-f0-9-]{36}$/).refine(src => z.uuid().safeParse(src.split("/").at(-1)).success),
+  alt: Text(500),
+});
+const ReadingText = z.array(z.union([
+  z.strictObject({ type: z.literal("text"), text: z.string().min(1).max(10000), marks: z.array(z.strictObject({ type: z.enum(["bold", "italic", "underline"]) })).max(3).optional() }),
+  z.strictObject({ type: z.literal("hardBreak") }),
+])).max(1000).optional();
+const ReadingParagraph = z.strictObject({ type: z.literal("paragraph"), content: ReadingText });
+export const ReadingBlocksSchema = z.array(z.discriminatedUnion("type", [
+  z.strictObject({ type: z.literal("image"), attrs: RouteFigureSchema }),
+  ReadingParagraph,
+  z.strictObject({ type: z.literal("heading"), attrs: z.strictObject({ level: z.literal(2) }), content: ReadingText }),
+  z.strictObject({ type: z.literal("bulletList"), content: z.array(z.strictObject({
+    type: z.literal("listItem"), content: z.array(ReadingParagraph).min(1).max(100),
+  })).min(1).max(500) }),
+])).max(500);
+
 const Study = BaseActivity.extend({ kind: z.literal("study"), payload: z.strictObject({
-  body: Text(10000),
+  body: Text(10000), blocks: ReadingBlocksSchema.optional(),
   focusSpans: z.array(z.strictObject({ start: z.number().int().nonnegative(), end: z.number().int().positive() })),
   assetKey: RouteKeySchema.nullable(),
   scaffold: z.enum(["explanation", "worked_example", "partial_example"]),
@@ -123,7 +141,7 @@ const Match = BaseActivity.extend({ kind: z.literal("match"), payload: z.strictO
   edges: z.array(z.strictObject({ from: RouteKeySchema, to: RouteKeySchema, label: z.string().max(500) })),
 }) }).strict();
 const ImageTarget = BaseActivity.extend({ kind: z.literal("image_target"), payload: z.strictObject({
-  assetKey: RouteKeySchema, mode: z.enum(["hotspot", "labeling"]),
+  figure: RouteFigureSchema.optional(), assetKey: RouteKeySchema, mode: z.enum(["hotspot", "labeling"]),
   targets: z.array(z.strictObject({ key: RouteKeySchema, prompt: Text(2000), polygon: z.array(Point).min(3), label: z.string().max(500) })).min(1),
   labels: z.array(z.strictObject({ key: RouteKeySchema, text: Text(500) })),
   correctLabelByTarget: z.record(RouteKeySchema, RouteKeySchema),
@@ -134,7 +152,7 @@ const Sequence = BaseActivity.extend({ kind: z.literal("sequence"), payload: z.s
   acceptedOrders: z.array(Keys).min(1).max(5), whyActivityKey: RouteKeySchema.nullable(),
 }) }).strict();
 const Case = BaseActivity.extend({ kind: z.literal("case"), payload: z.strictObject({
-  stages: z.array(z.strictObject({ key: RouteKeySchema, narrative: Text(4000), childActivityKey: RouteKeySchema })).min(2).max(6),
+  stages: z.array(z.strictObject({ key: RouteKeySchema, narrative: Text(4000), childActivityKey: RouteKeySchema })).min(1).max(6),
 }) }).strict();
 
 export const RouteActivitySchema = z.discriminatedUnion("kind", [Study, SingleChoice, ShortAnswer, ConstructedResponse, Match, ImageTarget, Sequence, Case]);

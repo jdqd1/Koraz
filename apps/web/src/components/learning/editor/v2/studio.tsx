@@ -1,26 +1,23 @@
 "use client";
 
-import { useRef, useState, type DragEvent, type Dispatch, type SetStateAction } from "react";
+import { useRef, useState, type DragEvent } from "react";
 import { DropdownMenu } from "radix-ui";
-import { DotsThree, ArrowDown, ArrowUp, CaretDown, Copy, CaretRight, DotsSixVertical, Plus, Target, Trash } from "@phosphor-icons/react";
+import { DotsThree, ArrowDown, ArrowUp, CaretDown, Copy, CaretRight, DotsSixVertical, Plus, Trash } from "@phosphor-icons/react";
 import type { RoutePackage } from "@cediah/contracts";
-import { activityLabelV2, activityTypesV2, addActivityV2, replaceActivityV2, type ActivityPresetV2 } from "./activity-model";
+import { activityLabelV2, activityTypesV2, addActivityV2, type ActivityPresetV2 } from "./activity-model";
 import { activityGroupLabelV2, activityModesV2, activityPresetGroupsV2, activityCatalogV2, modeLabelsV2 } from "./activity-catalog";
 import { activityIconsV2 } from "./activity-picker";
 import { addObjective, copyContent, moveContent } from "./studio-model";
 import { normalizeFieldPathV2, type FormPropsV2 } from "./sources-fields";
 import { nextLocalKeyV2 } from "./editor-model";
-import { EditorDisclosureV2 } from "./editor-disclosure";
-import { RemoveButton, UnitGroup, UnitNavigator, type UnitNavigation } from "./unit-navigator";
+import { UnitGroup, UnitNavigator, type UnitNavigation } from "./unit-navigator";
 import local from "./styles.module.css";
 import styles from "../route-editor.module.css";
 import ui from "./studio.module.css";
 
-export function Studio({ draft, onChange, disabled, issues = [], unit, selectUnit, expandedUnits, onSwitch, onRemove, active, select, onLocate, folded, fold, lastPreset, setLastPreset }: FormPropsV2 & UnitNavigation & {
+export function Studio({ draft, onChange, disabled, issues = [], unit, selectUnit, expandedUnits, onSwitch, onRemove, active, select, lastPreset, setLastPreset }: FormPropsV2 & UnitNavigation & {
   selectUnit: NonNullable<UnitNavigation["selectUnit"]>;
-  folded: string[]; fold: Dispatch<SetStateAction<string[]>>;
   lastPreset: ActivityPresetV2; setLastPreset: (preset: ActivityPresetV2) => void;
-  onLocate: (path: string) => void;
   active: string; select: (key: string) => void;
 }) {
   const pkg = draft.package;
@@ -38,13 +35,12 @@ export function Studio({ draft, onChange, disabled, issues = [], unit, selectUni
     setMenu("");
     onChange({ ...draft, package: next });
   }
-  function focus(id: string) { requestAnimationFrame(() => document.getElementById(id)?.focus()); }
   function chooseUnit(key: string) {
     selectUnit(key); select(""); notify("");
     requestAnimationFrame(() => unitTitle.current?.scrollIntoView({ block: "nearest" }));
   }
   function createUnit() {
-    if (disabled || pkg.units.length >= 30) return;
+    if (disabled || pkg.units.length >= 30 || pkg.objectives.length >= 200) return;
     const key = nextLocalKeyV2("unidad", pkg.units.map(item => item.key));
     const next = addObjective({ ...pkg, units: [...pkg.units, { key, title: `Unidad ${pkg.units.length + 1}`,
       objectiveKeys: [], activityKeys: [], support: "full", estimatedMinutes: null }] }, key);
@@ -52,13 +48,6 @@ export function Studio({ draft, onChange, disabled, issues = [], unit, selectUni
     change(next);
     chooseUnit(key);
     requestAnimationFrame(() => { unitTitle.current?.focus(); unitTitle.current?.select(); });
-  }
-  function createObjective() {
-    if (pkg.objectives.length >= 200) return;
-    const next = addObjective(pkg, unit?.key);
-    const key = next.objectives.at(-1)!.key;
-    fold(prev => prev.filter(id => id !== key));
-    change(next); focus("name-" + key);
   }
   function create(owner: string, kind: ActivityPresetV2) {
     const next = addActivityV2(pkg, kind, owner);
@@ -68,7 +57,6 @@ export function Studio({ draft, onChange, disabled, issues = [], unit, selectUni
   }
   function move(key: string, owner: string, target?: string, isObjective = false) {
     change(moveContent(pkg, key, owner, target, isObjective));
-    if (!isObjective) fold(prev => prev.filter(id => id !== owner));
   }
   function drop(event: DragEvent, owner: string, target?: string) {
     event.preventDefault(); event.stopPropagation();
@@ -109,20 +97,20 @@ export function Studio({ draft, onChange, disabled, issues = [], unit, selectUni
   return <div className={local.activityWorkspace}>
     <UnitNavigator title="Unidades" onSwitch={onSwitch} count={pkg.units.length}
       action={<button className={styles.textButton} type="button" data-field-path="package.units" aria-label="Añadir unidad"
-        disabled={disabled || pkg.units.length >= 30} onClick={createUnit}><Plus size={16} aria-hidden /> Añadir unidad</button>}>
-      {pkg.units.map(item => <UnitGroup key={item.key} unit={item} onRemove={onRemove} count={item.objectiveKeys.length} current={item === unit}
+        disabled={disabled || pkg.units.length >= 30 || pkg.objectives.length >= 200} onClick={createUnit}><Plus size={16} aria-hidden /> Añadir unidad</button>}>
+      {pkg.units.map(item => <UnitGroup key={item.key} unit={item} onRemove={onRemove} count={item.activityKeys.length} current={item === unit}
         expanded={expandedUnits?.[item.key] ?? item === unit}
         onToggle={open => { if (open && item !== unit) chooseUnit(item.key); else selectUnit(item.key, open); }}>
-        {item.objectiveKeys.map(key => <div key={key} className={local.navRow}>
-          <div className={local.activityListItem} data-selected={item === unit && activities.get(active)?.objectiveKey === key}>
-            <button type="button" onClick={() => onLocate(`package.objectives.${pkg.objectives.findIndex(o => o.key === key)}.title`)}>
-              <Target size={16} aria-hidden /><strong>{objectives.get(key)?.title || "Objetivo sin título"}</strong>
-            </button>
-          </div>
-          <RemoveButton kind="objetivo" itemKey={key} name={objectives.get(key)?.title ?? ""} onRemove={onRemove} />
-        </div>)}
+        {item.activityKeys.map(id => {
+          const activity = activities.get(id);
+          if (!activity || !["learning","gate"].includes(activity.use)) return null;
+          const Icon = activityIconsV2[activity.kind];
+          return <div className={local.activityListItem} key={id}><button type="button" onClick={() => select(id)}>
+            <Icon size={16} data-kind={activity.kind} aria-hidden /><strong>{activity.displayTitle || activity.prompt || activityLabelV2(activity)}</strong>
+          </button></div>;
+        })}
       </UnitGroup>)}
-      {!pkg.units.length && <p className={local.listEmpty}>Aquí aparecerán las unidades y sus objetivos.</p>}
+      {!pkg.units.length && <p className={local.listEmpty}>Aquí aparecerán las unidades.</p>}
     </UnitNavigator>
     <div className={ui.contentCanvas}>
       <div className={ui.unitBody}>
@@ -130,27 +118,16 @@ export function Studio({ draft, onChange, disabled, issues = [], unit, selectUni
         {unit ? <input ref={unitTitle} key={unit.key} aria-label="Nombre de la unidad" placeholder="Nombre de la unidad"
           data-field-path={unitPath} aria-invalid={issues.some(issue => normalizeFieldPathV2(issue.path) === unitPath)}
           disabled={disabled} required maxLength={240} value={unit.title}
-          onChange={event => change({ ...pkg, units: pkg.units.map(item => item === unit ? { ...item, title: event.target.value } : item) })}
-          onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }} /> : <h2>Objetivos</h2>}
+          onChange={event => change({ ...pkg, objectives: pkg.objectives.map(o => o.unitKey === unit.key && (o.title === unit.title || !o.title) ? { ...o, title: event.target.value } : o), units: pkg.units.map(item => item === unit ? { ...item, title: event.target.value } : item) })}
+          onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }} /> : <h2>Actividades</h2>}
       </div>
-      <fieldset className={ui.studio} disabled={disabled} aria-label="Objetivos">
+      <fieldset className={ui.studio} disabled={disabled} aria-label="Actividades">
         {message && <p role="status">{message}</p>}
         {unit?.objectiveKeys.map(key => {
           const objective = objectives.get(key);
           if (!objective) return null;
           const keys = unit.activityKeys.filter(id => activities.get(id)?.objectiveKey === key && ["learning", "gate"].includes(activities.get(id)!.use));
-          const open = !folded.includes(key);
-          const path = `package.objectives.${pkg.objectives.indexOf(objective)}`;
-          return <section key={key} className={ui.objective} aria-label={objective.title || "Nuevo objetivo"}>
-            <div className={ui.heading}>
-              <button type="button" aria-label={open ? "Contraer objetivo" : "Expandir objetivo"} aria-expanded={open}
-                onClick={() => fold(open ? [...folded, key] : folded.filter(id => id !== key))}><CaretDown /></button>
-              <textarea rows={1} id={"name-" + key} placeholder="Objetivo de aprendizaje" aria-label="Objetivo de aprendizaje" data-field-path={`${path}.title`} required aria-invalid={issues.some(issue => normalizeFieldPathV2(issue.path) === `${path}.title`)} value={objective.title} maxLength={240}
-                onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); if (objective.title.trim() && open && pkg.activities.length < 2000) create(key, lastPreset); } }}
-                onChange={e => change({ ...pkg, objectives: pkg.objectives.map(o => o === objective ? { ...o, title: e.target.value } : o) })} />
-              <small>{keys.length} {keys.length === 1 ? "actividad" : "actividades"}</small>{actions(unit.objectiveKeys, key)}
-            </div>
-            {open && <div className={ui.content}>
+          return <section key={key} className={ui.objective}><div className={ui.content}>
               {keys.map(id => {
                 const activity = activities.get(id)!;
                 const Icon = activityIconsV2[activity.kind];
@@ -192,12 +169,10 @@ export function Studio({ draft, onChange, disabled, issues = [], unit, selectUni
                   </DropdownMenu.Root>
                 </div>
               </div>
-            </div>}
+            </div>
           </section>;
         })}
       </fieldset>
-        <button className={unit?.objectiveKeys.length ? styles.textButton : styles.primaryAction} data-field-path="package.objectives"
-          type="button" disabled={disabled || pkg.objectives.length >= 200} onClick={createObjective}><Plus size={16} aria-hidden /> Añadir objetivo</button>
       {unit && <UnitCards key={unit.key} unit={unit} disabled={disabled}
         update={flashcards => change({ ...pkg, units: pkg.units.map(item => item === unit ? { ...unit, flashcards } : item) })} />}
       </div>

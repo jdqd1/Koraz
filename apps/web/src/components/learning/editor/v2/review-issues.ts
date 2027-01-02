@@ -9,13 +9,13 @@ type IssueCode = z.infer<typeof V2IssueSchema>["code"];
 const commonCopy: Record<IssueCode, Copy> = {
   SCHEMA_UNSUPPORTED: { title: "Actualiza el archivo de la ruta", detail: "Este archivo utiliza un formato que el editor no puede abrir. Exporta una copia compatible e impórtala de nuevo." },
   SCHEMA_INVALID: { title: "Completa o corrige este dato", detail: "Revisa el campo marcado y completa la información solicitada." },
-  DUPLICATE_KEY: { title: "Hay un elemento repetido", detail: "Revisa el elemento indicado. Cada objetivo, actividad o pregunta debe tener su propio lugar en la ruta." },
+  DUPLICATE_KEY: { title: "Hay un elemento repetido", detail: "Revisa el elemento indicado. Cada tema, actividad o pregunta debe tener su propio lugar en la ruta." },
   REFERENCE_MISSING: { title: "Revisa el contenido vinculado", detail: "Selecciona un elemento que exista en esta ruta o retira el vínculo que ya no se utiliza." },
-  DAG_CYCLE: { title: "Ajusta los requisitos previos", detail: "Hay objetivos que se necesitan mutuamente para comenzar. Retira uno de esos requisitos para que el estudiante tenga un punto de inicio." },
-  OBJECTIVE_COVERAGE: { title: "Completa este paso del aprendizaje", detail: "Revisa las actividades y las preguntas que acompañan a este objetivo." },
+  DAG_CYCLE: { title: "Ajusta los requisitos previos", detail: "Hay temas que se necesitan mutuamente para comenzar. Retira uno de esos requisitos para que el estudiante tenga un punto de inicio." },
+  OBJECTIVE_COVERAGE: { title: "Completa este paso del aprendizaje", detail: "Revisa las actividades y las preguntas que acompañan a este tema." },
   BANK_TOO_SMALL: { title: "Añade más preguntas distintas", detail: "Prepara al menos 5 preguntas diferentes que se corrijan automáticamente: incluye 2 de memoria y una de aplicación en un formato distinto al de la lectura. Las variantes de una misma pregunta cuentan como una sola." },
   RESERVE_LEAK: { title: "Separa las preguntas de cada evaluación", detail: "La evaluación final y los controles posteriores necesitan preguntas propias, sin reutilizar las de práctica ni sus variantes." },
-  CRITICAL_GATE_MISSING: { title: "Comprueba lo aprendido en la unidad", detail: "Añade una Comprobación de unidad con preguntas que se corrijan automáticamente para cada objetivo obligatorio de esa unidad." },
+  CRITICAL_GATE_MISSING: { title: "Comprueba lo aprendido en la unidad", detail: "Añade una Comprobación de unidad con preguntas que se corrijan automáticamente para cada tema obligatorio de esa unidad." },
   SOURCE_UNRESOLVED: { title: "Completa la fuente de estudio", detail: "Añade la referencia, el fragmento utilizado y su sección o página. Comprueba que el material esté revisado." },
   SOURCE_CHANGED: { title: "Una fuente se ha actualizado", detail: "Revisa el material vinculado y comprueba que las actividades sigan correspondiendo a la versión actual." },
   ASSET_REQUIRED: { title: "Completa el recurso visual", detail: "Vincula la imagen y revisa su descripción, dimensiones y alternativa de texto antes de publicar." },
@@ -29,21 +29,21 @@ const commonCopy: Record<IssueCode, Copy> = {
   engine_version_mismatch: { title: "Abre esta ruta en su editor correspondiente", detail: "Esta ruta usa otra versión del sistema de aprendizaje. Regresa a la lista de rutas para abrirla." },
   VALIDATION_PENDING: { title: "Falta comprobar la ruta", detail: "Guarda los cambios y pulsa Comprobar ruta para revisar el contenido, las fuentes y los permisos." },
   CONVERSION_REVIEW: { title: "Revisa la ruta adaptada", detail: "Comprueba el contenido de la nueva versión y solicita su revisión antes de publicarla." },
-  CONVERSION_DEPENDENCIES: { title: "Revisa los requisitos previos", detail: "Confirma qué objetivos debe completar el estudiante antes de avanzar a los siguientes." },
+  CONVERSION_DEPENDENCIES: { title: "Revisa los requisitos previos", detail: "Confirma qué temas debe completar el estudiante antes de avanzar a los siguientes." },
   CONVERSION_PEDAGOGY: { title: "Completa las actividades de aprendizaje", detail: "Añade las actividades que faltan para comprender, recordar, relacionar y aplicar el contenido." },
   CONVERSION_RESERVES: { title: "Prepara las preguntas de evaluación", detail: "Añade preguntas exclusivas para la evaluación final y los controles posteriores a 7 y 30 días." },
-  CONVERSION_OBJECTIVE_MISSING: { title: "Añade el objetivo que falta", detail: "Vincula el contenido a un objetivo de aprendizaje antes de continuar." },
+  CONVERSION_OBJECTIVE_MISSING: { title: "Añade el tema que falta", detail: "Vincula el contenido a un tema de aprendizaje antes de continuar." },
   CONVERSION_RESOURCE_MISSING: { title: "Vuelve a vincular el material", detail: "Selecciona el recurso que corresponde a esta actividad." },
   CONVERSION_SOURCES: { title: "Revisa las fuentes de la nueva versión", detail: "Vincula los materiales utilizados y comprueba que sus referencias estén completas." },
 };
 
 const fieldCopy: Record<string, Copy> = {
-  prompt: { title: "Revisa la consigna", detail: "Escribe la pregunta o instrucción que verá el estudiante, con un máximo de 4000 caracteres." },
+  prompt: { title: "Revisa la pregunta", detail: "Escribe la pregunta o instrucción que verá el estudiante, con un máximo de 4000 caracteres." },
   body: { title: "Completa la explicación", detail: "Redacta una explicación didáctica con tus palabras, con un máximo de 10 000 caracteres. El fragmento literal se conserva en la fuente." },
   modelAnswer: { title: "Completa la respuesta modelo", detail: "Escribe la respuesta que servirá para corregir o comparar el intento del estudiante." },
   explanation: { title: "Explica la respuesta", detail: "Añade una explicación que ayude a entender por qué la respuesta es correcta." },
   distractorFeedback: { title: "Explica las opciones incorrectas", detail: "Añade una explicación para cada opción incorrecta. Así el estudiante podrá entender y corregir su error." },
-  acceptedAnswers: { title: "Revisa las respuestas aceptadas", detail: "Define las variantes válidas de la respuesta y comprueba que respeten el límite de caracteres." },
+  acceptedAnswers: { title: "Revisa la respuesta modelo", detail: "Escribe la respuesta modelo en 500 caracteres o menos." },
   correctKey: { title: "Selecciona la respuesta correcta", detail: "Elige una de las opciones que aparecen en esta pregunta." },
   correctByPrompt: { title: "Completa las relaciones correctas", detail: "Asigna una opción válida a cada enunciado." },
   allowReuse: { title: "Revisa las opciones repetidas", detail: "Usa una opción distinta para cada relación o activa Permitir reutilizar una opción." },
@@ -70,9 +70,9 @@ export function reviewTaskV2(issue: Issue, pkg: RoutePackage, bindings?: V2Bound
   const task: ReviewTaskV2 = {
     ...(commonCopy[issue.code as IssueCode] ?? { title: "Revisa este dato de la ruta", detail: "Abre el elemento indicado y comprueba su contenido antes de continuar." }),
     path: issue.path,
-    group: owner === "activities" ? "Actividades" : owner === "assessments" || owner === "reviewPlan" ? "Diagnóstico" : owner === "sources" || owner === "assets" || owner === "bindings" ? "Fuentes y archivos" : owner === "objectives" || owner === "units" ? "Objetivos y unidades" : "Revisión",
-    action: owner === "activities" ? "Editar actividad" : owner === "objectives" ? "Revisar objetivo" : owner === "units" ? "Revisar unidad" : owner === "sources" ? "Completar fuente" : owner === "assets" ? "Revisar archivo" : owner === "assessments" || owner === "reviewPlan" ? "Revisar evaluación" : "Revisar contenido",
-    context: objective ? `Objetivo: ${objective.title || "Sin título"}` : activity ? `Actividad: ${activity.prompt || "Sin consigna"}` : unit ? `Unidad: ${unit.title || "Sin título"}` : source ? `Fuente: ${source.title || "Sin nombre"}` : asset ? `Archivo: ${asset.originalFileName}` : "",
+    group: owner === "activities" ? "Actividades" : owner === "assessments" || owner === "reviewPlan" ? "Diagnóstico" : owner === "sources" || owner === "assets" || owner === "bindings" ? "Fuentes y archivos" : owner === "objectives" || owner === "units" ? "Unidades" : "Revisión",
+    action: owner === "activities" ? "Editar actividad" : owner === "objectives" ? "Revisar unidad" : owner === "units" ? "Revisar unidad" : owner === "sources" ? "Completar fuente" : owner === "assets" ? "Revisar archivo" : owner === "assessments" || owner === "reviewPlan" ? "Revisar evaluación" : "Revisar contenido",
+    context: objective ? `Unidad: ${pkg.units.find(item=>item.key===objective.unitKey)?.title || "Sin título"}` : activity ? `Actividad: ${activity.prompt || "Sin título"}` : unit ? `Unidad: ${unit.title || "Sin título"}` : source ? `Fuente: ${source.title || "Sin nombre"}` : asset ? `Archivo: ${asset.originalFileName}` : "",
   };
   const copy = (title: string, detail: string) => Object.assign(task, { title, detail });
   const activities = () => Object.assign(task, { group: "Actividades", action: "Abrir actividades", path: "activity.new" });
@@ -95,9 +95,9 @@ export function reviewTaskV2(issue: Issue, pkg: RoutePackage, bindings?: V2Bound
       const name = kind === "retention7" ? "el control a 7 días" : kind === "retention30" ? "el control a 30 días" : "la evaluación final";
       if (/Falta evaluación/.test(issue.message)) copy("Añade la evaluación que falta", `Crea ${name} y selecciona sus preguntas exclusivas.`);
       else if (kind && /no cubre/.test(issue.message)) {
-        copy(`Completa ${name}`, "Incluye una pregunta exclusiva para cada objetivo obligatorio, sin reutilizar las de práctica ni sus variantes.");
+        copy(`Completa ${name}`, "Incluye una pregunta exclusiva para cada tema obligatorio, sin reutilizar las de práctica ni sus variantes.");
         const missing = pkg.objectives.find(item => issue.message.endsWith(`no cubre ${item.key}.`));
-        if (missing) task.context = `Objetivo: ${missing.title || "Sin título"}`;
+        if (missing) task.context = `Unidad: ${pkg.units.find(item=>item.key===missing.unitKey)?.title || "Sin título"}`;
       }
       const assessmentIndex = pkg.assessments.findIndex(item => item.kind === kind);
       if (assessmentIndex >= 0) task.path = `/assessments/${assessmentIndex}/objectiveKeys`;
@@ -108,47 +108,47 @@ export function reviewTaskV2(issue: Issue, pkg: RoutePackage, bindings?: V2Bound
     else assessments();
   }
   if (issue.code === "OBJECTIVE_COVERAGE") {
-    if (parts.includes("verificationActivityKey")) copy("Añade una pregunta de comprobación", "Vincula una pregunta del mismo objetivo que se corrija automáticamente, usada en la práctica o en la comprobación de unidad. La autoevaluación de una tarjeta necesita este complemento.");
+    if (parts.includes("verificationActivityKey")) copy("Añade una pregunta de comprobación", "Vincula una pregunta del mismo tema que se corrija automáticamente, usada en la práctica o en la comprobación de unidad. La autoevaluación de una tarjeta necesita este complemento.");
     else if (parts.includes("stages")) {
       copy("Revisa las etapas del caso", /secuencia/.test(issue.message) ? "Las preguntas deben aparecer justo después del caso y en el mismo orden que sus etapas. Revisa las actividades vinculadas a cada etapa." : "Cada etapa necesita una pregunta propia. Selecciona actividades distintas y evita incluir un caso dentro de otro.");
       const stage = Number(parts[parts.indexOf("stages") + 1]);
-      if (Number.isInteger(stage)) task.context = `Etapa ${stage + 1} del caso: ${activity?.prompt || "Sin consigna"}`;
+      if (Number.isInteger(stage)) task.context = `Etapa ${stage + 1} del caso: ${activity?.prompt || "Sin título"}`;
     }
-    else if (owner === "reviewPlan") { copy("Incluye los objetivos en el repaso", "Selecciona todos los objetivos obligatorios para que el estudiante pueda repasarlos después de completar la ruta."); task.action = "Configurar repaso"; }
+    else if (owner === "reviewPlan") { copy("Incluye los temas en el repaso", "Selecciona todos los temas obligatorios para que el estudiante pueda repasarlos después de completar la ruta."); task.action = "Configurar repaso"; }
     else if (objective) {
-      copy("Completa el recorrido de este objetivo", /objetivo opcional/.test(issue.message) ? "Añade una pregunta de memoria y otra de aplicación que se corrijan automáticamente." : "Incluye una lectura, una pregunta de memoria, una actividad para relacionar o explicar y una pregunta de aplicación."); activities();
+      copy("Completa el recorrido de este tema", /objetivo opcional/.test(issue.message) ? "Añade una pregunta de memoria y otra de aplicación que se corrijan automáticamente." : "Incluye una lectura, una pregunta de memoria, una actividad para relacionar o explicar y una pregunta de aplicación."); activities();
     }
-    else if (owner === "objectives") copy("Define qué debe aprender el estudiante", "Añade al menos una unidad y un objetivo de prioridad Esencial marcado como obligatorio.");
+    else if (owner === "objectives") copy("Define qué debe aprender el estudiante", "Añade una unidad y sus actividades.");
     else if (owner === "editorial") { copy("Resuelve las observaciones de revisión", "Revisa las observaciones abiertas y completa los cambios solicitados antes de publicar."); task.path = "package.editorial.notes"; }
     else if (/diagnóstico/i.test(issue.message)) {
       assessments();
-      copy("Revisa la evaluación inicial", issue.severity === "warning" ? "Esta ruta tiene menos de 4 objetivos y su evaluación inicial es más corta. Indica esta limitación en las notas de revisión." : "El diagnóstico debe evaluar los objetivos esenciales que no tienen requisitos previos: entre 4 y 8 preguntas, o todos los objetivos disponibles si la ruta tiene menos de 4.");
+      copy("Revisa la evaluación inicial", issue.severity === "warning" ? "Esta ruta tiene menos de 4 temas y su evaluación inicial es más corta. Indica esta limitación en las notas de revisión." : "El diagnóstico debe evaluar los temas esenciales que no tienen requisitos previos: entre 4 y 8 preguntas, o todos los temas disponibles si la ruta tiene menos de 4.");
       const diagnosticIndex = pkg.assessments.findIndex(item => item.kind === "diagnostic");
       if (owner === "assessments" && !pkg.assessments[index] && diagnosticIndex >= 0) task.path = `/assessments/${diagnosticIndex}/candidateActivityKeys`;
       if (issue.severity === "warning") { task.path = "review.note"; task.action = "Añadir nota"; }
-      if (activity) { task.path = `/activities/${index}/objectiveKey`; task.action = "Revisar objetivo de la pregunta"; }
+      if (activity) { task.path = `/activities/${index}/objectiveKey`; task.action = "Revisar unidad de la pregunta"; }
     }
     else if (/checkpoint/i.test(issue.message)) {
-      assessments(); copy("Revisa la comprobación acumulativa", "Comprueba los objetivos obligatorios al terminar cada bloque de 3 unidades, y también el último bloque si quedan 2 unidades.");
+      assessments(); copy("Revisa la comprobación acumulativa", "Comprueba los temas obligatorios al terminar cada bloque de 3 unidades, y también el último bloque si quedan 2 unidades.");
       const afterUnit = pkg.units.find(item => issue.message === `Falta checkpoint después de ${item.key}.` || issue.message.startsWith(`Checkpoint ${item.key} omite `));
       const missingObjective = pkg.objectives.find(item => issue.message.endsWith(` omite ${item.key}.`));
       if (afterUnit) {
-        task.context = `Unidad: ${afterUnit.title || "Sin título"}${missingObjective ? ` · Objetivo: ${missingObjective.title || "Sin título"}` : ""}`;
+        task.context = `Unidad: ${afterUnit.title || "Sin título"}${missingObjective ? ` · Tema: ${missingObjective.title || "Sin título"}` : ""}`;
         const checkpointIndex = pkg.assessments.findIndex(item => item.kind === "checkpoint" && item.afterUnitKey === afterUnit.key);
         if (checkpointIndex >= 0) task.path = `/assessments/${checkpointIndex}/objectiveKeys`;
       }
     }
-    else if (parts.includes("candidateActivityKeys")) copy("Revisa las preguntas de la evaluación", "Incluye el objetivo de cada pregunta seleccionada. Las preguntas de un caso deben mantenerse dentro de su caso; usa una pregunta independiente para esta evaluación.");
-    else if (activity) copy("Completa el contenido de la actividad", "Sustituye los textos pendientes por una consigna y una explicación listas para el estudiante.");
+    else if (parts.includes("candidateActivityKeys")) copy("Revisa las preguntas de la evaluación", "Incluye el tema de cada pregunta seleccionada. Las preguntas de un caso deben mantenerse dentro de su caso; usa una pregunta independiente para esta evaluación.");
+    else if (activity) copy("Completa el contenido de la actividad", "Sustituye los textos pendientes por una pregunta y una explicación listas para el estudiante.");
   }
   if (issue.code === "ASSET_REQUIRED" && objective) { copy("Añade una actividad con imagen", "Para identificar estructuras, añade una imagen revisada que el estudiante pueda señalar o etiquetar, junto con una alternativa de texto."); activities(); }
   if (issue.code === "REFERENCE_MISSING") {
     if (parts.includes("sourceKeys")) copy(parts.includes("feedback") ? "Vincula la fuente de la explicación" : "Vincula una fuente de estudio", "Selecciona al menos una fuente e incluye el fragmento, la sección o la página que respalda este contenido.");
     else if (parts.includes("assetKey")) copy("Selecciona el recurso de la actividad", "Vincula una imagen o un archivo disponible en la ruta.");
     else if (parts.includes("accessibleAlternativeKey")) copy("Añade otra forma de responder", "Vincula una actividad de texto o tabla para quien no pueda responder directamente sobre la imagen.");
-    else if (parts.includes("unitKey")) copy("Asigna el objetivo a una unidad", "Selecciona una unidad existente y comprueba que el objetivo aparezca solo en ella.");
-    else if (parts.includes("objectiveKey")) copy("Selecciona el objetivo de la actividad", "Vincula un objetivo existente. La actividad y su objetivo deben pertenecer a la misma unidad.");
-    else if (parts.includes("prerequisiteKeys")) copy("Revisa los requisitos previos", "Selecciona objetivos que existan en esta ruta o retira los vínculos que ya no se utilizan.");
+    else if (parts.includes("unitKey")) copy("Asigna el tema a una unidad", "Selecciona una unidad existente y comprueba que el tema aparezca solo en ella.");
+    else if (parts.includes("objectiveKey")) copy("Revisa la unidad de la actividad", "Comprueba que la actividad pertenezca a la unidad correspondiente.");
+    else if (parts.includes("prerequisiteKeys")) copy("Revisa los requisitos previos", "Selecciona temas que existan en esta ruta o retira los vínculos que ya no se utilizan.");
   }
   if (issue.code === "SOURCE_UNRESOLVED" && owner === "bindings") {
     if (parts[1] === "topicContentId") {

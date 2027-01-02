@@ -135,7 +135,7 @@ describe("T026 geometry, invalid mappings and public privacy", () => {
     for (const label of ["Relaciones", "Imagen: señalar o etiquetar", "Secuencia", "Caso progresivo"]) expect(html).toContain(label);
     const pkg = editorV2FixturePackage();
     const fields = pkg.activities.flatMap((activity, index) => [false, true].map((solution) => renderToStaticMarkup(<VisualActivityV2 activity={activity} pkg={pkg} path={`package.activities.${index}`} issues={[]} onChange={() => {}} solution={solution} />))).join("");
-    for (const label of ["Tabla de correspondencias", "Añadir punto por coordenadas", "Subir etapa 2", "Subir paso 2 del orden 1", "Sin etiquetas", "Alternativa accesible de texto o tabla"]) expect(fields).toContain(label);
+    for (const label of ["Pares correctos", "Añadir punto por coordenadas", "Subir etapa 2", "Subir paso 2", "Cambiar imagen", "Actividad alternativa sin imagen"]) expect(fields).toContain(label);
     expect(html).not.toContain("Su formulario corresponde a la siguiente ficha");
     expect(html.match(/data-activity-form=/g)).toHaveLength(1);
     const image = complete(editorV2FixturePackage().activities.find((item) => item.kind === "image_target")!);

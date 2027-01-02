@@ -35,11 +35,11 @@ function fieldIssueLabel(path: string, draft: EditorV2Draft) {
     const index = Number(owner[2]);
     const object = owner[1] === "sources" ? draft.package.sources[index] : draft.package.objectives[index];
     const field = owner[3]!.replace(/\.\d+$/, "");
-    return `${owner[1] === "sources" ? "Fuente" : "Objetivo"} ${object?.title || index + 1}: revisa ${labels[field] ?? "este campo"}.`;
+    return `${owner[1] === "sources" ? "Fuente" : "Unidad"} ${object?.title || index + 1}: revisa ${labels[field] ?? "este campo"}.`;
   }
   if (path === "package.route.title") return "Completa el título de la ruta.";
   if (path === "package.route.summary") return "Completa la descripción de la ruta.";
-  if (path.startsWith("package.objectives")) return "Revisa los objetivos de la ruta.";
+  if (path.startsWith("package.objectives")) return "Revisa las unidades de la ruta.";
   if (path.startsWith("package.units") || path.startsWith("package.activities")) return "Revisa las unidades y actividades del recorrido.";
   if (path.startsWith("package.assessments") || path.startsWith("package.reviewPlan")) return "Revisa el diagnóstico.";
   return "Revisa los datos y las fuentes antes de guardar.";
@@ -80,14 +80,12 @@ export function EditorShellV2(props: {
     if (expanded) setUnitKey(key);
     setExpandedUnits(prev => prev[key] === expanded ? prev : { ...prev, [key]: expanded });
   }
-  const [folded, fold] = useState<string[]>([]);
   const [lastPreset, setLastPreset] = useState<ActivityPresetV2>("single_choice");
   const [showActivities, setShowActivities] = useState(false);
   const [activityKey, selectActivity] = useState("");
   const [removal, setRemoval] = useState<RemovalTarget | null>(null);
   const plan = removal && planRemoval(pkg, removal);
   const onRemove = disabled ? undefined : setRemoval;
-  const removedObjectives = plan ? pkg.objectives.length - plan.next.objectives.length : 0;
   const removedActivities = plan ? pkg.activities.length - plan.next.activities.length : 0;
   const unit = pkg.units.find(item => item.activityKeys.includes(activityKey))
     ?? pkg.units.find(item => item.key === unitKey) ?? pkg.units.at(0);
@@ -138,8 +136,13 @@ export function EditorShellV2(props: {
     }, 1800);
     return () => clearTimeout(timer);
   }, [busy, controller, disabled, editor.pendingNavigation, pkg, state]);
-  function locate(path: string) {
+  function locate(path: string): void {
     const normalized = normalizeFieldPathV2(path);
+    const ownerIndex = /^package\.objectives\.(\d+)/.exec(normalized);
+    if (ownerIndex) {
+      const unitIndex = pkg.units.findIndex(item=>item.key===pkg.objectives[Number(ownerIndex[1])]?.unitKey);
+      if (unitIndex >= 0) return locate("package.units."+unitIndex+".title");
+    }
     if (!path) { pendingFocus.current = "review.note"; controller.dispatch({ type: "section", section: "review" }); return; }
     if (normalized.startsWith("package.activities") || normalized.startsWith("activity.")) setShowActivities(true);
     if (normalized.startsWith("package.units") || normalized.startsWith("package.objectives")) setShowActivities(false);
@@ -149,11 +152,6 @@ export function EditorShellV2(props: {
       const key = target[1] === "units" ? pkg.units[index]?.key : pkg.objectives[index]?.unitKey;
       if (key) { selectUnit(key); selectActivity(""); }
     }
-    if (target?.[1] === "objectives" && normalized !== target[0] && !normalized.endsWith(".title")) {
-      const objective = pkg.objectives[Number(target[2])];
-      if (objective) fold(prev => prev.filter(key => key !== objective.key));
-    }
-
     const activityTarget = /^package\.activities\.(\d+)/.exec(normalized);
     if (activityTarget) {
       const id = pkg.activities[Number(activityTarget[1])]?.key;
@@ -169,7 +167,7 @@ export function EditorShellV2(props: {
   return <section aria-label="Editor de ruta" ref={surfaceRef} onKeyDown={event => {
       if (!(event.ctrlKey || event.metaKey) || disabled) return;
       if (event.key.toLowerCase() === "s") { event.preventDefault(); void save(); }
-      if (event.key.toLowerCase() === "z" && !(event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)) { event.preventDefault(); undo(); }
+      if (event.key.toLowerCase() === "z" && !(event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLElement && event.target.isContentEditable)) { event.preventDefault(); undo(); }
     }} className={`${styles.editor} ${local.editor} ${ui.shell}`} data-editor-surface data-engine-version="guided-v2" data-current-section={state.section}>
     <Tabs.Root activationMode="manual" className={local.workspace} value={state.section} onValueChange={(section) => {
       controller.dispatch({ type: "section", section: section as EditorV2Section });
@@ -220,8 +218,8 @@ export function EditorShellV2(props: {
               selectedKey={activityKey} setSelectedKey={selectActivity} setLastPreset={setLastPreset}
               draft={state.draft} disabled={disabled} onChange={editDraft} issues={errors} />
           : <Studio unit={unit} selectUnit={selectUnit} expandedUnits={expandedUnits} onSwitch={switchView} onRemove={onRemove}
-              active={activityKey} select={openActivity} folded={folded} fold={fold} lastPreset={lastPreset} setLastPreset={setLastPreset}
-              draft={state.draft} disabled={disabled} onChange={editDraft} issues={errors} onLocate={locate} />}
+              active={activityKey} select={openActivity} lastPreset={lastPreset} setLastPreset={setLastPreset}
+              draft={state.draft} disabled={disabled} onChange={editDraft} issues={errors} />}
         {plan && removal && <AlertDialog.Root open onOpenChange={open => { if (!open) setRemoval(null); }}>
           <AlertDialog.Portal>
             <AlertDialog.Overlay className={`${styles.dialogOverlay} ${local.dialogOverlay}`} />
@@ -231,7 +229,6 @@ export function EditorShellV2(props: {
                 <strong className={local.removalName}>{plan.title}</strong>
                 {plan.block ?? <>
                   Se eliminará del borrador.
-                  {removal.kind === "unidad" && removedObjectives > 0 && ` Incluye ${removedObjectives} ${removedObjectives === 1 ? "objetivo" : "objetivos"}.`}
                   {removal.kind !== "actividad" && removedActivities > 0 && ` También se ${removedActivities === 1 ? "eliminará 1 actividad" : `eliminarán ${removedActivities} actividades`}.`}
                 </>}
               </AlertDialog.Description>

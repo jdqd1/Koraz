@@ -46,14 +46,14 @@ export function ActivityPickerV2({ pkg, disabled, open, onOpenChange, onCreate, 
             setPreset(event.target.value as ActivityPresetV2); setExampleIndex(0);
           }}>{modes.map(mode => <option key={mode} value={mode}>{modeLabelsV2[mode] ?? activityTypesV2[mode]}</option>)}</select>}
           <Dialog.Description className={local.pickerPurpose}>{presets && preset === "short_answer"
-            ? "La evaluación comprueba las variantes aceptadas. Incluye todos los sinónimos válidos." : info.purpose}</Dialog.Description>
+            ? "El estudiante escribe una respuesta breve que se compara con el modelo." : info.purpose}</Dialog.Description>
           {preset === "mechanism" && <div className={local.caseTabs} aria-label="Partes de la actividad">{["Ordenar", "Explicar", "Predecir"].map((label, index) =>
             <button type="button" key={label} aria-pressed={exampleIndex === index} onClick={() => setExampleIndex(index)}>{label}</button>)}</div>}
           <ActivityStudentPreviewV2 key={`${preset}:${exampleIndex}`} activity={presets ? { ...example, use: "gate" } : example} activities={examples} example />
         </div>
       </div>
       <footer className={local.pickerFooter}>
-        <FieldV2 label={presets ? "Objetivo de la pregunta" : "Objetivo de nueva actividad"} path="activity.newObjective">{input => <select {...input} title={pkg.objectives.find(item => item.key === selectedObjective)?.title} value={selectedObjective} disabled={disabled} onChange={event => setObjectiveKey(event.target.value)}>{!selectedObjective ? <option value="">Añade un objetivo primero</option> : null}{pkg.objectives.map(objective => <option key={objective.key} value={objective.key}>{objective.title || "Objetivo sin título"}</option>)}</select>}</FieldV2>
+        {presets && pkg.units.length > 1 && <FieldV2 label="Unidad" path="activity.unit">{input => <select {...input} value={selectedObjective} disabled={disabled} onChange={event => setObjectiveKey(event.target.value)}>{pkg.units.map(unit => <option key={unit.key} value={unit.objectiveKeys[0]}>{unit.title}</option>)}</select>}</FieldV2>}
         <button className={styles.primaryAction} type="button" disabled={cannotCreate} onClick={() => { creating.current = true; onCreate(preset, selectedObjective); }}>{presets ? "Crear pregunta" : info.count === 1 ? "Crear actividad" : `Crear ${info.count} actividades`}</button>
       </footer>
     </Dialog.Content>

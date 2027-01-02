@@ -17,7 +17,7 @@ describe("activity examples and student preview", () => {
     expect(main).toHaveLength(7);
     expect(activityModesV2.short_answer).toEqual(["short_answer", "constructed_response", "card"]);
     expect(new Set(presets).size).toBe(presets.length);
-    expect(new Set(presets)).toEqual(new Set(Object.keys(activityTypesV2)));
+    expect(new Set(presets)).toEqual(new Set(Object.keys(activityTypesV2).filter(key=>!["causal_map","comparison"].includes(key))));
     for (const preset of presets) {
       expect(activityCatalogV2[preset].purpose.length).toBeGreaterThan(30);
     }

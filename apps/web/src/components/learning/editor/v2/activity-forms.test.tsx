@@ -62,13 +62,14 @@ describe("T025 activity creation and portable round-trip", () => {
   });
 });
 describe("T025 feedback, objective verification and private solutions", () => {
-  it("changing the correct option requires feedback for the formerly correct one and keeps remaining distractors", () => {
+  it("keeps each explanation attached to its option when the correct answer changes", () => {
     const pkg = editorV2FixturePackage(); const choice = pkg.activities.find((item) => item.kind === "single_choice")!;
     const next = choiceCorrectV2(choice, "b");
-    expect(next.payload.distractorFeedback).toEqual({ a: "" });
+    expect(next.payload.distractorFeedback).toEqual({ a: choice.feedback.explanation });
+    expect(next.feedback.explanation).toBe("Explicación");
     expect(next.payload.correctKey).toBe("b");
     expect(choice.payload.distractorFeedback).toEqual({ b: "Explicación" });
-    expect(validateRoutePackage(replaceActivityV2(pkg, next)).valid).toBe(false);
+    expect(validateRoutePackage(replaceActivityV2(pkg, next)).valid).toBe(true);
     expect(choiceCorrectV2(choice, "missing")).toBe(choice);
   });
   it("uses the shared validator to identify missing distractor explanation and source feedback by objective", () => {
@@ -110,13 +111,13 @@ describe("T025 feedback, objective verification and private solutions", () => {
   });
   it("renders the first activity in configuration with a live preview and defers other activity forms", () => {
     const html = renderToStaticMarkup(<ActivityEditorV2 setSelectedKey={() => {}} draft={draftFromRouteV2(editorV2FixtureRoute())} disabled={false} onChange={() => {}} />);
-    for (const label of ["Estudio", "Elección única", "Respuesta breve", "Tarjeta de recuperación", "Validación por objetivo", "Vista previa"]) expect(html).toContain(label);
+    for (const label of ["Estudio", "Elección única", "Respuesta breve", "Tarjeta de recuperación", "Vista previa"]) expect(html).toContain(label);
     expect(html.match(/data-lazy-activity="true"/g)).toHaveLength(7);
     expect(html.match(/data-activity-form=/g)).toHaveLength(1);
     expect(html).toContain('data-activity-form="study"');
-    expect(html).toContain("Título de la actividad");
-    expect(html).toContain("Consigna");
-    expect(html.indexOf("Título de la actividad")).toBeLessThan(html.indexOf("Consigna"));
+    expect(html).toContain("Nombre");
+    expect(html).toContain("Introducción");
+    expect(html.indexOf("Nombre")).toBeLessThan(html.indexOf("Introducción"));
     expect(html).not.toContain("Opción correcta");
     expect(html).not.toContain('placeholder="UUID');
     expect(html).not.toContain('value="guided-v2.0"');

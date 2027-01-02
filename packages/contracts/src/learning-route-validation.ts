@@ -82,7 +82,7 @@ export function validateRoutePackage(input: unknown): RouteValidationResult {
       if (item.payload.presentation !== "causal_map" && item.payload.edges.length) add("SCHEMA_INVALID", `/activities/${i}/payload/edges`, "Solo causal_map admite aristas.", "Quita las aristas o cambia la presentación.");
     }
     if (item.kind === "image_target") {
-      if (!assets.has(item.payload.assetKey)) add("REFERENCE_MISSING", `/activities/${i}/payload/assetKey`, "Falta la imagen.", "Vincula un asset existente.");
+      if (!item.payload.figure && !assets.has(item.payload.assetKey)) add("REFERENCE_MISSING", `/activities/${i}/payload/assetKey`, "Falta la imagen.", "Vincula un asset existente.");
       if (!activities.has(item.payload.accessibleAlternativeKey)) add("REFERENCE_MISSING", `/activities/${i}/payload/accessibleAlternativeKey`, "Falta alternativa accesible.", "Vincula una actividad existente.");
       const targetKeys = item.payload.targets.map((target) => target.key);
       const labelKeys = item.payload.labels.map((label) => label.key);

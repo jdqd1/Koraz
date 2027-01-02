@@ -160,3 +160,9 @@ En la [prueba de detalle](tests/e2e/question-bank.spec.ts) comprobar el caso de 
 El [temario](src/components/guide-dashboard-screen.tsx) reproduce la referencia aprobada en una columna centrada de hasta 760 px. El buscador de la cabecera queda como único buscador. Las materias y los temas se despliegan en la misma lista. El lector conserva la materia y el tema en el enlace de regreso.
 
 Comprobar [teclado, enlaces, títulos extensos y orden editorial](tests/e2e/publishing-guide.spec.ts). Las carpetas siguen las secciones de teclado y estado expandido de [Disclosure](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/). Las sangrías se reducen y el texto se ajusta a 320 px según [WCAG 1.4.10](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html).
+
+## Creación de rutas por unidad
+
+La [vista de unidades](src/components/learning/editor/v2/studio.tsx) abre las actividades directamente. Cada unidad nueva mantiene su vínculo interno para guardar y evaluar. En configuración se ve el orden escrito. La práctica mezcla la secuencia. Cada par, opción o etapa reúne sus campos según [Carbon Forms, Respect the user](https://carbondesignsystem.com/patterns/forms-pattern/) (6edae6a). Publicar reúne los pendientes, la acción disponible y el acceso a la prueba.
+
+En [Lección](src/components/learning/editor/v2/study-editor.tsx) los formatos anuncian su estado según [WAI Button, About this pattern](https://www.w3.org/WAI/ARIA/apg/patterns/button/). La [biblioteca](src/components/learning/editor/v2/image-library.tsx) conserva el foco y devuelve el control al cerrar con Escape según [WAI Dialog, Keyboard Interaction](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/). Verificar selección, carga, guardado, orden y cambio de unidad en el editor de prueba.
