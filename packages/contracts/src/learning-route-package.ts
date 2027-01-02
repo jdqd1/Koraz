@@ -89,7 +89,7 @@ const BaseActivity = z.strictObject({
   hints: z.array(z.string().min(1).max(2000)).max(3),
   use: z.enum(["learning", "diagnostic", "gate", "final", "retention7", "retention30"]),
   prompt: Text(4000),
-  feedback: z.strictObject({ explanation: Text(4000), commonError: z.string().max(4000), sourceKeys: Keys }),
+  feedback: z.strictObject({ explanation: z.string().max(4000), commonError: z.string().max(4000), sourceKeys: Keys }),
   misconceptionMappings: z.array(z.strictObject({ responseKey: RouteKeySchema, misconceptionKey: RouteKeySchema })),
   alternativeActivityKey: RouteKeySchema.nullable(),
 });
@@ -123,7 +123,7 @@ const Study = BaseActivity.extend({ kind: z.literal("study"), payload: z.strictO
 const SingleChoice = BaseActivity.extend({ kind: z.literal("single_choice"), payload: z.strictObject({
   options: z.array(z.strictObject({ key: RouteKeySchema, text: Text(2000) })).min(2).max(6),
   correctKey: RouteKeySchema,
-  distractorFeedback: z.record(RouteKeySchema, Text(2000)),
+  distractorFeedback: z.record(RouteKeySchema, z.string().max(2000)),
 }) }).strict();
 const ShortAnswer = BaseActivity.extend({ kind: z.literal("short_answer"), payload: z.strictObject({
   acceptedAnswers: z.array(Text(500)).min(1).max(30), maxChars: z.number().int().min(1).max(500),

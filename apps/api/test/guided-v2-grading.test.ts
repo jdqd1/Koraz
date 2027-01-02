@@ -169,6 +169,17 @@ describe("guided v2 basic grading", () => {
     expect(item).toEqual(original);
   });
 
+  it("grades both options without explanations", () => {
+    const activity = choice();
+    activity.feedback.explanation = "";
+    activity.payload.distractorFeedback.no = "";
+    expect(RouteActivitySchema.safeParse(activity).success).toBe(true);
+    for (const optionKey of ["yes", "no"]) {
+      expect(gradeSingleChoice(activity, {kind:"single_choice",optionKey})).toMatchObject({
+        status:"graded",score01:optionKey==="yes"?1:0,
+      });
+    }
+  });
   it("scores choice once, gives the selected distractor feedback and rejects foreign keys", () => {
     const activity = choice();
     expect(gradeSingleChoice(activity, { kind: "single_choice", optionKey: "yes" })).toMatchObject({

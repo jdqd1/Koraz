@@ -8,7 +8,7 @@ async function openEditor(page: Page, mode = "ready") {
   }));
   await page.goto(`/visual-fixtures/editor-rutas-v2?estado=${mode}`);
   await expect(page.getByLabel("Título de la ruta", {exact:true})).toBeVisible();
-  await expect(page.getByRole("tab", { name: "Unidades" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: mode==="new" ? "Detalles" : "Actividades" })).toHaveAttribute("aria-selected", "true");
 }
 async function noOverflow(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -20,7 +20,7 @@ test("editor owns the viewport and guards the back arrow when a draft has change
   const title = page.getByLabel("Título de la ruta", { exact: true });
   await title.fill("Ruta sin guardar");
   await expect(page.getByRole("tab")).toHaveCount(4);
-  await expect(page.getByRole("tab", { name: "Actividades" })).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "Unidades" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Ir al inicio" })).toHaveCount(0);
   const link = page.getByRole("link", { name: "Volver a rutas de aprendizaje" });
   await expect(link).toHaveAttribute("href", "/panel/rutas");
@@ -36,9 +36,8 @@ test("activities belong directly to the selected unit", async ({page}) => {
   await openEditor(page);
   const button = (name:string) => page.getByRole("button",{name,exact:true});
   await button("Añadir unidad").click();
-  await page.getByLabel("Nombre de la unidad").fill("Otra unidad");
+  await page.getByLabel("Nombre de la unidad",{exact:true}).fill("Otra unidad");
   await expect(page.getByLabel("Objetivo de aprendizaje")).toHaveCount(0);
-  await button("Actividades").click();
   await button("Elegir actividad").click();
   const dialog=page.getByRole("dialog");
   await expect(dialog.getByLabel(/Objetivo/)).toHaveCount(0);
@@ -50,8 +49,10 @@ test("activities belong directly to the selected unit", async ({page}) => {
   await page.getByLabel("Correspondencia 2").fill("Segundo");
   await button("Retirar enunciado 1").click();
   await expect(page.getByLabel("Correspondencia 1")).toHaveValue("Segundo");
-  await button("Unidades").click();
-  await expect(page.getByLabel("Nombre de la unidad")).toHaveValue("Otra unidad");
+  await button("Añadir distractor").click();
+  await page.getByLabel("Distractor 1",{exact:true}).fill("Alternativa");
+  await expect(page.locator("[data-student-preview]")).toContainText("Sobran opciones");
+  await expect(page.getByRole("button",{name:/Otra unidad/}).first()).toBeVisible();
   await noOverflow(page);
 });
 
@@ -99,7 +100,7 @@ test("content and bank share the selected activity without exposing objective dr
     await expect(actions).toHaveCSS("opacity", "1");
   }
   await row.click();
-  await expect(page.getByRole("tab", { name: "Unidades" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: "Actividades" })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("button", { name: "Actividades", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByLabel("Configuración de la actividad")).toBeVisible();
   await expect(page.locator("[data-activity-form]")).toHaveAttribute("data-activity-form", "choice");
@@ -141,7 +142,6 @@ test("unit navigation keeps Add fixed and confirms removal of each kind of conte
   await remove("Eliminar unidad");
   await expect(page.getByRole("alertdialog")).toContainText("evaluaciones");
   await button("Entendido").click();
-  await button("Actividades").click();
   const nav = page.getByRole("complementary", {name:"Actividades por unidad"});
   const add = nav.getByRole("button", {name:"Añadir actividad"});
   await expect(nav.getByRole("heading", {name:/^Actividades\b/})).toHaveCount(0);
@@ -476,23 +476,19 @@ test("prepare, navigate, edit and review assessments independently", async ({pag
 test("editing steps, explanations and a single case stage survives saving", async ({page})=>{
   await openEditor(page);
   const button=(name:string)=>page.getByRole("button",{name,exact:true});
-  await button("Actividades").click();
-  const nav=page.locator("summary[aria-label]");
-  const pick=async (name:string)=>nav.filter({hasText:name}).first().click();
+  const pick=async (name:string)=>page.locator(`summary[aria-label^="${name}"]`).first().click();
   await pick("Secuencia");
   for(const n of [1,2,3]) await page.getByLabel("Paso "+n,{exact:true}).fill("Texto "+n);
   const preview=page.locator("[data-student-preview]");
   await expect(preview).toContainText(/Texto 1.*Texto 2.*Texto 3/s);
   await button("Subir paso 3").click();
   await expect(preview).toContainText(/Texto 1.*Texto 3.*Texto 2/s);
-  await pick("Elección única");
+  await pick("Caso progresivo");
   await page.getByLabel("Por qué es incorrecta: opción 2",{exact:true}).fill("Detalle");
   await page.getByLabel("Marcar opción 2 como correcta").check();
   await expect(page.getByLabel("Por qué es correcta",{exact:true})).toHaveValue("Detalle");
-  await pick("Respuesta breve");
   await page.getByLabel("Respuesta modelo",{exact:true}).fill("Respuesta nueva");
   await expect(page.getByLabel(/Respuesta aceptada/)).toHaveCount(0);
-  await pick("Caso progresivo");
   await button("Retirar etapa 2").click();
   await expect(button("Retirar etapa 1")).toBeDisabled();
   await button("Guardar borrador").click();
@@ -512,7 +508,6 @@ test("lesson formatting and guide pictures persist without copying the file", as
   await page.route("**/api/guide-images/"+id(75)+"*",route=>route.fulfill({path:"public/anatomy/heart.png"}));
   await openEditor(page);
   const button=(name:string)=>page.getByRole("button",{name,exact:true});
-  await button("Actividades").click();
   await page.getByRole("textbox",{name:"Lección"}).click();
   await page.keyboard.press("End");
   await button("Negrita").click();
@@ -538,15 +533,49 @@ test("lesson formatting and guide pictures persist without copying the file", as
   expect(blocks).toContainEqual({type:"image",attrs:{src,alt:"Figura para estudiar"}});
   expect(uploads).toBe(0);
   await page.reload();
-  await button("Actividades").click();
   await expect(page.locator("[data-student-preview] li")).toHaveText(["Primer punto","Segundo punto"]);
   await expect(page.getByRole("textbox",{name:"Lección"}).locator("li")).toHaveCount(2);
-  await page.locator("summary[aria-label]").filter({hasText:"Imagen:"}).click();
+  await page.locator('summary[aria-label^="Imagen"]').click();
   await button("Cambiar imagen").click();
   await page.getByLabel("Subir del equipo").setInputFiles("public/anatomy/heart.png");
   await page.getByLabel("Descripción de la imagen").fill("Otra figura");
   await button("Insertar imagen").click();
   await expect(page.locator("[data-student-preview] img")).toHaveAttribute("src",src);
   expect(uploads).toBe(1);
+  await noOverflow(page);
+});
+
+test("new case saves independent simple selections and flashcards live in Publicar", async ({page})=>{
+  await openEditor(page);
+  const button=(name:string)=>page.getByRole("button",{name,exact:true});
+  await expect(button("Añadir flashcard")).toHaveCount(0);
+  await button("Añadir actividad").click();
+  const dialog=page.getByRole("dialog");
+  await dialog.getByRole("button",{name:"Caso progresivo",exact:true}).click();
+  await dialog.getByRole("button",{name:"Crear actividad"}).click();
+  await page.getByLabel("Presentación del caso",{exact:true}).fill("Consulta");
+  for(const i of [1,2]){
+    if(i===2) await button("Añadir etapa").click();
+    const stage=page.getByRole("group",{name:"Etapa "+i,exact:true});
+    await stage.getByLabel("Enunciado de la etapa "+i).fill("Datos "+i);
+    await stage.getByLabel("Pregunta",{exact:true}).fill(i===1?"Diagnóstico":"Tratamiento");
+    for(const n of [1,2]) await stage.getByLabel("Opción "+n,{exact:true}).fill("Respuesta "+i+n);
+    await stage.getByLabel("Marcar opción "+i+" como correcta").check();
+  }
+  await noOverflow(page);
+  await button("Guardar borrador").click();
+  await expect(page.getByText("Borrador al día",{exact:true})).toBeVisible();
+  const saved=await page.evaluate(()=>JSON.parse(sessionStorage.getItem("t023:fixture-server:ready")!).definition.activities);
+  const children=saved.slice(-2);
+  expect(children.map((a:{prompt:string})=>a.prompt)).toEqual(["Diagnóstico","Tratamiento"]);
+  expect(children.map((a:{payload:{correctKey:string}})=>a.payload.correctKey)).toEqual(["opcion-1","opcion-2"]);
+  await page.getByRole("tab",{name:"Publicar"}).click();
+  await button("Añadir flashcard").click();
+  await page.getByRole("textbox",{name:"Pregunta",exact:true}).last().fill("Anverso");
+  await page.getByRole("textbox",{name:"Respuesta",exact:true}).last().fill("Reverso");
+  await button("Guardar borrador").click();
+  await expect(page.getByText("Borrador al día",{exact:true})).toBeVisible();
+  const cards=await page.evaluate(()=>JSON.parse(sessionStorage.getItem("t023:fixture-server:ready")!).definition.units[0].flashcards);
+  expect(cards.at(-1)).toMatchObject({front:"Anverso",back:"Reverso"});
   await noOverflow(page);
 });

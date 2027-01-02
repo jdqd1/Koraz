@@ -20648,7 +20648,7 @@ var BaseActivity = external_exports.strictObject({
   hints: external_exports.array(external_exports.string().min(1).max(2e3)).max(3),
   use: external_exports.enum(["learning", "diagnostic", "gate", "final", "retention7", "retention30"]),
   prompt: Text(4e3),
-  feedback: external_exports.strictObject({ explanation: Text(4e3), commonError: external_exports.string().max(4e3), sourceKeys: Keys }),
+  feedback: external_exports.strictObject({ explanation: external_exports.string().max(4e3), commonError: external_exports.string().max(4e3), sourceKeys: Keys }),
   misconceptionMappings: external_exports.array(external_exports.strictObject({ responseKey: RouteKeySchema, misconceptionKey: RouteKeySchema })),
   alternativeActivityKey: RouteKeySchema.nullable()
 });
@@ -20682,7 +20682,7 @@ var Study = BaseActivity.extend({ kind: external_exports.literal("study"), paylo
 var SingleChoice = BaseActivity.extend({ kind: external_exports.literal("single_choice"), payload: external_exports.strictObject({
   options: external_exports.array(external_exports.strictObject({ key: RouteKeySchema, text: Text(2e3) })).min(2).max(6),
   correctKey: RouteKeySchema,
-  distractorFeedback: external_exports.record(RouteKeySchema, Text(2e3))
+  distractorFeedback: external_exports.record(RouteKeySchema, external_exports.string().max(2e3))
 }) }).strict();
 var ShortAnswer = BaseActivity.extend({ kind: external_exports.literal("short_answer"), payload: external_exports.strictObject({
   acceptedAnswers: external_exports.array(Text(500)).min(1).max(30),
@@ -20847,8 +20847,8 @@ function validateRoutePackage(input2) {
       if (new Set(optionKeys).size !== optionKeys.length || !optionKeys.includes(item.payload.correctKey))
         add("SCHEMA_INVALID", `/activities/${i}/payload/options`, "Opciones duplicadas o respuesta inexistente.", "Usa claves \xFAnicas y una respuesta presente.");
       const incorrect = optionKeys.filter((option) => option !== item.payload.correctKey);
-      if (Object.keys(item.payload.distractorFeedback).length !== incorrect.length || incorrect.some((option) => !item.payload.distractorFeedback[option]))
-        add("SCHEMA_INVALID", `/activities/${i}/payload/distractorFeedback`, "Feedback de distractores incompleto.", "Explica cada opci\xF3n incorrecta y ninguna otra.");
+      if (Object.keys(item.payload.distractorFeedback).length !== incorrect.length || incorrect.some((option) => !Object.hasOwn(item.payload.distractorFeedback, option)))
+        add("SCHEMA_INVALID", `/activities/${i}/payload/distractorFeedback`, "Feedback de distractores incompleto.", "Revisa las opciones de respuesta.");
     }
     if (item.kind === "short_answer" && item.payload.acceptedAnswers.some((answer) => answer.length > item.payload.maxChars))
       add("SCHEMA_INVALID", `/activities/${i}/payload/acceptedAnswers`, "Un alias supera maxChars.", "Ajusta la respuesta o el l\xEDmite.");

@@ -67,7 +67,7 @@ export function guidedV2AttemptManifest(input: {
       && item.payload.stages.some((stage) => stage.childActivityKey === activeActivity?.key));
     if (wrapper?.kind === "case") {
       const stage = wrapper.payload.stages.find((item) => item.childActivityKey === activeActivity?.key)!;
-      activeActivity = { ...activeActivity, prompt: `${stage.narrative}\n\n${activeActivity.prompt}` };
+      activeActivity = { ...activeActivity, prompt: [wrapper.prompt,stage.narrative,activeActivity.prompt].join("\n\n") };
     }
   }
   return V2AttemptManifestSchema.parse({

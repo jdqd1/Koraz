@@ -17,7 +17,7 @@ describe("activity examples and student preview", () => {
     expect(main).toHaveLength(7);
     expect(activityModesV2.short_answer).toEqual(["short_answer", "constructed_response", "card"]);
     expect(new Set(presets).size).toBe(presets.length);
-    expect(new Set(presets)).toEqual(new Set(Object.keys(activityTypesV2).filter(key=>!["causal_map","comparison"].includes(key))));
+    expect(new Set(presets)).toEqual(new Set(Object.keys(activityTypesV2).filter(key=>!["causal_map","comparison","reasoning","prediction","error"].includes(key))));
     for (const preset of presets) {
       expect(activityCatalogV2[preset].purpose.length).toBeGreaterThan(30);
     }
@@ -64,7 +64,7 @@ describe("activity examples and student preview", () => {
     for (const preset of presets) {
       const draft = draftFromRouteV2(editorV2FixtureRoute());
       draft.package = addActivityV2(draft.package, preset, "objective");
-      expect(draft.package.activities.slice(8)).toHaveLength(activityCatalogV2[preset].count);
+      expect(draft.package.activities.slice(8)).toHaveLength(preset === "case" ? 2 : activityCatalogV2[preset].count);
       const activity = draft.package.activities[8]!;
       const unit = draft.package.units[0]!;
       unit.activityKeys = [activity.key, ...unit.activityKeys.filter(key => key !== activity.key)];

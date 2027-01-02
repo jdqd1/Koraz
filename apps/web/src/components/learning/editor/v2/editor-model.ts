@@ -3,7 +3,7 @@ import { z } from "zod";
 
 export const editorV2Sections = [
   { key: "details", label: "Detalles" },
-  { key: "sources", label: "Unidades" },
+  { key: "sources", label: "Actividades" },
   { key: "assessment", label: "Diagnóstico" },
   { key: "review", label: "Publicar" },
 ] as const;

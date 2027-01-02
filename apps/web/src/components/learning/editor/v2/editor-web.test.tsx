@@ -53,7 +53,7 @@ describe("T023 web dispatch and BFF", () => {
     const v2 = renderToString(<LearningRouteEditor {...fixture} initialPath={editorV2FixtureRoute()} />);
     expect(v2).toContain('data-engine-version="guided-v2"');
     expect(v2.match(/role="tab"/g)).toHaveLength(4);
-    for (const label of ["Detalles", "Unidades", "Actividades", "Diagnóstico", "Publicar"]) expect(v2).toContain(label);
+    for (const label of ["Detalles", "Actividades", "Diagnóstico", "Publicar"]) expect(v2).toContain(label);
   });
   it("loads v2 only on the explicit legacy engine mismatch", async () => {
     const route = editorV2FixtureRoute();

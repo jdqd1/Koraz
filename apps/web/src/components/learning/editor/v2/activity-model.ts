@@ -3,7 +3,7 @@ import { nextLocalKeyV2 } from "./editor-model";
 import { addVisualPresetV2, isVisualPresetV2, syncCaseOrderV2, visualPresetsV2 } from "./visual-presets";
 
 export const activityTypesV2 = {
-  study: "Estudio", single_choice: "Elección única", short_answer: "Respuesta breve",
+  study: "Estudio", single_choice: "Selección simple", short_answer: "Respuesta breve",
   constructed_response: "Explicación propia", card: "Tarjeta de recuperación",
   ...visualPresetsV2,
 } as const;

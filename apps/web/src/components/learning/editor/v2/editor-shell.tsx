@@ -10,7 +10,6 @@ import { editorV2Sections, type EditorV2Draft, type EditorV2Section } from "./ed
 import type { EditorV2Api } from "./editor-api";
 import { serializeEditorV2 } from "./editor-serialization";
 import { useRouteEditorV2 } from "./use-route-editor";
-import { Studio } from "./studio";
 import { planRemoval, type RemovalTarget } from "./studio-model";
 import { PreviewV2 } from "./preview";
 import ui from "./studio.module.css";
@@ -19,7 +18,7 @@ import { ActivityEditorV2 } from "./activity-editor";
 import { AssessmentEditorV2 } from "./assessment-editor";
 import { ReviewWorkflowV2 } from "./review-workflow";
 import { ImportWizardV2 } from "./import-wizard";
-import { activitySaveIssuesV2, type ActivityPresetV2 } from "./activity-model";
+import { activitySaveIssuesV2 } from "./activity-model";
 import { sourceBindingIssuesV2 } from "./sources";
 import { ArrowCounterClockwise, ArrowLeft, FloppyDisk, DownloadSimple } from "@phosphor-icons/react";
 import { focusFieldIssueV2, normalizeFieldPathV2 } from "./sources-fields";
@@ -80,8 +79,6 @@ export function EditorShellV2(props: {
     if (expanded) setUnitKey(key);
     setExpandedUnits(prev => prev[key] === expanded ? prev : { ...prev, [key]: expanded });
   }
-  const [lastPreset, setLastPreset] = useState<ActivityPresetV2>("single_choice");
-  const [showActivities, setShowActivities] = useState(false);
   const [activityKey, selectActivity] = useState("");
   const [removal, setRemoval] = useState<RemovalTarget | null>(null);
   const plan = removal && planRemoval(pkg, removal);
@@ -89,24 +86,7 @@ export function EditorShellV2(props: {
   const removedActivities = plan ? pkg.activities.length - plan.next.activities.length : 0;
   const unit = pkg.units.find(item => item.activityKeys.includes(activityKey))
     ?? pkg.units.find(item => item.key === unitKey) ?? pkg.units.at(0);
-  function switchView() {
-    setShowActivities(!showActivities);
-    requestAnimationFrame(() => {
-      const surface = surfaceRef.current;
-      surface?.querySelector<HTMLButtonElement>('[data-unit-view] [aria-pressed="true"]')?.focus();
-      if (showActivities && window.matchMedia("(min-width: 1001px)").matches) {
-        surface?.querySelector("button[data-selected=true]")?.scrollIntoView({ block: "nearest" });
-      }
-    });
-  }
-  function openActivity(key: string) {
-    selectActivity(key);
-    if (!key) return;
-    if (unit) selectUnit(unit.key);
-    setShowActivities(true);
-    requestAnimationFrame(() => surfaceRef.current?.querySelector<HTMLInputElement>("[data-activity-title]")?.focus());
-  }
-  const mobileStepLabels = ["Detalles", "Unidades", "Diagnóstico", "Publicar"];
+  const mobileStepLabels = ["Detalles", "Actividades", "Diagnóstico", "Publicar"];
   const saveNotice = ["", "Cambios sin guardar. La revisión anterior ya no acredita esta copia.", "Borrador confirmado por el servidor."].includes(state.notice) ? "" : state.notice;
   const published = state.confirmed?.status === "published";
   const saveStatus = busy ? state.operation === "loading" ? "Procesando…" : "Guardando…" : disabled ? "Solo lectura" : state.dirty ? "Sin guardar" : "Borrador al día";
@@ -144,17 +124,20 @@ export function EditorShellV2(props: {
       if (unitIndex >= 0) return locate("package.units."+unitIndex+".title");
     }
     if (!path) { pendingFocus.current = "review.note"; controller.dispatch({ type: "section", section: "review" }); return; }
-    if (normalized.startsWith("package.activities") || normalized.startsWith("activity.")) setShowActivities(true);
-    if (normalized.startsWith("package.units") || normalized.startsWith("package.objectives")) setShowActivities(false);
     const target = /^package\.(objectives|units)\.(\d+)/.exec(normalized);
     if (target) {
       const index = Number(target[2]);
       const key = target[1] === "units" ? pkg.units[index]?.key : pkg.objectives[index]?.unitKey;
       if (key) { selectUnit(key); selectActivity(""); }
     }
+    if (normalized.includes(".flashcards")) {
+      controller.dispatch({ type: "section", section:"review" });
+      return;
+    }
     const activityTarget = /^package\.activities\.(\d+)/.exec(normalized);
     if (activityTarget) {
-      const id = pkg.activities[Number(activityTarget[1])]?.key;
+      const childKey = pkg.activities[Number(activityTarget[1])]?.key;
+      const id = pkg.activities.find(item=>item.kind==="case" && item.payload.stages.some(stage=>stage.childActivityKey===childKey))?.key ?? childKey;
       const owner = id && pkg.units.find(item => item.activityKeys.includes(id));
       if (owner) { selectUnit(owner.key); selectActivity(id); }
     }
@@ -213,13 +196,9 @@ export function EditorShellV2(props: {
         <RouteBasicsV2 pathId={state.confirmed?.pathId} draft={state.draft} disabled={disabled} onChange={editDraft} issues={errors} />
       </Tabs.Content>
       <Tabs.Content className={styles.panel} value="sources">
-        {showActivities
-          ? <ActivityEditorV2 unit={unit} selectUnit={selectUnit} expandedUnits={expandedUnits} onSwitch={switchView} onRemove={onRemove}
-              selectedKey={activityKey} setSelectedKey={selectActivity} setLastPreset={setLastPreset}
+        <ActivityEditorV2 unit={unit} selectUnit={selectUnit} expandedUnits={expandedUnits} onRemove={onRemove}
+              selectedKey={activityKey} setSelectedKey={selectActivity}
               draft={state.draft} disabled={disabled} onChange={editDraft} issues={errors} />
-          : <Studio unit={unit} selectUnit={selectUnit} expandedUnits={expandedUnits} onSwitch={switchView} onRemove={onRemove}
-              active={activityKey} select={openActivity} lastPreset={lastPreset} setLastPreset={setLastPreset}
-              draft={state.draft} disabled={disabled} onChange={editDraft} issues={errors} />}
         {plan && removal && <AlertDialog.Root open onOpenChange={open => { if (!open) setRemoval(null); }}>
           <AlertDialog.Portal>
             <AlertDialog.Overlay className={`${styles.dialogOverlay} ${local.dialogOverlay}`} />
@@ -229,6 +208,7 @@ export function EditorShellV2(props: {
                 <strong className={local.removalName}>{plan.title}</strong>
                 {plan.block ?? <>
                   Se eliminará del borrador.
+                  {removal.kind === "actividad" && removedActivities > 1 && " También se eliminarán sus preguntas de etapa."}
                   {removal.kind !== "actividad" && removedActivities > 0 && ` También se ${removedActivities === 1 ? "eliminará 1 actividad" : `eliminarán ${removedActivities} actividades`}.`}
                 </>}
               </AlertDialog.Description>
@@ -240,7 +220,7 @@ export function EditorShellV2(props: {
                     selectUnit(plan.next.units[Math.min(pkg.units.indexOf(unit), plan.next.units.length - 1)]?.key ?? "");
                   }
                   if (!plan.next.activities.some(a => a.key === activityKey)) selectActivity("");
-                  requestAnimationFrame(() => surfaceRef.current?.querySelector<HTMLButtonElement>('[data-unit-view] [aria-pressed="true"]')?.focus());
+                  requestAnimationFrame(() => surfaceRef.current?.querySelector<HTMLButtonElement>('[data-field-path="package.units"]')?.focus());
                 }}>Confirmar eliminación</AlertDialog.Action>}
               </div>
             </AlertDialog.Content>

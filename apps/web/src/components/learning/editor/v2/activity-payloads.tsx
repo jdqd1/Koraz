@@ -15,14 +15,14 @@ type ChoiceFields = ActivityFieldsPropsV2<Extract<RouteActivity, { kind: "single
 function DistractorFeedback({ activity, path, issues, onChange, index }: ChoiceFields & { index: number }) {
   const payload = activity.payload;
   const option = payload.options[index]!;
-  return <FieldV2 label={`Por qué es incorrecta: opción ${index + 1}`} path={`${path}.payload.distractorFeedback.${option.key}`} issues={issues}>{(input) => <textarea {...input} required rows={2} maxLength={2000} value={payload.distractorFeedback[option.key] ?? ""} onChange={(event) => onChange({ ...activity, payload: { ...payload, distractorFeedback: { ...payload.distractorFeedback, [option.key]: event.target.value } } })} />}</FieldV2>;
+  return <FieldV2 label={`Por qué es incorrecta: opción ${index + 1}`} path={`${path}.payload.distractorFeedback.${option.key}`} issues={issues}>{(input) => <textarea {...input} rows={2} maxLength={2000} value={payload.distractorFeedback[option.key] ?? ""} onChange={(event) => onChange({ ...activity, payload: { ...payload, distractorFeedback: { ...payload.distractorFeedback, [option.key]: event.target.value } } })} />}</FieldV2>;
 }
 export function ActivityChoiceOptionsV2(props: ChoiceFields & { question?: boolean }) {
   const { activity, path, issues, onChange } = props;
   const payload = activity.payload;
   const addRef = useRef<HTMLButtonElement>(null);
   return <div className={local.stack}>
-    <h4>Marca la respuesta correcta</h4>
+    <h4>Marca la respuesta correcta<span className={local.required} aria-hidden="true"> *</span></h4>
     {payload.options.map((option, index) => {
       const correct = option.key === payload.correctKey;
       return <div className={local.answerOption} key={option.key}>

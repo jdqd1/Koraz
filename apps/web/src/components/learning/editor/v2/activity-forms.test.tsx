@@ -111,13 +111,13 @@ describe("T025 feedback, objective verification and private solutions", () => {
   });
   it("renders the first activity in configuration with a live preview and defers other activity forms", () => {
     const html = renderToStaticMarkup(<ActivityEditorV2 setSelectedKey={() => {}} draft={draftFromRouteV2(editorV2FixtureRoute())} disabled={false} onChange={() => {}} />);
-    for (const label of ["Estudio", "Elección única", "Respuesta breve", "Tarjeta de recuperación", "Vista previa"]) expect(html).toContain(label);
-    expect(html.match(/data-lazy-activity="true"/g)).toHaveLength(7);
+    for (const label of ["Estudio", "Caso progresivo", "Tarjeta de recuperación", "Vista previa"]) expect(html).toContain(label);
+    expect(html.match(/data-lazy-activity="true"/g)).toHaveLength(5);
     expect(html.match(/data-activity-form=/g)).toHaveLength(1);
     expect(html).toContain('data-activity-form="study"');
-    expect(html).toContain("Nombre");
-    expect(html).toContain("Introducción");
-    expect(html.indexOf("Nombre")).toBeLessThan(html.indexOf("Introducción"));
+    expect(html).toContain("Título de la actividad");
+    expect(html).toContain("Título de la tarjeta");
+    expect(html.indexOf("Título de la actividad")).toBeLessThan(html.indexOf("Título de la tarjeta"));
     expect(html).not.toContain("Opción correcta");
     expect(html).not.toContain('placeholder="UUID');
     expect(html).not.toContain('value="guided-v2.0"');

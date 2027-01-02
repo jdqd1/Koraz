@@ -4,7 +4,8 @@ import { analyzeRouteGraph, RoutePackageSchema } from "@cediah/contracts";
 import { editorV2FixturePackage, editorV2FixtureRoute, fixtureV2Id } from "./editor-fixtures";
 import { draftFromRouteV2 } from "./editor-model";
 import { tryPrerequisiteV2, DependencyOrderV2 } from "./dependencies";
-import { Studio } from "./studio";
+import { RouteCards } from "./studio";
+import { ActivityEditorV2 } from "./activity-editor";
 import { deleteObjectiveV2, moveObjectiveV2, objectiveDeletionBlockV2 } from "./objectives";
 import { bindCatalogSourceV2, sourceBindingIssuesV2, sourceDeletionBlockV2, SourcesV2 } from "./sources";
 import { FieldV2, normalizeFieldPathV2 } from "./sources-fields";
@@ -65,7 +66,7 @@ describe("T024 objective forms and shared DAG rules", () => {
   });
   it("renders named accessible controls, immutable CORE requirement and no UUID tasks", () => {
     const draft = draftFromRouteV2(editorV2FixtureRoute());
-    const html = renderToStaticMarkup(<Studio unit={draft.package.units[0]} draft={draft} disabled={false} onChange={() => {}} selectUnit={() => {}} select={() => {}} active="" lastPreset="study" setLastPreset={() => {}} />);
+    const html = renderToStaticMarkup(<RouteCards draft={draft} disabled={false} onChange={()=>{}} />);
     expect(html).toContain("Añadir flashcard");
     expect(html).not.toContain("Objetivo previo");
     expect(html).not.toContain(fixtureV2Id(1)); expect(html).not.toContain('type="hidden"');
@@ -76,7 +77,7 @@ describe("T024 objective forms and shared DAG rules", () => {
     draft.package.units.push({ ...draft.package.units[0]!, key: "other", title: "Otra unidad", objectiveKeys: ["second"], activityKeys: [] });
     draft.package.objectives.push({ ...draft.package.objectives[0]!, key: "second", title: "Explicar otro tema", unitKey: "other", prerequisiteKeys: ["objective"] });
     const before = JSON.stringify(draft);
-    const html = renderToStaticMarkup(<Studio unit={draft.package.units[0]} draft={draft} disabled={false} onChange={() => {}} selectUnit={() => {}} select={() => {}} active="" lastPreset="study" setLastPreset={() => {}} />);
+    const html = renderToStaticMarkup(<ActivityEditorV2 draft={draft} disabled={false} onChange={()=>{}} setSelectedKey={()=>{}} />);
     expect(html).toContain("Otra unidad");
     expect(html).not.toContain('data-field-path="package.objectives.0.title"');
     expect(html).not.toContain('data-field-path="package.objectives.0.prerequisiteKeys"');

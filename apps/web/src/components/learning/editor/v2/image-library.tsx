@@ -64,7 +64,7 @@ export function ImageLibrary({ onSelect, label = "Añadir imagen" }: {
         {selected ? <>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={selected} alt={alt}/>
-          <label>Descripción de la imagen<input maxLength={500} value={alt} placeholder="Describe lo que se ve sin revelar la respuesta" onChange={e => describe(e.target.value)}/></label>
+          <label>Descripción de la imagen<span aria-hidden="true" className={local.required}>*</span><input required maxLength={500} value={alt} placeholder="Describe lo que se ve sin revelar la respuesta" onChange={e => describe(e.target.value)}/></label>
           {error && <p role="alert">{error}</p>}
           <footer><button type="button" className={styles.textButton} disabled={busy} onClick={() => { choose(""); setFile(undefined); describe(""); setError(""); }}>Volver</button>
             <button type="button" className={styles.primaryAction} disabled={busy || !alt.trim()} onClick={insert}>{busy ? "Subiendo…" : "Insertar imagen"}</button></footer>

@@ -11,7 +11,7 @@ export const activityCatalogV2: Record<ActivityPresetV2, { purpose: string; coun
   match: { purpose: "Asocia pares, como estructuras y funciones.", count: 1 },
   image_target: { purpose: "Pide localizar o etiquetar estructuras en una imagen.", count: 1 },
   sequence: { purpose: "Pide ordenar las etapas de un proceso cuando importa qué ocurre antes y qué ocurre después.", count: 1 },
-  case: { purpose: "Presenta datos por etapas y vincula una pregunta a cada una para practicar decisiones.", count: 1 },
+  case: { purpose: "Presenta el caso por etapas con una pregunta de selección simple en cada una.", count: 1 },
   comparison: { purpose: "Para contrastar conceptos parecidos, pide elegir un rasgo para cada fila de la tabla.", count: 1 },
   causal_map: { purpose: "Pide asociar cada causa con su efecto mediante pares unidos por flechas.", count: 1 },
   mechanism: { purpose: "Pide ordenar un proceso, explicar el mecanismo y predecir qué cambia si se interrumpe un paso.", count: presetSizeV2("mechanism") },
@@ -31,7 +31,7 @@ export const activityModesV2: Partial<Record<ActivityPresetV2, ActivityPresetV2[
   study: ["study", "guided"],
   short_answer: ["short_answer", "constructed_response", "card"],
   sequence: ["sequence", "mechanism"],
-  case: ["case", "reasoning", "prediction", "error"],
+
 };
 
 export function activityGroupLabelV2(kind: RouteActivity["kind"]) {
@@ -74,7 +74,7 @@ export function activityExampleV2(preset: ActivityPresetV2): RouteActivity[] {
       choices: [{ key: "gaps", text: "Detectar omisiones" }, { key: "recall", text: "Recordar sin pistas" }],
       correctByPrompt: { hide: "recall", check: "gaps" }, allowReuse: false, edges: [] } }];
     case "comparison": return [{ ...base, kind: "match", prompt: "¿Qué distingue a estas dos preguntas?", payload: { presentation: "comparison_table",
-      prompts: [{ key: "short", text: "Respuesta breve" }, { key: "choice", text: "Elección única" }],
+      prompts: [{ key: "short", text: "Respuesta breve" }, { key: "choice", text: "Selección simple" }],
       choices: [{ key: "choose", text: "Se elige una opción" }, { key: "write", text: "Se escribe sin opciones" }],
       correctByPrompt: { short: "write", choice: "choose" }, allowReuse: false, edges: [] } }];
     case "match": return [{ ...base, kind: "match", prompt: "Relaciona cada material con su uso.", payload: { presentation: "pairs", prompts: [{ key: "guide", text: "Guía de estudio" }, { key: "card", text: "Tarjeta" }], choices: [{ key: "understand", text: "Comprender un tema" }, { key: "recall", text: "Recuperar de memoria" }], correctByPrompt: { guide: "understand", card: "recall" }, allowReuse: false, edges: [] } }];
@@ -112,6 +112,9 @@ export function activityExampleV2(preset: ActivityPresetV2): RouteActivity[] {
       ["Ahora hay 6 fichas de cada color.", explain("¿Por qué cambió la proporción?", "Solo añadimos rojas. Su proporción pasó del 40 % al 50 %.", "Relaciona las rojas con el total", "change")],
       ["Desde las 6 de cada color duplicas ambas cantidades.", decision("change", "¿Qué ocurre ahora?", "Se mantiene en el 50 %", "Aumenta de nuevo", "Se duplicaron tanto las rojas como el total.")],
     ]);
-    case "case": return [{ ...base, kind: "case", representation: "case", prompt: "Ayuda a organizar una sesión de estudio.", payload: { stages: [{ key: "first", narrative: "Tras releer la guía, Ana cree que recuerda todo.", childActivityKey: choice.key }, { key: "second", narrative: "Ahora quiere comprobar lo que recuerda y decidir qué necesita repasar.", childActivityKey: constructed.key }] } }, choice, constructed];
+    case "case": return [{ ...base, kind:"case", representation:"case", prompt:"Organiza una sesión de estudio.", payload:{
+      stages:[{key:"first",narrative:"Ana acaba de leer una guía.",childActivityKey:choice.key},
+        {key:"second",narrative:"Ana descubre que ha olvidado un concepto.",childActivityKey:"next"}]
+    }},choice,decision("next","¿Qué debería hacer ahora?","Repasar el concepto","Omitirlo","Conviene revisar lo que no recordó.")];
   }
 }

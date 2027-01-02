@@ -26,7 +26,7 @@ export function SequenceFieldsV2({ activity, path, issues, onChange, solution = 
     <h4>Pasos en orden correcto</h4>
     {steps.map((item,i)=><div key={item.key} className={local.entry}>
       <FieldV2 label={"Paso "+(i+1)} path={path+".payload.items."+p.items.indexOf(item)+".text"} issues={issues}>{input =>
-        <textarea {...input} rows={2} maxLength={2000} value={item.text} onChange={e=>patch({items:p.items.map(entry=>entry===item ? {...entry,text:e.target.value}:entry)})}/>}
+        <textarea {...input} required rows={2} maxLength={2000} value={item.text} onChange={e=>patch({items:p.items.map(entry=>entry===item ? {...entry,text:e.target.value}:entry)})}/>}
       </FieldV2>
       <div className={local.tools}>
         <button type="button" disabled={!i} aria-label={"Subir paso "+(i+1)} onClick={()=>move(i,-1)}><ArrowUp/></button>

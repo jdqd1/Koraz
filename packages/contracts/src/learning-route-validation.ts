@@ -70,7 +70,7 @@ export function validateRoutePackage(input: unknown): RouteValidationResult {
       const optionKeys = item.payload.options.map((option) => option.key);
       if (new Set(optionKeys).size !== optionKeys.length || !optionKeys.includes(item.payload.correctKey)) add("SCHEMA_INVALID", `/activities/${i}/payload/options`, "Opciones duplicadas o respuesta inexistente.", "Usa claves únicas y una respuesta presente.");
       const incorrect = optionKeys.filter((option) => option !== item.payload.correctKey);
-      if (Object.keys(item.payload.distractorFeedback).length !== incorrect.length || incorrect.some((option) => !item.payload.distractorFeedback[option])) add("SCHEMA_INVALID", `/activities/${i}/payload/distractorFeedback`, "Feedback de distractores incompleto.", "Explica cada opción incorrecta y ninguna otra.");
+      if (Object.keys(item.payload.distractorFeedback).length !== incorrect.length || incorrect.some((option) => !Object.hasOwn(item.payload.distractorFeedback, option))) add("SCHEMA_INVALID", `/activities/${i}/payload/distractorFeedback`, "Feedback de distractores incompleto.", "Revisa las opciones de respuesta.");
     }
     if (item.kind === "short_answer" && item.payload.acceptedAnswers.some((answer) => answer.length > item.payload.maxChars)) add("SCHEMA_INVALID", `/activities/${i}/payload/acceptedAnswers`, "Un alias supera maxChars.", "Ajusta la respuesta o el límite.");
     if (item.kind === "match") {

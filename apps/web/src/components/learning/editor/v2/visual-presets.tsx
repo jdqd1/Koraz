@@ -18,6 +18,7 @@ export const caseTemplatesV2 = {
 } as const;
 
 export function presetSizeV2(preset: string) {
+  if (preset === "case") return 2;
   if (preset === "mechanism") return 3;
   return Object.hasOwn(caseTemplatesV2, preset) ? caseTemplatesV2[preset as keyof typeof caseTemplatesV2].length + 1 : 1;
 }
@@ -50,7 +51,12 @@ export function addVisualPresetV2(pkg: RoutePackage, preset: VisualPresetV2, obj
     case "causal_map": created = [relation("causal_map")]; break;
     case "image_target": created = [{ ...base("apply", "image"), kind: "image_target", payload: { assetKey: "", mode: "hotspot", targets: [{ key: "zona-1", prompt: "", polygon: [], label: "" }], labels: [], correctLabelByTarget: {}, accessibleAlternativeKey: "", masking: "no_labels" } }]; break;
     case "sequence": created = [sequence()]; break;
-    case "case": created = [{ ...base("apply", "case"), kind: "case", payload: { stages: [1].map((i) => ({ key: `etapa-${i}`, narrative: "", childActivityKey: "" })) } }]; break;
+    case "case": {
+      const wrapper = base("apply","case");
+      const first = choice("apply");
+      created = [{...wrapper, kind:"case", payload:{stages:[{key:"etapa-1",narrative:"",childActivityKey:first.key}]}},first];
+      break;
+    }
     case "mechanism": {
       const first = sequence(), why = constructed(), verify = choice("apply");
       if (first.kind === "sequence") first.payload.whyActivityKey = why.key;

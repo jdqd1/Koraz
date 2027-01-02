@@ -11,6 +11,7 @@ import { reviewIsCurrentV2 } from "./editor-model";
 import { ExportPackageV2 } from "./export-package";
 import { FieldV2 } from "./sources-fields";
 import { ReviewAssetsV2 } from "./review-assets";
+import { RouteCards } from "./studio";
 import { PreviewV2 } from "./preview";
 import styles from "../route-editor.module.css";
 import local from "./styles.module.css";
@@ -80,10 +81,11 @@ export function ReviewWorkflowV2({ state, controller, canReview = false, canPubl
     finally { if (controller.getSnapshot().operation !== "idle") controller.dispatch({ type: "operation", operation: "idle" }); }
   }
   const pkg = state.draft.package;
+  const children=new Set(pkg.activities.flatMap(item=>item.kind==="case"?item.payload.stages.map(stage=>stage.childActivityKey):[]));
   const status = state.dirty ? "draft" : state.confirmed?.status ?? "draft";
   const approved = status==="published" || status==="approved" && reviewIsCurrentV2(state);
   return <div className={`${local.stack} ${local.reviewLayout}`}><section className={`${styles.card} ${local.reviewOverview}`}><div className={local.reviewOverviewHeading}><h2>{pkg.route.title || "Ruta sin título"}</h2><span className={local.reviewState} data-ready={approved}>{approved ? <CheckCircle size={17} aria-hidden /> : <CircleDashed size={17} aria-hidden />}{status==="published" ? "Publicada" : approved ? "Aprobada" : status === "in_review" ? "En revisión" : status==="changes_requested" ? "Cambios solicitados" : "Borrador"}</span></div>
-    <dl className={local.reviewStats}><div><dt>Unidades</dt><dd>{pkg.units.length}</dd></div><div><dt>Actividades</dt><dd>{pkg.activities.filter(item=>item.use==="learning" || item.use==="gate").length}</dd></div><div><dt>Preguntas de diagnóstico</dt><dd>{pkg.activities.filter(item=>item.use==="diagnostic").length}</dd></div></dl>
+    <dl className={local.reviewStats}><div><dt>Unidades</dt><dd>{pkg.units.length}</dd></div><div><dt>Actividades</dt><dd>{pkg.activities.filter(item=>(item.use==="learning" || item.use==="gate") && !children.has(item.key)).length}</dd></div><div><dt>Preguntas de diagnóstico</dt><dd>{pkg.activities.filter(item=>item.use==="diagnostic").length}</dd></div></dl>
     {state.dirty && <p role="status" className={local.contextNote}>Guarda los cambios para continuar.</p>}
     <div className={`${styles.inlineActions} ${local.reviewActions}`}><button className={styles.secondaryButton} disabled={blocked} type="button" onClick={() => void run("validate")}>Comprobar ruta</button>{reviewActionsV2(state, { canReview, canPublish }).map((action) => <button className={action === "changes_requested" ? styles.secondaryButton : styles.primaryAction} disabled={blocked || (action === "published" && !reviewIsCurrentV2(state))} key={action} type="button" onClick={() => action === "published" ? setPublishing(true) : void run(action)}>{labels[action]}</button>)}{state.confirmed?.status === "published" && !state.confirmed.trashedAt ? <button className={styles.secondaryButton} disabled={blocked} type="button" onClick={() => void controller.startDraft(note)}>Crear nueva versión</button> : null}</div>
     {state.operation !== "idle" || notice ? <p role="status" className={local.reviewCheckStatus}>{state.operation !== "idle" ? "Procesando…" : notice}</p> : null}
@@ -93,6 +95,7 @@ export function ReviewWorkflowV2({ state, controller, canReview = false, canPubl
     {currentReport || issues.length ? <ReviewTasksV2 issues={issues} pkg={pkg} bindings={state.confirmed?.bindings} onLocate={onLocate} /> : null}
   </section>
   <aside className={local.reviewSide}>
+    <RouteCards draft={state.draft} disabled={state.operation!=="idle" || !controller.canEdit()} onChange={draft=>controller.edit(draft)} />
     <PreviewV2 key={state.confirmed?.editVersion+":"+state.dirty} state={state} disabled={blocked} />
     <EditorDisclosureV2 title={state.confirmed?.status === "published" ? "Cambios de la nueva versión" : "Mensaje para el revisor"}><FieldV2 label={state.confirmed?.status === "published" ? "Describe los cambios" : "Mensaje para el revisor"} path="review.note">{(input) => <textarea {...input} rows={2} placeholder="Añade una observación que ayude a revisar el contenido…" maxLength={4000} disabled={state.operation !== "idle"} value={note} onChange={(event) => setNote(event.target.value)} />}</FieldV2></EditorDisclosureV2>
     <EditorDisclosureV2 title="Notas editoriales"><FieldV2 label="Notas editoriales de la ruta" path="package.editorial.notes">{(input) => <textarea {...input} maxLength={4000} disabled={state.operation !== "idle" || !controller.canEdit()} value={state.draft.package.editorial.notes} onChange={(event) => controller.edit({ ...state.draft, package: { ...state.draft.package, editorial: { ...state.draft.package.editorial, notes: event.target.value } } })} />}</FieldV2>

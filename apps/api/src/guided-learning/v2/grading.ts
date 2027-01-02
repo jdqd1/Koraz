@@ -48,7 +48,7 @@ export function normalizeShortAnswer(text: string): string {
 
 function feedback(activity: RouteActivity, commonError: string, partialScore01?: number, cue = ""): BasicGradingFeedback {
   return {
-    explanation: cue ? `${cue} ${activity.feedback.explanation}` : activity.feedback.explanation,
+    explanation: [cue, activity.feedback.explanation].filter(Boolean).join(" "),
     commonError,
     sourceKeys: [...activity.feedback.sourceKeys],
     ...(partialScore01 === undefined ? {} : { partialScore01 }),
@@ -61,7 +61,7 @@ export function gradeSingleChoice(activity: ChoiceActivity, answer: ChoiceAnswer
   const distractors = Object.keys(activity.payload.distractorFeedback);
   if (hasDuplicateOptionText(activity.payload.options.map(option => option.text)) || new Set(keys).size !== keys.length || !keys.includes(activity.payload.correctKey)
     || distractors.length !== incorrect.length
-    || incorrect.some((key) => !activity.payload.distractorFeedback[key])) return { status: "invalid", code: "INVALID_ACTIVITY" };
+    || incorrect.some((key) => !Object.hasOwn(activity.payload.distractorFeedback, key))) return { status: "invalid", code: "INVALID_ACTIVITY" };
   if (!keys.includes(answer.optionKey)) return { status: "invalid", code: "INVALID_OPTION_KEY" };
   const correct = answer.optionKey === activity.payload.correctKey;
   return {

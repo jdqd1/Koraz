@@ -166,3 +166,9 @@ Comprobar [teclado, enlaces, títulos extensos y orden editorial](tests/e2e/publ
 La [vista de unidades](src/components/learning/editor/v2/studio.tsx) abre las actividades directamente. Cada unidad nueva mantiene su vínculo interno para guardar y evaluar. En configuración se ve el orden escrito. La práctica mezcla la secuencia. Cada par, opción o etapa reúne sus campos según [Carbon Forms, Respect the user](https://carbondesignsystem.com/patterns/forms-pattern/) (6edae6a). Publicar reúne los pendientes, la acción disponible y el acceso a la prueba.
 
 En [Lección](src/components/learning/editor/v2/study-editor.tsx) los formatos anuncian su estado según [WAI Button, About this pattern](https://www.w3.org/WAI/ARIA/apg/patterns/button/). La [biblioteca](src/components/learning/editor/v2/image-library.tsx) conserva el foco y devuelve el control al cerrar con Escape según [WAI Dialog, Keyboard Interaction](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/). Verificar selección, carga, guardado, orden y cambio de unidad en el editor de prueba.
+
+### Actividades de rutas
+
+El lateral agrupa filas continuas por unidad. El icono identifica el tipo y una línea azul señala la actividad activa. Cada encabezado permite plegar el grupo con clic, Enter o Espacio y comunica su estado mediante `aria-expanded` ([WAI, Disclosure](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/)). El nombre de la unidad se edita en el mismo lugar.
+
+Los campos obligatorios llevan asterisco. Las explicaciones son opcionales y se escriben junto a su opción. Cada caso ocupa una fila y reúne sus preguntas por etapas. En Relaciones, las opciones sobrantes se mezclan con las demás. Las flashcards se gestionan por unidad en Publicar.

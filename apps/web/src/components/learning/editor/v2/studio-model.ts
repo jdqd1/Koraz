@@ -20,8 +20,10 @@ export function copyContent(pkg: RoutePackage, owner: string, activityKey?: stri
   const unit = next.units.find(u => u.key === original.unitKey)!;
   const objective = activityKey ? original : structuredClone(original);
   const activities = new Map(next.activities.map(item => [item.key, item]));
+  const source = activityKey && activities.get(activityKey);
+  const children = new Set(source && source.kind==="case" ? source.payload.stages.map(stage=>stage.childActivityKey) : []);
   const copies = unit.activityKeys.map(key => activities.get(key)!).filter(item =>
-    item && (activityKey ? item.key === activityKey : item.objectiveKey === owner)).map(item => structuredClone(item));
+    item && (activityKey ? item.key === activityKey || children.has(item.key) : item.objectiveKey === owner)).map(item => structuredClone(item));
   if (next.activities.length + copies.length > 2000 || (!activityKey && next.objectives.length === 200)) return pkg;
   const keys = new Map<string, string>();
   for (const item of copies) keys.set(item.key, nextLocalKeyV2("actividad", [...activities.keys(), ...keys.values()]));
@@ -57,8 +59,12 @@ export function planRemoval(pkg: RoutePackage, { kind, key }: RemovalTarget) {
   if (kind === "actividad") {
     const item = pkg.activities.find(a => a.key === key);
     if (!item) return null;
-    return { title: item.displayTitle || item.prompt || "Actividad sin título", block: activityDeletionBlockV2(pkg, key),
-      next: deleteActivityV2(pkg, key) };
+    let next = deleteActivityV2(pkg,key);
+    if (next!==pkg && item.kind==="case") for (const stage of item.payload.stages) {
+      const child=next.activities.find(entry=>entry.key===stage.childActivityKey);
+      if (child?.representation==="case") next=deleteActivityV2(next,child.key);
+    }
+    return { title: item.displayTitle || item.prompt || "Actividad sin título", block: activityDeletionBlockV2(pkg,key), next };
   }
   const unit = kind === "unidad" ? pkg.units.find(u => u.key === key) : undefined;
   const objective = kind === "objetivo" ? pkg.objectives.find(o => o.key === key) : undefined;

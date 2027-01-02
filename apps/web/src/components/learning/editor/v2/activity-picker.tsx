@@ -28,7 +28,7 @@ export function ActivityPickerV2({ pkg, disabled, open, onOpenChange, onCreate, 
   const examples = activityExampleV2(preset);
   const [exampleIndex, setExampleIndex] = useState(0);
   const example = examples[Math.min(exampleIndex, examples.length - 1)]!;
-  const cannotCreate = disabled || !selectedObjective || pkg.activities.length + info.count > 2000;
+  const cannotCreate = disabled || !selectedObjective || pkg.activities.length + (preset==="case" ? 2 : info.count) > 2000;
   return <Dialog.Root open={open} onOpenChange={onOpenChange}><Dialog.Portal>
     <Dialog.Overlay className={`${styles.dialogOverlay} ${local.dialogOverlay}`} />
     <Dialog.Content className={local.pickerDialog} data-editor-surface onCloseAutoFocus={event => { if (creating.current) { event.preventDefault(); creating.current = false; } }}>

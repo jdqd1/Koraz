@@ -26,7 +26,7 @@ export function ActivityStudyV2({activity, path, onChange, disabled}:ActivityFie
   const {payload} = activity;
   const editor = useEditor({
     extensions, editable:!disabled, immediatelyRender:false, shouldRerenderOnTransaction:true,
-    editorProps:{ attributes: {role:"textbox","aria-label":"Lección","aria-multiline":"true","data-field-path":path+".payload.body"} },
+    editorProps:{ attributes: {role:"textbox","aria-required":"true","aria-label":"Lección","aria-multiline":"true","data-field-path":path+".payload.body"} },
     content:{type:"doc",content:payload.blocks ?? payload.body.split("\n").map(text=>({type:"paragraph",content:text?[{type:"text",text}]:[]}))},
     onUpdate: ({editor}) => {
       const blocks = ReadingBlocksSchema.parse(editor.getJSON().content);
@@ -35,7 +35,7 @@ export function ActivityStudyV2({activity, path, onChange, disabled}:ActivityFie
   },[activity.key]);
   useEffect(()=>{editor?.setEditable(!disabled,false);},[editor,disabled]);
   if (!editor) return null;
-  return <div className={local.reading}><strong>Lección</strong>
+  return <div className={local.reading}><strong>Lección<span aria-hidden="true" className={local.required}> *</span></strong>
     <div className={local.formatBar}>
       {([
         ["Subtítulo",TextH,"heading",()=>editor.chain().focus().toggleHeading({level:2}).run()],
